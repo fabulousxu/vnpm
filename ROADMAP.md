@@ -94,6 +94,7 @@
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
 - [x] P3 `pkg set`、`pkg delete` 与工作区逐文件保存。
 - [x] P3 SemVer 完整版本解析、清理、优先级比较和构建元数据比较。
+- [x] P3 SemVer 版本递增与预发布计数。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
@@ -227,3 +228,8 @@
 
 - [version](Vnpm/Commands/Version.lean) 和 `--versions` 按工作区、根包、npm、运行时信息的顺序覆盖同名项。根包使用普通 JSON 解析，读取或解析失败时按上游忽略。运行时元数据由本机 Node 提供。
 - [证明](Vnpm/Proofs/Version.lean) 覆盖聚合时忽略缺少字段的包、有效键的写入及运行时不含 npm 键时 npm 版本优先。[76 组进程对照](scripts/check_version.py) 覆盖文本、JSON、缺失或异常清单、同名项、全局模式、工作区与参数错误。
+
+### P3 版本递增
+
+- [increment](Vnpm/SemVer/Increment.lean) 支持三个正式递增操作、预发布系列、`pre` 与 `release`。处理预发布前缀、末位可递增数字、从 0 或 1 起算和省略计数。[5,016 组数据](scripts/check_semver.py) 各比对两种解析模式及三种计数设置。
+- [证明](Vnpm/Proofs/Increment.lean) 表明 `major`、`minor`、`patch` 成功返回的版本在实际比较器下严格增大，包括原输入为预发布的情形。该性质不能直接扩展到 `pre` 或更换预发布前缀。上游对达到安全整数上限的主版本仍可递增，结果可能无法再次解析。

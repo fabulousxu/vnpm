@@ -47,3 +47,25 @@ def check_versions(npm, env, binary):
         return [s.compare(a,b), s.compareBuild(a,b)]
       })))
     """)
+
+
+def check_increment(npm, env, binary):
+    versions = [
+        "0.0.0", "1.2.0", "1.2.3", "v1.0.0-dev", "1.2.0-0", "1.2.3-rc", "1.2.3-alpha.1.test",
+        "1.2.3-beta.0.1", "1.2.3-beta.foo", "1.2.3-beta.012", "1.2.3-beta.2.dev.3+test",
+        "1.2.3-1.next.4", "1.2.3-beta.foo.1", "1.2.3-9.9+001", "1.2.3-next.9007199254740991",
+        "1.2.3-next.9007199254740990", "1.2.3-9007199254740992", "1.2.3-beta.1e2",
+        "1.2.3-0.0.0", "01.02.03", "1.00.2test", "1.2.3+build", "9007199254740991.1.0", "x",
+    ]
+    operations = ["major", "minor", "patch", "premajor", "preminor", "prepatch", "pre",
+                  "prerelease", "release", "bad", ""]
+    identifiers = ["", "rc", "alpha", "beta", "beta.foo", "beta.2.dev", "1", "next", "09",
+                   "0.0", "1.0", "9.9", "x-", "-", "foo..x", "+build", ".hi", "not ok", "🌷"]
+    inputs = ["\n".join(t) for t in product(versions, operations, identifiers)]
+    check_values(npm, env, binary, "semverInc", inputs, r"""
+      const s = require('semver')
+      console.log(JSON.stringify(inputs.map(row => {
+        const [v, cmd, id] = row.split('\n')
+        return [false,true].map(loose => [0,1,false].map(base => s.inc(v, cmd, {loose}, id, base)))
+      })))
+    """)

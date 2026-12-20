@@ -24,3 +24,4 @@ import Vnpm.Proofs.Update
 import Vnpm.Proofs.SemVer
 import Vnpm.Proofs.Fix
 import Vnpm.Proofs.Version
+import Vnpm.Proofs.Increment

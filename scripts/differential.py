@@ -11,7 +11,7 @@ from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
-from check_semver import check_versions
+from check_semver import check_increment, check_versions
 from check_version import list_cases
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
@@ -75,6 +75,7 @@ def main():
         check_inspect(npm, env, BIN / "dataProbe")
         check_query(npm, env, BIN / "dataProbe")
         check_versions(npm, env, BIN / "dataProbe")
+        check_increment(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
