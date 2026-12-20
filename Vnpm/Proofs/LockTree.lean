@@ -10,6 +10,16 @@ theorem metadata_link (input : Input) (n : Node) (link : n.isLink = true) :
       ("link", .bool true)] := by
   simp [metadata, link]
 
+theorem real_root_record (input : Input) (n : Node) (same : input.base = input.tree.opts.root) :
+    record input n = (n.location,metadata input n) := by
+  simp [record,same]
+
+theorem project_root_record (input : Input) (n : Node) (root : n.isRoot = true) :
+    (record input n).1 = "" := by
+  simp [Node.isRoot] at root
+  simp [record,Node.isRoot,root]
+  split <;> rfl
+
 theorem stale_dropped (input : Input) (n : Node)
     (dep : n.isRoot = false) (unreachable : stale input.tree n = true) :
     retain input n = false := by

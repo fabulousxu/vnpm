@@ -15,6 +15,9 @@ structure Input where
   extensions : Option String := none
   moduleHash : Option String := none
   omitResolved : Bool := false
+  project : Option String := none
+
+def Input.base (input : Input) := input.project.getD input.tree.opts.root
 
 def registryDependency (t : Tree) (loc : String) : Bool :=
   let edges := t.edgesIn loc
@@ -66,12 +69,23 @@ def stale (t : Tree) (n : Node) :=
 def retain (input : Input) (n : Node) :=
   n.isRoot || (!stale input.tree n && !(input.inert.contains n.location && !truthy (n.pkg.get "version")))
 
+/-- A symlinked project keeps the root record at the empty key. Other
+    records and link targets are relative to the configured spelling,
+    while the paths permitted for writes stay rooted at the real path. -/
+def record (input : Input) (n : Node) : String × Json :=
+  let data := metadata input n
+  if input.base == input.tree.opts.root then (n.location,data)
+  else
+    let key := if n.isRoot then "" else Path.relative input.base n.path
+    let value := if n.isLink then data.set "resolved" (.str (Path.relative input.base n.realpath)) else data
+    (key,value)
+
 def packages (input : Input) : Json :=
   Json.object (input.tree.all.filterMap fun n => do
     guard (retain input n)
-    let record := metadata input n
-    guard (!n.isRoot || !record.fields.isEmpty)
-    return (n.location, record))
+    let pair := record input n
+    guard (!n.isRoot || !pair.2.fields.isEmpty)
+    return pair)
 
 def bestEdge (t : Tree) (n : Node) : Option Edge :=
   let list := (t.edgesIn n.location).filter (·.problem.isNone)
@@ -101,7 +115,8 @@ def legacy (input : Input) (n : Node) (out : Json) : Json := Id.run do
   let kind := (req.map (·.type)).getD ""
   let mut out := out
   if n.isRoot then out := out.set "name" (.str (if n.packageName.isEmpty then n.name else n.packageName))
-  if n.isLink then out := out.set "version" (.str ("file:" ++ Path.relative root n.realpath))
+  if n.isLink || (n.isRoot && input.base != root) then
+    out := out.set "version" (.str ("file:" ++ Path.relative input.base n.realpath))
   else if kind == "file" || kind == "remote" then
     out := out.assign "version" ((req.bind (·.save?)).map Json.str)
   else if kind == "git" || fromKind == "git" then

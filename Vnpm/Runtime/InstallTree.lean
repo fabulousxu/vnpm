@@ -1,6 +1,6 @@
 import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
-import Vnpm.Runtime.GlobalLayout
+import Vnpm.Runtime.LinkBins
 import Vnpm.Runtime.Retention
 import Vnpm.Runtime.PatchApply
 
@@ -135,13 +135,18 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
       if report.exitCode != 0 then return report
       let env := s.ctx.loaded.ctx
       let roots := Install.GlobalLayout.directories ⟨env.cwd,env.home⟩ s.ctx.change.add
-      Runtime.GlobalLayout.withScope tx s.tree bins roots fun scope => do
+      let linking := s.ctx.cmd == "link" && !s.tree.opts.global
+      let publish := fun (scope : Runtime.GlobalLayout.Scope) => do
         snap.check
         clean tx s.cleanup
         applyTasks s scope todo staged
-        Runtime.GlobalLayout.build scope s.tree bins
+        if linking then LinkBins.build scope s.tree bins s.ctx.linkRoots
+        else Runtime.GlobalLayout.build scope s.tree bins
         tx.write job.writes
         return report
+      if linking then
+        return ← LinkBins.withScope tx s.tree bins s.ctx.linkRoots publish
+      Runtime.GlobalLayout.withScope tx s.tree bins roots publish
   catch error => return attach (commandError cfg "EINSTALL" error.toString) s.messages
 
 end Vnpm.Runtime.Reify

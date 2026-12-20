@@ -19,6 +19,7 @@ structure Context where
   dry : Bool
   start : Nat
   invalidRemoval : Option String := none
+  linkRoots : List String := []
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.cmd (ctx : Context) := ctx.doc.path
@@ -82,7 +83,7 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
   let session ← Manifests.start client
   let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
   let settings := if Install.Command.dedupe cmd then {s with save := false} else s
-  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval⟩
+  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
 
 def missingBins (actual ideal : Tree) : IO Locations := do
   let mut missing : Locations := {}

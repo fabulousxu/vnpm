@@ -69,7 +69,7 @@ structure Scope where
   links : Transaction.Session
   sources : Graph.Map Transaction.Session := {}
 
-private def withSources (scope : Scope) (run : Scope → IO α) : List String → IO α
+def withSources (scope : Scope) (run : Scope → IO α) : List String → IO α
   | [] => run scope
   | path :: rest =>
     Transaction.withSession path fun tx =>

@@ -24,6 +24,7 @@ import Tests.PatchSelection
 import Tests.PatchCreate
 import Tests.PatchRebase
 import Tests.GlobalLayout
+import Tests.Link
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -186,6 +187,7 @@ def main : IO Unit := do
   Tests.PatchCreate.run
   Tests.PatchRebase.run
   Tests.GlobalLayout.run
+  Tests.Link.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

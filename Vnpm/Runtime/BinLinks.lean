@@ -19,17 +19,26 @@ def readTarget (path : System.FilePath) : IO String := do
   if proc.exitCode != 0 then throw (IO.userError proc.stderr)
   return proc.stdout
 
+inductive Source where
+  | managed (tx : Transaction.Session)
+  | readOnly (dir : System.FilePath)
+
+def Source.root : Source → System.FilePath
+  | .managed tx => tx.root
+  | .readOnly dir => dir
+
 /-- Replace a regular file instead of applying chmod through a link.
     Retain the original bytes and permissions in the transaction log. -/
-def fix (tx : Transaction.Session) (rel : String) (mask : Nat) : IO Unit := do
-  let path := tx.root / rel
+def Source.fix (src : Source) (rel : String) (mask : Nat) : IO Unit := do
+  let path := src.root / rel
   let size := (← path.symlinkMetadata).byteSize.toNat
   if size > Archive.limit then throw (IO.userError "Executable exceeds archive limit")
-  let some prior := (← Pack.modes tx.root [rel])[0]? | throw (IO.userError "Missing bin mode")
+  let some prior := (← Pack.modes src.root [rel])[0]? | throw (IO.userError "Missing bin mode")
   let bytes ← IO.FS.readBinFile path
   let next := repair bytes
   let bits := mode prior mask
   if prior == bits && next == bytes then return
+  let .managed tx := src | throw (IO.userError s!"Refusing to modify external executable: {path}")
   let staged ← tx.fresh
   let dest := tx.root / staged
   let handle ← IO.FS.Handle.mk dest .writeNew
@@ -38,7 +47,10 @@ def fix (tx : Transaction.Session) (rel : String) (mask : Nat) : IO Unit := do
   IO.Prim.setAccessRights dest bits.toUInt32
   tx.publish staged rel
 
-def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit := do
+def fix (tx : Transaction.Session) (rel : String) (mask : Nat) : IO Unit :=
+  (Source.managed tx).fix rel mask
+
+def createFrom (tx : Transaction.Session) (scripts : Source) (entry : Entry) (mask : Nat) : IO Unit := do
   let rel := entry.destination
   let src := entry.script
   unless safe rel && safe src do throw (IO.userError s!"Unsafe bin paths: {src}, {rel}")
@@ -59,7 +71,10 @@ def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : I
   let staged ← tx.fresh
   symlink entry.target (tx.root / staged)
   tx.publish staged rel
-  fix scripts src mask
+  scripts.fix src mask
+
+def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit :=
+  createFrom tx (.managed scripts) entry mask
 
 def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit :=
   createAt tx tx entry mask
