@@ -1,4 +1,5 @@
 import Vnpm.Resolver.CanPlace
+import Vnpm.Graph.Overrides
 import Vnpm.Data.Collate
 
 namespace Vnpm.Resolver
@@ -23,7 +24,7 @@ def reconnect (t : Tree) (records : List Node) (fresh : List String := [])
     else match t.node? loc with
       | some prev => {n with deps := prev.deps}
       | none => n
-  return Tree.connect {idx with nodes, opts := t.opts}
+  Overrides.applyProject (Tree.connect {idx with nodes, opts := t.opts}) true
 
 def retained (drop : Locations) (n : Node) : Bool :=
   !n.search.any drop.contains

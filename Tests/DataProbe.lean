@@ -1,5 +1,6 @@
 import Tests.Placement
 import Tests.Place
+import Tests.OverrideSet
 import Vnpm.CLI.Display
 import Tests.GitSource
 import Tests.Doctor
@@ -160,6 +161,8 @@ def main (args : List String) : IO Unit := do
     | ["relations"] => pure Tests.Placement.relations
     | ["flags"] => pure Tests.TreeProbe.withFlags
     | ["overrides"] => pure Tests.TreeProbe.overridden
+    | ["overrideSet"] => pure Tests.OverrideSet.check
+    | ["overridePaths"] => pure Tests.OverrideSet.paths
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

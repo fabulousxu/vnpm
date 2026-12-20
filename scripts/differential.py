@@ -15,6 +15,7 @@ from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
 from check_placement import check_placement
 from check_place import check_place
+from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
@@ -154,6 +155,7 @@ def main():
         check_tree(npm, env, BIN / "dataProbe")
         check_flags(npm, env, BIN / "dataProbe")
         check_overrides(npm, env, BIN / "dataProbe")
+        check_override_sets(npm, env, BIN / "dataProbe")
         check_placement(npm, env, BIN / "dataProbe")
         check_place(npm, env, BIN / "dataProbe")
         check_selectors(npm, env, BIN / "dataProbe")
@@ -216,6 +218,7 @@ def main():
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Installed listings", listing_cases(), npm, local_bin, isolated_env)
+        check_cases("Graph overrides", list(override_cases()), npm, local_bin, isolated_env)
         check_cases("Explanations", list(explain_cases()), npm, local_bin, isolated_env)
         check_cases("Query", list(query_cli_cases()), npm, local_bin, isolated_env)
         check_cases("Cache listing", list(cache_cases(npm, env)), npm, local_bin, isolated_env)

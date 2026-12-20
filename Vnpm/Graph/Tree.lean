@@ -1,4 +1,5 @@
 import Vnpm.Graph.Validity
+import Vnpm.Graph.OverrideSet
 import Vnpm.Graph.Extension
 import Vnpm.Graph.Location
 import Vnpm.Config.Workspaces
@@ -41,6 +42,8 @@ structure Node where
   search : List String := []
   workspace : Bool := false
   deps : List Dependency := []
+  overridePath : Option OverrideSet.Path := none
+  overridden : Bool := false
   deriving Repr
 
 namespace Node
@@ -104,6 +107,8 @@ structure Edge extends Dependency where
   dest : Option String
   problem : Option Problem
   errors : List (String × Package.Spec.Error) := []
+  overridePath : Option OverrideSet.Path := none
+  selector : Option String := none
   deriving Repr, BEq
 
 structure Index where

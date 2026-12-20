@@ -1,0 +1,132 @@
+import Vnpm.Graph.Dependency
+import Vnpm.Lockfile.Load
+import Vnpm.SemVer.Relations
+
+namespace Vnpm.Graph.OverrideSet
+
+open Package
+
+abbrev Error := Lockfile.Error
+/-- Keys are stored nearest first. [] is the root context. -/
+abbrev Path := List String
+
+structure Rule where
+  parent : Path
+  key : String
+  name : String
+  selector : String
+  value : String
+  deriving Repr, DecidableEq
+
+def Rule.path (r : Rule) := r.key :: r.parent
+
+structure Table where
+  ctx : Spec.Context
+  rules : List Rule
+  deriving Repr
+
+def make (ctx : Spec.Context) (parent : Path) (key : String) (value : Json) :
+    Except Error Rule := do
+  let parsed ← (Spec.parse ctx key).mapError fun e => ⟨e.code, e.message⟩
+  let some name := parsed.request.name | throw ⟨"", "Override without name: " ++ key⟩
+  let selector := {parsed.request with name := none}.asString parsed.save? parsed.fetch?
+  if value == .null then throw ⟨"", "Cannot read properties of null (reading '.')"⟩
+  let use := (value.string? <|> (value.get ".").string?).getD selector
+  return {parent, key, name, selector, value := if use.isEmpty then "*" else use}
+
+def collect (ctx : Spec.Context) (parent : Path) (j : Json) : Except Error (List Rule) := do
+  let .obj pairs := j | return []
+  let groups ← pairs.attach.mapM fun ⟨(key, value), _⟩ => do
+    if key == "." then return []
+    let r ← make ctx parent key value
+    return r :: (← collect ctx r.path value)
+  return groups.flatten
+termination_by sizeOf j
+decreasing_by
+  rename_i h _
+  have smaller := List.sizeOf_lt_of_mem h
+  simp_all
+  omega
+
+def compile (ctx : Spec.Context) (j : Json) : Except Error Table :=
+  return ⟨ctx, ← collect ctx [] j⟩
+
+def Table.get? (t : Table) (path : Path) : Option Rule :=
+  t.rules.find? (fun r => r.path == path)
+
+def ancestry : Path → List Path
+  | [] => [[]]
+  | key :: parent => (key :: parent) :: ancestry parent
+
+def Table.visible (t : Table) (path : Path) : List Rule :=
+  let candidates := (ancestry path).flatMap fun p =>
+    t.rules.filter (·.parent == p) ++ (t.get? p).toList
+  -- The closest occurrence of each full key wins, preserving declaration order.
+  (candidates.foldl (fun (out : List Rule) r =>
+    if out.any (·.key == r.key) then out else r :: out) []).reverse
+
+def Table.nodeRule (t : Table) (path : Path) (name version : String) : Option Rule :=
+  let matchesVersion := fun spec => (SemVer.Range.parse spec).any (·.satisfies version)
+  (t.visible path).find? fun r =>
+    r.name == name && (matchesVersion r.selector || matchesVersion r.value)
+
+def parseRange (text : String) : Except Error SemVer.Range := do
+  let some r := SemVer.Range.parse text | throw ⟨"", "Invalid comparator: " ++ text⟩
+  return r
+
+def overlaps (requested selector : String) : Except Error Bool := do
+  return (← parseRange requested).intersects (← parseRange selector)
+
+def Rule.accepts (r : Rule) (ctx : Spec.Context) (name spec : String) : Except Error Bool := do
+  if r.name != name then return false
+  if r.selector == "*" then return true
+  let p ← (Spec.resolve ctx name spec).mapError fun e => ⟨e.code, e.message⟩
+  match p.source with
+  | .git g =>
+    let some range := g.attrs.range | return false
+    overlaps range r.selector
+  | .registry c | .alias _ c =>
+    if c.type == "tag" then return true
+    let some (req, _) := p.registryTarget? | throw ⟨"", "missing registry target"⟩
+    overlaps (SemVer.trim req.rawSpec) r.selector
+  | _ => return true
+
+def Table.edgeRule (t : Table) (path : Path) (d : Dependency) : Except Error Path := do
+  for r in t.visible path do
+    if ← r.accepts t.ctx d.name d.rawSpec then return r.path
+  return path
+
+def ordinary? (ctx : Spec.Context) (r : Rule) : Option SemVer.Range := do
+  guard (!r.value.startsWith "$")
+  let p ← (Spec.resolve ctx r.name r.value).toOption
+  let .registry c := p.source | none
+  guard (c.type != "tag")
+  SemVer.Range.parse (SemVer.trim p.request.rawSpec)
+
+def disjoint (ctx : Spec.Context) (a b : Rule) : Bool :=
+  match ordinary? ctx a, ordinary? ctx b with
+  | some x, some y => !x.intersects y
+  | _, _ => false
+
+def Table.conflictingRules (t : Table) (a b : Path) : Bool :=
+  let right := t.visible b
+  (t.visible a).any fun r =>
+    (right.find? (·.key == r.key)).any fun s => r.path != s.path && disjoint t.ctx r s
+
+def related (a b : Path) := (ancestry a).contains b || (ancestry b).contains a
+
+def Table.conflict (t : Table) (a b : Path) : Bool :=
+  !related a b && t.conflictingRules a b
+
+def common (a b : Path) : Path :=
+  ((ancestry b).find? (fun p => (ancestry a).contains p)).getD []
+
+/-- More specific contexts dominate their ancestors. Compatible siblings
+    share a common ancestor. A semantic conflict cannot be merged. -/
+def Table.specific (t : Table) (a b : Path) : Option Path :=
+  if (ancestry b).contains a then some b
+  else if (ancestry a).contains b then some a
+  else if t.conflictingRules a b then none
+  else some (common a b)
+
+end Vnpm.Graph.OverrideSet

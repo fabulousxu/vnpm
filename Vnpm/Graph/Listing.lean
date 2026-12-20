@@ -72,8 +72,7 @@ def Item.expand? (item : Item) (opts : Options) : Option (Node × Nat) :=
     let depth := if node.workspace then 0 else item.depth
     if !item.deduped && opts.expands depth then some (node, depth) else none
 
-def overridden (tree : Tree) (n : Node) : Bool :=
-  (tree.edgesIn n.location).any fun e => e.original.isSome && e.spec == n.version
+def overridden (_tree : Tree) (n : Node) : Bool := n.overridden
 
 def present (tree : Tree) (n : Node) : Item :=
   { name := n.name, pkgid := n.pkgid, node := some n

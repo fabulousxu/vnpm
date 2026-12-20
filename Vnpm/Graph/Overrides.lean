@@ -1,4 +1,4 @@
-import Vnpm.Graph.Walk
+import Vnpm.Graph.Bundle
 
 namespace Vnpm.Graph.Overrides
 
@@ -6,9 +6,7 @@ def reference (pkg : Json) (name : String) : Option String :=
   ["devDependencies", "optionalDependencies", "dependencies", "peerDependencies"].findSome?
     fun k => (((pkg.get k).get name).string?).filter (!·.isEmpty)
 
-def effective (root pkg : Json) (d : Dependency) : Except Error String := do
-  let rule := (root.get "overrides").get d.name
-  let value := rule.string?.getD (rule.text ".")
+def effective (root pkg : Json) (d : Dependency) (value : String) : Except Error String := do
   if value.isEmpty || value == "*" then return d.rawSpec
   if value.startsWith "$" then
     let name := (value.drop 1).toString
@@ -24,26 +22,100 @@ def protect (direct : Bool) (d : Dependency) (spec : String) : Except Error Depe
       " conflicts with direct dependency"⟩
   else .ok { d with original := some d.rawSpec, spec }
 
-/-- Basic root overrides. Rebind only the nodes reachable from the root.
-    Version-qualified and parent-specific selectors require ruleset propagation. -/
-def applyRoot (tree : Tree) : Except Error Tree := do
-  let some root := tree.node? "" | throw ⟨"", "missing graph root"⟩
-  let rules := (root.pkg.get "overrides").fields
-  if rules.isEmpty then return tree
-  for (name, value) in rules do
-    if name == "." then continue
-    let .ok spec := Package.Spec.parse ⟨tree.opts.root, tree.opts.home⟩ name |
-      throw ⟨"", "Override without name: " ++ name⟩
-    if spec.request.name.isNone then throw ⟨"", "Override without name: " ++ name⟩
-    if spec.request.name != some name || value.fields.any (·.1 != ".") then
-      throw ⟨"EUNSUPPORTED", "unsupported override selector: " ++ name⟩
-  let reached ← Walk.reachable tree [""]
+abbrev Paths := Map OverrideSet.Path
+
+def touches (tree : Tree) (t : OverrideSet.Table) (path : OverrideSet.Path) (target : String) :
+    Except Error Bool := do
+  for loc in ← Walk.reachable tree [target] do
+    for e in tree.edgesOut loc do
+      let p ← t.edgeRule path e.toDependency
+      if (t.get? p).any (·.name == e.name) then return true
+  return false
+
+def combine (t : OverrideSet.Table) (prior : Option OverrideSet.Path)
+    (next : OverrideSet.Path) : OverrideSet.Path :=
+  match prior with
+  | none => next
+  | some p => (t.specific p next).getD p
+
+/-- Recompute incoming scopes in inventory order. Paths may become less
+    specific when siblings meet. Reject nonconvergence explicitly. -/
+def paths (tree : Tree) (t : OverrideSet.Table) (start : OverrideSet.Path)
+    (forward : Bool) : Except Error Paths := do
+  let mut known : Paths := ({} : Paths).insert "" start
+  let links := tree.all.filter (·.isLink)
+  for _ in [:tree.nodes.size * (t.rules.length + 1) + 1] do
+    let mut changed := false
+    for n in tree.all do
+      if n.isRoot then continue
+      let mut path := none
+      for e in tree.edgesIn n.location do
+        let some scope := known[e.src]? | continue
+        path := some (combine t path (← t.edgeRule scope e.toDependency))
+      for link in links do
+        if link.target != n.location then continue
+        let some scope := known[link.location]? | continue
+        if forward || (← touches tree t scope n.location) then
+          path := some (combine t path scope)
+      if let some p := path then
+        if known[n.location]? != some p then
+          known := known.insert n.location p
+          changed := true
+    if !changed then return known
+  throw ⟨"EOVERRIDE", "Override propagation did not converge"⟩
+
+def overridden (tree : Tree) (t : OverrideSet.Table) (known : Paths) (n : Node) :
+    Except Error Bool := do
+  let some p := known[n.location]? | return false
+  if !(t.get? p).any (·.name == n.name) then return false
+  for e in tree.edgesIn n.location do
+    let some scope := known[e.src]? | continue
+    let selected ← t.edgeRule scope e.toDependency
+    if selected != scope && (t.get? selected).any (fun r => r.name == n.name && r.value == n.version) then
+      return true
+  return false
+
+def bind (tree : Tree) (t : OverrideSet.Table) (root : Json) (known : Paths)
+    (n : Node) (e : Edge) (direct : Bool) : Except Error Edge := do
+  let raw := {e.toDependency with spec := e.rawSpec, original := none}
+  let some scope := known[n.location]? | return tree.bind n raw
+  let selected ← t.edgeRule scope raw
+  let rule := (t.get? selected).filter (·.name == e.name)
+  let value := (rule.map (·.value)).getD "*"
+  let d ← protect direct raw (← effective root n.pkg raw value)
+  let selector := rule.map (·.selector)
+  let edge := {tree.bind n d with overridePath := some selected, selector}
+  let some child := edge.dest.bind tree.node? | return edge
+  let o := n.origin tree.opts tree.lock
+  let o := if rule.isSome then {o with ctx.base := t.ctx.base, resolved := ""} else o
+  let bundled := (Bundle.bundler tree child.location).any (!·.isEmpty)
+  let v := d.constrained o child.candidate selector bundled
+  let problem := d.problem n.isTop (child.parent == some n.location) (some v)
+  let conflict := !child.deps.isEmpty && known[child.location]?.any (t.conflict selected)
+  return {edge with problem := problem <|> (if conflict then some .invalid else none), errors := v.errors}
+
+def applyTable (tree : Tree) (t : OverrideSet.Table) (root : Json)
+    (start : OverrideSet.Path := []) (direct := true) (forward := false) : Except Error Tree := do
+  let known ← paths tree t start forward
   let mut nodes := tree.nodes
+  let mut outgoing := tree.outgoing
   for n in tree.all do
-    if !reached.contains n.location then continue
-    let deps ← n.deps.mapM fun d => do
-      protect n.isRoot d (← effective root.pkg n.pkg d)
-    nodes := nodes.insert n.location {n with deps}
-  return Tree.connect { tree.toIndex with nodes }
+    let edges ← (tree.edgesOut n.location).mapM fun e =>
+      bind tree t root known n e (direct && n.isRoot)
+    let marked ← overridden tree t known n
+    nodes := nodes.insert n.location {
+      n with deps := edges.map Edge.toDependency, overridePath := known[n.location]?, overridden := marked}
+    outgoing := outgoing.insert n.location edges
+  let incoming := Tree.reverseEdges tree.toIndex outgoing
+  return {tree with nodes, outgoing, incoming}
+
+def applyProject (tree : Tree) (forward : Bool) : Except Error Tree := do
+  let some root := tree.node? "" | throw ⟨"", "missing graph root"⟩
+  let rules := root.pkg.get "overrides"
+  if rules.fields.isEmpty then return tree
+  let t ← OverrideSet.compile ⟨tree.opts.root, tree.opts.home⟩ rules
+  applyTable tree t root.pkg [] true forward
+
+def applyRoot (tree : Tree) : Except Error Tree := applyProject tree false
 
 end Vnpm.Graph.Overrides

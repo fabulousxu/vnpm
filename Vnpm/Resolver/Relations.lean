@@ -30,8 +30,10 @@ def deepest? (t : Tree) (start name : String) : Option String := do
 def satisfies (t : Tree) (n : Node) (e : Edge) (detached : Option Node := none) : Bool := Id.run do
   let some src := (t.node? e.src) <|> detached.filter (·.location == e.src) | return false
   let o := src.origin t.opts t.lock
-  let o := if e.original.isSome then {o with ctx.base := t.opts.root, resolved := ""} else o
-  return (e.validate o n.candidate).valid
+  let o := if e.selector.isSome then {o with ctx.base := t.opts.root, resolved := ""} else o
+  let bundled := e.selector.isSome && t.nodes.contains n.location &&
+    (Bundle.bundler t n.location).any (!·.isEmpty)
+  return (e.constrained o n.candidate e.selector bundled).valid
 
 def sameContent (a b : Node) : Bool :=
   if a.name != b.name then false
@@ -84,7 +86,7 @@ def permits (t : Tree) (cur candidate : Node) (ignored : List String) (group : L
 def canReplace (t : Tree) (cur candidate : Node) (ignored : List String := [])
     (sameRules := true) : Except Graph.Error Bool := do
   if cur.name != candidate.name || cur.packageName != candidate.packageName then return false
-  if !sameRules && !(t.edgesOut cur.location).isEmpty then return false
+  if (!sameRules || cur.overridePath != candidate.overridePath) && !(t.edgesOut cur.location).isEmpty then return false
   let group ← gather t [cur.location] (fun e => e.dest != some cur.location && e.problem.isNone)
   return (t.edgesIn cur.location).all (permits t cur candidate ignored group)
 
@@ -103,7 +105,7 @@ def canDedupe (t : Tree) (n : Node) (prefer explicitRequest overridden := false)
   if matchesIn t other n then return true
   if !(← canReplace t n other) then return false
   let order := compareVersions other n
-  return prefer || order == some .eq || (!overridden && order == some .gt) || explicitRequest
+  return prefer || order == some .eq || (!overridden && !n.overridden && order == some .gt) || explicitRequest
 
 def peer (e : Edge) := e.kind.isPeer && e.problem.isNone
 

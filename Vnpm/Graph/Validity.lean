@@ -105,6 +105,22 @@ def Dependency.validate (dep : Dependency) (o : Origin) (c : Candidate) : Valida
   if c.name != dep.name then ⟨false, []⟩
   else Validity.accepted o c dep.spec dep.accept
 
+/-- A selective override excludes the versions matched by its selector.
+    Versions elsewhere in the original range remain eligible. Bundled
+    dependencies of installed packages keep their raw requirements. -/
+def Dependency.constrained (dep : Dependency) (o : Origin) (c : Candidate)
+    (selector : Option String) (bundled : Bool) : Validation := Id.run do
+  let some key := selector | return dep.validate o c
+  let raw := {dep with spec := dep.rawSpec}
+  if bundled then return raw.validate o c
+  let first := dep.validate o c
+  if first.valid || dep.rawSpec == dep.spec then return first
+  let original := raw.validate o c
+  let errors := first.errors ++ original.errors
+  if !original.valid then return ⟨false, errors⟩
+  let excluded := {dep with spec := key}.validate o c
+  return ⟨!excluded.valid, errors ++ excluded.errors⟩
+
 inductive Problem where
   | missing | peerLocal | invalid
   deriving DecidableEq, Repr
