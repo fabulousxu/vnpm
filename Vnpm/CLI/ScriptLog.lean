@@ -32,6 +32,14 @@ def failure (cfg : Layers) (dir shell script : String) (status : UInt32) : Resul
     stderr := line cfg "error" "code" (toString status) true ++ line cfg "error" "path" dir ++
       line cfg "error" "" summary ++ line cfg "error" "command" detail ++ footer }
 
+def signalFailure (cfg : Layers) (dir shell script sig : String) : Result :=
+  let command := shell ++ " -c " ++ redact script
+  let summary := "command failed"
+  let out := if cfg.flag "json" then jsonError "" summary (sig ++ "\n" ++ command) else ""
+  let log := line cfg "error"
+  let err := log "path" dir ++ log "" summary ++ log "signal" sig ++ log "command" command ++ exitLog cfg
+  {exitCode := 1, stdout := out, stderr := err}
+
 def missing (cfg : Layers) (dir shell : String) : Result :=
   let summary := "spawn " ++ shell ++ " ENOENT"
   let detail := "This is related to npm not being able to find a file."

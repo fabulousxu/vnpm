@@ -55,6 +55,10 @@ def failure (cfg : Layers) (item : Target) (pkg : Json) (name : String) (last : 
     let pre := ScriptLog.line cfg "error" "code" (toString code) true ++ line "path" dir
     let msg := logLines cfg "error" "command failed" ++ line "command" (shell ++ " -c " ++ redact cmd)
     return {exitCode := code, stderr := member pre msg}
+  | .signal dir shell cmd sig =>
+    let msg := logLines cfg "error" "command failed" ++ line "signal" sig ++
+      line "command" (shell ++ " -c " ++ redact cmd)
+    return {exitCode := 1, stderr := member (line "path" dir) msg}
   | .missing dir shell =>
     let pre := line "code" "ENOENT" ++ line "syscall" ("spawn " ++ shell) ++ line "path" dir ++
       ScriptLog.line cfg "error" "errno" "-2" true

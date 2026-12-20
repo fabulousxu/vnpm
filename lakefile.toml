@@ -2,12 +2,19 @@ name = "vnpm"
 version = "0.1.0"
 defaultTargets = ["Vnpm", "vnpm"]
 testDriver = "vnpmTests"
+moreLinkArgs = ["-iwithsysroot", "/include/clang", "-idirafter", "/usr/include", "-idirafter", "/usr/include/x86_64-linux-gnu", "-idirafter", "/usr/include/aarch64-linux-gnu"]
+
+[[input_file]]
+name = "posixProcess"
+path = "native/process.c"
+text = true
 
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
+moreLinkObjs = ["posixProcess"]
 
 [[lean_exe]]
 name = "vnpm"

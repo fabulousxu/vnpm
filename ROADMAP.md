@@ -186,7 +186,7 @@
 - [x] P3/P7 version 与模板 init 默认工作区同步。
 - [x] P8 run、test、start、stop、restart 与脚本列表。
 - [x] P2/P8 devEngines 约束与命令前检查。
-- [ ] P8 POSIX 退出信号与转发。
+- [x] P8 POSIX 退出信号与转发。
 - [ ] P8 安装脚本授权、install-scripts、依赖与根生命周期。
 - [ ] P8 exec、npx 与外部初始化器。
 - [x] P3 `version` 只读列表和 `--versions`。
@@ -858,3 +858,9 @@
 - [约束](Vnpm/Package/DevEngines.lean)按清单顺序检查 runtime、packageManager、cpu、os 与 libc。支持单项或多个候选、版本范围与字面版本。候选中的格式错误会直接中止，全部不匹配时用最后一项的 onFail，download 按错误处理。[证明](Vnpm/Proofs/DevEngines.lean)给出全部候选失败才报告、最后策略生效、阻止执行的充要条件和警告集合。
 - [分发](Vnpm/CLI/Dispatch.lean)在工作区支持检查后、未知配置报错前调用[运行时](Vnpm/Runtime/DevEngines.lean)，从项目根清单取约束。全局模式与用法输出跳过。test 等嵌套进入 run 的命令会再次检查，按原版保留两次警告。当前系统信息取自 Node、libuv、系统 ldd 文件与 getconf。未覆盖 Linux 以外平台及某些缺少这些工具的发行版。
 - [263 个命令对照](scripts/check_dev_engines.py)检查缺少字段、错误优先级、候选、警告顺序、强制模式、空列表、颜色、全局模式和工作区。使用临时安装项目和写标记的受控脚本，检查拒绝后的清单、标记与安装目录。
+
+### P8 前台子进程
+
+- [Lean 接口](Vnpm/Runtime/Posix.lean)检查 NUL、环境键并将子进程自己的 PATH 候选交给 [Linux 进程接口](native/process.c)。使用 fork、execve、错误管道和 waitid / waitpid，转发 SIGINT、SIGTERM 到单个前台子进程，收割之前等候并发处理器退出。只在子进程修改 cwd 和环境。对自行收到致命信号的脚本，CLI 将信号重新发送给自己，SIGPIPE 按 Node 的忽略行为报告命令失败。
+- [证明](Vnpm/Proofs/Process.lean)检查状态编码的退出、信号和启动失败区间，区分信号和 128 加信号的主动退出，验证带路径的可执行名绕过 PATH。C、libc、内核与实际信号投递属于可信 I/O，未作为 Lean 证明依据。当前只支持一个前台子进程，依赖 Linux、glibc 开发头文件、Lean 自带 Clang。Windows、Node 特有的 SIGUSR1 调试行为、无解释器标记的自定义 shell 和部分启动失败诊断尚未对齐。
+- [本地测试](Tests/Process.lean)验证参数截断拒绝、目录、环境、权限与查找。[差分](scripts/check_signals.py)比较 70 个主动退出与信号结果和 12 个就绪后直接发给 CLI 的信号，包含脚本捕获、返回值、标记文件及后置事件。

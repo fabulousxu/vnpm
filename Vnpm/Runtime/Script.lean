@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Posix
 import Vnpm.Runtime.Node
 import Vnpm.Lifecycle.Shell
 import Vnpm.CLI.ScriptLog
@@ -48,11 +49,13 @@ inductive Failure where
   | internal (error : Result)
   | missing (dir shell : String)
   | status (dir shell command : String) (code : UInt32)
+  | signal (dir shell command sig : String)
 
 def Failure.result (cfg : Layers) : Failure → Result
   | .internal r => r
   | .missing dir shell => ScriptLog.missing cfg dir shell
   | .status dir shell cmd code => ScriptLog.failure cfg dir shell cmd code
+  | .signal dir shell cmd sig => ScriptLog.signalFailure cfg dir shell cmd sig
 
 def shellName (cfg : Layers) :=
   let shell := cfg.string "script-shell"
@@ -67,16 +70,17 @@ def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
   if shell.contains '\x00' || command.contains '\x00' ||
       env.any (fun (k,v) => k.contains '\x00' || k.contains '=' || v.contains '\x00') then
     return .error (.internal (commandError cfg "" "Invalid script or environment variable"))
-  let args : IO.Process.SpawnArgs := {
-    cmd := shell, args := #["-c", command],
-    cwd := some inv.dir, inheritEnv := false, env := (env.map fun (k,v) => (k, some v)).toArray }
-  match ← (IO.Process.spawn args).toBaseIO with
-  | .error (.noFileOrDirectory ..) => return .error (.missing inv.dir shell)
-  | .error err => return .error (.internal (commandError cfg "" err.toString))
-  | .ok child =>
-    let code ← child.wait
-    if code == 0 then return .ok ()
-    return .error (.status inv.dir shell inv.command code)
+  match ← Posix.run inv.dir shell ["-c",command] env with
+  | .exited 0 => return .ok ()
+  | .exited code => return .error (.status inv.dir shell inv.command code.toUInt32)
+  | .failed 2 => return .error (.missing inv.dir shell)
+  | .failed errno => return .error (.internal (commandError cfg "ESPAWN" s!"spawn {shell}: errno {errno}"))
+  | .signaled number =>
+    -- Node ignores SIGPIPE, so the CLI handles this rejection as an
+    -- ordinary signal error. Fatal signals must survive to the caller.
+    if number != 13 then Posix.propagate number
+    let label := if number == 13 then "SIGPIPE" else "signal " ++ toString number
+    return .error (.signal inv.dir shell inv.command label)
 
 /-- Lifecycle commands inherit the terminal. Flush notices before starting
     the process so child diagnostics and CLI messages retain their order. -/
