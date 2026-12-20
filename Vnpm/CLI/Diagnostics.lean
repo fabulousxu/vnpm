@@ -1,6 +1,7 @@
 import Vnpm.Runtime.Config
 import Vnpm.Data.Json
 import Vnpm.CLI.Usage
+import Vnpm.Config.Auth
 
 namespace Vnpm.CLI
 
@@ -99,8 +100,10 @@ def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Opti
     such as get validate file and environment values before dispatching. -/
 def validateCommand (cfg : Layers) (doc : CommandDoc) : Except Result Layers := do
   if doc.skipConfigValidation then return cfg
-  if (url? (cfg.string "registry")).isNone then
+  let some scope := Auth.scope? (cfg.string "registry") |
     throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
+  let issues := Auth.problems cfg scope
+  if !issues.isEmpty then throw (commandError cfg "ERR_INVALID_AUTH" (Auth.invalidMessage issues))
   let mut cfg := cfg
   for src in [Source.global, .user, .project, .env] do
     let layer := cfg.atSource src

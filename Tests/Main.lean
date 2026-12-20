@@ -11,6 +11,7 @@ import Tests.Completion
 import Tests.Workspaces
 import Tests.ConfigRead
 import Tests.Edit
+import Tests.Auth
 
 open Vnpm.CLI
 
@@ -73,3 +74,4 @@ def main : IO Unit := do
   Tests.Workspaces.run
   Tests.ConfigRead.run
   Tests.Edit.run
+  Tests.Auth.run

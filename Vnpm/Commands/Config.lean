@@ -112,6 +112,18 @@ def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
       | .ok () => pure ({} : Result)
   return { result with stderr := messages ++ result.stderr }
 
+def fix (cfg : Layers) : IO Result := do
+  let some scope := Auth.scope? (cfg.string "registry") |
+    return commandError cfg "ERR_INVALID_URL" "Invalid URL"
+  let issues := Auth.problems cfg scope
+  if issues.isEmpty then return {}
+  let selected := Auth.selected cfg issues
+  for change in Auth.repair cfg selected do
+    let layer := cfg.atSource change.location.source
+    let save := saveConfig layer change.location (Ini.encode change.doc)
+    if let .error err ← save.toBaseIO then return commandError cfg "" err.toString
+  return .output (Auth.summary selected)
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   let actions := if ["get", "set"].contains doc.name then doc.name :: args else args
@@ -122,10 +134,8 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | ["set"] | ["delete"] | ["del"] | ["rm"] => return usageError cfg doc
   | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))
   | "delete" :: keys | "del" :: keys | "rm" :: keys => mutate loaded (.delete keys)
-  | action :: _ =>
-    if ["fix", "edit"].contains action then
-      return .failure s!"vnpm: config {action} is not implemented"
-    return usageError cfg doc
-  | [] => return usageError cfg doc
+  | "fix" :: _ => fix cfg
+  | "edit" :: _ => return .failure "vnpm: config edit is not implemented"
+  | _ => return usageError cfg doc
 
 end Vnpm.ConfigCommand

@@ -14,3 +14,4 @@ import Vnpm.Proofs.Completion
 import Vnpm.Proofs.Workspaces
 import Vnpm.Proofs.Display
 import Vnpm.Proofs.Edit
+import Vnpm.Proofs.Auth

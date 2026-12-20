@@ -104,3 +104,35 @@ def write_cases():
              links={"home/.npmrc": "target"}),
     ])
     return cases
+
+
+def auth_cases():
+    # test/lib/commands/config.js "repairs all configs by default" and "repairs
+    # only the config specified by --location if asked".
+    files = {"prefix/npmrc": "_authtoken=notatoken\n_authToken=afaketoken",
+             "home/.npmrc": "_authtoken=notatoken\n_auth=beef",
+             "project/.npmrc": "email=user@example.test\nusername=ignored\n"}
+    cases = [Case("config fix"), Case("config fix", files={"home/.npmrc": "# keep me\ntag=next\n"})]
+    cases.extend(Case(args, files=files) for args in [
+        "config fix", "config fix --location=user", "config fix --location=project",
+        "config fix --location=global", "config fix -g", "config fix --json", "root",
+        "root --json", "root -h", "get registry", "config get registry", "config get _auth",
+        "--version", "root --registry=https://user:dummy@EXAMPLE:443/a/b?ref=x",
+    ])
+    for text in [
+            "_authtoken=dummy\n-authtoken=also-dummy\n", "_auth=abc\n", "_authToken=dummy\n",
+            "username=alice\n_password=fake\n", "username=bob\n", "_password=missing\n",
+            "email=alice@example.test\n", "certfile=a\nkeyfile=b\n", "keyfile=b\n", "certfile=a\n",
+            "_auth=abc\n//registry.npmjs.org/:_auth=keep\n",
+            "_authToken=${FAKE_TEST_VARIABLE}\n", "registry=https://EXAMPLE.ORG:443/r/\n_auth=abc\n",
+            "registry=http://localhost:8080/releases/test\n_authToken=abc\n",
+            "registry=invalid\nusername=alice\n", "//registry.example/:_authToken=abc\n"]:
+        for cmd in ["config fix", "prefix --json"]:
+            cases.append(Case(cmd, files={"home/.npmrc": text},
+                              env={"FAKE_TEST_VARIABLE": "dummy-unexpanded"}))
+    for files in [
+            {"home/.npmrc": "_auth=a\n", "prefix/npmrc": "_auth=b\n"},
+            {"home/.npmrc": "_auth=a\n", "project/.npmrc": "//registry.npmjs.org/:_auth=b\n"},
+            {"home/.npmrc": "username=alice\n", "prefix/npmrc": "_password=fake\n"}]:
+        cases.extend(Case(args, files=files) for args in ["config fix", "config fix --location=project"])
+    return cases
