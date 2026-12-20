@@ -18,6 +18,17 @@ structure Target where
   workspace : Option String := none
   deriving BEq, Repr
 
+def workspaceFailure (cfg : Layers) (err : WorkspaceError) : IO Result := do
+  match err with
+  | .noneFound msg | .io msg => return (commandError cfg "" msg)
+  | .config msg =>
+    let code := if msg == "pattern.match is not a function" then "" else "EWORKSPACESCONFIG"
+    return (commandError cfg code msg)
+  | .duplicate msg => return (commandError cfg "EDUPLICATEWORKSPACE" msg)
+  | .invalidManifest dir reason =>
+    if let .error err ← readDocument cfg dir then return err
+    return (commandError cfg "EJSONPARSE" reason)
+
 def targets (loaded : Loaded) (ignoreImplicit := false) (arborist := false) :
     IO (Except Result (List Target)) := do
   let cfg := loaded.config
@@ -29,15 +40,6 @@ def targets (loaded : Loaded) (ignoreImplicit := false) (arborist := false) :
   let request := selection cfg root loaded.ctx.cwd arborist
   match ← selectMembers request pkg with
   | .ok members => return .ok (members.map fun m => ⟨m.path, some m.name⟩)
-  | .error err =>
-    match err with
-    | .noneFound msg | .io msg => return .error (commandError cfg "" msg)
-    | .config msg =>
-      let code := if msg == "pattern.match is not a function" then "" else "EWORKSPACESCONFIG"
-      return .error (commandError cfg code msg)
-    | .duplicate msg => return .error (commandError cfg "EDUPLICATEWORKSPACE" msg)
-    | .invalidManifest dir reason =>
-      if let .error err ← readDocument cfg dir then return .error err
-      return .error (commandError cfg "EJSONPARSE" reason)
+  | .error err => return .error (← workspaceFailure cfg err)
 
 end Vnpm.Runtime

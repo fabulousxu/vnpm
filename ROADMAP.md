@@ -102,6 +102,7 @@
 - [x] P3/P4 共享同步和文件清单规范化步骤。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 非交互 `init -y` 和 `init --force`。
+- [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -292,3 +293,8 @@
 - [默认模板](Vnpm/Package/Init/Template.lean) 和 [元数据处理](Vnpm/Package/Init/Metadata.lean) 支持 `init -y` 和 `--force`。从[本地目录](Vnpm/Runtime/PackageFacts.lean) 推断入口、bin、测试工具、README、Git origin、类型声明与 gyp 脚本。只生成脚本内容。新文件通过检查后暂存并重命名，已有文件保留格式并在写前核对原内容。预览独立按两空格缩进。
 - [证明](Vnpm/Proofs/Init.lean) 保证私有标志应用时保留已有值，缺失时区分默认值与显式配置，存在 `index.js` 时优先选它，已有安装钩子或禁用 gyp 时不生成默认构建命令。
 - [139 组进程差分](scripts/check_init.py) 对照上游 `classic npm init -y`、`init-private` 等路径，覆盖新文件、原有字段、环境与项目配置、错误、权限、链接和不同目录布局。尚未支持交互、自定义 JS 模板、工作区和外部初始化器。目录 bin 枚举不递归跟随链接，不通过 README 链接取描述。极端目录顺序、无权限、复杂作者与 URL 仍需扩展。
+
+### P3 工作区初始化
+
+- [工作区计划](Vnpm/Package/Init/Workspace.lean) 先检查严格模式下的[项目脚本配置冲突](Vnpm/Lifecycle/Policy.lean)，再按输入顺序运行模板。传入 `--no-workspaces-update` 时可以创建嵌套目录、先初始化根、复用已有 glob 或添加相对路径。跟上游一样，前面已写入的清单不会因后续成员失败而回滚。
+- [定理](Vnpm/Proofs/InitWorkspace.lean) 给出策略拒绝的充要条件、模板目录顺序与更新模式约束、已有路径覆盖条件、成功追加后保留原工作区列表为前缀。[50 组差分](scripts/check_init.py) 包括缺根、成员错误、重复路径、模式冲突和严格模式拒绝后的文件快照。P7 实现同步安装前，需更新依赖树的模板计划在写入前报告未支持。

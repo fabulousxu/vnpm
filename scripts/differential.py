@@ -12,7 +12,7 @@ from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
 from check_normalize import check_normalize
-from check_init import init_cases
+from check_init import init_cases, workspace_init_cases
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
 from check_git import check_git
@@ -134,6 +134,7 @@ def main():
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
+        check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)

@@ -94,3 +94,42 @@ def init_cases():
         Case("init -y", cwd="project/pkg", files={"project/pkg/package.json": '{}',
                                                "project/pkg/lib/index.js": '', "project/pkg/README": '# hi'})]
     return cases
+
+
+def workspace_init_cases():
+    # test/lib/commands/init.js 'workspaces' and 'workspace init rejects invalid strict policy'.
+    cases = []
+    def ws(flags, root="{}", extra=None, cwd="project"):
+        files = {"project/package.json": root} if root is not None else {}
+        files.update({"project/" + name: data for name, data in (extra or {}).items()})
+        cases.append(Case("init -y --no-workspaces-update " + flags, cwd=cwd, files=files))
+
+    for flags in ["-w a", "-w packages/a -w packages/b", "-w a --init-private",
+                  "-w a --no-init-private", "-w a --json", "-w a --include-workspace-root",
+                  "-w .", "-w a -w a", "-w 'dir with spaces' --scope=org", "--workspaces",
+                  "--workspaces --include-workspace-root", "-w a --strict-allow-scripts --allow-scripts=x"]:
+        ws(flags)
+    for root in [None, "{", '{"name":"root","workspaces":[]}', '{"name":"root","workspaces":false}',
+                 '{"name":"root","workspaces":["packages/*"]}', '{"workspaces":{"packages":["pkgs/*"]}}',
+                 '{"workspaces":42}', '{"workspaces":[false]}',
+                 '{"name":"r","dependencies":{"z":"1","a":"2"},"tag":false}',
+                 '{\r\n\t"name":"root"\r\n}\r\n']:
+        ws("-w packages/a", root)
+        ws("-w packages/a --json --include-workspace-root", root)
+    for child in ['{"name":"already","version":"2.3.4"}', "{", '{"name":".bad"}']:
+        ws("-w packages/a", '{"name":"parent","workspaces":["packages/*"]}',
+           {"packages/a/package.json": child})
+        ws("-w a -w b", "{}", {"b/package.json": child})
+    ws("-w packages/a", '{"name":"r","workspaces":["packages/*","!packages/a"]}')
+    ws("-w packages/a", '{"workspaces":{"packages":["packages/*"]}}')
+    ws("-w packages/a", '{"name":"r","workspaces":["packages/*"]}',
+       {"packages/b/package.json": '{"name":"a"}'})
+    ws("", '{"name":"r","workspaces":["packages/*"]}', {"packages/a/package.json": '{"name":"a"}'},
+       cwd="project/packages/a")
+    for extra in ["", " --include-workspace-root", " --json", " --json --include-workspace-root"]:
+        root = '{"name":"root","version":"1.0.0"}'
+        cmd = "init -y -w packages/a --strict-allow-scripts" + extra
+        cases.append(Case(cmd + " --allow-scripts=native", files={"project/package.json": root}))
+        cases.append(Case(cmd, files={"project/package.json": root},
+                          env={"npm_config_allow_scripts": "a,b"}))
+    return cases

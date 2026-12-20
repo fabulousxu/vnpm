@@ -22,5 +22,16 @@ def run : IO Unit := do
   let .error _ := finish fs (draft.set "name" (.str ".invalid")) false |
     throw (IO.userError "invalid name accepted for init")
   IO.println "Classic init template, privacy and invalid manifest tests passed."
+  let filters := ["one", "pkgs/two"]
+  let cfg := Config.Layers.set {} .cli { bindings := [("allow-scripts", .text " a, b "),
+    ("strict-allow-scripts", .flag true), ("workspaces-update", .flag true)] }
+  unless Lifecycle.Policy.entriesAt cfg .cli == ["a", "b"] &&
+      workspacePlan cfg "/app" filters == .forbidden &&
+      workspacePlan {} "/app" filters == .templates false ["/app/one", "/app/pkgs/two"] do
+    throw (IO.userError "workspace init preflight failed")
+  let .ok registered := addWorkspace pkg "lib\\child" | throw (IO.userError "workspace registration")
+  unless registered.get "workspaces" == .arr [.str "lib/child"] &&
+      registered.text "name" == pkg.text "name" do throw (IO.userError "workspace append")
+  IO.println "Workspace template ordering and policy preflight passed."
 
 end Tests.Init

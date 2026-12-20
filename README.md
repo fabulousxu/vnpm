@@ -17,6 +17,7 @@ python3 scripts/differential.py
 ```
 
 - `lake build` 构建库、证明和 `.lake/build/bin/vnpm`。`lake test` 检查定理的公理依赖并运行命令名及参数回归。
+- `vnpm init -y` 创建或更新当前目录的清单。用 `vnpm init -y -w packages/example --no-workspaces-update` 创建工作区，必要时可加 `--include-workspace-root`。暂不执行安装和外部初始化器。
 - `vnpm --version` 和 `vnpm -v` 输出兼容基线 `12.2.3`。项目自身版本见 [lakefile.toml](lakefile.toml)。`--versions` 和无参数的 `version` 列出所选工作区、根包、npm 与本机 Node 组件版本。支持写入版本、读取本地 Git 标签与提交。默认执行项目的版本钩子，请仅在可信项目中使用，可传 `--ignore-scripts` 禁用。在 Git 仓库中默认可能提交并打标签，可传 `--no-git-tag-version` 禁用。工作区写入暂需 `--no-workspaces-update`。
 - [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本将归档解到临时目录，重建本地 workspace 链接，离线比较命令名、参数扫描、版本开关、快速帮助、文档搜索、配置和路径命令。无需在参考仓库安装依赖。
 

@@ -34,3 +34,4 @@ import Vnpm.Proofs.RegistrySpec
 import Vnpm.Proofs.Spec
 import Vnpm.Proofs.Normalize
 import Vnpm.Proofs.Init
+import Vnpm.Proofs.InitWorkspace
