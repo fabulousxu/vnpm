@@ -88,6 +88,7 @@ import Vnpm.Proofs.Spec
 import Vnpm.Proofs.Normalize
 import Vnpm.Proofs.Init
 import Vnpm.Proofs.InitWorkspace
+import Vnpm.Proofs.WorkspaceUpdate
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile

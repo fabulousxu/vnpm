@@ -183,7 +183,11 @@
 - [x] P7 linked 差异、安装、隐藏锁和过期目录清理。
 - [x] P7 从归档接入捆绑子包、重算差异与重建 bin。
 - [x] P7 验证物理安装计划的目标状态（互不重叠的替换单元）。
-- [ ] P3/P7 version 默认工作区同步。
+- [x] P3/P7 version 与模板 init 默认工作区同步。
+- [ ] P8 run、test、start、stop、restart 与脚本列表。
+- [ ] P8 POSIX 退出信号与转发。
+- [ ] P8 安装脚本授权、install-scripts、依赖与根生命周期。
+- [ ] P8 exec、npx 与外部初始化器。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -328,7 +332,7 @@
 ### P3 版本写入
 
 - [选择并保存新版本](Vnpm/Package/Bump.lean)，兼容显式版本、预发布、允许相同版本、标签前缀、未知字段和换行。按上游更新已有的 `package-lock.json`，锁读取或写入失败不阻止清单更新，不改 `npm-shrinkwrap.json`。工作区逐个处理，后续失败不会回滚前序写入。
-- [证明](Vnpm/Proofs/Bump.lean) 覆盖禁止相同时的结果、设置版本、移除顶层 `_id`、保留其他字段、同步已有锁根条目及保留其他锁成员。[94 组进程对照](scripts/check_version.py) 在临时目录禁用 Git 和脚本，覆盖错误、原始输出与文件内容。默认工作区同步依赖 P7 的 reify，遇到该路径提前报错。
+- [证明](Vnpm/Proofs/Bump.lean) 覆盖禁止相同时的结果、设置版本、移除顶层 `_id`、保留其他字段、同步已有锁根条目及保留其他锁成员。[94 组进程对照](scripts/check_version.py) 在临时目录禁用 Git 和脚本，覆盖错误、原始输出与文件内容。默认工作区同步见 P3/P7 的工作区更新。
 
 ### P3 本地 Git 与版本标签
 
@@ -378,7 +382,7 @@
 ### P3 工作区初始化
 
 - [工作区计划](Vnpm/Package/Init/Workspace.lean) 先检查严格模式下的[项目脚本配置冲突](Vnpm/Lifecycle/Policy.lean)，再按输入顺序运行模板。传入 `--no-workspaces-update` 时可以创建嵌套目录、先初始化根、复用已有 glob 或添加相对路径。跟上游一样，前面已写入的清单不会因后续成员失败而回滚。
-- [定理](Vnpm/Proofs/InitWorkspace.lean) 给出策略拒绝的充要条件、模板目录顺序与更新模式约束、已有路径覆盖条件、成功追加后保留原工作区列表为前缀。[50 组差分](scripts/check_init.py) 包括缺根、成员错误、重复路径、模式冲突和严格模式拒绝后的文件快照。P7 实现同步安装前，需更新依赖树的模板计划在写入前报告未支持。
+- [定理](Vnpm/Proofs/InitWorkspace.lean) 给出策略拒绝的充要条件、模板目录顺序与更新模式约束、已有路径覆盖条件、成功追加后保留原工作区列表为前缀。[50 组差分](scripts/check_init.py) 包括缺根、成员错误、重复路径、模式冲突和严格模式拒绝后的文件快照。模板执行后更新依赖树的用例见 P3/P7 的工作区更新。
 
 ### P3 交互初始化
 
@@ -836,3 +840,8 @@
 - [任务分配](Vnpm/Install/Assign.lean)核对实际安装动作、预备包和目标路径。工作区链接和已解包的目录通过同一接口交付。[运行时](Vnpm/Runtime/Transaction.lean)观察目标后预留备份，依次执行[替换计划](Vnpm/Install/Replacement.lean)中的移动。旧目录先退到备份，再发布新内容。
 - [批量证明](Vnpm/Proofs/Replacement.lean)要求所有源就绪、按目标是否存在分配空闲备份，所有参与位置两两不同。在这些前提下任意长度的替换序列都能成功，旧内容移入备份，预备位置清空，序列外位置不变，按日志撤销能恢复原状态。[任务定理](Vnpm/Proofs/Assign.lean)进一步给出删除目标为空、新包恰为暂存值、实际目标等于所求节点位置。目录视为单个不透明值，要求位置代表互不覆盖的子树。父子嵌套替换需分批使用结论。证明范围不含父目录创建、保留子树的拆分和合并、临时包的内容正确性、并发操作或 POSIX 实现。
 - [临时目录测试](Tests/Replacement.lean)比较混合添加、替换、删除及删除缺失项所产生的 4 次实际移动与计划，逐位置对照文件内容，在 5 个前缀处注入故障并验证恢复。另检查缺少预备包、删除误传预备包和变更目标不一致均会拒绝。
+
+### P3/P7 工作区更新
+
+- [version](Vnpm/Commands/Version.lean)按选择顺序逐包修改，全部成功后才触发更新。[init](Vnpm/Commands/Init.lean)按模板路径注册，随后从规范化清单读取有名称的成员。两者在写入前检查严格模式下的脚本策略冲突。[更新计划](Vnpm/Install/WorkspaceUpdate.lean)只将名称传入 update，后续[安装](Vnpm/Runtime/WorkspaceUpdate.lean)仍会补齐其他成员链接。默认不改依赖范围，显式 save 生效，可写根锁与隐藏锁。--dry-run 仅预演后续安装，前面的版本或模板写入仍发生。与原版一致，安装失败不会撤销已经完成的逐包写入。
+- [定理](Vnpm/Proofs/WorkspaceUpdate.lean)给出严格策略拒绝、禁用同步和空成员跳过的充要条件，并验证更新名单、无额外增删、全树比较和显式保存来源。[模板证明](Vnpm/Proofs/InitWorkspace.lean)约束待同步目录、根标志和授权前提。[差分](scripts/check_workspace_update.py)对照 246 个临时项目、36 个回环注册表用例与 24 个连续操作步骤。覆盖隐式选择、作用域、预发布、已有锁、依赖交叉、版本钩子、错误、linked 与重复 ci。项目内安装脚本及策略内容的处理接入 P8，外部初始化器还需 exec。

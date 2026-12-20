@@ -51,7 +51,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "link" => LinkCommand.run loaded doc args
   | "patch" => PatchCommand.run loaded doc args
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args
-  | "init" => InitCommand.run loaded args
+  | "init" => InitCommand.run loaded doc args
   | "explain" => ExplainCommand.run loaded doc args
   | "query" => QueryCommand.run loaded doc args
   | "cache" => CacheCommand.run loaded doc args

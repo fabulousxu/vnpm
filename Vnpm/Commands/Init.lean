@@ -1,3 +1,4 @@
+import Vnpm.Runtime.WorkspaceUpdate
 import Vnpm.Package.Init.Workspace
 import Vnpm.Package.Init.Create
 import Vnpm.Runtime.PackageFacts
@@ -88,38 +89,40 @@ private def register (cfg : Layers) (root : String) (original : Json) (dir : Str
 private def afterOutput (output : String) (result : Result) : Result :=
   { result with stdout := output ++ result.stdout }
 
-def workspaces (loaded : Loaded) : IO Result := do
+def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   let cfg := loaded.config
   let root := loaded.paths.localPrefix
   let filters := (cfg.values "workspace").map Value.render
-  match Init.workspacePlan cfg root filters with
-  | .forbidden => return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
-  | .needsReify => return .failure "vnpm: workspace reification after init is not implemented"
-  | .templates includeRoot dirs =>
-    let mut output := ""
-    if includeRoot then
-      let result ← initOne cfg loaded.ctx.cwd
-      if result.exitCode != 0 then return result
-      output := result.stdout
-    let pkg ← match ← readDocument cfg root with
-      | .error err =>
-        let warn := if err.exitCode == 254 then
-            logLines cfg "warn" "init Missing package.json. Try with `--include-workspace-root`."
-          else ""
-        return afterOutput output { err with stderr := warn ++ err.stderr }
-      | .ok doc => pure doc.content
-    for dir in dirs do
-      try
-        IO.FS.createDirAll dir
-        let result ← initOne cfg dir
-        if result.exitCode != 0 then return afterOutput output result
-        output := output ++ result.stdout
-        let registered ← register cfg root pkg dir
-        if registered.exitCode != 0 then return afterOutput output registered
-      catch e => return afterOutput output (commandError cfg "" e.toString)
-    return { stdout := output }
+  let (includeRoot, dirs, reify) ← match Init.workspacePlan cfg root filters with
+    | .forbidden => return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
+    | .needsReify root paths => pure (root, paths, true)
+    | .templates root paths => pure (root, paths, false)
+  let mut output := ""
+  if includeRoot then
+    let result ← initOne cfg loaded.ctx.cwd
+    if result.exitCode != 0 then return result
+    output := result.stdout
+  let pkg ← match ← readDocument cfg root with
+    | .error err =>
+      let warn := if err.exitCode == 254 then
+          logLines cfg "warn" "init Missing package.json. Try with `--include-workspace-root`."
+        else ""
+      return afterOutput output { err with stderr := warn ++ err.stderr }
+    | .ok doc => pure doc.content
+  for dir in dirs do
+    try
+      IO.FS.createDirAll dir
+      let result ← initOne cfg dir
+      if result.exitCode != 0 then return afterOutput output result
+      output := output ++ result.stdout
+      let registered ← register cfg root pkg dir
+      if registered.exitCode != 0 then return afterOutput output registered
+    catch e => return afterOutput output (commandError cfg "" e.toString)
+  if !reify then return {stdout := output}
+  Script.standard output
+  WorkspaceUpdate.run loaded doc (← WorkspaceUpdate.names dirs)
 
-def run (loaded : Loaded) (args : List String) : IO Result := do
+def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if let name :: rest := args then
     let privacy := (cfg.find "init-private").bind fun (src, value) =>
@@ -128,7 +131,7 @@ def run (loaded : Loaded) (args : List String) : IO Result := do
     | .error err => return commandError cfg err.code err.message
     | .ok _ => return .failure "vnpm: external initializers are not implemented"
   if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
-  if Workspaces.requested cfg then return ← workspaces loaded
+  if Workspaces.requested cfg then return ← workspaces loaded doc
   initOne cfg loaded.ctx.cwd
 
 end Vnpm.InitCommand

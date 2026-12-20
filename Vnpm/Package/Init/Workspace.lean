@@ -8,13 +8,14 @@ open Config Workspaces Lifecycle
 
 inductive WorkspacePlan where
   | forbidden
-  | needsReify
+  | needsReify (root : Bool) (paths : List String)
   | templates (root : Bool) (paths : List String)
   deriving Repr, BEq
 
 def workspacePlan (cfg : Layers) (root : String) (filters : List String) : WorkspacePlan :=
   if Policy.checkWorkspace cfg filters && Policy.projectConflict cfg then .forbidden
-  else if cfg.flag "workspaces-update" && !filters.isEmpty then .needsReify
+  else if cfg.flag "workspaces-update" && !filters.isEmpty then
+    .needsReify (cfg.flag "include-workspace-root") (filters.map (Path.absolute root))
   else .templates (cfg.flag "include-workspace-root") (filters.map (Path.absolute root))
 
 def addWorkspace (pkg : Json) (relative : String) : Except Query.Error Json := do

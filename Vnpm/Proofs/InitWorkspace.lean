@@ -26,6 +26,16 @@ theorem workspacePlan_paths {cfg : Layers} {root : String} {filters dirs : List 
       simp_all
       grind
 
+theorem workspacePlan_update (cfg : Layers) (root : String) (filters dirs : List String) (includeRoot : Bool) :
+    workspacePlan cfg root filters = .needsReify includeRoot dirs ↔
+    ¬(Policy.checkWorkspace cfg filters ∧ Policy.projectConflict cfg) ∧
+      cfg.flag "workspaces-update" ∧ filters ≠ [] ∧
+      includeRoot = cfg.flag "include-workspace-root" ∧ dirs = filters.map (Path.absolute root) := by
+  unfold workspacePlan
+  split
+  · simp_all
+  · split <;> simp_all <;> grind
+
 theorem covered_iff (members : List Member) (dir : String) :
     covered members dir ↔ ∃ m ∈ members, m.path = dir := by
   simp [covered]

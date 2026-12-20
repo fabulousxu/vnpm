@@ -44,6 +44,19 @@ def hostLibc (platform : String) : IO String := do
     if res.exitCode == 0 && res.stdout.startsWith "glibc " then return "glibc"
   return "musl"
 
+def context (loaded : Loaded) (doc : CommandDoc) (change : Requests.Change)
+    (config : IdealInput.Options) (start : Nat) (invalidRemoval : Option String) (save : Bool) :
+    IO (Except Result Context) := do
+  let cmd := doc.path
+  let cfg := loaded.config
+  let client ← match ← HttpClient.client loaded cmd with
+    | .error e => return .error (commandError cfg e.code e.message)
+    | .ok cl => pure cl
+  let session ← Manifests.start client
+  let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
+  let settings := {s with save}
+  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
+
 def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Except Result Context) := do
   let start ← IO.monoMsNow
   let cmd := doc.path
@@ -77,13 +90,8 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
           | .error e => return .error (graphError cfg cmd config.graph.root e)
       pure {c with update := Install.Command.duplicates t}
     else pure c
-  let client ← match ← HttpClient.client loaded cmd with
-    | .error e => return .error (commandError cfg e.code e.message)
-    | .ok cl => pure cl
-  let session ← Manifests.start client
-  let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
-  let settings := if Install.Command.dedupe cmd then {s with save := false} else s
-  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
+  context loaded doc change config start invalidRemoval
+    (!Install.Command.dedupe cmd && Install.save cfg cmd)
 
 def missingBins (actual ideal : Tree) : IO Locations := do
   let mut missing : Locations := {}

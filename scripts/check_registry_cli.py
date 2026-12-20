@@ -13,7 +13,7 @@ from reference import BIN
 from test_ports import guard
 
 INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
-                 "install_global", "link", "install_linked", "install_bundles"}
+                 "install_global", "link", "install_linked", "install_bundles", "workspace_update"}
 
 
 def pair(title, item, npm, binary, isolated_env):

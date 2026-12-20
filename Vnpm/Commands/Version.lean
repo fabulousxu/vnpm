@@ -1,3 +1,4 @@
+import Vnpm.Runtime.WorkspaceUpdate
 import Vnpm.Runtime.Script
 import Vnpm.Lifecycle.Version
 import Vnpm.Runtime.Git
@@ -110,16 +111,16 @@ private def changeOne (loaded : Loaded) (session : Script.Session) (git : Option
         return err
   return .output (cfg.string "tag-version-prefix" ++ change.next)
 
-def change (loaded : Loaded) (requested : String) : IO Result := do
+def change (loaded : Loaded) (doc : CommandDoc) (requested : String) : IO Result := do
   let cfg := loaded.config
   let items ← if Workspaces.requested cfg then do
       match ← targets loaded with
       | .error err => return err
-      | .ok items =>
-        if cfg.flag "workspaces-update" then
-          return .failure "vnpm: workspace reification after version changes is not implemented"
-        pure items
+      | .ok items => pure items
     else pure [{ path := loaded.paths.base cfg.isGlobal : Target }]
+  let members := items.filterMap (·.workspace)
+  if Install.WorkspaceUpdate.forbidden cfg members then
+    return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
   let git ← Git.find loaded.ctx
   let session ← Script.session "version"
   for item in items do
@@ -127,12 +128,12 @@ def change (loaded : Loaded) (requested : String) : IO Result := do
     let result ← changeOne loaded session git requested item
     if result.exitCode != 0 then return result
     Script.standard result.stdout
-  return {}
+  WorkspaceUpdate.run loaded doc members
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   match args with
   | [] => list loaded
-  | [requested] => change loaded requested
+  | [requested] => change loaded doc requested
   | _ => pure (usageError loaded.config doc)
 
 end Vnpm.VersionCommand
