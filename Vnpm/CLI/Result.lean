@@ -6,6 +6,8 @@ structure Result where
   stdout : String := ""
   stderr : String := ""
   exitCode : UInt32 := 0
+  /-- Internal error identity is preserved even when silent or localized. -/
+  errorCode : String := ""
   deriving BEq, Repr
 
 def Result.output (s : String) : Result := { stdout := s ++ "\n" }

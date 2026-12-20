@@ -23,9 +23,6 @@ def parse (loaded : Loaded) (arg : String) : Except Result Package.Spec.Result :
   (Package.Spec.parse ⟨loaded.ctx.cwd, loaded.ctx.home⟩ arg).mapError fun e =>
     commandError loaded.config e.code e.message
 
-def strict (cfg : Layers) :=
-  cfg.flag "strict-allow-scripts" && !cfg.flag "ignore-scripts" && !cfg.flag "dangerously-allow-all-scripts"
-
 def retire (tx : Transaction.Session) (files : List String) : IO Unit := do
   for rel in files do
     if !(← Transaction.parents tx.root rel) then continue
@@ -34,11 +31,37 @@ def retire (tx : Transaction.Session) (files : List String) : IO Unit := do
     | some .file => tx.retire rel
     | _ => throw (IO.userError ("Refusing to remove non-file patch: " ++ rel))
 
-def write (tx : Transaction.Session) (pkg : Package.Document) (rules : List Selector)
-    (extra : List Transaction.Write := []) : IO Unit := do
+def manifest (pkg : Package.Document) (rules : List Selector) : Transaction.Write :=
   let next := replace pkg.content rules
-  let contents := (pkg.write? next).getD pkg.raw
-  tx.write (extra ++ [⟨"package.json",some pkg.raw,contents⟩])
+  ⟨"package.json",some pkg.raw,(pkg.write? next).getD pkg.raw⟩
+
+def reify (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot) : IO Result := do
+  match ← Reify.prepare loaded doc [] with
+  | .error e => return e
+  | .ok ctx => Reify.execute {ctx with access := policy.access}
+
+/-- npm snapshots the manifest and any replaced patch, then restores
+    them only for a strict script refusal. Preserve other command failures,
+    including errors after a successful install, as originally reported. -/
+def applyChange (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot)
+    (pkg : Package.Document) (rules : List Selector) (removed : List String)
+    (extra : List Transaction.Write := []) : IO Result := do
+  let root : System.FilePath := loaded.paths.localPrefix
+  let writes := extra ++ [manifest pkg rules]
+  -- Close the metadata session before handing control to scripts. A
+  -- post-install signal must never strand a backup in the project.
+  Transaction.withSession root fun tx => do
+    retire tx (policy.early removed)
+    tx.write writes
+  let result ← reify loaded doc policy
+  if policy.reject result then
+    try Transaction.withSession root (·.restoreFiles writes)
+    catch e =>
+      return commandError loaded.config "EPATCHROLLBACK" ("Failed to roll back patch changes:\n" ++ e.toString ++
+        "\nRestore these files manually, for example from version control.")
+  let after := policy.after removed (result.exitCode == 0)
+  if !after.isEmpty then Transaction.withSession root (retire · after)
+  return result
 
 def report (cfg : Layers) (r : Result) (line : String) : Result :=
   if r.exitCode != 0 then r
@@ -57,15 +80,14 @@ def rm (loaded : Loaded) (doc : CommandDoc) (arg : String) : IO Result := do
   let change := remove (selectors pkg.content) spec
   if change.removed.isEmpty then
     return commandError cfg "EPATCHNOTFOUND" s!"No registered patch found for \"{arg}\"."
+  let policy ← match ← Reify.implicitPolicy loaded with
+    | .error e => return e
+    | .ok policy => pure policy
   let files ← match deletions root change with
     | .error e => return commandError cfg e.code e.message
     | .ok paths => pure paths
   try
-    Transaction.withSession root fun tx => do
-      if !strict cfg then retire tx files
-      write tx pkg change.keep
-    let r ← InstallCommand.run loaded doc []
-    if strict cfg && r.exitCode == 0 then Transaction.withSession root (retire · files)
+    let r ← applyChange loaded doc policy pkg change.keep files
     return report cfg r change.report
   catch err => return commandError cfg "EPATCHUNSAFE" err.toString
 

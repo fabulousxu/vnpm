@@ -20,10 +20,9 @@ def save (loaded : Loaded) (doc : CommandDoc) (pkg : Package.Document)
     (change : Patch.Catalog.Change) (rel diff : String) : PatchEdit.Run Result := do
   let root := loaded.paths.localPrefix
   let stale ← ExceptT.mk (pure ((Patch.Catalog.deletions root change).mapError (diagnostic loaded.config)))
-  liftM <| Transaction.withSession (α := Unit) root fun tx => do
-    let old ← Transaction.read? root rel
-    write tx pkg change.keep [⟨rel,old,diff⟩]
-  let r ← InstallCommand.run loaded doc []
+  let policy ← ExceptT.mk (Reify.implicitPolicy loaded)
+  let old ← Transaction.read? root rel
+  let r ← applyChange loaded doc policy pkg change.keep [] [⟨rel,old,diff⟩]
   if r.exitCode != 0 then throw r
   if !stale.isEmpty then liftM (Transaction.withSession (α := Unit) root (retire · stale))
   return r

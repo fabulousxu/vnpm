@@ -121,6 +121,9 @@ def change (loaded : Loaded) (doc : CommandDoc) (requested : String) : IO Result
   let members := items.filterMap (·.workspace)
   if Install.WorkspaceUpdate.forbidden cfg members then
     return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
+  let policy ← match ← Reify.implicitPolicy loaded (cfg.flag "workspaces-update" && !members.isEmpty) with
+    | .error err => return err
+    | .ok policy => pure policy
   let git ← Git.find loaded.ctx
   let session ← Script.session "version"
   for item in items do
@@ -128,7 +131,7 @@ def change (loaded : Loaded) (doc : CommandDoc) (requested : String) : IO Result
     let result ← changeOne loaded session git requested item
     if result.exitCode != 0 then return result
     Script.standard result.stdout
-  WorkspaceUpdate.run loaded doc members
+  WorkspaceUpdate.run loaded doc members policy
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   match args with

@@ -36,6 +36,7 @@ from check_root_lifecycle import check_root_lifecycle
 from check_dependency_scripts import check_dependency_scripts
 from check_linked_scripts import check_linked_scripts
 from check_link_scripts import check_link_scripts
+from check_implicit_scripts import check_implicit_scripts
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
@@ -345,6 +346,7 @@ def main():
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)
         check_workspace_update(npm, local_bin, isolated_env)
+        check_implicit_scripts(npm, local_bin, isolated_env)
         check_run(npm, local_bin, isolated_env)
         check_dev_engines(npm, local_bin, isolated_env)
         check_signals(npm, local_bin, isolated_env)

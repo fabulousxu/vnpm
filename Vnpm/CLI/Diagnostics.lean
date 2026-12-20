@@ -35,7 +35,7 @@ def commandError (cfg : Layers) (code summary : String) : Result :=
   let codeLine := if code.isEmpty then "" else logLines cfg "error" (key ++ " " ++ code)
   { stdout := if cfg.flag "json" then jsonError code summary else ""
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
-    exitCode := 1 }
+    exitCode := 1, errorCode := code }
 
 def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") : Result :=
   let intro := if reason.isEmpty then "" else reason ++ "\n\n"

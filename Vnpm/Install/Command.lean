@@ -24,7 +24,7 @@ def validate (cfg : Layers) (doc : CommandDoc) (args : List String) : Option CLI
   if cmd == "install" && cfg.isGlobal && args.any (·.isEmpty) then return some (usageError cfg doc)
   if cmd == "uninstall" && !cfg.isGlobal && args.isEmpty then
     return some (commandError cfg "" "Must provide a package name to remove")
-  if Lifecycle.Policy.projectConflict cfg then
+  if cmd != "patch" && Lifecycle.Policy.projectConflict cfg then
     return some (commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage)
   if cfg.isGlobal && cfg.flag "package-lock-only" then
     return some (commandError cfg "ESHRINKWRAPGLOBAL" "cannot generate lockfile for global packages")

@@ -97,6 +97,9 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     | .forbidden => return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
     | .needsReify root paths => pure (root, paths, true)
     | .templates root paths => pure (root, paths, false)
+  let policy ← match ← Reify.implicitPolicy loaded reify with
+    | .error err => return err
+    | .ok policy => pure policy
   let mut output := ""
   if includeRoot then
     let result ← initOne cfg loaded.ctx.cwd
@@ -120,7 +123,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     catch e => return afterOutput output (commandError cfg "" e.toString)
   if !reify then return {stdout := output}
   Script.standard output
-  WorkspaceUpdate.run loaded doc (← WorkspaceUpdate.names dirs)
+  WorkspaceUpdate.run loaded doc (← WorkspaceUpdate.names dirs) policy
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config

@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Linked
 import Vnpm.Runtime.RootScripts
+import Vnpm.Lifecycle.Implicit
 
 namespace Vnpm.Runtime.Reify
 
@@ -42,16 +43,21 @@ private def reify (ctx : Context) : IO Outcome := do
     Script.withCleanup ctx.scripts (reifying := true) fun scripts =>
       Reify.installTree {s with ctx.scripts := scripts} snap
 
+def implicitPolicy (loaded : Loaded) (enabled := true) : IO (Except Result Lifecycle.Implicit.Snapshot) := do
+  if !enabled || !Lifecycle.Reify.strict loaded.config then return .ok {}
+  match ← Review.configure loaded with
+  | .error e => return .error e
+  | .ok policy =>
+    Script.diagnostic (Review.warnings loaded.config policy)
+    return .ok (Lifecycle.Implicit.snapshot true policy)
+
 def configure (ctx : Context) : IO (Except Result Context) := do
-  let regular := Lifecycle.Reify.regular ctx.cmd
-  if ctx.cmd == "link" || (!regular && !Lifecycle.Reify.strict ctx.cfg) then return .ok ctx
+  if !Lifecycle.Reify.regular ctx.cmd then return .ok ctx
   let policy ← match ← Review.configure ctx.loaded with
     | .error e => return .error e
     | .ok p => pure p
   Script.diagnostic (Review.warnings ctx.cfg policy)
-  let access := if regular then Lifecycle.Reify.explicit ctx.cmd policy
-    else {ctx.access with review := some policy.entries}
-  return .ok {ctx with access}
+  return .ok {ctx with access := Lifecycle.Reify.explicit ctx.cmd policy}
 
 def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
   let cfg := ctx.cfg

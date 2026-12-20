@@ -133,6 +133,19 @@ def Session.write (s : Session) (writes : List Write) : IO Unit := do
     w.check s.root
     s.publish name w.rel
 
+/-- The inverse of a creation is removal. The inverse of replacement
+    checks the exact post-write content before restoring the old file. -/
+def Write.inverse? (w : Write) : Option Write :=
+  w.expected.map fun old => ⟨w.rel,some w.content,old⟩
+
+def Session.restoreFiles (s : Session) (writes : List Write) : IO Unit := do
+  for w in writes do
+    unless (← read? s.root w.rel) == some w.content do
+      throw (IO.userError s!"Refusing to restore over a changed file: {s.root / w.rel}")
+  for w in writes do
+    if w.expected.isNone then s.retire w.rel
+  s.write (writes.filterMap (·.inverse?))
+
 def Session.rollback (s : Session) : IO Unit := do
   for a in undo (← s.journal.get).toList do perform s.root a
 

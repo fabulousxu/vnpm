@@ -17,13 +17,14 @@ def names (dirs : List String) : IO (List String) := do
 
 /-- No second workspace selection here. The CLI filters may be paths to
     newly created packages and the update list contains package names. -/
-def run (loaded : Loaded) (doc : CommandDoc) (members : List String) : IO Result := do
+def run (loaded : Loaded) (doc : CommandDoc) (members : List String)
+    (policy : Lifecycle.Implicit.Snapshot) : IO Result := do
   let cfg := loaded.config
   let some plan := Install.WorkspaceUpdate.plan cfg members | return {}
   let context ← Reify.context loaded doc plan.change (Install.input loaded doc.path)
     (← IO.monoMsNow) none plan.save
   match context with
   | .error e => return e
-  | .ok ctx => Reify.execute ctx
+  | .ok ctx => Reify.execute {ctx with access := policy.access}
 
 end Vnpm.Runtime.WorkspaceUpdate
