@@ -78,7 +78,7 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     let some n := changes.tree.node? loc | throw ⟨"EINVALIDTREE", "Missing manifest " ++ loc⟩
     if let some file ← manifestWrite snap n then files := files.push file
   let data : Lockfile.Rebuild.Input := {
-    tree := changes.tree, patches := sol.patches, extensions := sol.extensionHash
+    tree := changes.tree, patches := sol.patches, extensions := sol.extensionHash, moduleHash := sol.moduleHash
     project := some s.ctx.config.graph.root
     inert := sol.result.inert, omitResolved := cfg.flag "omit-lockfile-registry-resolved" }
   let mut state := Save.layoutFor sol.state (← snap.content "package.json")

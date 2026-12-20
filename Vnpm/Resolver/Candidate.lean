@@ -79,7 +79,11 @@ def request (env : Environment) (group : Group) (src : Node) (edge : Edge) :
   let t := env.tree
   let opts := t.opts
   let o := src.origin opts t.lock
-  let base := if edge.selector.isSome then opts.root else (Validity.context o).base
+  -- A peer inside a temporary peer group is requested from the virtual
+  -- candidate's own path. Prefetch on a placed package uses fromPath
+  -- instead, which resolves relative to its source tarball.
+  let base := if edge.kind.isPeer && src.path != group.source.path then src.path
+    else if edge.selector.isSome then opts.root else (Validity.context o).base
   let ctx := {o.ctx with base}
   let spec ← (Spec.resolve ctx edge.name edge.spec).mapError fun e => ⟨e.code, e.message⟩
   let query : Request := {spec, root := src.isRoot || src.workspace, link := false, owner := src.location}

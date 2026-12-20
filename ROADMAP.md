@@ -201,7 +201,9 @@
 - [x] P8 exec 的注册表与归档来源、终端交互、缓存竞争和跨实现复用。
 - [x] P3/P8 init 与 create 的本地及模拟注册表初始化器和工作区登记。
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
-- [ ] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
+- [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
+- [ ] P9 pack 命令、生命周期、归档摘要和目的目录。
+- [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -391,7 +393,7 @@
 
 - [默认模板](Vnpm/Package/Init/Template.lean) 和 [元数据处理](Vnpm/Package/Init/Metadata.lean) 支持 `init -y` 和 `--force`。从[本地目录](Vnpm/Runtime/PackageFacts.lean) 推断入口、bin、测试工具、README、Git origin、类型声明与 gyp 脚本。只生成脚本内容。新文件通过检查后暂存并重命名，已有文件保留格式并在写前核对原内容。预览独立按两空格缩进。
 - [证明](Vnpm/Proofs/Init.lean) 保证私有标志应用时保留已有值，缺失时区分默认值与显式配置，存在 `index.js` 时优先选它，已有安装钩子或禁用 gyp 时不生成默认构建命令。
-- [139 组进程差分](scripts/check_init.py) 对照上游 `classic npm init -y`、`init-private` 等路径，覆盖新文件、原有字段、环境与项目配置、错误、权限、链接和不同目录布局。尚未支持交互、自定义 JS 模板、工作区和外部初始化器。目录 bin 枚举不递归跟随链接，不通过 README 链接取描述。极端目录顺序、无权限、复杂作者与 URL 仍需扩展。
+- [139 组进程差分](scripts/check_init.py) 对照上游 `classic npm init -y`、`init-private` 等路径，覆盖新文件、原有字段、环境与项目配置、错误、权限、链接和不同目录布局。后续的交互、工作区和外部初始化器见 P3 与 P8。仍待接入自定义 JS 模板。目录 bin 枚举不递归跟随链接，不通过 README 链接取描述。极端目录顺序、无权限、复杂作者与 URL 仍需扩展。
 
 ### P3 工作区初始化
 
@@ -402,11 +404,11 @@
 
 - [模板问答](Vnpm/Package/Init/Prompt.lean) 按原清单挑选提示项，提供默认值、错误重问、预览和确认。仅确认后按 `@npmcli/package-json` 的顺序写入。用[固定清单](Vnpm/Package/LicenseData.lean) 校验 [SPDX 表达式](Vnpm/Package/License.lean)，另支持 npm 的非 SPDX 特殊值。仅验证输入语法。
 - [证明](Vnpm/Proofs/Prompt.lean) 包括回答成功的名称、版本、许可证条件，执行保存计划当且仅当收到以 y 开头的确认值并返回重排后的清单。空行采用默认 yes，EOF 不产生写入。表达式扫描若成功则剩余步数足够关闭当前深度的括号。
-- [35 组管道交互](scripts/check_prompt.py) 在每个提示后写一行，核对完整输出、输入中断、拒绝、重试及磁盘内容。[3,179 组许可证对照](scripts/license_data.py) 覆盖当前及已弃用标识符、例外、无效表达式。未覆盖 TTY 行编辑、信号、中间粘贴多行、自定义 JS 模板和外部初始化器。
+- [35 组管道交互](scripts/check_prompt.py) 在每个提示后写一行，核对完整输出、输入中断、拒绝、重试及磁盘内容。[3,179 组许可证对照](scripts/license_data.py) 覆盖当前及已弃用标识符、例外、无效表达式。未覆盖 TTY 行编辑、信号、中间粘贴多行和自定义 JS 模板。外部初始化器见 P8。
 
 ### P3/P8 初始化器参数
 
-- [创建请求](Vnpm/Package/Init/Create.lean) 支持普通包名、作用域、指定版本与托管 Git。拒绝本地 tarball 等不支持的来源。有效请求仍等待 P8 的本地或注册表执行器，当前命令明确报告未实现，未运行任何第三方初始化器。
+- [创建请求](Vnpm/Package/Init/Create.lean) 支持普通包名、作用域、指定版本与托管 Git。拒绝本地 tarball 等不支持的来源。有效请求由 P8 接入本地与注册表执行器，详见外部初始化器。
 - [证明](Vnpm/Proofs/Create.lean) 检查无作用域包的名称变换，计划保留额外参数和三态隐私选项。[216 个参数组合](scripts/check_create.py) 在隔离上游副本的 `libnpmexec` 入口截获调用，核对命令数组和选项。另有 36 组无效请求通过真实 CLI 比较诊断及无写入。
 
 ### P4 锁文件来源与格式
@@ -971,3 +973,11 @@
 - **仅在信任项目代码时启用**。Node、文件系统、加载期间路径与内容的稳定性均在证明之外。子进程仍能读写文件或启动其他进程。支持同步返回的 JSON 清单，原版同进程的 JS 对象原型、非 JSON 值、非文本控制台输出、进程状态与详细调试日志仍有差异。也不能用入口的真实路径检查约束模块自行导入的代码。
 - [校验与合并](Vnpm/Package/Transform.lean)拒绝异步、字段篡改、非字符串规格与错误的 peer 元数据，按 UTF-16 顺序记录变动依赖。[实际扫描](Vnpm/Runtime/ActualTransform.lean)先执行模块，再应用声明式规则，最后重新建边与查找缺包。链接只复制变更来源，保留自己的清单。ls、explain 和 query 观察相应的图及登记顺序。隐藏锁与只读虚拟树不执行项目代码。
 - [12 条变换定理](Vnpm/Proofs/Transform.lean)与[6 条节点定理](Vnpm/Proofs/ActualTransform.lean)覆盖成功校验、允许字段、缺失字段、变更来源、节点身份和解释字段。[数据对照](scripts/check_transform.py)匹配 1,308 组清单。[命令行对照](scripts/check_transform_cli.py)匹配 697 个场景，含作用域、模块格式、禁用开关、缓存、超长 Unicode 输入、链接、错误与别名。另验证 4 个差异，原版会沿符号链接运行根外模块，vnpm 在执行前以 ENPMEXTENSIONPATH 拒绝。
+
+### P6 / P8 目标图中的项目扩展
+
+- [过期判定](Vnpm/Resolver/ModuleRules.lean)比较项目摘要、锁定状态和启用选项。摘要变化时重新获取曾被变换的包，也用当前函数探测缺少来源记录的锁定清单。探测不写缓存，新的权威清单才进入正式变换。根、工作区、顶层目标和链接不参与该轮重算。若变换依赖锁里没有的字段，探测可能漏掉目标，与原版一样需要手动重建锁。
+- [解析](Vnpm/Runtime/Resolve.lean)为探测、依赖和 peer 候选共用模块实例。变换先于声明式规则，候选获取失败与项目变换失败分别处理。即使请求来自可选依赖，非法扩展仍会终止解析。peer 组内先从虚拟包路径尝试相对 tarball，放置后再按来源预取。工作区文件仅报告警告。
+- [安装](Vnpm/Runtime/Reify.lean)复用去重阶段的实际树，处理严格审核、prune 和仅写锁时不同的加载顺序。项目锁记录 npmExtensionHash，发生修复的节点携带 npmExtensionApplied。禁用变换复用锁定状态，ci 独立检查原始字节摘要。脚本能修改自身、清单或其他进程可见的文件，不保证任意并发副作用相同。
+- [11 条定理](Vnpm/Proofs/ModuleRules.lean)检查失效条件、旧值保持、候选拒绝、规则执行顺序与放置后来源。[差分](scripts/check_module_install.py)匹配 580 个本地和 112 个模拟注册表场景，模拟端按 TCP 接受顺序记录请求。另有 8 个差异，原版并发加载两个树，已安装清单变换失败时可留下正在解包的随机临时目录。vnpm 先停止，独立检查完整项目未变、原始输出、退出码、临时内容，记录在 `.lake/build/rejected-extension-raw`。
+- [连续命令](scripts/check_module_cycle.py)对照 80 步，覆盖两种模块格式、hoisted 与 linked、新增、禁用、更改、移除、过期 ci、隐藏锁和来源显示。linked 对本地 tarball 的磁盘 ls 报 ELSPROBLEMS，虚拟锁读取成功，两种结果分别验证。实际注册表、用户账号与任意第三方 JS 均不在测试范围内。

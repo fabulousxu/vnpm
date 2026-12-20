@@ -115,7 +115,7 @@ def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except E
   let next := {w with tree := result.tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
   return result.placements.foldl (fun acc p => acc.track s p) next
 
-def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (fetch : Candidate.Fetch m)
+def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider : Candidate.Provider m)
     (w : Work) (n : Node) (peerLimit : Nat)
     (prefetch : List Candidate.Request → m Unit) : ExceptT Rejection m Work := do
   let s := env.settings
@@ -124,7 +124,7 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (fetch : Ca
   let mut tasks := []
   for e in problems w.tree s (.ofList w.failures) w.conflicts n.location do
     let group := groups[n.location]?
-    let proposed ← (Candidate.propose env fetch n e group peerLimit).run
+    let proposed ← (Candidate.propose env provider n e group peerLimit).run
     let task ← ExceptT.mk (pure (proposed.mapError fun
       | .graph e => w.reject (.graph e)
       | .conflict detail => w.reject (.peer detail)))
@@ -161,7 +161,8 @@ structure Limits where
 /-- All successful exits pass through finish, including already-solved
     lockfiles. Resource exhaustion is distinct from a peer conflict. -/
 def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Candidate.Fetch m)
-    (limits : Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ()) :
+    (limits : Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ())
+    (transform : ModuleRules.Callback m := ModuleRules.skip) :
     ExceptT Rejection m Result := do
   let reject := fun e => Rejection.mk (.graph e) []
   let t ← ExceptT.mk (pure ((Overrides.applyProject tree true).mapError reject))
@@ -169,7 +170,7 @@ def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Cand
   let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
   for _ in [:limits.steps] do
     let some (n, w) := work.next? s.follow | break
-    work ← step env fetch w n limits.peerDepth prefetch
+    work ← step env ⟨fetch,transform⟩ w n limits.peerDepth prefetch
   if (work.next? s.follow).isSome then
     throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))
   ExceptT.mk (pure ((finish work s).mapError work.reject))

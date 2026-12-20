@@ -26,6 +26,7 @@ structure Context where
   linkRoots : List String := []
   access : Lifecycle.Reify.Access := {}
   userConfig : Option Layers := none
+  observed : Option Tree := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
@@ -89,17 +90,21 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
     | .ok targets => pure (targets.filterMap (·.workspace))
   let config := Install.input loaded cmd
   let c := Install.arguments loaded cmd args members
+  let mut observed := none
   let change ← if Install.Command.dedupe cmd then do
       let t ← match ← loadVirtual config.graph config.lock with
         | .ok t => pure t
         | .error _ =>
-          match ← loadActual config.graph config.lock with
-          | .ok t => pure t
+          match ← loadActual config.graph config.lock (forDiff := true) with
+          | .ok t =>
+            observed := some t
+            pure t
           | .error e => return .error (graphError cfg cmd config.graph.root e)
       pure {c with update := Install.Command.duplicates t}
     else pure c
-  context loaded doc change config start invalidRemoval
+  let result ← context loaded doc change config start invalidRemoval
     (!Install.Command.dedupe cmd && Install.save cfg cmd)
+  return result.map fun ctx => {ctx with observed}
 
 def missingBins (actual ideal : Tree) : IO Locations := do
   let mut missing : Locations := {}
@@ -156,6 +161,17 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
       | .error _ => return .error (usageError cfg ctx.doc (reason := Ci.missing))
       | .ok tree => pure (some tree)
     else pure none
+  -- Reify starts the physical scan alongside the ideal tree. With an
+  -- active extension its side effects must precede candidate callbacks.
+  let deferred := ctx.cmd == "prune" || (ctx.access.preflight && cfg.flag "strict-allow-scripts")
+  let active ← if cfg.flag "package-lock-only" || graph.extension.ignore ||
+      graph.extensionHost.isNone || ctx.observed.isSome then pure false
+    else pure (← Extension.discover graph.root graph.extension.file).toOption.join.isSome
+  let mut observed := ctx.observed
+  if active && !deferred then
+    match ← loadActual graph ctx.config.lock (forDiff := true) with
+    | .error e => return .error (attach (← diagnostic ctx e) (Install.Command.initial cfg ctx.cmd))
+    | .ok t => observed := some t
   let proposed ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
     ctx.change {} session.prefetch allow
   let initial := Install.Command.initial cfg ctx.cmd ++ (← session.journal.get).notices
@@ -180,7 +196,11 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     match Ci.cleanup errors ctx.dry (ideal.opts.root :: ideal.opts.workspaces.map Prod.snd) with
     | .error msg => return .error (attach (usageError cfg ctx.doc (reason := msg)) messages)
     | .ok paths => roots := paths
-  return .ok ⟨ctx, sol, roots, messages⟩
+  if active && deferred then
+    match ← loadActual graph ctx.config.lock (forDiff := true) with
+    | .error e => return .error (attach (← diagnostic ctx e) messages)
+    | .ok t => observed := some t
+  return .ok ⟨{ctx with observed}, sol, roots, messages⟩
 
 def bootstrap (p : Prepared) : Except Graph.Error Tree := do
   let t := p.tree
@@ -193,8 +213,9 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   let cfg := ctx.cfg
   let ideal := p.tree
   if cfg.flag "package-lock-only" then return .ok ⟨p, ideal, {}⟩
-  let scanned ← if p.cleanup.isEmpty then loadActual ctx.config.graph ctx.config.lock (forDiff := true)
-    else pure (bootstrap p)
+  let scanned ← if !p.cleanup.isEmpty then pure (bootstrap p)
+    else if let some t := ctx.observed then pure (.ok t)
+    else loadActual ctx.config.graph ctx.config.lock (forDiff := true)
   let actual ← match scanned with
     | .error e => return .error (attach (← diagnostic ctx e) p.messages)
     | .ok t => pure t

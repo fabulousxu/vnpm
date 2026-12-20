@@ -7,6 +7,7 @@ import Tests.IdealInput
 import Tests.Solve
 import Tests.Extensions
 import Tests.Transform
+import Tests.ModuleRules
 import Tests.Patches
 import Tests.Yarn
 import Tests.Ci
@@ -212,6 +213,7 @@ def main : IO Unit := do
   Tests.Solve.run
   Tests.Extensions.run
   Tests.Transform.run
+  Tests.ModuleRules.run
   Tests.Patches.run
   Tests.Yarn.run
   Tests.Ci.run

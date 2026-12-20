@@ -14,7 +14,7 @@ from test_ports import guard
 
 INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
                  "install_global", "link", "install_linked", "install_bundles", "workspace_update", "dependency_scripts",
-                 "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init"}
+                 "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init", "module_install"}
 
 
 def pair(title, item, npm, binary, isolated_env):
@@ -23,7 +23,7 @@ def pair(title, item, npm, binary, isolated_env):
         reply = route
         route = lambda *_: reply
     results = []
-    with Registry(route) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+    with Registry(route, accept_order=title == "module_install") as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
         def expand(value):
             if isinstance(value, bytes):

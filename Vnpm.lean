@@ -11,6 +11,7 @@ import Vnpm.Proofs.IdealInput
 import Vnpm.Proofs.Manifests
 import Vnpm.Proofs.Extensions
 import Vnpm.Proofs.ActualTransform
+import Vnpm.Proofs.ModuleRules
 import Vnpm.Proofs.Patches
 import Vnpm.Proofs.Yarn
 import Vnpm.Proofs.Global

@@ -27,12 +27,14 @@ structure Solution where
   extensionHash : Option String
   after : Notes
   patches : Resolver.Patches.Plan := {}
+  moduleHash : Option String := none
 
 /-- Preserve the initial inventory for ci and the request-adjusted
     metadata for saving. Only the verified result is an install target. -/
 def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     (fetch : Candidate.Fetch m) (ctx : Package.Spec.Context) (change : Requests.Change)
-    (limits : Ideal.Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ()) :
+    (limits : Ideal.Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ())
+    (transform : ModuleRules.Callback m := ModuleRules.skip) :
     ExceptT Failure m Solution := do
   let table ← ExceptT.mk (pure ((ExtensionRules.rules seed.tree).mapError (fun e => failure e)))
   let tree ← ExceptT.mk (pure ((ExtensionRules.refresh seed.tree table seed.state seed.extensionHash).mapError
@@ -55,10 +57,43 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     | .ok request => fetch request
     | .error e => pure (.error e)
   let batch := fun requests => prefetch (List.filterMap (fun q => (pin q).toOption) requests)
-  let proposed ← (Ideal.run p.tree p.settings provider limits batch).run
+  let proposed ← (Ideal.run p.tree p.settings provider limits batch transform).run
   let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes []))
   return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
-    ExtensionRules.notes table result.tree, {}⟩
+    ExtensionRules.notes table result.tree, {}, none⟩
+
+private def warnings (tree : Tree) : IO Notes := do
+  let mut notes := #[]
+  for n in tree.all do
+    if !n.workspace || n.isLink || n.isRoot then continue
+    let dir := System.FilePath.mk n.realpath
+    if (← (dir / ".npm-extension.mjs").pathExists) || (← (dir / ".npm-extension.cjs").pathExists) then
+      notes := notes.push ("npm-extension", s!"\".npm-extension\" in workspace {n.name} is ignored; " ++
+        "it is only honored at the workspace root")
+  return notes.toList
+
+/-- Probe partial entries in the same session as full resolution, while
+    preventing a probe from seeding the shared manifest cache. -/
+def withModule (seed : IdealInput.Seed) (s : Settings) (fetch : Candidate.Fetch IO)
+    (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits)
+    (prefetch : List Candidate.Request → IO Unit) : IO (Except Failure Solution) := do
+  let opts := seed.tree.opts
+  let answer : Except Graph.Error (Except Failure Solution) ← ExtensionModule.withSession opts.root opts.extension opts.extensionHost fun session => do
+    let callback : Bool → ModuleRules.Callback IO := fun memoize pkg =>
+      match session with
+      | none => pure (.ok none)
+      | some ext => ext.run pkg memoize
+    let plan := ModuleRules.plan opts.extension.ignore seed.state (session.map (·.hash))
+    let tree ← match ← (ModuleRules.refresh seed.tree plan (callback false)).run with
+      | .error e => return .error e
+      | .ok tree => pure tree
+    let result ← (solve {seed with tree} s fetch ctx change limits prefetch (callback true)).run
+    let .ok sol := result | return .ok result
+    let after := sol.after ++ (← warnings sol.result.tree)
+    return .ok (.ok {sol with initial := seed.tree, moduleHash := plan.hash, after})
+  return match answer with
+    | .error e => .error (failure e)
+    | .ok result => result
 
 def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits := {})
@@ -68,7 +103,7 @@ def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
   match ← IdealInput.read opts change with
   | .error e => return .error (failure e)
   | .ok seed =>
-    let proposed ← (solve seed s fetch ctx change limits prefetch).run
+    let proposed ← withModule seed s fetch ctx change limits prefetch
     let .ok solution := proposed | return proposed
     let t := solution.result.tree
     let read := Runtime.Patches.reader t.opts.root

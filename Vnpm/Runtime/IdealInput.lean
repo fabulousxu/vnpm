@@ -100,16 +100,14 @@ def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Se
   let tree ← match ← Global.update tree change with
     | .error e => return .error e
     | .ok updated => pure updated
-  if let .error e ← Extension.check graph.root graph.extension then return .error e
   let loaded := state.loaded || (origin == .actual && tree.all.any (·.parent == some ""))
   let state := if loaded && !state.loaded then
       let version := Json.num (opts.lock.requested.getD Lockfile.defaultVersion)
       {state with loaded, version, originalVersion := some version}
     else state
-  let rules ← match ExtensionRules.rules tree with
-    | .error e => return .error e
-    | .ok table => pure table
-  let hash ← rules.raw.mapM fun raw => do
+  -- Parse selectors in solve, after loading any project extension.
+  let raw := (tree.node? "").bind (·.pkg.get? "packageExtensions")
+  let hash ← raw.mapM fun raw => do
     return (← measure .sha512 (Package.Extensions.canonical raw).toUTF8).render
   return .ok ⟨tree, state, origin, loaded, load, hash⟩
 
