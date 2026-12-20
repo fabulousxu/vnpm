@@ -17,6 +17,7 @@ import Tests.Validation
 import Tests.Query
 import Tests.Pkg
 import Tests.Normalize
+import Tests.Init
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -91,6 +92,7 @@ def main : IO Unit := do
   Tests.Query.run
   Tests.Pkg.run
   Tests.Normalize.run
+  Tests.Init.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

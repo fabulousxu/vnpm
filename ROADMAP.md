@@ -101,6 +101,7 @@
 - [x] P3 解析别名、本地目录、压缩包、Git 和远程 URL。
 - [x] P3/P4 共享同步和文件清单规范化步骤。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
+- [x] P3 非交互 `init -y` 和 `init --force`。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -285,3 +286,9 @@
 
 - [通用步骤](Vnpm/Package/Normalize.lean) 对齐 `@npmcli/package-json` 的同步内存处理和文件读取后的处理，区分元数据清理与 bin 转换，按上游顺序处理捆绑、覆盖、可选依赖、脚本与资助信息。目录 bin 的枚举和 I/O 另行处理。
 - [证明](Vnpm/Proofs/Normalize.lean) 包括普通依赖中删去可选依赖的精确条件及重复过滤的幂等性，元数据步骤去掉除重建的 `_id` 以外的下划线键，脚本对象恰好保留字符串项。[840 组差分](scripts/check_normalize.py) 每组比较两条路径的序列化内容与键顺序。尚未覆盖所有非对象清单和异常字段类型。
+
+### P3 非交互初始化
+
+- [默认模板](Vnpm/Package/Init/Template.lean) 和 [元数据处理](Vnpm/Package/Init/Metadata.lean) 支持 `init -y` 和 `--force`。从[本地目录](Vnpm/Runtime/PackageFacts.lean) 推断入口、bin、测试工具、README、Git origin、类型声明与 gyp 脚本。只生成脚本内容。新文件通过检查后暂存并重命名，已有文件保留格式并在写前核对原内容。预览独立按两空格缩进。
+- [证明](Vnpm/Proofs/Init.lean) 保证私有标志应用时保留已有值，缺失时区分默认值与显式配置，存在 `index.js` 时优先选它，已有安装钩子或禁用 gyp 时不生成默认构建命令。
+- [139 组进程差分](scripts/check_init.py) 对照上游 `classic npm init -y`、`init-private` 等路径，覆盖新文件、原有字段、环境与项目配置、错误、权限、链接和不同目录布局。尚未支持交互、自定义 JS 模板、工作区和外部初始化器。目录 bin 枚举不递归跟随链接，不通过 README 链接取描述。极端目录顺序、无权限、复杂作者与 URL 仍需扩展。
