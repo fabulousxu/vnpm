@@ -8,6 +8,7 @@ import Tests.Solve
 import Tests.Extensions
 import Tests.Patches
 import Tests.Yarn
+import Tests.Ci
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -154,6 +155,7 @@ def main : IO Unit := do
   Tests.Extensions.run
   Tests.Patches.run
   Tests.Yarn.run
+  Tests.Ci.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

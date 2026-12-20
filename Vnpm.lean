@@ -13,6 +13,8 @@ import Vnpm.Proofs.Extensions
 import Vnpm.Proofs.Patches
 import Vnpm.Proofs.Yarn
 import Vnpm.Proofs.Global
+import Vnpm.Proofs.Ci
+import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles

@@ -44,7 +44,8 @@ def arguments (loaded : Runtime.Loaded) (cmd : String) (args : List String) (mem
 
 def input (loaded : Runtime.Loaded) (cmd : String) : Runtime.IdealInput.Options :=
   let cfg := loaded.config
-  { graph := Runtime.graphOptions loaded
+  let graph := Runtime.graphOptions loaded
+  { graph := if cmd == "ci" then {graph with extension.ignore := true} else graph
     useLock := cmd == "ci" || cfg.flag "package-lock" || cfg.flag "package-lock-only"
     lock.requested := (cfg.string "lockfile-version").toNat? }
 

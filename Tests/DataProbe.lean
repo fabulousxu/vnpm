@@ -8,6 +8,7 @@ import Tests.Solve
 import Tests.Extensions
 import Tests.Patches
 import Tests.Yarn
+import Tests.Ci
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -106,6 +107,9 @@ def main (args : List String) : IO Unit := do
   if args == ["integrity"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.IntegrityProbe.check)).compress
     return
+  if args == ["extensionHash"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Ci.file)).compress
+    return
   if args == ["idealDisk"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.IdealInput.check)).compress
     return
@@ -184,6 +188,7 @@ def main (args : List String) : IO Unit := do
     | ["ideal"] => pure Tests.Ideal.check
     | ["patchRules"] => pure Tests.Patches.probe
     | ["yarn"] => pure Tests.Yarn.probe
+    | ["ci"] => pure Tests.Ci.probe
     | ["dependencyEdits"] => pure Tests.Dependencies.edits
     | ["savedRanges"] => pure Tests.Dependencies.ranges
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
