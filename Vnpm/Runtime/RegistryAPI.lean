@@ -19,6 +19,20 @@ def log (s : String) : Run Unit := modify fun o => {o with errors := o.errors ++
 def queue (fields : Json.Fields) : Run Unit :=
   modify fun o => {o with queued := o.queued ++ fields}
 
+def takeQueued : Run Json.Fields := do
+  let fields := (← get).queued
+  modify fun out => {out with queued := []}
+  return fields
+
+/-- npm output.buffer merges objects in order. An array takes precedence
+    over pending object fields such as the URL of a web challenge. -/
+def buffered (doc : Json) (display : String → String := id) : Run Unit := do
+  let fields ← takeQueued
+  let data := match doc with
+    | .obj rows => if fields.isEmpty then doc else Json.object (fields ++ rows)
+    | _ => doc
+  emit (display (data.render "  "))
+
 def run (work : Run CLI.Result) : IO CLI.Result := do
   let (answer,out) ← work.run.run {}
   let r : CLI.Result := match answer with | .ok r | .error r => r

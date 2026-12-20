@@ -151,6 +151,8 @@ def record (c : Context) (name : String) (listing : Json) : Run Unit := do
   let pending := c.pack.session.pending
   let previous ← pending.get
   let values ← if previous.isEmpty then pure (Json.obj []) else value c.cfg (Json.parse previous)
+  let urls ← takeQueued
+  let values := if urls.isEmpty then values else Json.object (values.fields ++ urls)
   pending.set ((values.set name listing).render "  " ++ "\n")
 
 def publish (c : Context) (target : Target) : Run Unit := do

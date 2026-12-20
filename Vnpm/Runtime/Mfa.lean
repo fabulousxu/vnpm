@@ -1,4 +1,5 @@
-import Vnpm.Registry.Mfa
+import Vnpm.Registry.WebMfa
+import Vnpm.Runtime.WebLogin
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Runtime.RegistryPrompt
 
@@ -19,7 +20,10 @@ def readOtp (cfg : Layers) (message := otpPrompt) : Run String := do
 
 def challenge (cl : Client) (r : Response) : Run (Option String) := do
   let body := r.json.getD .null
-  if !((body.text "authUrl").isEmpty || (body.text "doneUrl").isEmpty) then return none
+  if Package.Update.truthy (body.get "authUrl") && Package.Update.truthy (body.get "doneUrl") then
+    let some d := WebMfa.dialog cl.cfg r | return none
+    log (RegistryError.notice cl.cfg r)
+    return ← WebLogin.follow cl d "Authenticate your account at" false
   log (RegistryError.notice cl.cfg r)
   return some (← readOtp cl.cfg)
 

@@ -163,6 +163,7 @@ import Vnpm.Proofs.Owner
 import Vnpm.Proofs.Trust
 import Vnpm.Proofs.Mfa
 import Vnpm.Proofs.Login
+import Vnpm.Proofs.WebMfa
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

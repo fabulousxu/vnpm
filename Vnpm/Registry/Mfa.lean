@@ -22,12 +22,16 @@ def challenge (r : Response) : Bool := Id.run do
   if methods.contains "ipaddress" then return false
   return methods.contains "otp" || ((r.json.isNone || raw.isEmpty) && r.text.contains "one-time pass")
 
+def roots (cfg : Layers) : List Address.URL :=
+  priority.flatMap fun source =>
+    (cfg.atSource source).bindings.filterMap fun (key,v) => do
+      guard (source != .project)
+      guard (key == "registry" || (key.startsWith "@" && key.endsWith ":registry"))
+      guard ((cfg.set .project {}).get key == some v)
+      Address.parse v.render
+
 def trusted (cfg : Layers) (target : Address.URL) : Bool :=
-  priority.any fun source =>
-    source != .project && (cfg.atSource source).bindings.any fun (key,v) =>
-      (key == "registry" || (key.startsWith "@" && key.endsWith ":registry")) &&
-      (cfg.set .project {}).get key == some v &&
-      (Address.parse v.render).any fun base => Submit.under base target
+  (roots cfg).any (Submit.under · target)
 
 def configured (cfg : Layers) (url : String) : Bool :=
   (Address.parse url).any (trusted cfg)

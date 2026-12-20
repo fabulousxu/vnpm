@@ -46,10 +46,10 @@ theorem trusted_origin {cfg : Layers} {target : Address.URL} (h : trusted cfg ta
     ∃ src ∈ priority, src ≠ .project ∧
       ∃ kv ∈ (cfg.atSource src).bindings, ∃ base, Address.parse kv.2.render = some base ∧
         Address.sameOrigin base target = true ∧ Submit.under base target = true := by
-  obtain ⟨src,mem,good⟩ := List.any_eq_true.mp h
-  simp only [Bool.and_eq_true,List.any_eq_true,Option.any_eq_true] at good
-  obtain ⟨ns,kv,hkv,_,base,parsed,under⟩ := good
-  exact ⟨src,mem,by intro eq; subst src; contradiction,kv,hkv,base,parsed,(Bool.and_eq_true_iff.mp under).1,under⟩
+  obtain ⟨base,member,under⟩ := List.any_eq_true.mp h
+  simp [roots,List.mem_filterMap,guard,Option.bind_eq_some_iff] at member
+  obtain ⟨src,mem,k,v,hkv,ns,_,_,parsed⟩ := member
+  exact ⟨src,mem,by intro h; subst src; contradiction,(k,v),hkv,base,parsed,(Bool.and_eq_true_iff.mp under).1,under⟩
 
 theorem bound {cfg : Layers} {tty : Bool} {req : Request} {r : Response}
     (ok : eligible cfg tty req r = true) :

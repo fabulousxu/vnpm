@@ -19,7 +19,7 @@ private def preview (cfg : Layers) : Work Unit :=
 
 private def output (text : String) : Work Unit := emit (redact text)
 
-private def json (doc : Json) : Work Unit := output (doc.render "  ")
+private def json (doc : Json) : Work Unit := RegistryAPI.buffered doc redact
 
 private def plural (one : Bool) := if one then "" else "s"
 
@@ -41,7 +41,7 @@ private def column (obj : Json) (k : String) (tab : Bool) : String :=
 
 private def showAdded (cfg : Layers) (raw : Json) : Work Unit := do
   let data := Json.object ((Package.Update.entries raw).filter (·.1 != "__proto__"))
-  if cfg.flag "json" then return ← json data
+  if cfg.flag "json" then return ← output (data.render "  ")
   let tab := cfg.flag "parseable"
   if tab then emit "org\torgsize\tuser\trole"
   else if cfg.string "loglevel" == "silent" then return

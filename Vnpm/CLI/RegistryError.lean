@@ -1,4 +1,5 @@
 import Vnpm.Registry.Http
+import Vnpm.Registry.WebMfa
 import Vnpm.CLI.ScriptLog
 import Vnpm.Package.Name
 import Vnpm.Package.Update
@@ -89,11 +90,25 @@ def cause (r : Response) (method := "GET") : Cause := Id.run do
     if !raw.isEmpty then return ⟨"HttpErrorAuthUnknown", code, "Unable to authenticate, need: " ++ raw⟩
   return ⟨"HttpErrorGeneral", code, toString r.status ++ " " ++ messageFor r method⟩
 
+def webChallenge (cfg : Layers) (d : Registry.WebAuth.Dialog) : Result := Id.run do
+  let summary := "This operation requires a one-time password."
+  let page := redact d.login
+  let done := redact d.poll.format
+  let detail := "Open this URL in your browser to authenticate:\n  " ++ page ++
+    "\n\nAfter authenticating, your token can be retrieved from:\n  " ++ done
+  let result := describe cfg "EOTP" summary detail
+  unless cfg.flag "json" do return result
+  let error := Json.obj [("code",.str "EOTP"),("summary",.str summary),("detail",.str detail),
+    ("authUrl",.str page),("doneUrl",.str done)]
+  return {result with stdout := (Json.obj [("error",error)]).render "  " ++ "\n"}
+
 def responseError (cfg : Layers) (r : Response) (id : String := "") (method := "GET") : Result := Id.run do
   let message := messageFor r method
   let full := toString r.status ++ " " ++ message
   match r.status with
-  | 401 => return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full
+  | 401 =>
+    if let some d := Registry.WebMfa.dialog cfg r then return webChallenge cfg d
+    return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full
   | 403 =>
     return describe cfg "E403" full ("In most cases, you or one of your dependencies are requesting a package version " ++
       "that is forbidden by your security policy, or on a server you do not have access to.") "403"
