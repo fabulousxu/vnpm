@@ -21,6 +21,7 @@ import Vnpm.Proofs.LockTree
 import Vnpm.Proofs.Transaction
 import Vnpm.Proofs.InstallSave
 import Vnpm.Proofs.Materialize
+import Vnpm.Proofs.Extract
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource

@@ -1,5 +1,5 @@
 import Vnpm.Install.Materialize
-import Vnpm.Runtime.SaveInstall
+import Vnpm.Runtime.Unpack
 
 namespace Vnpm.Runtime.Reify
 
@@ -24,7 +24,23 @@ def retireBins (tx : Transaction.Session) (actual : Tree) (n : Node) : IO Unit :
     let rel := Path.relative actual.opts.root file
     tx.retire rel
 
-def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task) : IO Unit := do
+abbrev Staged := Graph.Map Unpack.Unpacked
+
+def prepareFiles (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task) :
+    Unpack.Run (Staged × String) := do
+  let mask ← Extract.processMask
+  let mut staged := ({} : Staged)
+  let mut notes := ""
+  for task in todo do
+    let some node := task.edit.desired? | continue
+    if node.isLink then continue
+    let data ← Unpack.stage s tx node mask
+    staged := staged.insert task.location data
+    notes := notes ++ data.notice
+  return (staged, notes)
+
+def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task)
+    (staged : Staged) : IO Unit := do
   for task in todo do
     match task.edit with
     | .change old _ | .remove old => retireBins tx s.actual old
@@ -32,7 +48,10 @@ def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materiali
     match task.edit.desired? with
     | none => tx.retire task.location
     | some node =>
-      let path ← prepareLink tx s.tree node
+      let path ← if node.isLink then prepareLink tx s.tree node
+        else match staged[task.location]? with
+        | some data => pure data.staged
+        | none => throw (IO.userError "Missing staged package")
       tx.publish path task.location
   if Materialize.cleanStore s.ctx.cfg s.ctx.change then tx.retire "node_modules/.store"
 
@@ -44,7 +63,8 @@ def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Erro
       throw ⟨"ENOTSUP", "vnpm does not yet execute root install hooks"⟩
   for task in todo do
     let some node := task.edit.desired? | continue
-    if !node.isLink then throw ⟨"ENOTSUP", "vnpm does not yet extract dependency archives"⟩
+    if s.solution.patches.byLocation.contains node.location then
+      throw ⟨"ENOTSUP", "vnpm does not yet apply patches to dependencies"⟩
     if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then
       throw ⟨"ENOTSUP", "vnpm does not yet execute dependency install hooks"⟩
     if cfg.flag "bin-links" && !(Package.bins node.pkg).isEmpty then
@@ -69,12 +89,15 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   let report ← finish updated job.tree
   if report.exitCode != 0 then return report
   try
-    Transaction.withSession snap.root fun tx => do
+    return ← Transaction.withSession snap.root fun tx => do
+      let (staged, notices) ← match ← (prepareFiles s tx todo).run with
+        | .error e => return attach e s.messages
+        | .ok data => pure data
       snap.check
       clean tx s.cleanup
-      applyTasks s tx todo
+      applyTasks s tx todo staged
       tx.write job.writes
-    return report
+      return {report with stderr := report.stderr ++ notices}
   catch error => return attach (commandError cfg "EINSTALL" error.toString) updated.messages
 
 end Vnpm.Runtime.Reify

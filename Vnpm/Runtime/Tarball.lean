@@ -23,7 +23,7 @@ def Client.prepareArchive (cl : Client) : IO Unit := do
   let _ ← DiskCache.directory cl.cachePath ["tmp"] true
 
 def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Option String := none)
-    (label : Option String := none) : IO (Except PackageError Tarball) := do
+    (label : Option String := none) (extracting := false) : IO (Except PackageError Tarball) := do
   let cfg := cl.cfg
   let path := FilePath.mk file.fetch
   let mut notice := ""
@@ -39,7 +39,10 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Opt
       let data ← IO.FS.readBinFile path
       if data.isEmpty then
         let msg := "Cache input stream was empty"
+        if extracting then
+          notice := notice ++ warnTar cfg "tar" "TAR_BAD_ARCHIVE: Unrecognized archive format"
         return .error (tarError (commandError cfg "ENODATA" msg) notice "ENODATA" msg)
+      if extracting then cl.prepareArchive
       let mut verified := none
       if expected.isSome then
         let actual ← measure (Registry.Download.algorithm expected) data
@@ -47,8 +50,15 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Opt
         | .ok val => verified := some val
         | .error e =>
           notice := notice ++ retryWarning cfg (label.getD file.save) expected
+          -- The extraction stream also reports a short, uncompressed header.
+          -- Do not decode the unverified payload to obtain that diagnostic.
+          if extracting && data.size < Vnpm.Archive.Tar.block &&
+              !(data[0]? == some 31 && data[1]? == some 139) then
+            notice := notice ++ warnTar cfg "tar" "TAR_BAD_ARCHIVE: Unrecognized archive format"
           if attempt == 0 then continue
-          let err := Registry.Download.failure expected actual data.size e
+          let cacheDigest ← if extracting && actual.alg != .sha512 then some <$> measure .sha512 data
+            else pure none
+          let err := Registry.Download.failure expected actual data.size e cacheDigest
           return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
       let h ← DiskCache.store cl.cachePath data
       let payload := verified.getD (.measured data h)

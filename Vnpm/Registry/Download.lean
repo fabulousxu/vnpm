@@ -55,10 +55,11 @@ def algorithm (expected : Option String) : Integrity.Algorithm :=
   ((expected.map Integrity.parse).bind Integrity.strongest).getD .sha512
 
 def failure (expected : Option String) (actual : Integrity.Hash) (size : Nat)
-    (cause : Integrity.Error) : Failure := Id.run do
+    (cause : Integrity.Error) (cacheDigest : Option Integrity.Hash := none) : Failure := Id.run do
   let some raw := expected | return ⟨cause.code, cause.message⟩
   let algorithm := actual.alg.label
-  let message := s!"{raw} integrity checksum failed when using {algorithm}: wanted {raw} but got {actual.render}. ({size} bytes)"
+  let observed := Integrity.render (cacheDigest.toList ++ [actual])
+  let message := s!"{raw} integrity checksum failed when using {algorithm}: wanted {raw} but got {observed}. ({size} bytes)"
   return ⟨cause.code, message⟩
 
 def indexIntegrity (stored measured : Integrity.Hash) :=
