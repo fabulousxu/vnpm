@@ -17,11 +17,7 @@ from check_doctor import GLOBAL, WITH_BIN
 from check_view import packument
 from mock_registry import Registry, Reply, run_cli, compare_results
 from reference import BIN
-
-
-def guard(ports, command):
-    return [sys.executable, "-I", Path(__file__).with_name("test_ports.py").resolve(),
-            ",".join(map(str, ports)), *command]
+from test_ports import guard
 
 
 def cert(base):

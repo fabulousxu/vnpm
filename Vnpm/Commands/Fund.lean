@@ -1,3 +1,4 @@
+import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.Tarball
 import Vnpm.Registry.SourcePolicy
 import Vnpm.Runtime.Trees
@@ -58,6 +59,7 @@ def showSpec (loaded : Loaded) (tree : Tree) (arg : String) (which : Option Nat)
       let result ← if let some (target, _) := spec.registryTarget? then cl.manifest target
         else if let .path file := spec.source then cl.fileManifest file
         else if let .remote url := spec.source then cl.remoteManifest spec url
+        else if let .git _ := spec.source then cl.gitManifest spec
         else pure (.ok ⟨.null, ""⟩)
       match result with
       | .ok packet => pure (packet.data, packet.notice)

@@ -21,7 +21,7 @@ def missing (cfg : Layers) : Result :=
     stderr := logLines cfg "error" ("code ENOGIT\n" ++ summary ++ "\n\n" ++ detail) ++ exitLog cfg
     exitCode := 1 }
 
-private def failure (cfg : Layers) (cmd : String) (args : List String)
+def failure (cfg : Layers) (cmd : String) (args : List String)
     (output : IO.Process.Output) : Result :=
   let summary := if output.stderr.contains "did not match any file" then
       "The git reference could not be found" else "An unknown git error occurred"

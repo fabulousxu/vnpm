@@ -1,15 +1,20 @@
 """Restrict one differential process tree to TCP connects on fixture ports.
 
 Run as a separate child so that no policy is installed on the test runner.
-Only used by tests covering a fixed HTTPS endpoint through a local CONNECT
-fixture. Linux Landlock ABI 4 adds network rules (landlock.h).
+Used for the fixed HTTPS endpoint and local-only Git tests. Linux Landlock ABI 4 adds network rules (landlock.h).
 """
 
 import ctypes
 import os
+from pathlib import Path
 import platform
 import struct
 import sys
+
+
+def guard(ports, command):
+    return [sys.executable, "-I", Path(__file__).resolve(),
+            ",".join(map(str, ports)), *command]
 
 
 def restrict(ports):

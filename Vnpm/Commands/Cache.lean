@@ -1,3 +1,4 @@
+import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.Tarball
 import Vnpm.Cache.Search
 import Vnpm.Runtime.CacheVerify
@@ -173,6 +174,12 @@ def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := 
         | .ok packet => return {stderr := first.notice ++ packet.notice}
     -- cache.add calls pacote.tarball.stream without a tree or Arborist.
     return commandError cl.cfg "" "DirFetcher requires either a tree or an Arborist constructor to pack"
+  if let .git _ := spec.source then
+    match ← cl.gitManifest spec true with
+    | .error err => return err.result
+    | .ok packet =>
+      let err := commandError cl.cfg "" "GitFetcher requires an Arborist constructor to pack a tarball"
+      return {err with stderr := packet.notice ++ err.stderr}
   return .failure s!"vnpm: cache add does not yet support {spec.type} sources"
 
 def add (loaded : Loaded) (args : List String) : IO Result := do

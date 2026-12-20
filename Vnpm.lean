@@ -1,3 +1,5 @@
+import Vnpm.Proofs.Control
+import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles
 import Vnpm.Proofs.Doctor
 import Vnpm.Proofs.DiffPlan

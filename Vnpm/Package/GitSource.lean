@@ -1,0 +1,120 @@
+import Vnpm.Registry.Pick
+import Vnpm.Archive.Tar
+import Vnpm.Package.Normalize
+
+namespace Vnpm.Package.GitSource
+
+open Spec
+
+def validId (s : String) : Bool :=
+  (s.length == 40 || s.length == 64) &&
+    s.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
+
+structure Id where
+  text : String
+  valid : validId text = true
+  deriving Repr
+
+def id? (s : String) : Option Id :=
+  if ok : validId s then some ⟨s, ok⟩ else none
+
+def safeRef (ref : String) : Bool :=
+  !ref.isEmpty && !ref.startsWith "-" && !ref.contains ".." && !ref.contains "@{" &&
+    ref.toList.all (fun c => c.toNat > 32 && c.toNat != 127 && !"\\:?*[".contains c)
+
+/-- A local Git URL is an explicit absolute path. Do not reinterpret a
+    hostname as a relative path or dispatch it to a remote helper. -/
+def localRepo (git : Git) : Option String := do
+  let url ← git.fetch
+  guard (url.startsWith "file:///" && !url.contains '?')
+  let path ← Uri.decode (url.drop 7).toString
+  guard (path.startsWith "/" && !path.startsWith "//" && !path.contains '\x00')
+  return path
+
+def folder (attrs : GitAttributes) : Option String := do
+  let value := (((attrs.subdir.getD "").dropWhile (· == '/')).dropEndWhile (· == '/')).toString
+  if value.isEmpty then return ""
+  guard (Archive.safePath (value.splitOn "/"))
+  return value
+
+def resolved (g : Git) (sha : Id) : String :=
+  if g.attrs.commit == some sha.text then g.save
+  else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
+
+structure Ref where
+  name : String
+  sha : String
+  deriving Repr
+
+def readRef (line : String) : Option Ref := do
+  let [hash, name] := line.splitOn " " | none
+  guard (validId hash && !name.isEmpty)
+  return ⟨name, hash⟩
+
+private def versionTail (text : String) : Option String := do
+  let first := text.takeWhile Char.isDigit
+  guard (!first.isEmpty)
+  let rest := text.drop first.toString.length
+  guard (rest.startsWith ".")
+  let second := (rest.drop 1).takeWhile Char.isDigit
+  guard (!second.isEmpty)
+  let rest := rest.drop (1 + second.toString.length)
+  guard (rest.startsWith ".")
+  let last := (rest.drop 1).takeWhile Char.isDigit
+  guard (!last.isEmpty)
+  let suffix := rest.drop (1 + last.toString.length)
+  guard (suffix.isEmpty || ((suffix.startsWith "+" || suffix.startsWith "-") && suffix.toString.length > 1))
+  -- Like the unanchored leading digit run in @npmcli/git, a syntactic
+  -- match ends the search even when semver rejects it.
+  return text
+
+private def findVersion : List Char → Option String
+  | [] => none
+  | c :: cs =>
+    let matched := if c.isDigit then versionTail (String.ofList (c :: cs)) else none
+    match matched with
+    | some v => SemVer.clean v true
+    | none => findVersion cs
+
+def version (tag : String) : Option String := findVersion tag.toList
+
+/-- Build the version and tag fields consumed by npm-pick-manifest from
+    git show-ref --head --dereference, peeling annotated tags. -/
+def catalog (entries : List Ref) (name : Option String) : Json := _root_.Id.run do
+  let byName := Std.HashMap.ofList (entries.map fun ref => (ref.name, ref.sha))
+  let mut versions := Json.obj []
+  for r in entries do
+    if !r.name.startsWith "refs/tags/" || r.name.endsWith "^{}" then continue
+    let some v := version (r.name.drop 10).toString | continue
+    let sha := byName[r.name ++ "^{}"]?.getD r.sha
+    versions := versions.set v (.obj [("sha", .str sha)])
+  let mut tags := Json.obj []
+  let latest := byName["refs/heads/latest"]?.orElse fun _ => byName["refs/tags/latest"]?
+  for (v, data) in versions.fields do
+    let sha := some (data.text "sha")
+    if latest == sha then tags := tags.set "latest" (.str v)
+    else if sha == byName["HEAD"]? then
+      tags := tags.set "HEAD" (.str v)
+      if latest.isNone then tags := tags.set "latest" (.str v)
+  return (Json.obj [("versions", versions), ("dist-tags", tags)]).assign "name" (name.map Json.str)
+
+def requested (g : Git) (name : Option String) (entries : List Ref) (opts : Registry.Pick.Options) :
+    Except Registry.Pick.Error String := do
+  if let some range := g.attrs.range.filter (!·.isEmpty) then
+    let chosen ← Registry.Pick.pick (catalog entries name) range opts
+    return chosen.text "sha"
+  return (g.attrs.commit.filter (!·.isEmpty)).getD "HEAD"
+
+def verify (requested : String) (sha : Id) : Bool :=
+  !validId requested || requested == sha.text
+
+def manifest (g : Git) (sha : Id) (pkg : Json) : Json :=
+  (pkg.set "_resolved" (.str (resolved g sha))).set "_from" (.str g.save)
+
+def document (tag : String) (pkg : Json) : Json :=
+  let version := pkg.text "version" "undefined"
+  let tags := Json.obj ((pkg.get? "version").toList.map (tag, ·))
+  let dist := Json.obj [("tarball", .str ("file:" ++ pkg.text "_resolved")), ("integrity", .null)]
+  Json.obj [("name", pkg.get "name"), ("dist-tags", tags), ("versions", .obj [(version, pkg.set "dist" dist)])]
+
+end Vnpm.Package.GitSource

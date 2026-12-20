@@ -1,3 +1,4 @@
+import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Tarball
@@ -47,7 +48,7 @@ def manifest (cl : Client) (spec : Package.Spec.Result) : Run Manifest := do
     | .remote url => checked (← cl.remoteManifest spec url)
     | .registry _ => checked (← cl.manifest spec.request)
     | .alias target _ => checked (← cl.manifest target)
-    | .git _ => throw (commandError cl.cfg "ENOTSUP" "vnpm does not yet compare git sources")
+    | .git _ => checked (← cl.gitManifest spec true)
   note packet.notice
   return ⟨spec, packet.data, none⟩
 
@@ -113,6 +114,7 @@ def read (cl : Client) (ctx : Package.Spec.Context) (top node : String) (m : Man
     throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
   let tar ← match resolved.source with
     | .path file => checked (← cl.fileTarball file)
+    | .git _ => checked (← cl.gitTarball resolved node {globalIgnore := ← globalIgnore cfg})
     | .remote url =>
       let digest ← if m.spec.registry then
           match Registry.Download.registry cfg m.spec.request m.pkg with

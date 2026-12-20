@@ -62,6 +62,7 @@ from check_registry_cli import check_registry_cases
 from check_outdated import cases as outdated_cases
 from check_search import cases as search_cases, local_cases as local_search_cases, check_patterns
 from check_version import change_cases, list_cases
+from check_git_source import check_git_source
 from check_git import check_git
 from check_env import check_env
 from check_spec import check_registry, check_specs
@@ -195,6 +196,7 @@ def main():
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
+        git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]
         check_cases("Usage", usage_cases(docs), npm, local_bin, isolated_env)
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
@@ -217,6 +219,7 @@ def main():
         check_ping(npm, local_bin, isolated_env)
         check_doctor(npm, env, local_bin, isolated_env)
         doctor_tls.result()
+        git_source.result()
         check_fetch(npm, BIN / "dataProbe")
         check_display(npm, env, BIN / "dataProbe")
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
