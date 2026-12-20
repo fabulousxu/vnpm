@@ -35,6 +35,7 @@ import Tests.Submit
 import Tests.Publish
 import Tests.PublishManifest
 import Tests.Provenance
+import Tests.Sigstore
 import Tests.CacheProbe
 import Tests.IntegrityProbe
 import Tests.PickProbe
@@ -126,6 +127,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["publishManifest"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.PublishManifest.check)).compress
+    return
+  if args == ["sigstore"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Sigstore.probe)).compress
     return
   if args == ["provenance"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Provenance.probe)).compress
