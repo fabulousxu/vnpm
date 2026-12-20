@@ -39,6 +39,13 @@ theorem accepted_checked {ctx : Context} {src : Source} {k : String} {v : Value}
     obtain ⟨rfl, rfl⟩ := ok
     exact ⟨raw, mem, eq⟩
 
+theorem browser_non_cli (src : Source) (h : src ≠ .cli) (v : Value) :
+    browserValue src "browser" v = v := by
+  cases src <;> first | contradiction | rfl
+
+theorem browser_explicit (b : Bool) : browserValue .cli "browser" (.flag b) = .flag b := by
+  cases b <;> rfl
+
 end Vnpm.Config.Validation
 
 namespace Vnpm.Config.Dependencies

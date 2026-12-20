@@ -110,8 +110,13 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
   | some .text | some .nullableText | some .strings | some .nullableStrings => return .text v.render
   | _ => return v
 
+/-- nopt tries Boolean before String for browser CLI operands.
+    Environment and file values retain the configured program name. -/
+def browserValue (src : Source) (key : String) (val : Value) : Value :=
+  if src == .cli && key == "browser" && val != .null then .flag (toBoolean val) else val
+
 def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except String Value :=
-  let val := coerce (kinds.lookup key) key v
+  let val := browserValue src key (coerce (kinds.lookup key) key v)
   match invalidReason? ctx key val with
   | some reason => .error reason
   | none =>

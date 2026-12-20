@@ -84,3 +84,7 @@ node . test --ignore-scripts -- --jobs=6
 固定提交的 `workspaces/arborist/lib/shrinkwrap.js` 是锁文件实现类。其 `#filenameSet` 在普通模式列出 `package-lock.json` 与 `yarn.lock`，隐藏模式仅读 `node_modules/.package-lock.json`。`workspaces/arborist/test/shrinkwrap.js` 明确测试忽略根 `npm-shrinkwrap.json`。默认格式为 3，最高支持 4。补丁和清单扩展状态可使写回升级到 4，超过 4 抛出 `ELOCKFILEVERSION`。虚拟树入口 `lib/arborist/load-virtual.js` 在没有显式根和可用锁时报告 `ENOLOCK`。
 
 [归档脚本](../scripts/lock_fixtures.py) 从相同 Git 对象按文件名提取清单和锁数据。94 份 `package-lock.json` 中 34 份含旧式依赖表且没有 `packages`，其余包含空依赖、冲突标记和故意破损的输入。
+
+### 浏览器测试的隔离
+
+`npm config get browser --no-browser --offline` 在固定版本输出 `true`，而 `--offline --no-browser` 输出 `false`。早期 `fund` 探测因此启动过系统 `xdg-open`，无法确认测试网址是否被访问。浏览器相关回归在临时 PATH 中仅提供所需的 node、sh 和受控打开程序，使用无凭据的合成地址，检查替身记录。npm 的离线配置不限制它生成的浏览器进程。

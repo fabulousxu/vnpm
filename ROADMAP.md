@@ -399,3 +399,7 @@
 
 - [ls 和 ll](Vnpm/Commands/List.lean) 使用[广度优先遍历](Vnpm/Graph/Listing.lean)，支持实际树、仅锁模式、显式深度、工作区、规格筛选、全局和依赖类型选项。[输出](Vnpm/CLI/Listing.lean) 包括树形文本、JSON、路径、长格式、缺失与无效诊断和退出状态。[证明](Vnpm/Proofs/Listing.lean)约束展开条件、重复项、深度上限与必需及可选包缺失时的问题列表。
 - [247 个 CLI 对照](scripts/check_ls.py) 覆盖空项目、损坏清单、循环、别名、共享包、彩色输出、版本冲突、覆盖规则及工作区。保留上游对多个缺失项只输出首个 required、路径筛选无结果返回 0、长文本遇到缺失项抛错的行为。完整扩展、devEngines、非 ASCII 排序和所有日志模式尚未验证。
+
+### P2 浏览器选项回归
+
+- `fund` 联调发现固定版本的 nopt 会把 `--no-browser --offline` 中的后一个词当成 browser 的操作数，再按布尔值转换。修复[命令行配置转换](Vnpm/Config/Validation.lean)，增加 14 组配置读取对照及[非命令行来源和显式布尔值保持定理](Vnpm/Proofs/Validation.lean)。涉及打开地址的测试使用隔离 PATH 和替身，不能仅靠参数顺序隔离外部进程。

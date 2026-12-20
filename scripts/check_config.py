@@ -14,6 +14,12 @@ def read_cases(npm, env):
     # config.js "config get single key", "config get multiple keys", "config list --long".
     public = [k for k in keys if k not in ("_auth", "password")]
     cases = [Case(["config", "get", *public, "npm-version", "unknown"])]
+    cases += [Case("config get browser " + flag) for flag in (
+        "--browser", "--no-browser", "--browser=false", "--browser=xdg-open",
+        "--browser=/example", "--browser=0", "--no-browser --json",
+        "--no-browser --offline", "--json --no-browser", "--browser=null")]
+    cases += [Case("config get browser", env={"npm_config_browser": value})
+              for value in ("xdg-open", "false", "0", "/example")]
     cases += [Case(args) for args in [
         "get", "config", "config wrong", "config get", "config get --json", "config list",
         "config ls --long", "config list --json", "config list --json -g", "config get registry",

@@ -7,6 +7,10 @@ open Vnpm.Config
 
 def run : IO Unit := do
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", []⟩
+  let browser := fun src => (Validation.check ctx src "browser" (.text "viewer")).toOption
+  unless browser .cli == some (.flag true) && browser .env == some (.text "viewer") &&
+      (Validation.check ctx .cli "browser" (.flag false)).toOption == some (.flag false) do
+    throw (IO.userError "browser coercion depends on the source")
   let cli : Layer := { bindings := [("save-dev", .flag false), ("location", .text "bad")] }
   let env : Layer := { bindings := [("save-peer", .flag true), ("tag", .text "test")] }
   unless (Validation.visibleEnv cli env).bindings == [("tag", .text "test")] do
