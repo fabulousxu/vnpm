@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Hidden
 import Vnpm.Lockfile.Legacy
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Lockfile.Load
@@ -21,7 +22,9 @@ def lockInput (root : String) (opts : Options) : IO Input := do
     let file := dir / opts.filename
     let raw ← optionalText file
     let yarn ← if opts.hidden then pure "" else optionalText (dir / "yarn.lock")
-    return { Lockfile.parse raw with hasYarn := !yarn.isEmpty }
+    let input := { Lockfile.parse raw with hasYarn := !yarn.isEmpty }
+    if opts.hidden then return ← Hidden.validateInput root file input
+    return input
   catch e =>
     let err := if e matches .inappropriateType .. then
         ⟨"EISDIR", "EISDIR: illegal operation on a directory, read"⟩

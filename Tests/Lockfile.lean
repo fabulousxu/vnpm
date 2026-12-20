@@ -39,5 +39,14 @@ def run : IO Unit := do
       (after.packages.get? "dir").isSome && !after.needsLegacy do
     throw (IO.userError "legacy link or nearest dependency")
   IO.println "Legacy dependency conversion, nested version and missing-edge tests passed."
+  let pkg := Json.obj [("node_modules/a", .obj [])]
+  let input : Input := { loaded := true, data := .obj [("packages", pkg)] }
+  let fresh := Hidden.check input 100 [.directory "node_modules/a" 110]
+  let late := Hidden.check input 100 [.directory "node_modules/a" 111]
+  let incomplete := Hidden.check input 100 [.seen ""]
+  unless fresh.loaded && !late.loaded && !incomplete.loaded &&
+      late.data == .obj [] && incomplete.loadingError.isSome do
+    throw (IO.userError "hidden lock timestamp tolerance or missing package")
+  IO.println "Hidden lock freshness and inventory checks passed."
 
 end Tests.Lockfile
