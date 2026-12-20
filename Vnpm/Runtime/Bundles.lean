@@ -14,11 +14,17 @@ structure Folder where
 /-- The inventory is read from the canonical directory. Check it against
     both the observed slot and its graph target, including hidden-lock data.
     Callers must keep the tree stable through collection. -/
-def folders (root : System.FilePath) (home : String) : IO (Except String (Array Folder)) := do
+def folders (root : System.FilePath) (home : String) (observed : Option Graph.Tree := none) :
+    IO (Except String (Array Folder)) := do
   let base ← IO.FS.realPath root
-  let tree ← match ← loadActual {root := base.toString, home} with
-    | .ok t => pure t
-    | .error e => return .error e.message
+  let tree ← match observed with
+    | some tree =>
+      if tree.opts.root != base.toString then return .error "bundle root changed"
+      pure tree
+    | none =>
+      match ← loadActual {root := base.toString, home} with
+      | .ok t => pure t
+      | .error e => return .error e.message
   let nodes ← match Vnpm.Archive.Bundles.plan tree with
     | .ok nodes => pure nodes
     | .error e => return .error e.message

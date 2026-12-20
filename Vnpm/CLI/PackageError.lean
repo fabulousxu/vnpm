@@ -24,6 +24,12 @@ def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
 def statMissing (cfg : Layers) (path : String) : Result :=
   missingAt cfg path "lstat" ""
 
+def openError (cfg : Layers) (path code reason : String) (errno : Nat) (wrapped := false) : Result :=
+  let lead := if wrapped then "Could not read package.json: Error: " else ""
+  let msg := lead ++ code ++ ": " ++ reason ++ ", open '" ++ path ++ "'"
+  report cfg code msg "" [("syscall","open"), ("path",path), ("errno","-" ++ toString errno),
+    ("",msg)] (256 - errno).toUInt32
+
 def directory (cfg : Layers) (wrapped := true) : Result :=
   let lead := if wrapped then "Could not read package.json: Error: " else ""
   let msg := lead ++ "EISDIR: illegal operation on a directory, read"

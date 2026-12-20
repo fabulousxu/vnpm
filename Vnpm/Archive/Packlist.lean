@@ -70,16 +70,19 @@ def plan (inv : Inventory) (pkg : Json) (opts : Options) : Except String Plan :=
   let mut warnings := []
   let mut rules := initial
   let mut fileEntries := []
-  match pkg.get "files" with
-  | .arr entries =>
+  let files := pkg.get "files"
+  if Package.Update.truthy files then
+    let entries ← match files with
+      | .arr entries => pure entries
+      | .str text => pure (text.toList.map fun c => Json.str (String.singleton c))
+      | _ => throw "files is not iterable"
     fileEntries ← fileRules inv entries
     rules := rules ++ fileEntries.filterMap rule
-  | .null | .bool false | .str "" =>
+  else
     if userRules then
       if npm.isNone && git.isSome then
         warnings := [("gitignore-fallback", "No .npmignore file found, using .gitignore for file exclusion. Consider creating a .npmignore file to explicitly control published files.")]
       rules := rules ++ ignoreFile npm git
-  | _ => throw "files is not iterable"
   let localPatches := excluded pkg opts
   for file in localPatches do
     if fileEntries.contains ("!/" ++ file) || fileEntries.contains ("!/" ++ parent file ++ "/**") then

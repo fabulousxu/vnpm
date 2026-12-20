@@ -10,6 +10,8 @@ def readDocument (cfg : Layers) (dir : String) (wrapped := true) : IO (Except Re
   if ← (System.FilePath.mk path).isDir then return .error (PackageError.directory cfg wrapped)
   match ← (IO.FS.readFile path).toBaseIO with
   | .error (.noFileOrDirectory ..) => return .error (PackageError.missing cfg path wrapped)
+  | .error (.inappropriateType ..) =>
+    return .error (PackageError.openError cfg path "ENOTDIR" "not a directory" 20 wrapped)
   | .error err => return .error (commandError cfg "" err.toString)
   | .ok raw => return (Package.decode path raw).mapError (PackageError.malformed cfg · wrapped)
 

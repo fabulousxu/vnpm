@@ -1,5 +1,6 @@
 import Vnpm.Archive.Tar
 import Vnpm.Data.Collate
+import Vnpm.Data.Inspect
 
 namespace Vnpm.Archive.Contents
 
@@ -84,6 +85,7 @@ structure Report where
   id : String
   name : String
   version : String
+  rawVersion : Json
   size : Nat
   unpackedSize : Nat
   shasum : String
@@ -96,17 +98,17 @@ structure Report where
 
 def report (pkg : Json) (size : Nat) (sha1 sri : String) (headers : List Tar.Header) : Report :=
   let name := pkg.text "name"
-  let version := pkg.text "version"
+  let version := Inspect.asString (pkg.get "version")
   let id := pkg.text "_id"
   let files := headers.map file
   {id := if id.isEmpty then name ++ "@" ++ version else id
-   name, version, size, unpackedSize := total files
+   name, version, rawVersion := pkg.get "version", size, unpackedSize := total files
    shasum := sha1, integrity := sri, filename := filename name version
    files := sorted files, entryCount := headers.length
    bundled := (headers.filterMap fun h => bundle? h.name).eraseDups}
 
 def Report.json (r : Report) : Json :=
-  .obj [("id",.str r.id), ("name",.str r.name), ("version",.str r.version),
+  .obj [("id",.str r.id), ("name",.str r.name), ("version",r.rawVersion),
     ("size",.num r.size), ("unpackedSize",.num r.unpackedSize),
     ("shasum",.str r.shasum), ("integrity",.str r.integrity), ("filename",.str r.filename),
     ("files",.arr (r.files.map File.json)), ("entryCount",.num r.entryCount),

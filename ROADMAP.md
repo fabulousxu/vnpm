@@ -203,7 +203,8 @@
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P9 归档清单、摘要、路径分量和日志格式。
-- [ ] P9 pack 命令、生命周期和目的目录。
+- [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
+- [ ] P9 pack 注册表来源、镜像、别名新鲜度、Git 与跨实现回读。
 - [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -987,3 +988,10 @@
 
 - [tar 读取器](Vnpm/Archive/Tar.lean)共用头部、PAX、GNU 长路径及字节边界检查。只读[清单](Vnpm/Archive/Contents.lean)保留目录与链接，解包仍跳过链接。[摘要](Vnpm/Runtime/Contents.lean)从原始归档计算 SHA-1 与 SHA-512，沿用 P5 的 gzip 和摘要后端及 512 MiB 限制。只按展示名和目录前缀生成捆绑依赖列表，不把清单条目用于写入。
 - [8 条定理](Vnpm/Proofs/Contents.lean)证明成功目的文件仅一个合法路径分量、名称与版本中的目录分隔符已处理、排序保留条目、总长、计数和捆绑来源。[411 组对照](scripts/check_contents.py)核对上游 lib/utils/tar.js 的完整 JSON 字符串，包括键序、权限、大小、摘要、目录、符号链接、同名作用域和数字排序。英文排序覆盖可打印 ASCII 和数字段，完整 Unicode ICU 次序待补。[文字日志](Vnpm/CLI/TarLog.lean)随命令验证。
+
+### P9 本地 pack
+
+- [参数和写入决策](Vnpm/Archive/PackPlan.lean)与[命令实现](Vnpm/Runtime/PackCommand.lean)先验证所有清单，之后逐个重读。工作区可替换点号参数，按根目录到父目录继承忽略规则。只拒绝被根捆绑且受到覆盖的非根节点，列出所有名称。前台脚本默认打开。prepack 后重读准备脚本，prepare 后重读清单和磁盘树，postpack 使用户指定包的原清单及实际制品的来源和摘要。显示仍用预检标识。
+- `--dry-run` 保留打包脚本和内容缓存效果，跳过目标文件。显式 `--ignore-scripts` 关闭脚本。postpack 失败前已写出的文件仍保留。多包输出延后，按通知调用参数去重。对上游 files 无法迭代或条目非字符串导致的异步失败保留退出状态和日志，并在内部记录 EINVALIDPACKLIST。
+- [写入](Vnpm/Runtime/PackOutput.lean)使用同目录排他暂存和重命名，假定目录和目标在检查后保持稳定。已有普通文件保留 rwx 位，硬链接的其他名称仍指向旧内容，所有者及扩展属性不保证保留。[8 条定理](Vnpm/Proofs/PackPlan.lean)检查工作区参数、预检标识、冲突节点的充要条件、脚本开关与写入条件。
+- [1,174 个离线 CLI 场景](scripts/check_pack.py)核对两个输出流、退出、权限、归档字节、脚本及缓存，索引只对时间和相关校验和按 P5 规则归一化。另测 12 项差异。上游写入符号链接目标，vnpm 对最终文件或父目录链接报 EPACKUNSAFE。npm 的打包树读取会忽略禁用扩展的选项，vnpm 按 P8 顺序遵循 `--ignore-extension`、`--ignore-scripts`，只对用户选中的本地目录启用项目代码。

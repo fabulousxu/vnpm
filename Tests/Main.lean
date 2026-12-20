@@ -41,6 +41,7 @@ import Tests.DiffFiles
 import Tests.Diff
 import Tests.Archive
 import Tests.Contents
+import Tests.PackPlan
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -245,6 +246,7 @@ def main : IO Unit := do
   Tests.Extension.run
   Tests.Archive.run
   Tests.Contents.run
+  Tests.PackPlan.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

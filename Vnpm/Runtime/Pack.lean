@@ -65,15 +65,17 @@ def collect (root : System.FilePath) (pkg : Json) (names : List String)
   return .ok entries
 
 def directory (root : System.FilePath) (doc : Package.Document) (pkg : Json)
-    (opts : Packlist.Options := {}) (home := "") : IO (Except String Directory) := do
+    (opts : Packlist.Options := {}) (home := "") (observed : Option Graph.Tree := none)
+    (permissions : Option Json := none) : IO (Except String Directory) := do
   let selection ← match ← Runtime.Packlist.read root pkg opts with
     | .error e => return .error e
     | .ok s => pure s
-  let files ← match ← collect root pkg selection.files (some doc) with
+  let modesPkg := permissions.getD pkg
+  let files ← match ← collect root modesPkg selection.files (some doc) with
     | .error e => return .error e
     | .ok entries => pure entries
   if (pkg.get "bundleDependencies").items.isEmpty then return .ok ⟨files, selection.warnings⟩
-  let folders ← match ← Bundles.folders root home with
+  let folders ← match ← Bundles.folders root home observed with
     | .ok list => pure list
     | .error e => return .error e
   let mut warnings := selection.warnings
@@ -81,7 +83,7 @@ def directory (root : System.FilePath) (doc : Package.Document) (pkg : Json)
   let mut used := files.foldl cost 1024
   let mut byName : Graph.Map Entry := .ofList (files.toList.map fun e => (e.path.text, e))
   for group in folders do
-    let batch ← match ← collect group.root pkg group.selection.files none group.slot used with
+    let batch ← match ← collect group.root modesPkg group.selection.files none group.slot used with
       | .ok batch => pure batch
       | .error e => return .error e
     used := batch.foldl cost used

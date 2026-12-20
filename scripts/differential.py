@@ -60,6 +60,7 @@ from check_patch_cycle import check_patch_cycle
 from check_patch_update import check_patch_update
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
+from check_pack import check_pack
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
@@ -354,6 +355,7 @@ def main():
         check_utf8(npm, env, BIN / "dataProbe")
         check_diff_files(npm, env, BIN / "dataProbe")
         check_packlist(npm, env, BIN / "dataProbe")
+        check_pack(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")
         check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)
