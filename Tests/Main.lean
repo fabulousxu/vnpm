@@ -16,6 +16,7 @@ import Tests.InstallSave
 import Tests.Materialize
 import Tests.Extract
 import Tests.BinLinks
+import Tests.Retention
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -170,6 +171,7 @@ def main : IO Unit := do
   Tests.Materialize.run
   Tests.Extract.run
   Tests.BinLinks.run
+  Tests.Retention.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

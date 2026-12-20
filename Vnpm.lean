@@ -24,6 +24,7 @@ import Vnpm.Proofs.Materialize
 import Vnpm.Proofs.Extract
 import Vnpm.Proofs.BinLinks
 import Vnpm.Proofs.Rebuild
+import Vnpm.Proofs.Retention
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource

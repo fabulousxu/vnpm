@@ -23,7 +23,8 @@ def tasks (plan : Diff.Plan) : Except Graph.Error (List Task) := do
   for change in plan.changes do
     let e := change.edit
     -- Retiring a package also retires all removed descendants.
-    if !change.parent.isEmpty && e.desired?.isNone then continue
+    if !change.parent.isEmpty && e.desired?.isNone &&
+        !e.node.parent.any plan.unchanged.contains then continue
     if h : writable e.node then
       if e.desired?.any (fun n => n.location != e.node.location || !writable n) then
         throw ⟨"EINSTALL", "Mismatched dependency destination: " ++ e.node.location⟩

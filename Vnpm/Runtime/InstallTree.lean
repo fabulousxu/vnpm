@@ -1,6 +1,7 @@
 import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
 import Vnpm.Runtime.BinLinks
+import Vnpm.Runtime.Retention
 
 namespace Vnpm.Runtime.Reify
 
@@ -21,24 +22,40 @@ def retireBins (tx : Transaction.Session) (actual : Tree) (n : Node) : IO Unit :
       throw (IO.userError s!"Refusing to retire a directory as a bin: {rel}")
     tx.retire rel
 
-abbrev Staged := Graph.Map Unpack.Unpacked
+structure Staged where
+  packages : Graph.Map Unpack.Unpacked := {}
+  notes : String := ""
+  failed : Locations := {}
 
 def prepareFiles (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task) :
-    Unpack.Run (Staged × String) := do
+    ExceptT Result IO Staged := do
   let mask ← Extract.processMask
-  let mut staged := ({} : Staged)
-  let mut notes := ""
+  let mut state : Staged := {}
   for task in todo do
     let some node := task.edit.desired? | continue
     if node.isLink then continue
-    let data ← Unpack.stage s tx node mask
-    staged := staged.insert task.location data
-    notes := notes ++ data.notice
-  return (staged, notes)
+    match ← (Unpack.stage s tx node mask).run with
+    | .ok data =>
+      state := {state with packages := state.packages.insert task.location data, notes := state.notes ++ data.notice}
+    | .error e =>
+      if e.code.isEmpty || e.code.startsWith "EPATCH" then throw (attach e.result state.notes)
+      let some failed := Install.Retention.dropOnError s.tree state.failed task.location |
+        throw (attach e.result state.notes)
+      state := {state with failed, notes := state.notes ++ e.notice}
+  return state
 
 def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task)
     (staged : Staged) : IO Unit := do
+  let retained := Install.Retention.children s.tree s.plan staged.failed
+  -- A changed parent can contain another changed dependency. Secure all
+  -- unchanged islands before replacing even the outermost package.
+  let mut saved : Graph.Map Runtime.Retention.Saved := {}
+  for task in todo.reverse do
+    if staged.failed.contains task.location then continue
+    let some children := retained[task.location]? | continue
+    saved := saved.insert task.location (← Runtime.Retention.hold tx s.tree children)
   for task in todo do
+    if staged.failed.contains task.location then continue
     match task.edit with
     | .change old _ | .remove old => retireBins tx s.actual old
     | .add _ => pure ()
@@ -46,10 +63,14 @@ def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materiali
     | none => tx.retire task.location
     | some node =>
       let path ← if node.isLink then prepareLink tx s.tree node
-        else match staged[task.location]? with
+        else match staged.packages[task.location]? with
         | some data => pure data.staged
         | none => throw (IO.userError "Missing staged package")
       tx.publish path task.location
+      Runtime.Retention.restore tx (saved[task.location]?.getD #[])
+  for n in Install.Retention.roots s.tree staged.failed do
+    if let some prior := s.actual.node? n.location then retireBins tx s.actual prior
+    tx.retire n.location
   if Materialize.cleanStore s.ctx.cfg s.ctx.change then tx.retire "node_modules/.store"
 
 def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Error Unit := do
@@ -77,24 +98,25 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   if let .error e := preflight s todo then return attach (← diagnostic s.ctx e) s.messages
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
     Materialize.createsModules todo
-  let bins := if cfg.flag "bin-links" then todo.filterMap (·.edit.desired?) else []
-  let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
-    | .error e => return attach (← diagnostic s.ctx e) s.messages
-    | .ok job => pure job
-  let updated := {s with messages := s.messages ++ job.messages}
-  let report ← finish updated job.tree
-  if report.exitCode != 0 then return report
   try
     return ← Transaction.withSession snap.root fun tx => do
-      let (staged, notices) ← match ← (prepareFiles s tx todo).run with
+      let staged ← match ← (prepareFiles s tx todo).run with
         | .error e => return attach e s.messages
         | .ok data => pure data
+      let build := todo.filterMap (·.edit.desired?)
+      let bins := if cfg.flag "bin-links" then build.filter (!staged.failed.contains ·.location) else []
+      let s := {s with plan.ignored := s.plan.ignored.union staged.failed, messages := s.messages ++ staged.notes}
+      let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
+        | .error e => return attach (← diagnostic s.ctx e) s.messages
+        | .ok job => pure job
+      let report ← finish {s with messages := s.messages ++ job.messages} job.tree
+      if report.exitCode != 0 then return report
       snap.check
       clean tx s.cleanup
       applyTasks s tx todo staged
       Executables.build tx s.tree bins
       tx.write job.writes
-      return {report with stderr := report.stderr ++ notices}
-  catch error => return attach (commandError cfg "EINSTALL" error.toString) updated.messages
+      return report
+  catch error => return attach (commandError cfg "EINSTALL" error.toString) s.messages
 
 end Vnpm.Runtime.Reify
