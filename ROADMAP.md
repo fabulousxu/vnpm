@@ -131,6 +131,7 @@
 - [x] P5 cache clean、verify 和 npx rm。
 - [x] P5 GET 调度与 ping，记录离线差异。
 - [x] P5 HTTP 响应缓存与重验证。
+- [x] P5 注册表与本地目录 view、字段和工作区。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -487,3 +488,8 @@
 
 - [元数据规则](Vnpm/Registry/ResponseCache.lean)和[请求流程](Vnpm/Runtime/Fetch.lean)接入 cacache，支持多种 Accept 表示、max-age、no-store、ETag、Last-Modified、304 继承、stale-if-error 和损坏内容失效。[证明](Vnpm/Proofs/ResponseCache.lean)覆盖 URL 匹配、所选请求头不含列明的敏感键、禁止重复入库、压缩后条目来源及允许回退的状态。
 - [25 条序列](scripts/check_fetch.py)用原版 npm-registry-fetch、Lean 和两个交替读写方向做 258 步对照。逐次比较网络请求、结果和文件树，校验响应时间、写入时间、索引行校验和后替换动态值，原始行保留在 `.lake/build/fetch-raw/`。暂未复刻完整 Accept 权重、Expires、启发式有效期和并发写入。对可能按认证信息变化的响应保守处理，不保存这些请求头。
+
+### P5 包元数据和 view
+
+- [元数据请求](Vnpm/Runtime/Registry.lean)支持作用域地址、完整与精简的 Accept 头、精简格式返回 404 后回退完整格式。[view](Vnpm/Commands/View.lean)支持仓库包、项目默认名称、本地目录、别名、工作区 404 汇总和字段投影，区分空数组投影与缺失字段。有效版本列表按语义版本排序，查询结果按上游条目顺序返回。[证明](Vnpm/Proofs/View.lean)覆盖范围过滤、有效版本成员、撤回错误、空结果和单个数组形状。
+- [48 个本地、218 个模拟注册表 CLI 对照](scripts/check_view.py)覆盖标签、范围、README、维护者、颜色、警告、锁定请求路径和磁盘缓存。另有 2,513 个字节格式及 160 个 UTC 相对时间边界值。尚未处理所有异常元数据和本地时区差异。Git、归档源、认证及复杂重定向仍待接入。

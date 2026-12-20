@@ -24,7 +24,7 @@ theorem read_array_item (items : List Json) (label raw key : String) (i : Nat) (
     (found : items[i]? = some value) :
     readPath raw false (.arr items) label [.key key] = .ok [(raw, some value)] := by
   have hx : key.toInt?.isNone = false := by simpa using decimal
-  cases value <;> simp [readPath, hx, property?, index, found]
+  cases value <;> simp [readPath, readPath?, Except.map, hx, property?, index, found]
 
 theorem writePath_safe {data result : Json} {raw : String} {value : Option Json} {force : Bool}
     {path : List Step} (h : writePath raw value force data path = .ok result) :

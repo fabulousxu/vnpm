@@ -1,0 +1,41 @@
+"""General npm CLI comparison against a fresh loopback registry at the same URL."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+import shutil
+import tempfile
+
+from check_cli import worker_count
+from check_fetch import normalize_cache
+from mock_registry import Registry, compare_results, run_cli
+from reference import BIN
+
+
+def pair(title, item, npm, binary, isolated_env):
+    i, (case, route) = item
+    if not callable(route):
+        reply = route
+        route = lambda *_: reply
+    results = []
+    with Registry(route) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+        root = Path(tmp) / "fixture"
+        case = replace(case, files={k: v.replace("{URL}", server.url) for k, v in case.files.items()})
+        for label, cmd in [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]),
+                           ("vnpm", [binary])]:
+            r = run_cli(server, root, case, cmd, isolated_env)
+            if any("/_cacache/index-v5/" in k for k in r.files):
+                r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end)
+            results.append(r.result())
+            shutil.rmtree(root)
+    return results
+
+
+def check_registry_cases(title, cases, npm, binary, isolated_env):
+    def compare(item):
+        a, b = pair(title, item, npm, binary, isolated_env)
+        compare_results(f"{title} {item[0]}: {item[1][0].args}", a, b)
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        list(pool.map(compare, enumerate(cases)))
+    print(f"{title}: {len(cases)} CLI cases match (exit, streams, files and HTTP requests).")

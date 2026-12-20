@@ -39,6 +39,8 @@ from check_cache_cli import cases as cache_cases
 from check_cache_verify import check_mutations
 from check_ping import check_ping
 from check_fetch import check_fetch
+from check_view import cases as view_cases, local_cases as local_view_cases, check_display
+from check_registry_cli import check_registry_cases
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
@@ -187,6 +189,9 @@ def main():
         check_mutations(npm, env, local_bin, isolated_env)
         check_ping(npm, local_bin, isolated_env)
         check_fetch(npm, BIN / "dataProbe")
+        check_display(npm, env, BIN / "dataProbe")
+        check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
+        check_registry_cases("view", list(view_cases()), npm, local_bin, isolated_env)
         check_sbom(npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)

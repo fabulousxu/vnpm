@@ -8,7 +8,7 @@ namespace Vnpm.CLI.RegistryError
 open Config Registry.Http
 
 def notice (cfg : Layers) (response : Response) : String :=
-  if response.cached then "" else
+  if response.cached || (response.headers.lookup "x-local-cache").isSome then "" else
     ((response.headers.lookup "npm-notice").map (ScriptLog.line cfg "notice" "" ·)).getD ""
 
 def describe (cfg : Layers) (code summary : String) (detail := "") (label := "")
@@ -18,8 +18,8 @@ def describe (cfg : Layers) (code summary : String) (detail := "") (label := "")
   {exitCode := 1, stderr := header ++ ScriptLog.line cfg "error" label text ++ exitLog cfg,
    stdout := if cfg.flag "json" then jsonError code summary detail else ""}
 
-def missing (cfg : Layers) (summary id : String) : Result := Id.run do
-  if id.isEmpty || id == "-" then return describe cfg "E404" summary "" "404"
+def missingDetail (id : String) : String := Id.run do
+  if id.isEmpty || id == "-" then return ""
   let initial := s!"The requested resource '{id}' could not be found or you do not have permission to access it."
   let name := (id.take 1).toString ++ ((id.drop 1).takeWhile (· != '@')).toString
   let issues := Package.Name.errors name ++ Package.Name.warnings name
@@ -29,7 +29,11 @@ def missing (cfg : Layers) (summary id : String) : Result := Id.run do
       (issues.zipIdx.map fun (msg, i) => s!" {i+1}. {msg}")
   let rest := String.intercalate "\n" (extra ++ ["", "Note that you can also install from a",
     "tarball, folder, http url, or git url."])
-  let detail := initial ++ "\n" ++ rest
+  return initial ++ "\n" ++ rest
+
+def missing (cfg : Layers) (summary id : String) : Result := Id.run do
+  let detail := missingDetail id
+  if detail.isEmpty then return describe cfg "E404" summary "" "404"
   return describe cfg "E404" summary detail "404" (some (summary ++ "\n\n " ++ detail))
 
 def challenge (cfg : Layers) (raw text fallback : String) : Result := Id.run do
@@ -62,8 +66,10 @@ def explanation (res : Response) : String := Id.run do
     return if body.render == "{}" then "" else " - " ++ body.render
   | _ => return ""
 
+def messageFor (r : Response) := redact (r.reason ++ " - GET " ++ r.url ++ explanation r)
+
 def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := Id.run do
-  let message := redact (r.reason ++ " - GET " ++ r.url ++ explanation r)
+  let message := messageFor r
   let full := toString r.status ++ " " ++ message
   match r.status with
   | 401 => return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full

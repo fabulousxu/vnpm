@@ -86,6 +86,7 @@ def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
     if storable req r then
       let info := metadata req r (← DiskCache.clock)
       let _ ← DiskCache.put root (Cache.requestKey req.url) r.body (some info)
+      return .ok {r with headers := ("x-local-cache", root.toString) :: r.headers}
     return .ok r
 
 end Vnpm.Runtime.HttpClient

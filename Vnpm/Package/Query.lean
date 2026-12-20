@@ -54,32 +54,42 @@ def property? (data : Json) (key : String) : Option Json := do
 def emptyBracket : Error :=
   ⟨"EINVALIDSYNTAX", "Empty brackets are not valid syntax for retrieving values."⟩
 
-def readPath (raw : String) (unwrap : Bool) (data : Json) (label : String) :
-    List Step → Except Error Fields
+/-- A missing property produces no object. Projecting an empty array produces
+    a present but empty object, which matters to view's version grouping. -/
+def readPath? (raw : String) (unwrap : Bool) (data : Json) (label : String) :
+    List Step → Except Error (Option Fields)
   | [] =>
     let value := match data with
       | .arr xs => if unwrap && xs.length ≤ 1 then xs.head? else some data
       | _ => some data
-    .ok [(raw, value)]
+    .ok (some [(raw, value)])
   | .append :: _ => .error emptyBracket
   | .key k :: rest => do
     if let .null := data then throw ⟨"", "Cannot convert undefined or null to object"⟩
     if let .arr items := data then
       if k.toInt?.isNone && !k.isEmpty then
-        return ← items.zipIdx.mapM fun (value, i) => do
+        let fields ← items.zipIdx.mapM fun (value, i) => do
           if let .null := value then
             throw ⟨"", s!"Cannot read properties of null (reading '{k}')"⟩
           return (s!"{label}[{i}].{k}", property? value k)
-    let some value := property? data k | return []
-    readPath raw unwrap value (label ++ k) rest
+        return some fields
+    let some value := property? data k | return none
+    readPath? raw unwrap value (label ++ k) rest
+
+def readPath (raw : String) (unwrap : Bool) (data : Json) (label : String) (path : List Step) :
+    Except Error Fields :=
+  (readPath? raw unwrap data label path).map (·.getD [])
+
+def merge (groups : List Fields) : Fields :=
+  let fields := groups.flatten
+  let names := (fields.map Prod.fst).eraseDups
+  names.map fun key => (key, (fields.reverse.lookup key).join)
 
 def read (data : Json) (keys : List String) (unwrap := false) : Except Error Fields := do
   if !(data matches .obj _ | .arr _) then
     throw ⟨"ENOQUERYABLEOBJ", "Queryable needs an object to query properties from."⟩
   let groups ← keys.mapM fun key => readPath key unwrap data "" (parse key)
-  let fields := groups.flatten
-  let names := (fields.map Prod.fst).eraseDups
-  return names.map fun key => (key, (fields.reverse.lookup key).join)
+  return merge groups
 
 def forbidden (key : String) : Bool := ["__proto__", "constructor", "prototype"].contains key
 

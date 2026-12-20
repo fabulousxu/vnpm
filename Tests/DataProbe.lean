@@ -1,3 +1,4 @@
+import Vnpm.Data.Display
 import Tests.FetchProbe
 import Tests.CacheProbe
 import Tests.IntegrityProbe
@@ -87,6 +88,10 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["displayBytes"] => pure fun s => Lean.toJson [Vnpm.Display.bytes (s.toNat?.getD 0),
+        Vnpm.Display.bytes (s.toNat?.getD 0) false]
+    | ["displayRelative"] => pure fun s => .str (Vnpm.Display.relative 1700000000000
+        (1700000000000 + s.toInt?.getD 0))
     | ["query"] => pure query
     | ["semver"] => pure Tests.SemVerProbe.parseVersions
     | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions

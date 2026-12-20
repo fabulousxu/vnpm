@@ -1,0 +1,61 @@
+import Vnpm.Runtime.Fetch
+import Vnpm.CLI.RegistryError
+import Vnpm.Registry.SourcePolicy
+import Vnpm.Data.JsonError
+
+namespace Vnpm.Runtime.HttpClient
+
+open Config CLI Registry.Http
+
+def fullDoc := "application/json"
+def installDoc := "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"
+
+def packumentRequest (cfg : Layers) (target : Package.Spec.Request) (full : Bool) : Request :=
+  let base := ((registry cfg target.scope?).dropEndWhile (· == '/')).toString
+  let name := target.name.getD "undefined"
+  let url := base ++ "/" ++ target.escapedName?.getD "undefined"
+  let headers := [("pacote-version", "22.0.1"), ("pacote-req-type", "packument"),
+    ("pacote-pkg-id", "registry:" ++ name), ("accept", if full then fullDoc else installDoc)]
+  {url, headers, packageId := target.asString none none}
+
+def jsonBody (cfg : Layers) (res : Response) : Except Result Json := do
+  if let some doc := res.json then return doc
+  let code := "FETCH_ERROR"
+  let summary := "invalid json response body at " ++ redact res.url ++ " reason: " ++
+    JsonError.describe res.text false
+  let stderr := ScriptLog.line cfg "error" "code" code ++ ScriptLog.line cfg "error" "errno" code ++
+    logLines cfg "error" summary ++ exitLog cfg
+  throw {exitCode := 1, stdout := if cfg.flag "json" then jsonError code summary else "", stderr}
+
+structure Packument where
+  data : Json
+  notice : String
+  deriving Repr
+
+structure PackageError where
+  result : Result
+  missing : Option (String × String) := none
+  deriving Repr
+
+def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true) :
+    IO (Except PackageError Packument) := do
+  let mut req := packumentRequest cl.cfg target full
+  let mut result ← cl.fetch req
+  if let .ok r := result then
+    if !full && r.status == 404 then
+      req := packumentRequest cl.cfg target true
+      result ← cl.fetch req
+  return do
+    let res ← (RegistryError.check cl.cfg req result).mapError fun e =>
+      let missing := result.toOption.bind fun r =>
+        if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
+      {result := e, missing}
+    let notice := RegistryError.notice cl.cfg res
+    let mut doc ← (jsonBody cl.cfg res).mapError fun e => {result := {e with stderr := notice ++ e.stderr}}
+    if let some length := (res.headers.lookup "content-length").bind String.toNat? then
+      if doc == .null then
+        throw {result := commandError cl.cfg "" "Cannot set properties of null (setting '_contentLength')"}
+      doc := doc.set "_contentLength" (.num ⟨length, 0⟩)
+    return ⟨doc, notice⟩
+
+end Vnpm.Runtime.HttpClient
