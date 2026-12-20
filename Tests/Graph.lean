@@ -1,3 +1,4 @@
+import Vnpm.Graph.Actual
 import Vnpm.Graph.Virtual
 import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
@@ -114,5 +115,18 @@ def run : IO Unit := do
   unless linkedNode.version == "2.0.0" && linkedNode.pkgid == "x@npm:lib@1.0.0" &&
       (virtual.flagsAt "lib").dev do throw (IO.userError "link identity or stale dev flag")
   IO.println "Virtual lock prerequisites, live link targets and flag invalidation passed."
+
+  -- arborist/load-actual.js and Shrinkwrap.add: lock decoration requires consistent metadata.
+  let node := Actual.observed opts child child (.obj [("version", .str "1.0.0")])
+  let info := Json.obj [("version", .str "1.0.0"), ("resolved", .str "file:a.tgz"),
+      ("integrity", .str "digest")]
+  let decorated := Actual.decorate opts.root info node
+  let stale := Actual.decorate opts.root (info.set "version" (.str "0.9.0")) node
+  let conflict := Actual.decorate opts.root info {node with integrity := "other"}
+  unless decorated.resolved == "file:/p/a.tgz" && decorated.integrity == "digest" &&
+      stale.resolved.isEmpty && stale.integrity.isEmpty &&
+      conflict.resolved.isEmpty && conflict.integrity == "other" do
+    throw (IO.userError "stale or contradictory lock metadata")
+  IO.println "Actual tree metadata agreement and mismatch rejection passed."
 
 end Tests.Graph

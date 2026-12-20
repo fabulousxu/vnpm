@@ -90,7 +90,7 @@ def check_validity(npm, env, binary):
 
 
 RENDER = """
-    const render = (root, flags = false, includePackage = false) => [...root.inventory.values()].map(n => [
+    const render = (root, flags = false, includePackage = false, actual = false) => [...root.inventory.values()].map(n => [
       n.location, n.name, n.packageName || '', n.version, n.pkgid, n.parent?.location,
       n.fsParent?.location, n.target.location, n.resolved || '', n.integrity || '', !!n.isWorkspace,
       [...n.edgesOut.values()].map(e =>
@@ -98,6 +98,7 @@ RENDER = """
       [...n.edgesIn].map(e => e.from.location + '|' + e.name).sort(),
       flags ? [n.extraneous, n.dev, n.optional, n.devOptional, n.peer] : [],
       includePackage ? JSON.stringify(n.package) : null,
+      actual ? n.errors.map(e => [e.code || '',e.message]) : null,
     ])
 """
 

@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Actual
 import Vnpm.Runtime.Virtual
 import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
@@ -10,8 +11,10 @@ open Vnpm Vnpm.Graph
 
 def error (e : Graph.Error) : Lean.Json := Lean.toJson [e.code, e.message]
 
-def render (tree : Tree) (withFlags := false) (includePackage := false) : Lean.Json :=
-  Lean.toJson <| tree.all.map fun n =>
+def render (tree : Tree) (withFlags := false) (includePackage := false)
+    (actual := false) : Lean.Json :=
+  let nodes := if actual then tree.all.mergeSort (fun a b => a.location <= b.location) else tree.all
+  Lean.toJson <| nodes.map fun n =>
     let outgoing := (tree.edgesOut n.location).map fun e =>
       Lean.Json.arr #[.str e.name, .str e.kind.label, .str e.spec, .str e.rawSpec, Lean.toJson e.accept,
         Lean.toJson e.dest, Lean.toJson (e.problem.map Problem.label)]
@@ -20,7 +23,8 @@ def render (tree : Tree) (withFlags := false) (includePackage := false) : Lean.J
     let flags := if withFlags then [f.extraneous, f.dev, f.optional, f.devOptional, f.peer] else []
     Lean.Json.arr #[.str n.location, .str n.name, .str n.packageName, .str n.version, .str n.pkgid,
       Lean.toJson n.parent, Lean.toJson n.fsParent, .str n.target, .str n.resolved, .str n.integrity,
-      .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags, if includePackage then .str n.pkg.render else .null]
+      .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags, if includePackage then .str n.pkg.render else .null,
+      if actual then Lean.toJson (n.error.toList.map error) else .null]
 
 def assemble (d : Json) : Except Graph.Error Tree := do
   let opts : Graph.Options := {
@@ -60,6 +64,16 @@ end Tests.TreeProbe
 namespace Tests.TreeProbe
 
 open Vnpm Vnpm.Graph
+
+def actual (text : String) : IO Lean.Json := do
+  let .ok d := Json.parse text | throw (IO.userError "invalid graph request")
+  let opts : Graph.Options := {
+    root := d.text "path", home := ← Std.Internal.UV.System.osHomedir
+    legacyPeerDeps := GraphProbe.flag d "legacy", installLinks := GraphProbe.flag d "install"
+    global := GraphProbe.flag d "global" }
+  match ← Vnpm.Runtime.loadActual opts with
+  | .error e => return error e
+  | .ok tree => return render tree true true true
 
 def virtual (text : String) : IO Lean.Json := do
   let .ok d := Json.parse text | throw (IO.userError "invalid graph request")
