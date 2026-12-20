@@ -1,7 +1,7 @@
 """Loopback-only registry for differential tests. Routes and payloads are local fixtures."""
 
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import json
 import threading
 
@@ -14,7 +14,7 @@ class Reply:
 
 
 class Registry:
-    def __init__(self, route, tls=None):
+    def __init__(self, route, tls=None, *, accept_order=False):
         self.route = route
         self.requests = []
         self.errors = []
@@ -60,7 +60,11 @@ class Registry:
 
             do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = handle_request
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        # Each connection handles exactly one request. When comparing
+        # prefetch order, dispatch in accept order so Python worker threads
+        # cannot race to record two already queued requests in reverse.
+        server = HTTPServer if accept_order else ThreadingHTTPServer
+        self.server = server(("127.0.0.1", 0), Handler)
         if tls is not None:
             self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         scheme = "https" if tls is not None else "http"

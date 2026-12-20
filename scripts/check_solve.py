@@ -59,7 +59,7 @@ def pair(npm, binary, isolated_env, i, d):
                 info["dist"]["shasum"] = hashlib.sha1(content).hexdigest()
         return reply
 
-    with Registry(respond) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
+    with Registry(respond, accept_order=True) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
         root = Path(td) / "fixture"
         inp = json.loads(json.dumps(d).replace("{URL}", server.url))
         inp.update(root=str(root / "project"))

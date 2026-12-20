@@ -104,3 +104,9 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 本次主机为 Fedora 38，缺少字符映射及地区定义源文件。使用与系统同版本的 `glibc-langpack-sk-2.37-19.fc38.x86_64.rpm`，经 `rpmkeys --checksig` 验签，在临时目录解包 `sk_SK.utf8`，解析同版本 `C.utf8/LC_CTYPE` 链接后将完整目录复制成 `.lake/build/locales/sk`。仅向临时测试进程导出 LOCPATH。系统及上游未安装任何新文件。
 
 以上四包命令在补齐地区数据后通过，分别为 11、8、1、60 个测试文件，各自统计范围内的语句、分支、函数与行覆盖率四项均为 100%。Arborist 按原条件跳过 2 个 Windows 路径和 1 个大小写不敏感文件系统用例，保留 MockHttpSocket 监听器数量警告。该结果仅描述固定提交的原版环境基线。
+
+### 目标图预取的观测顺序
+
+[check_solve.py](../scripts/check_solve.py) 对两个客户端使用相同的本地注册表，每条连接只处理一次请求。服务器按 accept 顺序分派，避免两个 Python 处理线程在追加原始请求时交换次序。客户端并发配置、全部输入、请求内容和顺序断言均保留。其他套件默认继续使用多线程服务器。
+
+首次出现于目标图用例 104，输入为 alias 依赖 npm:a@1，根 packageExtensions 给 a 增加 c@1。多线程分派的 48 次重复中，4 次记录的原版顺序为 /a、/c、/b，vnpm 为 /a、/b、/c。按接收顺序分派后，96 次相同输入的请求、完整图、文件和警告均一致。这里没有证明任意网络下的并发完成顺序。复验可运行 `python3 scripts/differential.py`，该输入仍在默认套件中。
