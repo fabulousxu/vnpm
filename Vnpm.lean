@@ -14,6 +14,8 @@ import Vnpm.Proofs.Patches
 import Vnpm.Proofs.Yarn
 import Vnpm.Proofs.Global
 import Vnpm.Proofs.Ci
+import Vnpm.Proofs.InstallDiff
+import Vnpm.Proofs.InstallOutput
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource

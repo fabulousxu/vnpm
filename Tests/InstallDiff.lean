@@ -1,0 +1,58 @@
+import Tests.TreeProbe
+import Vnpm.Install.Output
+
+namespace Tests.InstallDiff
+
+open Vnpm Vnpm.Graph Vnpm.Install
+
+def strings (d : Json) (key : String) := (d.get key).items.filterMap Json.string?
+
+def load (d : Json) : Except Graph.Error Tree := do
+  let t ← TreeProbe.assemble d
+  Flags.calculate {t with lock := Std.HashMap.ofList (d.get "nodes").fields}
+
+def options (d : Json) : Diff.Options := Id.run do
+  let mut p : Resolver.Patches.Plan := {}
+  for (loc, pkg) in ((d.get "ideal").get "nodes").fields do
+    if let some raw := pkg.get? "patched" then
+      let patch := Resolver.Patches.Patch.mk (raw.text "path") (raw.text "integrity") ByteArray.empty
+      p := {p with byLocation := p.byLocation.insert loc patch}
+    if pkg.get "patchRemoved" == .bool true then p := {p with removed := p.removed.insert loc}
+  return {
+    inert := .ofList (strings d "inert"), missingBins := .ofList (strings d "missing")
+    omitted := strings d "omit", filterNodes := strings d "filter", patches := p }
+
+def probe (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  let .ok a := load (d.get "actual") | return .null
+  let .ok i := load (d.get "ideal") | return .null
+  let .ok r := Diff.calculate a i (options d) | return .null
+  let changes := r.changes.map fun c => [c.edit.action.label, c.edit.node.location, c.parent]
+  return .arr #[Lean.toJson changes, Lean.toJson r.unchanged, Lean.toJson r.removed, Lean.toJson r.leaves]
+
+def run : IO Unit := do
+  let empty : Output.Summary := {}
+  let change := {empty with add := #[.null], remove := #[.null,.null], change := #[.null], funding := 2}
+  unless empty.message 0 == "\nup to date in 0ms\n" &&
+      change.message 1500 == "\nadded 1 package, removed 2 packages, and changed 1 package in 2s\n" &&
+      Output.funding change true == "" do throw (IO.userError "incorrect install summary")
+  let a : Identity := ⟨"1.0.0", "https://registry.invalid/p", "sha1-YQ==", none⟩
+  let b := {a with integrity := "sha1-YQ== sha512-Yg=="}
+  unless action (some a) (some b) false false false true == none &&
+      action (some a) (some b) false false true true == some .change &&
+      action (some a) (some b) false false false false == some .change &&
+      action none (some b) false true false false == none &&
+      action (some a) none false true false false == some .remove do
+    throw (IO.userError "wrong diff action")
+  IO.println "Reify diff digest, removal, missing bins and bundled nodes passed."
+
+def output (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  let .ok a := load (d.get "actual") | return .null
+  let .ok i := load (d.get "ideal") | return .null
+  let .ok plan := Diff.calculate a i (options d) | return .null
+  let .ok summary := Output.summarize plan i false | return .null
+  let cfg := Config.Layers.set {} .cli {bindings := [("json", .flag (GraphProbe.flag d "json"))]}
+  return .str (Output.display cfg plan summary ((d.get "ms").render.toNat?.getD 0) true)
+
+end Tests.InstallDiff

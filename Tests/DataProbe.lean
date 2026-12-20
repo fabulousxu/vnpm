@@ -9,6 +9,7 @@ import Tests.Extensions
 import Tests.Patches
 import Tests.Yarn
 import Tests.Ci
+import Tests.InstallDiff
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -189,6 +190,8 @@ def main (args : List String) : IO Unit := do
     | ["patchRules"] => pure Tests.Patches.probe
     | ["yarn"] => pure Tests.Yarn.probe
     | ["ci"] => pure Tests.Ci.probe
+    | ["installDiff"] => pure Tests.InstallDiff.probe
+    | ["installOutput"] => pure Tests.InstallDiff.output
     | ["dependencyEdits"] => pure Tests.Dependencies.edits
     | ["savedRanges"] => pure Tests.Dependencies.ranges
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
