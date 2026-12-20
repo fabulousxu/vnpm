@@ -77,6 +77,7 @@ def main (args : List String) : IO Unit := do
         (Vnpm.Package.Normalize.withBins d).render]
     | ["packageName"] => pure Tests.SpecProbe.name
     | ["declarations"] => pure Tests.GraphProbe.dependencies
+    | ["depValid"] => pure Tests.GraphProbe.valid
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

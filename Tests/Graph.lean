@@ -1,3 +1,4 @@
+import Vnpm.Graph.Validity
 import Vnpm.Graph.Dependency
 
 namespace Tests.Graph
@@ -23,5 +24,24 @@ def run : IO Unit := do
   let .error msg := Dependency.collect bad | throw (IO.userError "non-string accept")
   unless msg == "accept field must be a string if provided" do throw (IO.userError "accept error")
   IO.println "Declared edge kinds, workspace ownership and dependency errors passed."
+
+  -- workspaces/arborist/test/dep-valid.js and edge.js
+  let dep : Dependency := { name := "x", spec := "bad tag", accept := some "^2", kind := .peerOptional }
+  let origin : Origin := {ctx := ⟨"/p", "/home"⟩}
+  let c : Candidate := {name := "x", version := "2.1.1"}
+  let r := dep.validate origin c
+  unless r.valid && r.errors.length == 1 && !(dep.validate origin { c with name := "X" }).valid do
+    throw (IO.userError "alternate spec, name and error retention")
+  unless dep.problem false true (some r) == some .peerLocal &&
+      dep.problem false false none == none && dep.problem true true (some r) == none &&
+      dep.problem true true (some ⟨false, []⟩) == some .invalid do
+    throw (IO.userError "peer local and optional errors")
+  let linked := { c with realpath := "/p/lib", isLink := true }
+  let localDep := {dep with spec := "file:lib", accept := none}
+  let install := {origin with installLinks := true}
+  unless (localDep.validate origin linked).valid && !(localDep.validate install linked).valid &&
+      (localDep.validate install {linked with workspace := true}).valid do
+    throw (IO.userError "installLinks and workspace exceptions")
+  IO.println "Dependency alternatives, invalid targets and peer placement passed."
 
 end Tests.Graph

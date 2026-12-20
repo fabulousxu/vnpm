@@ -18,7 +18,7 @@ from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
 from check_hidden import check_hidden
 from check_lock_save import check_save
-from check_graph import check_declarations
+from check_graph import check_declarations, check_validity
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
@@ -103,6 +103,7 @@ def main():
         check_hidden(npm, env, BIN / "dataProbe")
         check_save(npm, env, BIN / "dataProbe")
         check_declarations(npm, env, BIN / "dataProbe")
+        check_validity(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
