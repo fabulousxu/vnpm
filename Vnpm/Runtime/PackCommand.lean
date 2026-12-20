@@ -121,13 +121,23 @@ def archive (c : Context) (m : Manifest) : Run Vnpm.Archive.Tarball := do
   let expected ← match Vnpm.Archive.PackSource.check m.spec resolved m.pkg with
     | .ok claim => pure claim
     | .error e => throw (commandError cfg e.code e.message)
+  -- npm pack forces prefer-online, publish may reuse a previously
+  -- measured archive. Never reuse without checking the requested hash.
+  if !cl.cfg.flag "prefer-online" then
+    if let some sri := expected then
+      if let .ok cached ← DiskCache.read cl.cachePath sri then
+        return ⟨.checked cached,path,m.spec.format,""⟩
   let tar ← match resolved.source with
     | .path file => checked (← cl.fileTarball file expected)
     | .git _ => checked (← cl.gitTarball resolved c.loaded.ctx.nodeExe {globalIgnore := ← globalIgnore cfg})
     | .remote url =>
       match Registry.Download.remote cfg resolved url with
       | .error err => throw (commandError cfg err.code err.message)
-      | .ok target => checked (← cl.download {target with expected})
+      | .ok target =>
+        -- Direct remote URLs do not advertise the locally observed SRI
+        -- to the server. Keep enforcing it on the received bytes.
+        if m.spec.type == "remote" then checked (← cl.download target expected)
+        else checked (← cl.download {target with expected})
     | _ => throw (commandError cfg "ENOTSUP" "unsupported pack source")
   note tar.notice
   return tar

@@ -148,6 +148,7 @@ import Vnpm.Proofs.Oidc
 import Vnpm.Proofs.Publish
 import Vnpm.Proofs.PublishManifest
 import Vnpm.Proofs.ReleaseCheck
+import Vnpm.Proofs.Publication
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

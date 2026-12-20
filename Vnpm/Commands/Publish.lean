@@ -2,6 +2,7 @@ import Vnpm.Registry.ReleaseCheck
 import Vnpm.Registry.DistTag
 import Vnpm.Runtime.PackCommand
 import Vnpm.Runtime.PublishManifest
+import Vnpm.Runtime.Publication
 import Vnpm.Runtime.Oidc
 
 namespace Vnpm.PublishCommand
@@ -12,7 +13,6 @@ structure Context where
   pack : PackCommand.Context
   builtins : List String
   seen : IO.Ref (List TarLog.Notice)
-  reports : IO.Ref Json
 
 def Context.cmd (c : Context) := c.pack.session.command
 def Context.stage (c : Context) := c.cmd == "stage"
@@ -66,9 +66,7 @@ def manifest (c : Context) (source : Package.Spec.Result) (finalRead : Bool) : R
       if finalRead then corrected c prepared.corrections
       for msg in messages.toList.drop 1 do log (HttpClient.warnTar cfg "package-json" msg)
       pure prepared.manifest
-    else do
-      let data ← packing (PackCommand.get c.pack source)
-      pure data.pkg
+    else packing (Runtime.Publication.manifest c.pack source)
   if finalRead then
     for (key,_) in ReleaseCheck.fields cfg pkg do log (publishUnknown cfg key)
   unwrap cfg (Publish.checkProject pkg)
@@ -106,7 +104,7 @@ def submit (c : Context) (cl : HttpClient.Client) (opts : Publish.Options) (pkg 
     log (HttpClient.warnTar cfg "package-json" (Package.Fix.ident pkg ++ " Package name \"" ++
       name ++ "\" conflicts with a Node.js built-in module name"))
   let release ← unwrap cfg (Publish.prepare c.pack.source pkg opts)
-  let doc ← unwrap cfg (Publish.body release opts bytes)
+  let doc ← packing (Runtime.Publication.body cfg release opts bytes)
   if cfg.flag "provenance" || !(cfg.string "provenance-file").isEmpty ||
       (grant.isSome && (cfg.find "provenance").any (·.1 == .defaults)) then
     throw (commandError cfg "ENOTSUP" "A trusted provenance provider is required before publishing")
@@ -125,6 +123,7 @@ def authorize (c : Context) (pkg : Json) (settings : Layers) (workspace : Bool)
   let resolved ← unwrap cfg (Publish.resolve c.pack.source pkg)
   let _ ← spec c.pack.loaded (pkg.text "name" ++ "@" ++ tag)
   let base := HttpClient.registry settings resolved.request.scope?
+  if (Address.parse base).isNone then throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
   let opts := options c settings base
   let client := {c.pack.cl with cfg := settings}
   let grant ← HttpClient.exchangeFor c.pack.loaded client resolved.request
@@ -147,6 +146,15 @@ def authorize (c : Context) (pkg : Json) (settings : Layers) (workspace : Bool)
   notices c [("",some (text ++ if dry then " (dry-run)" else ""))]
   submit c cl opts pkg bytes grant
 
+/-- Foreground child input flushes queued JSON after the process exits,
+    including the case where that process failed. Queue it in the same
+    session as prepack, prepare and the publication hooks. -/
+def record (c : Context) (name : String) (listing : Json) : Run Unit := do
+  let pending := c.pack.session.pending
+  let previous ← pending.get
+  let values ← if previous.isEmpty then pure (Json.obj []) else value c.cfg (Json.parse previous)
+  pending.set ((values.set name listing).render "  " ++ "\n")
+
 def publish (c : Context) (target : Target) : Run Unit := do
   let cfg := c.cfg
   let tag := cfg.string "tag" "latest"
@@ -158,14 +166,15 @@ def publish (c : Context) (target : Target) : Run Unit := do
   flush
   let data ← packing (PackCommand.build c.pack source true)
   let report ← packing (PackCommand.inspect cfg first data)
-  let pkg ← manifest c source true
+  let finalRead ← manifest c source true
+  let pkg ← packing (Runtime.Publication.reconcile cfg source first finalRead data)
   let settings := ReleaseCheck.overlay cfg initial pkg
   value cfg (ReleaseCheck.prerelease (pkg.text "version") (ReleaseCheck.implicitTag cfg pkg) (cfg.flag "force"))
   notices c (TarLog.events cfg report)
   let id ← authorize c pkg settings target.workspace.isSome ⟨data,report.shasum,report.integrity⟩
   if cfg.flag "json" then
     let listing := report.json.assign "stageId" id
-    c.reports.modify (·.set report.name listing)
+    record c report.name listing
   lifecycle c source pkg "publish"
   lifecycle c source pkg "postpublish"
   if !cfg.flag "json" && cfg.string "loglevel" != "silent" then
@@ -175,22 +184,24 @@ def publish (c : Context) (target : Target) : Run Unit := do
     emit ("+ " ++ report.id ++ detail)
     if c.stage then notices c [(c.cmd,some ("package " ++ report.id ++ " has been staged with tag " ++ tag))]
 
-def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) (reports : IO.Ref Json) :
+def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) (pending : IO.Ref String) :
     Run Result := do
   let cfg := loaded.config
   let cmd := if doc.parent == "stage" then "stage" else "publish"
   let (jobs,members) ← match PackPlan.select (Workspaces.requested cfg) args with
     | .direct specs warn =>
-      if warn then log (logLines cfg "warn" "Ignoring workspaces for specified package(s)")
+      if warn then log (logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39"
+        "Ignoring workspaces for specified package(s)"))
       let [raw] := specs | throw (usageError cfg doc doc.parent)
       pure ([Target.mk raw none],[])
     | .members _ =>
       let targets ← take (← Vnpm.Runtime.targets loaded)
       pure (targets,targets.map Target.path)
   let cl ← start loaded cmd
-  let pack : PackCommand.Context := {loaded,cl,session := ← Script.session cmd,members}
+  let session := { (← Script.session cmd) with pending }
+  let pack : PackCommand.Context := {loaded,cl,session,members}
   let facts ← value cfg (← nodeInfo loaded.ctx)
-  let c : Context := ⟨pack,facts.builtins,← IO.mkRef [],reports⟩
+  let c : Context := ⟨pack,facts.builtins,← IO.mkRef []⟩
   for job in jobs do
     try publish c job
     catch e =>
@@ -201,11 +212,14 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) (reports :
   return {}
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
-  let reports ← IO.mkRef (Json.obj [])
-  let result ← RegistryAPI.run (execute loaded doc args reports)
-  let values ← reports.get
-  if values.fields.isEmpty then return result
-  let extra := ((Json.parse result.stdout).toOption.map Json.fields).getD []
-  return {result with stdout := (Json.object (values.fields ++ extra)).render "  " ++ "\n"}
+  let pending ← IO.mkRef ""
+  let result ← RegistryAPI.run (execute loaded doc args pending)
+  let text ← pending.get
+  if text.isEmpty then return result
+  if result.stdout.isEmpty then return {result with stdout := text}
+  match Json.parse text, Json.parse result.stdout with
+  | .ok values, .ok errors =>
+    return {result with stdout := (Json.object (values.fields ++ errors.fields)).render "  " ++ "\n"}
+  | _, _ => return {result with stdout := text ++ result.stdout}
 
 end Vnpm.PublishCommand

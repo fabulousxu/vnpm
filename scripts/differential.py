@@ -67,6 +67,7 @@ from check_deprecate import check_deprecate
 from check_dist_tag import check_dist_tag
 from check_oidc import check_oidc
 from check_publish_cli import check_publish_cli
+from check_publish_sources import check_publish_sources
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
@@ -376,6 +377,7 @@ def main():
         check_dist_tag(npm, local_bin, isolated_env)
         check_oidc(npm, local_bin, isolated_env)
         check_publish_cli(npm, local_bin, isolated_env)
+        check_publish_sources(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")
         check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)

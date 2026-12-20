@@ -49,6 +49,7 @@ import Tests.Oidc
 import Tests.Publish
 import Tests.PublishManifest
 import Tests.ReleaseCheck
+import Tests.Publication
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -261,6 +262,7 @@ def main : IO Unit := do
   Tests.Publish.run
   Tests.PublishManifest.run
   Tests.ReleaseCheck.run
+  Tests.Publication.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
