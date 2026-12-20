@@ -156,6 +156,7 @@ import Vnpm.Proofs.Unpublish
 import Vnpm.Proofs.Stage
 import Vnpm.Proofs.StageDownload
 import Vnpm.Proofs.Account
+import Vnpm.Proofs.Logout
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View
