@@ -181,6 +181,9 @@
 - [x] P7 link 注册及引入全局包和工作区。
 - [x] P7 linked 布局投影与存储键。
 - [x] P7 linked 差异、安装、隐藏锁和过期目录清理。
+- [x] P7 从归档接入捆绑子包、重算差异与重建 bin。
+- [ ] P7 验证物理安装计划的目标状态。
+- [ ] P3/P7 version 默认工作区同步。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -821,3 +824,9 @@
 - [差异计划](Vnpm/Install/Isolated/Plan.lean)依据物理位置、已有链接的真实目标和缺失的 bin 计算工作区内的动作。实际[取包和写入](Vnpm/Runtime/Linked.lean)保留原始逻辑节点的来源约束。根锁保留逻辑图，[隐藏锁](Vnpm/Install/Isolated/Hidden.lean)按隔离树写入链接、存储容器和工作区。代理没有独立的 integrity 字段，因此旧锁重用的第二次安装可省去隐藏锁的摘要。下载前仍检查逻辑节点的摘要约束，验证后才能写缓存或解包。
 - [文件操作](Vnpm/Runtime/LinkedFiles.lean)及[清理](Vnpm/Runtime/StoreCleanup.lean)共用安装事务，可恢复已移走的旧目录。只清理项目内的工作区，保留指向外部的顶层链接。按需更新未变化链接的 bin。只写锁和预演均不执行扫尾。[证明](Vnpm/Proofs/Linked.lean)覆盖可写槽位、拒绝未声明工作区的自身链接、隐藏锁链接、保留有效包、非包目录、外部链接与有效命令。未证明 POSIX 调用和模拟文件系统的等价性。
 - [差分](scripts/check_install_linked.py)对应 Arborist test/isolated-mode.js 的 subsequent linked install、orphan sweep、workspace-filtered install 和 test/arborist/reify.js 的 install strategy linked。379 个离线、118 个本机注册表用例和 78 步连续操作覆盖切换策略、作用域包、错误链接、缺失 bin、可选失败、别名、补丁和提交后再安装。另测 4 个指向外部的父目录链接拒绝后原树不变。与原版分别断言 2 个过期普通文件的保留，以及 3 个原版忽略逻辑摘要装入不同内容、vnpm 拒绝的场景。尚未覆盖任意组合的跨工作区 peer 冲突、Windows shim 和脚本策略。
+
+### P7 归档内的捆绑依赖
+
+- [安装](Vnpm/Runtime/InstallTree.lean)先提取声明捆绑项的归档。在[私有解包目录](Vnpm/Runtime/BundleScan.lean)按 node_modules 层级和作用域扫描，按位置接入有标识的子包。[图合并](Vnpm/Install/BundlePayload.lean)移除已被捆绑副本遮住且无外部引用的分支，重算依赖标记与报告，保留 P6 证书原有的逻辑图。发现的子包不自动取得下载或脚本授权。未声明的多余包保留根锁记录，在实际目录和隐藏锁中清理。预演与只写锁在临时目录检查内容，可记录缺失包标识的目录。普通安装受 rebuild-bundle 和 bin-links 控制，linked 模式按原版的代理清单处理。
+- [证明](Vnpm/Proofs/BundlePayload.lean)约束接入位置与独立来源字段，确保捆绑内容的位置不参与单独取包、替换或从旧目录恢复。[Lean 测试](Tests/BundlePayload.lean)验证重复路径、外部引用与转移依赖。未覆盖的输入包括损坏锁中缺失的深层捆绑、目录元数据不完整、边界嵌套顺序和跨平台文件系统。扫描深度上限 512。新的安装库存未被声明为已通过 P6 外部依赖校验的逻辑图。
+- [差分](scripts/check_install_bundles.py)对应 Arborist 的 rebuild the bundle、do not rebuild the bundle 和 multiple bundles at the same level，包含 302 个本地用例、50 个本机注册表用例和 56 个连续步骤。另有 4 个归档携带未声明的额外包，原版发出两次额外元数据查询并收到 404，vnpm 不发这两个请求，其他观察值一致。2 个本地链接的预演或只写锁出现同名相邻目录，原版将无关文件打包写入缓存，vnpm 拒绝，测试分别检查缓存内容。

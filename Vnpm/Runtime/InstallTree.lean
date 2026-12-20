@@ -1,5 +1,6 @@
 import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
+import Vnpm.Runtime.BundlePlan
 import Vnpm.Runtime.LinkBins
 import Vnpm.Runtime.Retention
 import Vnpm.Runtime.PatchApply
@@ -26,13 +27,14 @@ def deprecated (cfg : Layers) (n : Node) : String :=
     Install.Command.warning cfg "deprecated" (name ++ "@" ++ n.version ++ ": " ++ Inspect.asString message)
   else ""
 
-def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged := do
+def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
+    (initial : Staged := {}) : ExceptT Result IO Staged := do
   let cfg := s.ctx.cfg
   let mask ← Extract.processMask
-  let mut state : Staged := {}
+  let mut state := initial
   -- Arborist starts fetches during depth-first descent. Publication uses
   -- the separately validated task list in parent-before-child order.
-  for node in RegistrySource.queue s.tree s.plan do
+  for node in nodes do
     let warning := deprecated s.ctx.cfg node
     if node.isLink then
       state := {state with notes := state.notes ++ warning}
@@ -63,6 +65,24 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
         throw (attach e.result state.notes)
       state := {state with failed, notes := state.notes ++ e.notice}
   return state
+
+def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged :=
+  prepareNodes s tx (RegistrySource.queue s.tree s.plan)
+
+/-- Unpack bundlers before fetching other nodes. The new inventory may
+    shadow one of the previously hoisted packages. -/
+def prepareTree (s : Scheduled) (tx : Transaction.Session) :
+    ExceptT Result IO (Staged × BundlePlan.Report) := do
+  let sources := (RegistrySource.queue s.tree s.plan).filter BundlePayload.declared
+  if sources.isEmpty then return (← prepareFiles s tx,⟨{tree := s.tree},s.plan⟩)
+  let staged ← prepareNodes s tx sources
+  let report ← match ← BundlePlan.expanded s tx sources staged.packages with
+    | .error e => throw (attach (← diagnostic s.ctx e) staged.notes)
+    | .ok result => pure result
+  let plan := BundlePayload.actions report.inventory report.plan
+  let rest := (RegistrySource.queue report.inventory.tree plan).filter fun n =>
+    !staged.packages.contains n.location && !staged.failed.contains n.location
+  return (← prepareNodes s tx rest staged,report)
 
 def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List Materialize.Task)
     (staged : Staged) : IO Unit := do
@@ -105,13 +125,14 @@ def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Erro
     if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then
       throw ⟨"ENOTSUP", "vnpm does not yet execute dependency install hooks"⟩
 
+def writeTasks (s : Scheduled) (plan : Install.Diff.Plan) : Except Graph.Error (List Materialize.Task) := do
+  let prune ← pruneTargets s s.tree
+  let trash := prune.toArray.map (fun n => Install.Diff.Change.mk (.remove n) "")
+  Materialize.tasks {plan with changes := plan.changes ++ trash}
+
 def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   let cfg := s.ctx.cfg
-  let planned : Except Graph.Error (List Materialize.Task) := do
-    let prune ← pruneTargets s s.tree
-    let trash := prune.toArray.map (fun n => Install.Diff.Change.mk (.remove n) "")
-    Materialize.tasks {s.plan with changes := s.plan.changes ++ trash}
-  let todo ← match planned with
+  let todo ← match writeTasks s s.plan with
     | .error e => return attach (← diagnostic s.ctx e) s.messages
     | .ok todo => pure todo
   if let .error e := preflight s todo then return attach (← diagnostic s.ctx e) s.messages
@@ -121,17 +142,26 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
     let build := todo.filterMap (·.edit.desired?)
     if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then return attach conflict s.messages
     return ← Transaction.withSession snap.root fun tx => do
-      let staged ← match ← (prepareFiles s tx).run with
+      let (staged,expanded) ← match ← (prepareTree s tx).run with
         | .error e => return attach e s.messages
         | .ok data => pure data
-      let bins := if cfg.flag "bin-links" then build.filter (!staged.failed.contains ·.location) else []
+      let inventory := expanded.inventory
+      let tree := inventory.tree
+      let s := {s with plan := expanded.plan}
+      let physical := BundlePayload.actions inventory s.plan
+      let todo ← match writeTasks s physical with
+        | .error e => return attach (← diagnostic s.ctx e) s.messages
+        | .ok todo => pure todo
+      let build := todo.filterMap (·.edit.desired?)
+      let queue := Install.Rebuild.expand tree build (cfg.flag "rebuild-bundle")
+      let bins := if cfg.flag "bin-links" then queue.filter (!staged.failed.contains ·.location) else []
       let patches := Resolver.Patches.dropRecords s.solution.patches.byLocation staged.unpatched.toList
       let s := {s with plan.ignored := s.plan.ignored.union staged.failed, messages := s.messages ++ staged.notes
                        solution.patches.byLocation := patches}
       let origin := fun (n : Node) =>
         (staged.packages[n.location]?.map (tx.root / ·.staged)).getD (System.FilePath.mk n.path)
-      if let some r ← Runtime.GlobalLayout.overlap cfg s.tree bins origin then return attach r s.messages
-      let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
+      if let some r ← Runtime.GlobalLayout.overlap cfg tree bins origin then return attach r s.messages
+      let job ← match publication s snap (BinLinks.normalize tree bins) modules with
         | .error e => return attach (← diagnostic s.ctx e) s.messages
         | .ok job => pure job
       let report ← finish {s with messages := s.messages ++ job.messages} job.tree
@@ -142,14 +172,15 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
       let publish := fun (scope : Runtime.GlobalLayout.Scope) => do
         snap.check
         clean tx s.cleanup
-        applyTasks s scope todo staged
-        if linking then LinkBins.build scope s.tree bins s.ctx.linkRoots
-        else Runtime.GlobalLayout.build scope s.tree bins
+        applyTasks {s with plan := physical} scope todo staged
+        if linking then LinkBins.build scope tree bins s.ctx.linkRoots
+        else Runtime.GlobalLayout.build scope tree bins
+        BundlePlan.clean tx inventory
         tx.write job.writes
         return report
       if linking then
-        return ← LinkBins.withScope tx s.tree bins s.ctx.linkRoots publish
-      Runtime.GlobalLayout.withScope tx s.tree bins roots publish
+        return ← LinkBins.withScope tx tree bins s.ctx.linkRoots publish
+      Runtime.GlobalLayout.withScope tx tree bins roots publish
   catch error => return attach (commandError cfg "EINSTALL" error.toString) s.messages
 
 end Vnpm.Runtime.Reify

@@ -25,9 +25,16 @@ def execute (ctx : Context) : IO Result := do
     match ← Reify.schedule p with
     | .error err => return err
     | .ok s =>
+      if ctx.dry || cfg.flag "package-lock-only" then
+        let result ← match ← BundlePlan.complete s with
+          | .error err => return err
+          | .ok r => pure r
+        let s := {s with plan := result.plan}
+        match snapshot with
+        | none => return ← Reify.finish s result.inventory.tree
+        | some snap => return ← Reify.lockOnly s snap result.inventory.tree
       match snapshot with
       | none => Reify.finish s p.tree
-      | some snap =>
-        if cfg.flag "package-lock-only" then Reify.lockOnly s snap else Reify.installTree s snap
+      | some snap => Reify.installTree s snap
 
 end Vnpm.Runtime.Reify

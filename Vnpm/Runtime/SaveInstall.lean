@@ -121,9 +121,9 @@ def clean (tx : Transaction.Session) (roots : List String) : IO Unit := do
         tx.retire (Location.join dir entry.fileName)
     | _ => throw (IO.userError s!"Unsafe cleanup directory: {dir}")
 
-def lockOnly (s : Scheduled) (snap : Snapshot) : IO Result := do
+def lockOnly (s : Scheduled) (snap : Snapshot) (tree : Tree) : IO Result := do
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir
-  let job ← match publication s snap s.tree modules with
+  let job ← match publication s snap tree modules with
     | .error e => return attach (← diagnostic s.ctx e) s.messages
     | .ok job => pure job
   let updated := {s with messages := s.messages ++ job.messages}

@@ -40,8 +40,10 @@ def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
   -- digest in the local check, without sending an extra HTTP header.
   let linked := !s.ctx.cfg.isGlobal && s.ctx.cfg.string "install-strategy" == "linked"
   let name := if linked && !n.packageName.isEmpty then n.packageName else n.name
+  let complete := s.ctx.dry || s.ctx.cfg.flag "package-lock-only"
+  let label := "remote:" ++ (if complete then "" else name ++ "@") ++ url
   let target : Download.Target := {
-    url, origin := spec.format, packageId := spec.format, label := "remote:" ++ name ++ "@" ++ url,
+    url, origin := spec.format, packageId := spec.format, label,
     expected := if linked || n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
   ExceptT.mk (s.ctx.session.client.download target claim)
 
