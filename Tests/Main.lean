@@ -1,3 +1,4 @@
+import Tests.Explain
 import Tests.Funding
 import Tests.Listing
 import Tests.Graph
@@ -101,6 +102,7 @@ def main : IO Unit := do
   Tests.Graph.run
   Tests.Listing.run
   Tests.Funding.run
+  Tests.Explain.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

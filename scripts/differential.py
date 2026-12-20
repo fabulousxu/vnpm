@@ -24,6 +24,7 @@ from check_actual import check_actual
 from check_installed import check_installed
 from check_ancestors import check_ancestors
 from check_ls import listing_cases
+from check_explain import explain_cases
 from check_fund import funding_cases, check_sources
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
@@ -163,6 +164,7 @@ def main():
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Installed listings", listing_cases(), npm, local_bin, isolated_env)
+        check_cases("Explanations", list(explain_cases()), npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)

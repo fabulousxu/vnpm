@@ -120,7 +120,8 @@
 - [x] P4 中间祖先目录补查。
 - [x] P4 `ls`、`ll` 列表与过滤。
 - [x] P4 `fund` 本地信息与打开网址。
-- [ ] P4 `explain`、`query`、`sbom`。
+- [x] P4 `explain` / `why` 已安装依赖反查。
+- [ ] P4 `query`、`sbom`。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -409,3 +410,8 @@
 
 - [fund](Vnpm/Commands/Fund.lean) 从[实际依赖图](Vnpm/Graph/Funding.lean) 汇总资助方，按包名及版本去重，将无资助中间层的后代提升，文本合并相同网址。支持目录、最高已安装版本、工作区、`--which` 和 URL 输出。加入[来源策略](Vnpm/Registry/SourcePolicy.lean)，[证明](Vnpm/Proofs/Funding.lean)涉及去重、局部计数更新、选中项属于候选且满足协议检查，以及非根来源的许可条件。
 - [342 组来源与 121 个 CLI 对照](scripts/check_fund.py) 包括无效数组、共享包、链接、受控浏览器参数和失败。浏览器只传递一个编码后参数，未支持任意 shell 命令字符串。URL 依赖现有解析子集，未证明完整 WHATWG 兼容。注册表回退、归档读取和缓存等待 P5，当前无本地来源时返回无资助信息或策略错误。
+
+### P4 依赖反查
+
+- [explain / why](Vnpm/Commands/Explain.lean) 在实际树中按包名、安装位置、路径和版本范围筛选。沿入边解释来源，显示覆盖、捆绑、工作区链接和错误。[证明](Vnpm/Proofs/Explain.lean) 包括筛选成员的充要条件、保留入边的充要条件、未缓存的回边仅返回清单摘要及缓存命中行为。
+- [183 个 CLI 对照](scripts/check_explain.py) 包括上游多版本与多余包场景、循环、共享父节点、隐式工作区、全局路径、JSON 和彩色输出。共享入边用单线程 libuv 固定参考读取顺序，另有默认并发对照。目录注册顺序为近似，尚未覆盖所有并发顺序、错误对象、扩展字段及嵌套覆盖规则。

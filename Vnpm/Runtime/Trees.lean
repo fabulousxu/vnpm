@@ -32,9 +32,10 @@ structure ProjectTree where
   selected : List String
 
 def projectTree (loaded : Loaded) (command : String) (forcePeers := false)
-    (forceScan := false) (allowVirtual := true) : IO (Except Result ProjectTree) := do
+    (forceScan := false) (allowVirtual := true) (prefixRoot := false) : IO (Except Result ProjectTree) := do
   let cfg := loaded.config
   let opts := graphOptions loaded
+  let opts := if prefixRoot then {opts with root := loaded.paths.base cfg.isGlobal} else opts
   let opts := if forcePeers then {opts with legacyPeerDeps := false} else opts
   let targets ← match ← targets loaded false true with
     | .error err => return .error err
