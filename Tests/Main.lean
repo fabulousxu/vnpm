@@ -65,6 +65,7 @@ import Tests.Trust
 import Tests.Mfa
 import Tests.Login
 import Tests.WebMfa
+import Tests.Token
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -293,6 +294,7 @@ def main : IO Unit := do
   Tests.Mfa.run
   Tests.Login.run
   Tests.WebMfa.run
+  Tests.Token.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

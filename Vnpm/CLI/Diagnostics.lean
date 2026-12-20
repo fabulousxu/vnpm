@@ -69,16 +69,23 @@ def publishUnknown (cfg : Layers) (key : String) : String :=
     "See `npm help npmrc` for supported config options."
   warnText cfg msg
 
+private def configWarning (cfg : Layers) (text : String) : String :=
+  let key := "invalid config"
+  let rendered := if text.startsWith (key ++ " ") then
+      paint (cfg.string "color" == "always") "94" "39" key ++ (text.drop key.length).toString
+    else text
+  logLines cfg "warn" rendered
+
 def configMessages (loaded : Loaded) : String := Id.run do
   let cfg := loaded.config
-  let mut out := String.join (loaded.warnings.map (logLines cfg "warn"))
+  let mut out := String.join (loaded.warnings.map (configWarning cfg))
   if (cfg.read .project "prefix").isSome then
     if let some path := (cfg.atSource .project).path then
       out := out ++ logLines cfg "error" s!"config prefix cannot be changed from project config: {path}."
   return out
 
 def optionMessages (cfg : Layers) (args : Argv) : String := Id.run do
-  let mut out := String.join (args.warnings.map (logLines cfg "warn"))
+  let mut out := String.join (args.warnings.map (configWarning cfg))
   for key in unknown cfg .env do
     out := out ++ logLines cfg "warn" (s!"Unknown env config {displayKey key}. " ++
       "This will error in a future major version of npm. See `npm help npmrc` for supported config options.")
@@ -117,7 +124,7 @@ def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layer
   let mut messages := ""
   for src in [Source.global, .user, .project, .env] do
     let (layer, lines) := Validation.clean ctx src (cfg.atSource src)
-    messages := messages ++ String.join (lines.map (logLines cfg "warn"))
+    messages := messages ++ String.join (lines.map (configWarning cfg))
     cfg := cfg.set src layer
     if src != .env && (Auth.scope? (cfg.string "registry")).isNone then
       return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
