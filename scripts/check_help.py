@@ -1,0 +1,54 @@
+"""Use the exact docsFixtures object from the pinned help-search tests."""
+
+import json
+import subprocess
+
+from check_cli import Case, check_cases
+
+
+def install_fixtures(npm, env):
+    script = r"""
+      const fs = require('node:fs')
+      const vm = require('node:vm')
+      const source = fs.readFileSync('test/lib/commands/help-search.js','utf8')
+      const start = source.indexOf('const docsFixtures =')
+      const end = source.indexOf('const execHelpSearch =', start)
+      if (start < 0 || end < 0) throw new Error('missing help-search test fixtures')
+      console.log(JSON.stringify(vm.runInNewContext(source.slice(start, end) + '\ndocsFixtures')))
+    """
+    fixtures = json.loads(subprocess.check_output(
+        ["node", "--no-global-search-paths", "-e", script], cwd=npm, env=env, timeout=30
+    ))
+    content = npm / "docs/content"
+    for section, docs in fixtures.items():
+        path = content / section
+        path.mkdir(parents=True)
+        for name, text in docs.items():
+            (path / name).write_text(text)
+    if len(list(content.glob("*/*.md"))) != 9:
+        raise SystemExit("missing help-search fixtures")
+
+
+def check_search(npm, env, binary, isolated_env):
+    install_fixtures(npm, env)
+    cases = [Case(args) for args in [
+        "help-search exec", "help-search run script", "help-search --long exec",
+        "help-search --long --color=always help-search", "help-search", "help-search --json",
+        "help-search asdfasdf", "help-search exec --json", "help-search EXEC",
+        "help-search run run", "help-search script run -l", "help-search -l 'a thing'",
+        "help-search --color=always -l run", "help-search --silent exec", "help-search --workspaces",
+        "help exec", "help 7 exec", "help nonexistent", "help run script", "help 1 run script -l",
+    ]]
+    check_cases("Help search (upstream fixtures)", cases, npm, binary, isolated_env)
+
+
+def check_built_search(npm, binary, isolated_env):
+    # npm inserts documents when their async reads complete. A single libuv worker
+    # keeps tie order reproducible for this corpus, without changing either program's output.
+    cases = [Case(args, env={"UV_THREADPOOL_SIZE": "1"}) for args in [
+        "help-search npm-extension", "help-search trustedPublisher", "help-search ERESOLVE",
+        "help-search --long 'strict-peer-deps' 'legacy-peer-deps'", "help-search --json --long OIDC",
+        "help-search read-only-token", "help-search --long --color=always tarball-integrity",
+        "help-search 'no matching document 0123456789'", "help dependency-selectors global-style",
+    ]]
+    check_cases("Help search (generated docs)", cases, npm, binary, isolated_env)

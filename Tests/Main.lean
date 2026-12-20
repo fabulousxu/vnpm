@@ -5,6 +5,7 @@ import Tests.Config
 import Tests.Usage
 import Tests.Json
 import Tests.Suggest
+import Tests.HelpSearch
 
 open Vnpm.CLI
 
@@ -61,3 +62,4 @@ def main : IO Unit := do
   Tests.Usage.run
   Tests.Json.run
   Tests.Suggest.run
+  Tests.HelpSearch.run

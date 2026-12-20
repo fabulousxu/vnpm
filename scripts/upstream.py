@@ -99,7 +99,7 @@ def root_test(target, node, env):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["test", "docs", "stage-docs"])
+    parser.add_argument("action", choices=["test", "docs", "stage-docs", "check-docs"])
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="vnpm-original-") as temp:
         target, node, env = full_reference(Path(temp))
@@ -109,6 +109,12 @@ def main():
             build_docs(target, node, env)
             if args.action == "stage-docs":
                 stage_docs(target)
+            if args.action == "check-docs":
+                from check_help import check_built_search
+                subprocess.run(["lake", "build", "vnpm"], cwd=ROOT, check=True)
+                binary = target / "bin/vnpm"
+                shutil.copy2(BIN / "vnpm", binary)
+                check_built_search(target, binary, isolated_env)
 
 
 if __name__ == "__main__":

@@ -8,3 +8,4 @@ import Vnpm.Proofs.Paths
 import Vnpm.Proofs.Usage
 import Vnpm.Proofs.Json
 import Vnpm.Proofs.Suggest
+import Vnpm.Proofs.HelpSearch

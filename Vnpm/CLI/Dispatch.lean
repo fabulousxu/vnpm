@@ -2,6 +2,7 @@ import Vnpm.CLI.Command
 import Vnpm.CLI.Usage
 import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Manifest
+import Vnpm.Runtime.Docs
 
 namespace Vnpm.CLI
 
@@ -19,18 +20,26 @@ def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") 
   let intro := if reason.isEmpty then "" else reason ++ "\n\n"
   commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent)
 
-private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : Result :=
+private def search (loaded : Loaded) (terms : List String) : IO Result := do
+  let cfg := loaded.config
+  let docs ← readDocuments loaded.ctx.appRoot
+  return HelpSearch.result terms docs (cfg.flag "long") (cfg.string "color" == "always")
+
+private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   match doc.path with
-  | "root" => .output (loaded.paths.modules cfg.isGlobal)
-  | "prefix" => .output (loaded.paths.base cfg.isGlobal)
+  | "root" => return .output (loaded.paths.modules cfg.isGlobal)
+  | "prefix" => return .output (loaded.paths.base cfg.isGlobal)
+  | "help-search" =>
+    if args.isEmpty then return usageError cfg doc
+    search loaded args
   | "help" =>
     let topics := match args with
       | first :: rest => if first.toNat?.isSome then rest else args
       | [] => []
-    if topics.isEmpty then overview loaded
-    else .failure "vnpm: help topic search is not implemented"
-  | name => .failure s!"vnpm: command '{name}' is not implemented"
+    if topics.isEmpty then return overview loaded
+    search loaded topics
+  | name => return .failure s!"vnpm: command '{name}' is not implemented"
 
 inductive Action where
   | done (result : Result)
@@ -83,7 +92,7 @@ def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
     | .unknown raw => do
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
-    | .command target rest => pure (runCommand loaded target rest)
+    | .command target rest => runCommand loaded target rest
   return result.prepend decision.messages
 
 end Vnpm.CLI

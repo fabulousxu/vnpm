@@ -78,7 +78,8 @@
 - [x] P2 首步接入配置来源与本地/全局 `prefix`、`root`，验证 cwd、父目录、环境和 `--prefix` 的影响。
 - [x] P1 无命令和 `help` 概览、68 个命令与 11 个子命令的快速帮助、子命令用法错误。
 - [x] P1 常见未知命令、脚本和可执行文件建议。
-- [ ] P1/P2 继续主题搜索、补全、隐式 workspace 和配置命令。
+- [x] P1 Markdown 帮助搜索、上下文和排序。
+- [ ] P1/P2 继续手册查看、补全、隐式 workspace 和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -119,3 +120,8 @@
 
 - [建议](Vnpm/CLI/Suggest.lean) 按 UTF-16 单元计算编辑距离，候选依次来自命令、脚本和可执行文件。仅在需要时读取 [包清单](Vnpm/Runtime/Manifest.lean)。[定理](Vnpm/Proofs/Suggest.lean) 保证最多返回三项，所有结果来自候选集且通过严格阈值。编辑距离算法的最优性尚未证明。
 - [数据对照](scripts/check_data.py) 比较 1369 组编辑距离和 480 组内置命令建议。[进程差分](scripts/check_cli.py) 比较 31 组错误诊断，包括别名歧义、Unicode、清单损坏、显式空脚本及脚本顺序。尚缺 `directories.bin` 自动扫描、完整清单规范化和继承属性名的 JS 异常。
+
+### P1 文档搜索
+
+- [帮助搜索](Vnpm/Commands/HelpSearch.lean) 从两级 Markdown 目录读取帮助，去掉页头，保留命中行前后文并按关键词数、命中数和上下文长度排序。[证明](Vnpm/Proofs/HelpSearch.lean) 保证最多十项，每一项都来自输入文档且正文含至少一个查询词。尚未证明排名最优或 Unicode 大小写完全匹配。
+- [搜索差分](scripts/check_help.py) 默认使用固定提交的 9 个原测样本，检查 20 组进程结果。另用 `python3 scripts/upstream.py check-docs` 在完整的 87 篇生成文档上检查 9 组查询。Node 并行读取会使完全同分的顺序变化，重复执行 `help-search npm-extension` 可观察。完整语料测试对两个进程都设置 `UV_THREADPOOL_SIZE=1`，保留原始字节比较。vnpm 对同分项稳定保留读取顺序，当前用文件路径排序来读取。

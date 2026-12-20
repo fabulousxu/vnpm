@@ -8,6 +8,7 @@ import tempfile
 
 from check_argv import check_argv
 from check_data import check_json, check_suggest
+from check_help import check_search
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -91,6 +92,7 @@ def main():
         docs = metadata(npm, env)["docs"]
         check_cases("Usage", usage_cases(docs), npm, local_bin, isolated_env)
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
+        check_search(npm, env, local_bin, isolated_env)
 
 
 if __name__ == "__main__":
