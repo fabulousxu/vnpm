@@ -15,6 +15,7 @@ from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
 from check_placement import check_placement
 from check_place import check_place
+from check_requirements import check_requirements
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -158,6 +159,7 @@ def main():
         check_override_sets(npm, env, BIN / "dataProbe")
         check_placement(npm, env, BIN / "dataProbe")
         check_place(npm, env, BIN / "dataProbe")
+        check_requirements(npm, env, BIN / "dataProbe")
         check_selectors(npm, env, BIN / "dataProbe")
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")
