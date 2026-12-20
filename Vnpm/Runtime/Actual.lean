@@ -1,3 +1,4 @@
+import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
 import Vnpm.Runtime.Virtual
 
@@ -89,12 +90,22 @@ def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error T
 
 end Actual
 
-def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) :
+def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
   let opts := {opts with root := path.toString}
   if opts.global then return ← Actual.scanTree opts .null
+  if Cached.allowed opts force then
+    match ← loadLock opts.root opts.home {hidden := true} with
+    | .error e => return .error e
+    | .ok state =>
+      if state.loaded then
+        let (pkg, err) ← Actual.readManifest opts.root
+        let root := Graph.Actual.observed opts "" "" pkg err
+        match ← graphMembers opts root.pkg with
+        | .error e => return .error e
+        | .ok options => return Cached.build options state root (← linkManifests options state)
   match ← loadLock opts.root opts.home lockOptions with
   | .error e => return .error e
   | .ok state => Actual.scanTree opts state.packages

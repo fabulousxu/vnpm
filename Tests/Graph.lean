@@ -1,3 +1,4 @@
+import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
 import Vnpm.Graph.Virtual
 import Vnpm.Graph.Overrides
@@ -128,5 +129,16 @@ def run : IO Unit := do
       conflict.resolved.isEmpty && conflict.integrity == "other" do
     throw (IO.userError "stale or contradictory lock metadata")
   IO.println "Actual tree metadata agreement and mismatch rejection passed."
+
+  -- load-actual.js: merge a fresh hidden lock with the live root.
+  let live := Actual.observed opts "" "" (.obj [("name", .str "live")])
+  let .error noHidden := Cached.build opts state live {} | throw (IO.userError "wrong lock source")
+  unless noHidden.code == "ENOLOCK" && !Cached.allowed opts true do throw (IO.userError "hidden guard")
+  let cached := {state with options.hidden := true}
+  let .ok restored := Cached.build opts cached live locals | throw (IO.userError "hidden tree")
+  unless (restored.node? "").map (·.packageName) == some "live" &&
+      restored.flagsAt "lib" == {extraneous := true} do
+    throw (IO.userError "hidden root or inherited flags")
+  IO.println "Hidden lock gating, current root identity and inherited flags passed."
 
 end Tests.Graph

@@ -85,11 +85,14 @@ def suspect (tree : Tree) (state : Lockfile.State) : Except Error Bool := do
   return declared.length != edges.length || declared.any (fun d =>
     !edges.any (fun e => e.name == d.name && e.kind == d.kind && e.spec == d.spec))
 
-def restore (tree : Tree) (state : Lockfile.State) : Except Error Tree := do
-  if ← suspect tree state then return ← Flags.calculate tree
+def withLockedFlags (tree : Tree) : Tree :=
   let flags := tree.nodes.map fun _ n =>
     if n.target.isEmpty then {} else Flags.fromLock (tree.lock[n.target]?.getD .null)
-  return {tree with flags}
+  {tree with flags}
+
+def restore (tree : Tree) (state : Lockfile.State) : Except Error Tree := do
+  if ← suspect tree state then return ← Flags.calculate tree
+  return withLockedFlags tree
 
 /-- Old lockfiles mark individual bundled children. Rebuild the first-level
     bundle list of their declaring parent, leaving transitive members alone. -/

@@ -66,12 +66,17 @@ def Work.walk (tree : Tree) (w : Work) : Nat → Except Error Work
 
 /-- Each change removes at least one of five bits. A link can also request a first
     visit without a bit change. It pushes just that target, which is popped next. -/
-def calculate (tree : Tree) : Except Error Tree := do
-  let start : Work := {
-    pending := [""], seen := {}, values := (tree.nodes.map fun _ _ => initial).insert "" {} }
+def fromStart (tree : Tree) (values : Map Flags) : Except Error Tree := do
+  let start : Work := { pending := [""], seen := {}, values := values.insert "" {} }
   let final ← start.walk tree (1 + 6 * tree.nodes.size)
   let flags := final.values.map fun loc f =>
     if !loc.isEmpty && final.seen.contains loc then f.trim else f
   return {tree with flags}
+
+def calculate (tree : Tree) : Except Error Tree :=
+  fromStart tree (tree.nodes.map fun _ _ => initial)
+
+def restart (tree : Tree) : Except Error Tree :=
+  fromStart tree (tree.flags.map fun _ f => { f with extraneous := true })
 
 end Vnpm.Graph.Flags

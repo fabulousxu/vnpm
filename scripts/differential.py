@@ -21,6 +21,7 @@ from check_lock_save import check_save
 from check_graph import check_declarations, check_validity, check_tree, check_flags, check_overrides
 from check_virtual import check_virtual
 from check_actual import check_actual
+from check_installed import check_installed
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
@@ -111,6 +112,7 @@ def main():
         check_overrides(npm, env, BIN / "dataProbe")
         check_virtual(npm, env, BIN / "dataProbe")
         check_actual(npm, env, BIN / "dataProbe")
+        check_installed(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]

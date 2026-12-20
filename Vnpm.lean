@@ -50,3 +50,4 @@ import Vnpm.Proofs.Virtual
 import Vnpm.Runtime.Virtual
 import Vnpm.Runtime.Actual
 import Vnpm.Proofs.Actual
+import Vnpm.Proofs.Cached

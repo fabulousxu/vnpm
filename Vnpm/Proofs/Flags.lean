@@ -37,13 +37,17 @@ theorem overlap (f : Flags) :
     f.trim.devOptional = true ↔ f.devOptional = true ∧ f.dev = false ∧ f.optional = false := by
   simp [trim, and_assoc]
 
-theorem calculate_preserves_graph (t result : Tree) (h : calculate t = .ok result) :
+theorem start_preserves_graph (t result : Tree) (values : Map Flags) (h : fromStart t values = .ok result) :
     result.toIndex = t.toIndex ∧ result.outgoing = t.outgoing ∧ result.incoming = t.incoming := by
-  unfold calculate at h
+  unfold fromStart at h
   simp only [Bind.bind, Except.bind, Pure.pure, Except.pure] at h
   split at h
   · contradiction
   · cases h
     exact ⟨rfl, rfl, rfl⟩
+
+theorem calculate_preserves_graph (t result : Tree) (h : calculate t = .ok result) :
+    result.toIndex = t.toIndex ∧ result.outgoing = t.outgoing ∧ result.incoming = t.incoming :=
+  start_preserves_graph t result _ h
 
 end Vnpm.Graph.Flags

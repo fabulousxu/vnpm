@@ -71,7 +71,7 @@ def actual (text : String) : IO Lean.Json := do
     root := d.text "path", home := ← Std.Internal.UV.System.osHomedir
     legacyPeerDeps := GraphProbe.flag d "legacy", installLinks := GraphProbe.flag d "install"
     global := GraphProbe.flag d "global" }
-  match ← Vnpm.Runtime.loadActual opts with
+  match ← Vnpm.Runtime.loadActual opts {} (GraphProbe.flag d "force") with
   | .error e => return error e
   | .ok tree => return render tree true true true
 
