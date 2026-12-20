@@ -37,14 +37,14 @@ end Severity
 inductive Fix where
   | normal
   | never
-  | force (name version : String) (major : Bool)
+  | force (name version : String) (major : Option Bool)
   deriving Repr, BEq, Inhabited
 
 def Fix.json : Fix → Json
   | .normal => .bool true
   | .never => .bool false
-  | .force name version breaking => .obj [("name",.str name),("version",.str version),
-      ("isSemVerMajor",.bool breaking)]
+  | .force name version breaking => .obj ([("name",.str name),("version",.str version)] ++
+      breaking.toList.map fun b => ("isSemVerMajor",.bool b))
 
 structure Finding where
   name : String

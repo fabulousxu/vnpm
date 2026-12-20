@@ -1,6 +1,7 @@
 """Real npm-registry-fetch, cross-reader HTTP index and conditional requests."""
 
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import gzip
 import hashlib
 import json
@@ -33,8 +34,33 @@ options.cache = require("node:path").join(options.cache, "_cacache")
 """
 
 
-def normalize_cache(files, raw, start, end, known=None, pacote=False):
-    """Only replace timestamps in verified make-fetch-happen and opted-in pacote rows."""
+def verify_advisory(files, name, item):
+    if set(item) != {"key", "integrity", "time", "size"}:
+        raise AssertionError((name, item))
+    def address(area, digest):
+        base = name.split("/index-v5/")[0]
+        return f"{base}/{area}/{digest[:2]}/{digest[2:4]}/{digest[4:]}"
+    if name != address("index-v5", hashlib.sha256(item["key"].encode()).hexdigest()):
+        raise AssertionError((name, item["key"]))
+    algo, digest = item["integrity"].split("-", 1)
+    expected = base64.b64decode(digest, validate=True)
+    data = files[address("content-v2/sha512", expected.hex())]
+    # cacache stores JS string length, while the content address covers
+    # the complete UTF-8 bytes. Verify the exact lengths in both encodings.
+    text = data[2].decode("utf-8")
+    payload = json.loads(text)
+    canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    if (algo != "sha512" or data[0] != "file" or len(text.encode("utf-16le")) != 2 * item["size"] or
+            data[2] != canonical or hashlib.sha512(data[2]).digest() != expected):
+        raise AssertionError((name, item, data))
+    seed = json.dumps([payload["name"], payload.get("source")], ensure_ascii=False, separators=(",", ":")).encode()
+    identifier = base64.b64encode(hashlib.sha512(seed).digest()).decode()
+    if payload["id"] != identifier or item["key"] != "security-advisory:" + payload["name"] + ":" + identifier:
+        raise AssertionError((name, item, payload))
+
+
+def normalize_cache(files, raw, start, end, known=None, pacote=False, audit=False):
+    """Only replace timestamps in verified HTTP, opted-in pacote and advisory rows."""
     raw.mkdir(exist_ok=True, parents=True)
     (raw / "time").write_text(f"{start} {end}\n")
     result = dict(files)
@@ -53,7 +79,10 @@ def normalize_cache(files, raw, start, end, known=None, pacote=False):
             if checksum != hashlib.sha1(payload).hexdigest().encode():
                 raise AssertionError((raw, name, row))
             item = json.loads(payload)
-            if pacote and item["key"].startswith("pacote:tarball:"):
+            advisory = audit and item["key"].startswith("security-advisory:")
+            if advisory:
+                verify_advisory(files, name, item)
+            if advisory or (pacote and item["key"].startswith("pacote:tarball:")):
                 if row not in known:
                     if type(item["time"]) is not int or not start <= item["time"] <= end:
                         raise AssertionError((start, end, item))

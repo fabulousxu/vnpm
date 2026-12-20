@@ -1,4 +1,5 @@
 import Vnpm.Audit.Report
+import Vnpm.Data.Inspect
 import Vnpm.CLI.Branch
 import Std.Data.HashSet
 
@@ -31,7 +32,7 @@ def summary (c : Bool) (report : Report) : Except String String := do
     else detail first ++ " severity vulnerabilit" ++ if count == 1 then "y" else "ies"
   let fixes := report.findings.map (·.fix)
   let forced := fixes.filterMap fun f => match f with
-    | .force _ _ breaking => some breaking
+    | .force _ _ breaking => some (breaking.getD false)
     | _ => none
   let never := fixes.contains .never
   let mut lines := #[headline]
@@ -56,7 +57,9 @@ def advice (c : Bool) : Fix → List String
   | .force name version breaking =>
     [strong c "33" "fix available" ++ " via `npm audit fix --force`",
       "Will install " ++ name ++ "@" ++ version ++ ", which is " ++
-        if breaking then "a breaking change" else "outside the stated dependency range"]
+        if breaking.getD false then "a breaking change" else "outside the stated dependency range"]
+
+def property (doc : Json) (key : String) := ((doc.get? key).map Inspect.asString).getD "undefined"
 
 def lines (c top : Bool) (v : Finding) : List String := Id.run do
   let mut out := #[bold c v.name ++ "  " ++ v.range]
@@ -65,7 +68,7 @@ def lines (c top : Bool) (v : Finding) : List String := Id.run do
     match via with
     | .str name => out := out.push ("Depends on vulnerable versions of " ++ bold c name)
     | d =>
-      if top then out := out.push (bold c (d.text "title" "undefined") ++ " - " ++ d.text "url" "undefined")
+      if top then out := out.push (bold c (property d "title") ++ " - " ++ property d "url")
   return out.toList ++ (if top then advice c v.fix else []) ++ v.nodes.map (paint c "2" "22")
 
 private structure Printed where

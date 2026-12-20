@@ -1,5 +1,5 @@
 import Vnpm.CLI.AuditReport
-import Vnpm.Runtime.AuditClient
+import Vnpm.Runtime.AuditGraph
 import Vnpm.Runtime.Reify
 import Vnpm.Runtime.Review
 
@@ -54,9 +54,9 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Resu
   log notice
   let body ← take (answer.mapError (AuditClient.error cfg))
   let entries ← value cfg (Bulk.advisories body)
-  if !entries.isEmpty then throw (commandError cfg "EAUDIT" "Advisories received but not yet evaluated")
+  let analysis ← AuditGraph.analyze cl s entries
   if fix then throw (.failure "vnpm: command 'audit fix' is not implemented")
-  showReport cfg (Report.fromTree s.tree [])
+  showReport cfg (analysis.report s.tree)
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   RegistryAPI.run (execute loaded doc args)
