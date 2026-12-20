@@ -439,3 +439,7 @@
 - [sbom](Vnpm/Commands/Sbom.lean) 按工作区及 omit 选择清单，生成 [CycloneDX 1.5](Vnpm/Graph/Sbom/CycloneDX.lean) 与 [SPDX 2.3](Vnpm/Graph/Sbom/Spdx.lean)。[证明](Vnpm/Proofs/Sbom.lean) 包括通过校验的节点无已识别依赖错误、必需缺失项及已解析的无效边会被检测、发出的依赖边目标已选中。
 - [104 组 CLI 对照](scripts/check_sbom.py) 包含 73 份成功文档和 31 个错误场景。原始输出保留在 `.lake/build/sbom-raw/`，只在检查唯一的 UUID v4 及进程生存期内的 UTC 毫秒时间后替换两项，其余字节、退出码、文件状态都比较。运行时依赖系统时间、系统随机源和已加载的包元数据。摘要转码只用于展示，未经内容校验。未验证所有 SPDX 自定义许可、畸形清单异步错误以及外部 schema 合规性。
 - P4 六个命令均有可执行路径。仍需跨阶段验证复杂覆盖、扩展、注册表查询、链接安装策略和异步注册顺序。
+
+### P4 工作区原测复查
+
+- [隔离入口](scripts/upstream.py) 新增 `workspace`，完整运行 config、libnpmversion、libnpmfund 和 arborist 共 80 个上游 TAP 文件。Arborist 的既有条件跳过 3 项。首次快照失败由主机缺少斯洛伐克语地区数据引起，补齐后复验通过。[复现记录](docs/UPSTREAM.md) 包括环境前提。计入上游基线，vnpm 仍由 Lean 与差分单独检验。

@@ -51,6 +51,9 @@ def full_reference(base):
     env.update(PATH=f"{node.parent}:/usr/bin:/bin", GIT_AUTHOR_NAME="vnpm-test",
                GIT_COMMITTER_NAME="vnpm-test", GIT_AUTHOR_EMAIL="test@localhost",
                GIT_COMMITTER_EMAIL="test@localhost")
+    localedata = BIN.parent / "locales"
+    if (localedata / "sk").is_dir():
+        env["LOCPATH"] = str(localedata.resolve())
     return target, node, env
 
 
@@ -97,14 +100,37 @@ def root_test(target, node, env):
         raise RuntimeError(f"incomplete root TAP report: plans={plans!r}, files={len(passed)}")
 
 
+def workspace_test(target, node, env, name):
+    directory = target / "workspaces" / name
+    if not re.fullmatch(r"[a-z0-9-]+", name) or not (directory / "package.json").is_file():
+        raise ValueError(f"unknown workspace under workspaces/: {name!r}")
+    result = subprocess.run([node, ".", "test", "--ignore-scripts", "--workspace", f"workspaces/{name}",
+                             "--", "--jobs=6"], cwd=target, env=env, timeout=1500, stdout=subprocess.PIPE)
+    sys.stdout.buffer.write(result.stdout)
+    result.check_returncode()
+    lines = result.stdout.splitlines()
+    plans = [int(line[3:]) for line in lines if re.fullmatch(rb"1\.\.[0-9]+", line)]
+    files = [line for line in lines if re.match(rb"^ok [0-9]+ - test/", line)]
+    if not files or plans != [len(files)] or b"SKIP no tests found" in result.stdout:
+        raise RuntimeError(f"incomplete {name} TAP report: plans={plans!r}, files={len(files)}")
+    validate_links(target)
+    print(f"Upstream {name} TAP passed ({len(files)} files).", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["test", "docs", "stage-docs", "check-docs"])
+    parser.add_argument("action", choices=["test", "docs", "stage-docs", "check-docs", "workspace"])
+    parser.add_argument("names", nargs="*", help="directory names under workspaces/ for the workspace action")
     args = parser.parse_args()
+    if bool(args.names) != (args.action == "workspace"):
+        parser.error("workspace requires one or more names, other actions take no names")
     with tempfile.TemporaryDirectory(prefix="vnpm-original-") as temp:
         target, node, env = full_reference(Path(temp))
         if args.action == "test":
             root_test(target, node, env)
+        elif args.action == "workspace":
+            for name in args.names:
+                workspace_test(target, node, env, name)
         else:
             build_docs(target, node, env)
             if args.action == "stage-docs":

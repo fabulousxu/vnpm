@@ -88,3 +88,19 @@ node . test --ignore-scripts -- --jobs=6
 ### 浏览器测试的隔离
 
 `npm config get browser --no-browser --offline` 在固定版本输出 `true`，而 `--offline --no-browser` 输出 `false`。早期 `fund` 探测因此启动过系统 `xdg-open`，无法确认测试网址是否被访问。浏览器相关回归在临时 PATH 中仅提供所需的 node、sh 和受控打开程序，使用无凭据的合成地址，检查替身记录。npm 的离线配置不限制它生成的浏览器进程。
+
+### 上游工作区原测
+
+`python3 scripts/upstream.py workspace config libnpmversion libnpmfund arborist` 在独立导出目录逐个执行 `node . test --ignore-scripts --workspace workspaces/<name> -- --jobs=6`。按各包配置运行完整 TAP 和覆盖率检查，核对顶层文件数量、计划和退出状态。测试后检查临时树的符号链接。上游 CI 单独运行的 lint 和 postlint 另计。
+
+Arborist 配置强制子进程使用 `LC_ALL=sk`。地区数据缺失时，`test/arborist/rebuild.js` 的 `verify dep flags in script environments` 收到 shell 警告，快照 `saved script results` 失败。不要过滤这段 stderr。系统缺少短名称时可用本机 glibc 的斯洛伐克语 UTF-8 数据，放在本仓库忽略的目录下。例如已安装 glibc 地区定义源文件时可执行以下命令。
+
+```sh
+mkdir -p .lake/build/locales
+localedef --no-archive -i sk_SK -f UTF-8 "$PWD/.lake/build/locales/sk"
+LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
+```
+
+本次主机为 Fedora 38，缺少字符映射及地区定义源文件。使用与系统同版本的 `glibc-langpack-sk-2.37-19.fc38.x86_64.rpm`，经 `rpmkeys --checksig` 验签，在临时目录解包 `sk_SK.utf8`，解析同版本 `C.utf8/LC_CTYPE` 链接后将完整目录复制成 `.lake/build/locales/sk`。仅向临时测试进程导出 LOCPATH。系统及上游未安装任何新文件。
+
+以上四包命令在补齐地区数据后通过，分别为 11、8、1、60 个测试文件，各自统计范围内的语句、分支、函数与行覆盖率四项均为 100%。Arborist 按原条件跳过 2 个 Windows 路径和 1 个大小写不敏感文件系统用例，保留 MockHttpSocket 监听器数量警告。该结果仅描述固定提交的原版环境基线。
