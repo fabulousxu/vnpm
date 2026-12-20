@@ -1,3 +1,4 @@
+import Tests.SpecProbe
 import Tests.EnvironmentProbe
 import Tests.SemVerProbe
 import Vnpm.Data.Inspect
@@ -57,6 +58,8 @@ def main (args : List String) : IO Unit := do
     | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions
     | ["semverInc"] => pure Tests.SemVerProbe.increments
     | ["semverRange"] => pure Tests.SemVerProbe.ranges
+    | ["packageName"] => pure Tests.SpecProbe.name
+    | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
     | ["shellQuote"] => pure (Lean.Json.str ∘ Vnpm.Lifecycle.quoteArg)
     | ["semverCoerce"] => pure Tests.SemVerProbe.coercions

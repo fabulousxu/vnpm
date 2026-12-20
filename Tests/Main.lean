@@ -18,6 +18,7 @@ import Tests.Query
 import Tests.Pkg
 import Tests.SemVer
 import Tests.Range
+import Tests.Spec
 import Tests.Version
 import Tests.Export
 import Tests.Lifecycle
@@ -93,3 +94,4 @@ def main : IO Unit := do
   Tests.Export.run
   Tests.Lifecycle.run
   Tests.Range.run
+  Tests.Spec.run
