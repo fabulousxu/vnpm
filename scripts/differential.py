@@ -15,6 +15,7 @@ from check_semver import check_coerce, check_increment, check_versions
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
+from check_lifecycle import check_script_data, version_hooks
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
@@ -105,6 +106,7 @@ def main():
         check_data(npm, env)
         check_defaults(npm, env)
         check_env(npm, env, BIN / "dataProbe")
+        check_script_data(npm, env, BIN / "dataProbe")
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
@@ -125,6 +127,7 @@ def main():
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)
+        check_cases("Version lifecycle", version_hooks(), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

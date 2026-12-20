@@ -19,6 +19,7 @@ class GitCase:
     dirty: str = ""
     lock: str = ""
     hook: str = ""
+    lifecycle: str = ""
 
 
 def cases():
@@ -40,6 +41,12 @@ def cases():
         GitCase("from-git --no-git-tag-version", "x0.1.9-test.1+build"),
         GitCase("from-git", "release-2.0.0"), GitCase("from-git", "v1.0.0"),
         GitCase("from-git --json", "a.b.c"), GitCase("from-git", "one"),
+        GitCase("minor", lifecycle="success", lock="tracked"),
+        GitCase("patch", lifecycle="preversion"), GitCase("patch", lifecycle="version"),
+        GitCase("patch", lifecycle="postversion"), GitCase("patch", lifecycle="success", hook="fail"),
+        GitCase("patch", "v1.0.1", lifecycle="success"),
+        GitCase("patch", lifecycle="success", dirty="tracked"),
+        GitCase("patch --force", lifecycle="success", dirty="tracked"),
         GitCase("from-git --json"), GitCase("from-git --force", "v1.3.4", dirty="tracked"),
     ]
 
@@ -51,6 +58,11 @@ def evaluate(case, base, cli, isolated_env):
     admin = base / "gitdir"
     root.mkdir()
     files = {**project({"name": "demo", "version": "1.0.0"}), "project/README.md": "clean\n"}
+    if case.lifecycle:
+        events = ["preversion", "version", "postversion"]
+        record = "echo $npm_lifecycle_event >> events; git rev-parse HEAD >> events; git tag >> events"
+        scripts = {event: record + ("; exit 17" if case.lifecycle == event else "") for event in events}
+        files.update(project({"name": "demo", "version": "1.0.0", "scripts": scripts}))
     if case.lock == "ignored":
         files["project/.gitignore"] = "package-lock.json\n"
     cwd, env = fixture(Case([], files=files), root, isolated_env)
@@ -88,7 +100,8 @@ def evaluate(case, base, cli, isolated_env):
         hook.parent.mkdir(exist_ok=True)
         hook.write_text("#!/bin/sh\nprintf ran > hook.log\n" + ("exit 5\n" if case.hook == "fail" else ""))
         hook.chmod(0o755)
-    proc = subprocess.run([*cli, "version", *shlex.split(case.args), "--ignore-scripts"], cwd=cwd,
+    script_options = [] if case.lifecycle else ["--ignore-scripts"]
+    proc = subprocess.run([*cli, "version", *shlex.split(case.args), *script_options], cwd=cwd,
                           env=env, capture_output=True, timeout=30)
     return {
         "exit": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr,

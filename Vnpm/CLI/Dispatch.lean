@@ -110,7 +110,9 @@ def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
     | .unknown raw => do
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
-    | .command target rest cfg => runCommand { loaded with config := cfg } target rest
+    | .command target rest cfg => do
+      Script.diagnostic decision.messages
+      return ← runCommand { loaded with config := cfg } target rest
   return result.prepend decision.messages
 
 end Vnpm.CLI

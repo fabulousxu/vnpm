@@ -19,6 +19,7 @@ import Tests.Pkg
 import Tests.SemVer
 import Tests.Version
 import Tests.Export
+import Tests.Lifecycle
 
 open Vnpm.CLI
 
@@ -89,3 +90,4 @@ def main : IO Unit := do
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
+  Tests.Lifecycle.run

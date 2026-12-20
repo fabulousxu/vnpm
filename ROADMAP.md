@@ -100,6 +100,7 @@
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
+- [x] P3/P8 接入版本的三个 POSIX 生命周期钩子。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -252,3 +253,9 @@
 
 - [Export.apply](Vnpm/Config/Export.lean) 在配置加载与扁平化之间按 `set-envs.js` 的时序生成变量。保留环境源已有值，处理 CLI 恢复默认、数组双换行、假值、HOME、前缀及执行路径。禁止导出的七个选项随固定定义表生成。[116 组差分](scripts/check_env.py) 对照真实配置库加载后的全量键值。
 - [证明](Vnpm/Proofs/Export.lean) 约束新增变量的键和编码、私有前缀及弃用/禁用项排除、环境来源不重复覆盖。该规则不清洗调用者已提供的环境。测试使用合成环境和测试值。后续命令设置的 `COLOR`、用户代理、脚本事件及包字段单独核对。
+
+### P3 与 P8 共用的生命周期
+
+- [版本计划](Vnpm/Lifecycle/Version.lean) 在写入前运行 `preversion`，随后是 `version`，Git 步骤之后才有 `postversion`。[证明](Vnpm/Proofs/Lifecycle.lean) 覆盖忽略脚本、脚本来源、移除脚本步骤后的写入与 Git 顺序、包环境只依赖五个指定字段。
+- [POSIX 进程](Vnpm/Runtime/Script.lean) 继承标准流，生成命令、包和事件变量。`npm_execpath` 指向运行中的 vnpm，避免调用原版 npm。PATH 包含各级 bin 和约定的 node-gyp 路径，独立发行尚未提供 node-gyp。脚本及 Git 钩子可执行任意项目命令，请只在可信项目使用。
+- [75 组受控脚本](scripts/check_lifecycle.py) 覆盖顺序、日志去重、忽略、环境、退出与文件轨迹。另有 7,502 个 shell 参数和 192 组包环境对照。[Git 套件](scripts/check_git.py) 在前述 30 组上追加 8 组与钩子交叉的测试。待核对信号转发、脚本改写清单时的并发保护、CI 用户代理和 Windows shell。

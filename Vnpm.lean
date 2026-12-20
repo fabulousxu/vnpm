@@ -28,3 +28,4 @@ import Vnpm.Proofs.Increment
 import Vnpm.Proofs.Bump
 import Vnpm.Proofs.GitPlan
 import Vnpm.Proofs.Export
+import Vnpm.Proofs.Lifecycle

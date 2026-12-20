@@ -1,3 +1,5 @@
+import Vnpm.Runtime.Script
+import Vnpm.Lifecycle.Version
 import Vnpm.Runtime.Git
 import Vnpm.Package.Bump
 import Vnpm.Runtime.Write
@@ -69,11 +71,9 @@ private def updateLock (dir next : String) : IO Bool := do
   let contents := Bump.render file (Bump.lockfile file.content next)
   return (← (updateFile path raw contents).toBaseIO).isOk
 
-private def hasScripts (pkg : Json) : Bool :=
-  ["preversion", "version", "postversion"].any fun event =>
-    Update.truthy ((pkg.get "scripts").get event)
-
-private def changeOne (cfg : Layers) (git : Option String) (requested : String) (item : Target) : IO Result := do
+private def changeOne (loaded : Loaded) (session : Script.Session) (git : Option String)
+    (requested : String) (item : Target) : IO Result := do
+  let cfg := loaded.config
   let file ← match ← readDocument cfg item.path false with
     | .error err => return err
     | .ok file => pure file
@@ -88,21 +88,27 @@ private def changeOne (cfg : Layers) (git : Option String) (requested : String) 
   let change ← match Bump.choose current requested (cfg.string "preid") (cfg.flag "allow-same-version") tag with
     | .error err => return commandError cfg "" err
     | .ok change => pure change
-  if !cfg.flag "ignore-scripts" && hasScripts file.content then
-    return .failure "vnpm: version lifecycle scripts are not implemented"
   let permission ← match ← Git.prepare cfg item.path git tag.isSome with
     | .error err => return err
     | .ok permission => pure permission
-  let messages := if permission.warning.isEmpty then ""
-    else logLines cfg "warn" ("version " ++ permission.warning)
-  let withWarnings := fun (r : Result) => { r with stderr := messages ++ r.stderr }
-  let contents := Bump.render file (Bump.manifest file.content change.next)
-  if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
-    return withWarnings (commandError cfg "" err.toString)
-  let lockUpdated ← updateLock item.path change.next
-  if let .error err ← Git.finish cfg item.path git permission change.next lockUpdated then
-    return withWarnings err
-  return withWarnings (.output (cfg.string "tag-version-prefix" ++ change.next))
+  if !permission.warning.isEmpty then
+    Script.diagnostic (logLines cfg "warn" ("version " ++ permission.warning))
+  let steps := Lifecycle.versionSteps file.content change.next (cfg.flag "ignore-scripts")
+  let mut lockUpdated := false
+  for step in steps do
+    match step with
+    | .event name pkg cmd =>
+      let result ← Script.run loaded session item.path pkg name cmd [] (Lifecycle.versionEnv change)
+      if let .error err := result then return err
+    | .save updated =>
+      let contents := Bump.render file updated
+      if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
+        return commandError cfg "" err.toString
+      lockUpdated ← updateLock item.path change.next
+    | .git =>
+      if let .error err ← Git.finish cfg item.path git permission change.next lockUpdated then
+        return err
+  return .output (cfg.string "tag-version-prefix" ++ change.next)
 
 def change (loaded : Loaded) (requested : String) : IO Result := do
   let cfg := loaded.config
@@ -115,15 +121,13 @@ def change (loaded : Loaded) (requested : String) : IO Result := do
         pure items
     else pure [{ path := loaded.paths.base cfg.isGlobal : Target }]
   let git ← Git.find loaded.ctx
-  let mut messages := ""
-  let mut output := ""
+  let session ← Script.session "version"
   for item in items do
-    if let some name := item.workspace then output := output ++ name ++ "\n"
-    let result ← changeOne cfg git requested item
-    messages := messages ++ result.stderr
-    output := output ++ result.stdout
-    if result.exitCode != 0 then return { result with stdout := output, stderr := messages }
-  return { stdout := output, stderr := messages }
+    if let some name := item.workspace then Script.standard (name ++ "\n")
+    let result ← changeOne loaded session git requested item
+    if result.exitCode != 0 then return result
+    Script.standard result.stdout
+  return {}
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   match args with

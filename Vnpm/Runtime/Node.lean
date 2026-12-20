@@ -18,12 +18,14 @@ def nodeVersion (ctx : Config.Context) : IO (Except String String) := do
 structure NodeInfo where
   versions : Json
   builtins : List String
+  platform : String
+  arch : String
 
 /-- Only runtime metadata crosses this boundary. The program is constant,
     never includes package data, and runs without the project environment. -/
 def nodeInfo (ctx : Config.Context) : IO (Except String NodeInfo) := do
   if ctx.nodeExe == (← IO.appPath).toString then return .error "Node executable not found"
-  let script := "JSON.stringify({versions:process.versions,builtins:require('node:module').builtinModules})"
+  let script := "JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,builtins:require('node:module').builtinModules})"
   try
     let output ← IO.Process.output {
       cmd := ctx.nodeExe, args := #["--no-global-search-paths", "--print", script], inheritEnv := false
@@ -34,7 +36,7 @@ def nodeInfo (ctx : Config.Context) : IO (Except String NodeInfo) := do
     let builtins := (data.get "builtins").items.filterMap Json.string?
     if (versions.text "node").isEmpty || builtins.isEmpty then
       return .error "Incomplete Node runtime metadata"
-    return .ok ⟨versions, builtins⟩
+    return .ok ⟨versions, builtins, data.text "platform", data.text "arch"⟩
   catch e => return .error e.toString
 
 end Vnpm.Runtime
