@@ -31,3 +31,4 @@ import Vnpm.Proofs.Export
 import Vnpm.Proofs.Lifecycle
 import Vnpm.Proofs.Range
 import Vnpm.Proofs.RegistrySpec
+import Vnpm.Proofs.Spec

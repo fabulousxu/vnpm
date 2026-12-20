@@ -98,6 +98,7 @@
 - [x] P3 SemVer 版本递增与预发布计数。
 - [x] P3 常用 SemVer 范围、预发布筛选和最小/最大满足项。
 - [x] P3 名称、注册表版本、范围、标签和精确版本的包 URL。
+- [x] P3 解析别名、本地目录、压缩包、Git 和远程 URL。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -272,3 +273,9 @@
 
 - [校验](Vnpm/Package/Name.lean) 区分新包和旧包规则。内置模块名单来自基线中的 `validate-npm-package-name`，与 `pkg fix` 读取本机模块名的逻辑独立。以 [670 组字符串](scripts/check_spec.py) 对照错误、警告与新旧判定。非 ASCII 大小写映射仍需扩展。
 - [请求拆分](Vnpm/Package/Spec/Request.lean) 区分命令行和依赖表。对注册表输入按[完整版本、范围、标签](Vnpm/Package/Spec/Registry.lean) 顺序分类。[证明](Vnpm/Proofs/RegistrySpec.lean) 覆盖有名请求的名称有效性、分类条件、标签字符集及包 URL 的类型与名称要求。949 组差分包括错误、作用域、转义、两种注册表 URL。
+
+### P3 本地与远程依赖规格
+
+- [统一入口](Vnpm/Package/Spec.lean) 为命令行和清单解析同一组来源。别名保留目标请求和版本约束。本地路径分别计算存入清单的地址与读取时的绝对路径。[Git 解析](Vnpm/Package/Spec/Git.lean) 区分托管平台、普通 URL 和 scp 语法，处理分支、版本范围、子目录和未知键告警。
+- [证明](Vnpm/Proofs/Spec.lean) 保证成功构造的别名只指向有名注册表请求，约束保持一致。本地读取路径以斜线开头，Git 属性累积不会同时产生非空提交引用和非空版本范围。
+- [1,996 组对照](scripts/check_spec.py) 比较 `npm-package-arg` 的字符串形式、完整公开 JSON、成功时的告警和失败时的错误码与消息。保留 Git 抓取路径的点段消除回归。只解析字符串，无网络和磁盘抓取。未覆盖 Windows 路径、完整 WHATWG URL、所有托管站变体或出错前已发出的告警。

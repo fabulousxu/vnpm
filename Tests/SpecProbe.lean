@@ -1,4 +1,4 @@
-import Vnpm.Package.Spec.Registry
+import Vnpm.Package.Spec
 import Lean.Data.Json
 
 namespace Tests.SpecProbe
@@ -33,5 +33,38 @@ def registrySpec (text : String) : Lean.Json := Id.run do
   let fetch := Vnpm.SemVer.trim req.rawSpec
   return .arr #[.str kind, requestFields req, .str fetch, .str (req.asString none (some fetch)),
     either (purl req kind defaultRegistry), either (purl req kind "https://packages.example.test")]
+
+def optional (key : String) (value : Option String) : List (String × Lean.Json) :=
+  value.toList.map fun s => (key, .str s)
+
+def fields (r : Result) : List (String × Lean.Json) := Id.run do
+  let req := r.request
+  let mut result := [("type", .str r.type), ("raw", .str req.raw), ("rawSpec", .str req.rawSpec),
+    ("saveSpec", Lean.toJson r.save?), ("fetchSpec", Lean.toJson r.fetch?)]
+  result := result ++ optional "name" req.name ++ optional "escapedName" req.escapedName? ++
+    optional "scope" req.scope?
+  if r.registry then result := ("registry", .bool true) :: result
+  match r.source with
+  | .path path => return ("where", .str path.base) :: result
+  | .git repo =>
+    let attrs := repo.attrs
+    let commit := if attrs.noFragment then [("gitCommittish", Lean.Json.null)]
+      else optional "gitCommittish" attrs.commit
+    return result ++ commit ++ optional "gitRange" attrs.range ++ optional "gitSubdir" attrs.subdir
+  | _ => return result
+
+def full (text : String) : Lean.Json := Id.run do
+  let base :: home :: parts := text.splitOn "\x00" | return .null
+  let out := (requestFrom (String.intercalate "\x00" parts)).bind (resolveRequest ⟨base, home⟩)
+  match out with
+  | .error err => return either (.error err)
+  | .ok r =>
+    let extra := match r.source with
+      | .alias req c => [("subSpec", Lean.Json.mkObj (fields ⟨req, .registry c⟩))]
+      | _ => []
+    let warnings := match r.source with
+      | .git repo => repo.attrs.warnings
+      | _ => []
+    return .arr #[.str r.format, .mkObj (fields r ++ extra), Lean.toJson warnings]
 
 end Tests.SpecProbe

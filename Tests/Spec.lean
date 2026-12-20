@@ -1,4 +1,4 @@
-import Vnpm.Package.Spec.Registry
+import Vnpm.Package.Spec
 
 namespace Tests.Spec
 
@@ -23,5 +23,23 @@ def run : IO Unit := do
       (parseRequest ".bad@1.2.3").toOption.isNone do
     throw (IO.userError "scope, escaping or purl")
   IO.println "Package names, registry constraints and package URLs passed."
+  let ctx : Context := ⟨"/w/app", "/home/test"⟩
+  let .ok a := parse ctx "tool@npm:@org/dep@^2" | throw (IO.userError "alias")
+  let some (dep, .range range) := a.registryTarget? | throw (IO.userError "alias target")
+  unless dep.name == some "@org/dep" && range.satisfies "2.0.1" && !range.satisfies "3.0.0" do
+    throw (IO.userError "alias range")
+  for (raw, kind, save, fetch) in [
+      ("file:../lib", "directory", "file:../lib", some "/w/lib"),
+      ("~/pkg.tgz", "file", "file:~/pkg.tgz", some "/home/test/pkg.tgz"),
+      ("a/b#dev", "git", "github:a/b#dev", none),
+      ("git://host/a/../lib#main", "git", "git://host/a/../lib#main", some "git://host/lib"),
+      ("https://a.test/x.tgz", "remote", "https://a.test/x.tgz", some "https://a.test/x.tgz")] do
+    let .ok r := parse ctx raw | throw (IO.userError s!"spec {raw}")
+    unless r.type == kind && r.save? == some save && r.fetch? == fetch && !r.registry do
+      throw (IO.userError s!"spec locations {raw}")
+  for raw in ["npm:npm:foo", "npm:./pkg", "npm:^2", "foo/bar#main::semver:2",
+              "git://example.test/a#path:one::path:two", "workspace:*", "https://"] do
+    if (parse ctx raw).toOption.isSome then throw (IO.userError s!"accepted {raw}")
+  IO.println "Dependency aliases, local packages, git and remote specs passed."
 
 end Tests.Spec

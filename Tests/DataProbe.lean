@@ -60,6 +60,7 @@ def main (args : List String) : IO Unit := do
     | ["semverRange"] => pure Tests.SemVerProbe.ranges
     | ["packageName"] => pure Tests.SpecProbe.name
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
+    | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
     | ["shellQuote"] => pure (Lean.Json.str ∘ Vnpm.Lifecycle.quoteArg)
     | ["semverCoerce"] => pure Tests.SemVerProbe.coercions

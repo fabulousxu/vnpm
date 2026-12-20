@@ -15,7 +15,7 @@ from check_semver import check_coerce, check_increment, check_ranges, check_vers
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
-from check_spec import check_registry
+from check_spec import check_registry, check_specs
 from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
@@ -85,6 +85,7 @@ def main():
         check_ranges(npm, env, BIN / "dataProbe")
         check_names_data(npm)
         check_registry(npm, env, BIN / "dataProbe")
+        check_specs(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
