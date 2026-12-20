@@ -24,6 +24,7 @@ from check_patched_dependencies import check_patch_selectors
 from check_yarn import check_yarn
 from check_ci import check_ci
 from check_install_diff import check_install_diff, check_install_output
+from check_isolated import check_isolated
 from check_lock_tree import check_lock_tree
 from check_install_cli import check_install_cli
 from check_reify import check_reify
@@ -195,6 +196,7 @@ def main():
         check_yarn(npm, env, BIN / "dataProbe")
         check_ci(npm, env, BIN / "dataProbe")
         check_install_diff(npm, env, BIN / "dataProbe")
+        check_isolated(npm, env, BIN / "dataProbe")
         check_registry_source(npm, env, BIN / "dataProbe")
         check_patch_apply(npm, env, BIN / "dataProbe")
         check_patch_create(npm, env, BIN / "dataProbe")

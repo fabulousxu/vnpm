@@ -10,6 +10,7 @@ import Tests.Patches
 import Tests.Yarn
 import Tests.Ci
 import Tests.InstallDiff
+import Tests.Isolated
 import Tests.RegistrySource
 import Tests.PatchApply
 import Tests.PatchCreate
@@ -91,6 +92,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["isolated"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Isolated.probe)).compress
+    return
   if args == ["tarWriter"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Writer.probe)).compress
     return

@@ -179,7 +179,8 @@
 - [x] P7 patch update 三方合并和冲突后登记。
 - [x] P7 POSIX 全局安装、更新、卸载和无脚本重建。
 - [x] P7 link 注册及引入全局包和工作区。
-- [ ] P7 linked 布局。
+- [x] P7 linked 布局投影与存储键。
+- [ ] P7 linked 差异、安装、隐藏锁和过期目录清理。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -809,3 +810,8 @@
 - [link](Vnpm/Commands/Link.lean)先排除指向本项目的参数。无参数把项目或指定工作区注册到全局，有参数先按名称复用全局顶层包，安装缺少的包，再将物理目标链入本地。固定基线的 npa 结果没有 version 属性，因此已安装的 p@1 也会满足 link p@2 的名称查询。两次安装独立提交，全局安装成功后本地操作仍可能失败，例如无名归档参数和拒绝目录依赖。默认关闭 install-links、主动裁剪和清单保存，允许显式保存类型。遇到符号链接项目时锁文件相对配置的项目路径记录位置，实际文件操作以真实根目录为准。
 - [证明](Vnpm/Proofs/Link.lean)覆盖缺失判定、目标路径、保存默认值、目录授权和关闭 install-links。[锁记录证明](Vnpm/Proofs/LockTree.lean)保留普通项目的原有记录以及根键。只读全局目录查找可经过符号链接。写入仍受全局目录检查约束，非显式指定的外部链接目标只能使用无需修复的脚本。空名称不会授权用整个全局 node_modules 作为包。
 - [差分](scripts/check_link.py)对应 test/lib/commands/link.js 的无参、工作区与 --save、保留已有包、符号链接前缀和井号路径，另测缺少全局目录、损坏清单、版本约束、归档、重复参数、权限和错误恢复。465 个离线与 40 个本机注册表用例、28 步连续执行。另有 3 例中原版从既有全局链接改写外部脚本，vnpm 拒绝并恢复本地现场。未覆盖脚本策略与全部符号链接锁文件的反向加载。
+
+### P7 linked 物理布局
+
+- [图转换](Vnpm/Install/Isolated/Graph.lean)区分逻辑依赖、工作区和本地链接，处理省略范围、可选依赖、legacy-peer-deps 与 peerDependenciesMeta。按 upstream isolated-reifier.js 的顺序遍历有环图，[存储键](Vnpm/Install/Isolated/Key.lean)取各节点的首条路径、版本、来源和补丁摘要，按 UTF-16 排序。信任[固定的 OpenSSL 后端](Vnpm/Runtime/IsolatedKey.lean)实现 SHAKE256，检查 16 字节长度。性能上目前每个包一次进程调用。
+- [布局](Vnpm/Install/Isolated/Layout.lean)分别记录逻辑来源、物理目录、链接目标以及筛选时用的工作区记录。[证明](Vnpm/Proofs/Isolated.lean)检查存储位置和组成、根与工作区省略规则、重复访问、补丁后缀和同键更新顺序。[293 张图](scripts/check_isolated.py)逐个比较 Arborist.createIsolatedTree 的有序子节点类型、路径、名称、目标、来源和可选标记，含 96 组固定种子的图。此步仅验证布局，尚无 linked 命令写入。
