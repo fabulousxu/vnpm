@@ -1,3 +1,4 @@
+import Vnpm.Graph.Ancestors
 import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
 import Vnpm.Runtime.Virtual
@@ -55,16 +56,16 @@ def brokenLink (path : String) : IO Graph.Error := do
   return ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{target}'"⟩
 
 structure Scan where
-  visited : Locations := {}
+  index : Map Node := {}
   nodes : Array Node := #[]
 
 def Scan.add (s : Scan) (n : Node) : Scan :=
-  ⟨s.visited.insert n.location, s.nodes.push n⟩
+  ⟨s.index.insert n.location n, s.nodes.push n⟩
 
 def scanAt (opts : Graph.Options) (loc : String) (s : Scan) : Nat → IO Scan
   | 0 => throw (IO.userError ("installed tree depth exceeded: " ++ loc))
   | depth + 1 => do
-    if s.visited.contains loc then return s
+    if s.index.contains loc then return s
     let path := Path.absolute opts.root loc
     let .ok real ← (IO.FS.realPath path).toBaseIO |
       return s.add (Graph.Actual.observed opts loc loc (.obj []) (some (← brokenLink path)))
@@ -78,6 +79,33 @@ def scanAt (opts : Graph.Options) (loc : String) (s : Scan) : Nat → IO Scan
       next ← scanAt opts (Location.dependency loc name) next depth
     return next
 
+/-- A linked package can have dependencies in an intermediate node_modules.
+    Cache directory entries, but load only explicitly requested packages there. -/
+def addAncestors (opts : Graph.Options) (input : Scan) : IO (Except Graph.Error Scan) := do
+  let mut scan := input
+  let mut cache : Map Locations := {}
+  for i in [:200000] do
+    let some n := scan.nodes[i]? | return .ok scan
+    if n.isLink || n.dummy || n.isRoot then continue
+    let node ← match (n.place opts scan.index).declare opts with
+      | .ok node => pure node
+      | .error e => return .error e
+    let outstanding := node.deps.filter (fun d =>
+      !scan.index.contains (Location.dependency n.location d.name))
+    if outstanding.isEmpty then continue
+    for path in Ancestors.directories opts.root n.realpath do
+      if !cache.contains path then cache := cache.insert path (.ofList (← childNames path))
+    for d in outstanding do
+      let found := Ancestors.first (fun path => cache[path]?.any (·.contains d.name))
+        opts.root n.realpath
+      let some path := found | continue
+      let loc := Path.relative opts.root path
+      if !scan.index.contains loc then
+        scan := scan.add { Node.create opts.root loc (.obj []) with dummy := true }
+      if scan.index[loc]?.any (·.dummy) then
+        scan ← scanAt opts (Location.dependency loc d.name) scan 512
+  return .error ⟨"", "installed graph observation limit exceeded"⟩
+
 def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error Tree) := do
   let mut scan ← scanAt opts "" {} 512
   let some root := scan.nodes[0]? | return .error ⟨"", "missing root"⟩
@@ -86,7 +114,9 @@ def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error T
     | .ok value => pure value
   for (_, path) in opts.workspaces do
     scan ← scanAt opts (Path.relative opts.root path) scan 512
-  return Graph.Actual.build opts scan.nodes.toList packages
+  match ← addAncestors opts scan with
+  | .error e => return .error e
+  | .ok complete => return Graph.Actual.build opts complete.nodes.toList packages
 
 end Actual
 

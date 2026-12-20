@@ -1,3 +1,4 @@
+import Vnpm.Graph.Ancestors
 import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
 import Vnpm.Graph.Virtual
@@ -140,5 +141,13 @@ def run : IO Unit := do
       restored.flagsAt "lib" == {extraneous := true} do
     throw (IO.userError "hidden root or inherited flags")
   IO.println "Hidden lock gating, current root identity and inherited flags passed."
+
+  -- load-actual.js findMissingEdges: stop at the nearest common ancestor.
+  let inside := Ancestors.directories "/base/p" "/base/p/lib/a"
+  let outside := Ancestors.directories "/base/p" "/base/shared/b"
+  unless inside == ["/base/p/lib", "/base/p"] && outside == ["/base/shared", "/base"] &&
+      (Ancestors.first (· == "/") "/base/p" "/base/shared/b").isNone do
+    throw (IO.userError "ancestor lookup escaped the common path")
+  IO.println "Ancestor directory lookup boundaries passed."
 
 end Tests.Graph

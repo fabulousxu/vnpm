@@ -99,6 +99,7 @@ RENDER = """
       flags ? [n.extraneous, n.dev, n.optional, n.devOptional, n.peer] : [],
       includePackage ? JSON.stringify(n.package) : null,
       actual ? n.errors.map(e => [e.code || '',e.message]) : null,
+      actual ? [!!n.dummy, !!n.isInStore] : null,
     ])
 """
 

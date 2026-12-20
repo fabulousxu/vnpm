@@ -31,6 +31,7 @@ structure Node where
   resolved : String := ""
   integrity : String := ""
   inStore : Bool := false
+  dummy : Bool := false
   error : Option Error := none
   parent : Option String := none
   fsParent : Option String := none

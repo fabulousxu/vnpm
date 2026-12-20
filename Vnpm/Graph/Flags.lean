@@ -74,7 +74,7 @@ def fromStart (tree : Tree) (values : Map Flags) : Except Error Tree := do
   return {tree with flags}
 
 def calculate (tree : Tree) : Except Error Tree :=
-  fromStart tree (tree.nodes.map fun _ _ => initial)
+  fromStart tree (tree.nodes.map fun _ n => if n.dummy then {extraneous := true} else initial)
 
 def restart (tree : Tree) : Except Error Tree :=
   fromStart tree (tree.flags.map fun _ f => { f with extraneous := true })

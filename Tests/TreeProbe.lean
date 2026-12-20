@@ -24,7 +24,8 @@ def render (tree : Tree) (withFlags := false) (includePackage := false)
     Lean.Json.arr #[.str n.location, .str n.name, .str n.packageName, .str n.version, .str n.pkgid,
       Lean.toJson n.parent, Lean.toJson n.fsParent, .str n.target, .str n.resolved, .str n.integrity,
       .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags, if includePackage then .str n.pkg.render else .null,
-      if actual then Lean.toJson (n.error.toList.map error) else .null]
+      if actual then Lean.toJson (n.error.toList.map error) else .null,
+      if actual then Lean.toJson [n.dummy, n.inStore] else .null]
 
 def assemble (d : Json) : Except Graph.Error Tree := do
   let opts : Graph.Options := {
