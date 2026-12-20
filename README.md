@@ -1,10 +1,10 @@
 # vnpm · Formal Verified NPM
 
-用 Lean 4 重写 npm 与 npx。当前是早期原型，兼容目标为 npm 12.2.3。已实现顶层名称和参数扫描、版本开关、快速帮助、文档搜索、Shell 补全、配置优先级、工作区根探测、配置读写与列表、包规格解析、语义版本范围与选择、清单初始化 `init`、清单查询及修改 `pkg get/set/delete/fix`，版本管理、已安装依赖图和 POSIX 下常见的 `prefix`、`root` 路径查询。**尚不能安装、运行或发布包。** 兼容性范围见路线图。
+用 Lean 4 重写 npm 与 npx。当前是早期原型，兼容目标为 npm 12.2.3。已实现顶层名称和参数扫描、版本开关、快速帮助、文档搜索、Shell 补全、配置优先级、工作区根探测、配置读写与列表、包规格解析、语义版本范围与选择、清单初始化 `init`、清单查询及修改 `pkg get/set/delete/fix`，版本管理、已安装依赖图、缓存维护、注册表只读查询（`ping`、`view`、`search`、`outdated`）和 POSIX 下常见的 `prefix`、`root` 路径查询。**尚不能安装、运行或发布包。** 兼容性范围见路线图。
 
 ## 本地验证
 
-使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。内容摘要后端使用 `/usr/bin/openssl`。在仓库根执行以下命令。
+使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。内容摘要后端使用 `/usr/bin/openssl`，HTTP 客户端使用 curl。在仓库根执行以下命令。
 
 ```sh
 lake build

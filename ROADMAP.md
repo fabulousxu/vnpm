@@ -133,6 +133,7 @@
 - [x] P5 HTTP 响应缓存与重验证。
 - [x] P5 注册表与本地目录 view、字段和工作区。
 - [x] P5 search 请求、筛选与显示。
+- [x] P5 outdated、工作区与发布时间限制。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -499,3 +500,8 @@
 
 - [search](Vnpm/Commands/Search.lean)支持小写查询、表单编码、searchopts、排序权重、维护者和关键词过滤、ANSI 着色、文本、制表符和分块 JSON 格式。排除规则包含[可终止的正则子集](Vnpm/Data/Pattern.lean)。[证明](Vnpm/Proofs/Search.lean)给出非空词项、保留结果的充要条件、子序列性质和字面排除保证。
 - [153 个模拟注册表、9 个离线 CLI 及 765 个正则对照](scripts/check_search.py)。原版流管道在分开发送 HTTP 头和正文时，异常输入偶尔只显示日志提示。两边短响应统一一次写出，保留全部字节断言，15 个相关场景另做 450 次重复验证。尚未实现通用流式 JSON 解析、畸形响应的所有中间状态、正则反向引用和前后查找等完整 ECMAScript 行为。
+
+### P5 过期依赖与发布时间
+
+- [outdated](Vnpm/Commands/Outdated.lean) 从实际树选择直接、递归、指定名称、全局或工作区依赖，保留缺失依赖和别名语义。用同一份元数据分别选择符合声明的版本与最新版本，输出表格、可解析行或按名称分组的 JSON。[证明](Vnpm/Proofs/Outdated.lean)约束比较结果、每条记录的来源与两个候选版本、排序保留全部记录及未匹配规则时的截止时间。
+- [发布时间过滤](Vnpm/Registry/ReleasePolicy.lean)按配置来源处理 `before` 和 `min-release-age`，使用解析后的注册表名称匹配例外。存在时间限制时请求完整元数据。[173 个 CLI 对照](scripts/check_outdated.py)覆盖多来源配置、排除规则、三种格式、HTTP 错误、离线和缓存。日期接受 ISO 子集，未覆盖 JS Date 的全部宽松格式。请求顺序执行，未复刻 Promise.all 的竞态或全面实现 minimatch。

@@ -37,7 +37,7 @@ structure Catalog where
 
 def catalog (doc : Json) (o : Options) : Catalog :=
   let policy := doc.get "policyRestrictions"
-  { name := doc.text "name", versions := doc.get "versions"
+  { name := if (doc.get? "name").isNone then "undefined" else doc.text "name", versions := doc.get "versions"
     staged := if o.includeStaged then (doc.get "stagedVersions").get "versions" else .null
     restricted := policy.get "versions", restrictionMessage := policy.text "message"
     tags := doc.get "dist-tags", times := doc.get "time", options := o

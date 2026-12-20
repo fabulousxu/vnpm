@@ -1,3 +1,4 @@
+import Vnpm.Registry.ReleasePolicy
 import Vnpm.Runtime.Fetch
 import Vnpm.CLI.RegistryError
 import Vnpm.Registry.SourcePolicy
@@ -33,12 +34,14 @@ structure Packument where
   deriving Repr
 
 structure PackageError where
+  status : Option Nat := none
   result : Result
   missing : Option (String × String) := none
   deriving Repr
 
 def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true) :
     IO (Except PackageError Packument) := do
+  let full := full || (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome
   let mut req := packumentRequest cl.cfg target full
   let mut result ← cl.fetch req
   if let .ok r := result then
@@ -49,7 +52,7 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
     let res ← (RegistryError.check cl.cfg req result).mapError fun e =>
       let missing := result.toOption.bind fun r =>
         if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
-      {result := e, missing}
+      {result := e, missing, status := result.toOption.map (·.status)}
     let notice := RegistryError.notice cl.cfg res
     let mut doc ← (jsonBody cl.cfg res).mapError fun e => {result := {e with stderr := notice ++ e.stderr}}
     if let some length := (res.headers.lookup "content-length").bind String.toNat? then

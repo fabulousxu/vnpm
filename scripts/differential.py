@@ -41,6 +41,7 @@ from check_ping import check_ping
 from check_fetch import check_fetch
 from check_view import cases as view_cases, local_cases as local_view_cases, check_display
 from check_registry_cli import check_registry_cases
+from check_outdated import cases as outdated_cases
 from check_search import cases as search_cases, local_cases as local_search_cases, check_patterns
 from check_version import change_cases, list_cases
 from check_git import check_git
@@ -196,6 +197,7 @@ def main():
         check_patterns(npm, env, BIN / "dataProbe")
         check_cases("Offline search", local_search_cases(), npm, local_bin, isolated_env)
         check_registry_cases("search", list(search_cases()), npm, local_bin, isolated_env)
+        check_registry_cases("outdated", list(outdated_cases()), npm, local_bin, isolated_env)
         check_sbom(npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)

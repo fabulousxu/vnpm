@@ -1,3 +1,4 @@
+import Vnpm.Registry.ReleaseTime
 import Vnpm.Config.Display
 import Vnpm.SemVer.Version
 import Vnpm.Config.Defaults
@@ -41,6 +42,8 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Strin
       let description := if kind == some .choices then "one or more of: " else "one of: "
       return some (description ++ String.intercalate ", " options)
   if value == .null && kind.any Kind.nullable then return none
+  if key == "before" && (Registry.ReleaseTime.millis value.render).isNone then
+    return some "one of: null, valid Date string"
   if kind == some .number || kind == some .nullableNumber then
     match field ctx key value with
     | .number _ | .infinity => pure ()

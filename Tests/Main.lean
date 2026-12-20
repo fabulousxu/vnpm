@@ -1,3 +1,4 @@
+import Tests.Outdated
 import Tests.Search
 import Tests.View
 import Tests.Http
@@ -119,6 +120,7 @@ def main : IO Unit := do
   Tests.Http.run
   Tests.View.run
   Tests.Search.run
+  Tests.Outdated.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
