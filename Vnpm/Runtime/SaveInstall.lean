@@ -1,0 +1,134 @@
+import Vnpm.Install.Save
+import Vnpm.Runtime.Reify
+import Vnpm.Runtime.Transaction
+
+namespace Vnpm.Runtime.Reify
+
+open Config CLI Graph Install Package Resolver
+
+structure Snapshot where
+  root : System.FilePath
+  files : Graph.Map (Option String) := {}
+
+def Snapshot.read (s : Snapshot) (file : String) : IO Snapshot := do
+  return {s with files := s.files.insert file (← Transaction.read? s.root file)}
+
+def Snapshot.content (s : Snapshot) (file : String) : Except Graph.Error (Option String) := do
+  let some value := s.files[file]? | throw ⟨"EINSTALL", s!"Unobserved install target {file}"⟩
+  return value
+
+def Snapshot.check (s : Snapshot) : IO Unit := do
+  for (rel, prior) in s.files do
+    unless (← Transaction.read? s.root rel) == prior do
+      throw (IO.userError s!"File changed since it was read: {s.root / rel}")
+
+open Save (hiddenFile)
+
+/-- Observe every possible project write before resolving packages. Never
+    derive a writable manifest path from a third-party dependency. -/
+def capture (ctx : Context) : IO Snapshot := do
+  let root ← IO.FS.realPath ctx.config.graph.root
+  Transaction.requireRoot root
+  let mut s : Snapshot := {root}
+  if ctx.cfg.isGlobal then return s
+  for file in ["package.json", "package-lock.json", "yarn.lock", hiddenFile] do s ← s.read file
+  let some raw := (s.files["package.json"]?.join) | return s
+  let .ok pkg := Json.parseFile raw | return s
+  let .ok opts ← graphMembers {ctx.config.graph with root := root.toString} pkg | return s
+  for (_, path) in opts.workspaces do
+    let loc := Path.relative root.toString path
+    s ← s.read (Location.join loc "package.json")
+  return s
+
+def policy (s : Scheduled) : Save.Policy :=
+  let ctx := s.ctx
+  { command := ctx.cmd, dry := ctx.dry, globalMode := ctx.cfg.isGlobal
+    save := ctx.settings.save, useLock := ctx.config.useLock
+    updated := ctx.change.updateAll || !ctx.change.update.isEmpty }
+
+def manifestWrite (snap : Snapshot) (node : Node) : Except Graph.Error (Option Transaction.Write) := do
+  let rel := Location.join node.location "package.json"
+  let old ← snap.content rel
+  let doc ← (Package.decode rel (old.getD "{}")).mapError (fun msg => ⟨"EJSONPARSE", msg⟩)
+  let pkg := Save.manifest doc.content node.pkg
+  if old.isNone then return some ⟨rel, none, Layout.render {} pkg⟩
+  return (doc.write? pkg).map fun next => ⟨rel,old,next⟩
+
+structure Publication (p : Save.Policy) where
+  tree : Tree
+  writes : List Transaction.Write
+  messages : String
+  allowed : ∀ w ∈ writes, p.permits w.rel = true
+
+def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool) :
+    Except Graph.Error (Publication (policy s)) := do
+  let cfg := s.ctx.cfg
+  let p := policy s
+  if !p.hidden then return ⟨tree, [], "", by simp⟩
+  let sol := s.solution
+  if p.manifests && sol.prepared.missingName then
+    throw ⟨"", "Cannot read properties of undefined (reading 'spec')"⟩
+  let changes ← if p.manifests then
+      Save.adjust tree s.ctx.change sol.prepared.settings.explicit sol.patches (Save.savePrefix cfg)
+    else pure {tree}
+  let mut files := #[]
+  let mut diagnostics := ""
+  for loc in changes.edited do
+    let some n := changes.tree.node? loc | throw ⟨"EINVALIDTREE", "Missing manifest " ++ loc⟩
+    if let some file ← manifestWrite snap n then files := files.push file
+  let data : Lockfile.Rebuild.Input := {
+    tree := changes.tree, patches := sol.patches, extensions := sol.extensionHash
+    inert := sol.result.inert, omitResolved := cfg.flag "omit-lockfile-registry-resolved" }
+  let mut state := Save.layoutFor sol.state (← snap.content "package.json")
+  if p.lock then
+    state ← Lockfile.Rebuild.rebuild state data
+    let format := if cfg.flag "format-package-lock" then Lockfile.Format.inferLayout else .compact
+    let file := "package-lock.json"
+    let rel := Path.relative s.ctx.loaded.ctx.cwd (Path.absolute snap.root.toString file)
+    let notes := Lockfile.warnings state rel
+    diagnostics := String.join (notes.map (Install.Command.warning cfg "shrinkwrap"))
+    files := files.push ⟨file, ← snap.content file, Lockfile.stringify state format⟩
+  let visible ← projected s changes.tree
+  if modules then
+    let hidden ← Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := visible}
+    let prior ← if s.cleanup.isEmpty then snap.content hiddenFile else pure none
+    files := files.push ⟨hiddenFile, prior, Lockfile.stringify hidden⟩
+  -- Shrinkwrap.save refreshes an auxiliary Yarn lock even when the only
+  -- requested save is of the hidden cache (also for ci and --no-save).
+  if p.hidden && state.hasYarn then
+    let table ← Lockfile.Yarn.fromTree visible
+    if !table.index.isEmpty then
+      files := files.push ⟨"yarn.lock", ← snap.content "yarn.lock", table.render⟩
+  if h : files.toList.all (fun w => p.permits w.rel) then
+    return ⟨changes.tree, files.toList, diagnostics, List.all_eq_true.mp h⟩
+  throw ⟨"EINSTALL", "Metadata plan violates install policy"⟩
+
+def clean (tx : Transaction.Session) (roots : List String) : IO Unit := do
+  for path in roots.eraseDups do
+    let loc := Path.relative tx.root.toString path
+    let dir := Location.join loc "node_modules"
+    if !(← Transaction.parents tx.root dir) then continue
+    match ← Transaction.kind (tx.root / dir) with
+    | none => continue
+    | some .dir =>
+      for entry in ← (tx.root / dir).readDir do
+        tx.retire (Location.join dir entry.fileName)
+    | _ => throw (IO.userError s!"Unsafe cleanup directory: {dir}")
+
+def lockOnly (s : Scheduled) (snap : Snapshot) : IO Result := do
+  let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir
+  let job ← match publication s snap s.tree modules with
+    | .error e => return attach (← diagnostic s.ctx e) s.messages
+    | .ok job => pure job
+  let updated := {s with messages := s.messages ++ job.messages}
+  let report ← finish updated job.tree
+  if report.exitCode != 0 then return report
+  try
+    Transaction.withSession snap.root fun tx => do
+      snap.check
+      clean tx s.cleanup
+      tx.write job.writes
+    return report
+  catch error => return attach (commandError s.ctx.cfg "EINSTALL" error.toString) updated.messages
+
+end Vnpm.Runtime.Reify

@@ -95,6 +95,9 @@ def diagnostic (ctx : Context) (e : Graph.Error) : IO Result := do
 def notes (cfg : Layers) (entries : Resolve.Notes) :=
   String.join (entries.map (fun (key, msg) => Install.Command.warning cfg key msg))
 
+def patchNotices (cfg : Layers) (removed : List Patches.Selector) :=
+  String.join (removed.map fun rule => ScriptLog.line cfg "notice" "patch" (Patches.removalNotice rule))
+
 def failed (ctx : Context) (error : Ideal.Error) : IO Result := do
   let cfg := ctx.cfg
   if let .package f := error then
@@ -124,10 +127,11 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let sol ← match proposed with
     | .error e =>
       let r ← failed ctx e.rejection.error
-      return .error (attach r (initial ++ notes cfg e.notes))
+      return .error (attach r (initial ++ notes cfg e.notes ++ patchNotices cfg e.dropped))
     | .ok sol => pure sol
   let messages := initial ++ notes cfg sol.notes ++
-    Install.Diagnostics.engineWarnings cfg ctx.settings sol.result.engineWarnings ++ notes cfg sol.after
+    Install.Diagnostics.engineWarnings cfg ctx.settings sol.result.engineWarnings ++ notes cfg sol.after ++
+    patchNotices cfg sol.patches.dropped
   let mut roots := []
   if let some t := locked then
     let ideal := sol.result.tree

@@ -50,7 +50,7 @@ def validate (ctx : Spec.Context) (c : Change) : Except Graph.Error Unit := do
 
 def resolvedSpec (target : Node) (p : Spec.Result) (doc : Json) : Except Graph.Error (String × String) := do
   let name := p.request.name.getD (doc.text "name")
-  if name.isEmpty then throw ⟨"", "Package name missing from manifest"⟩
+  if name.isEmpty && p.type == "tag" then throw ⟨"", "Package name missing from manifest"⟩
   if p.type == "tag" then
     let version := doc.text "version"
     if version.isEmpty then throw ⟨"EINCOMPLETEMANIFEST", "incomplete manifest for " ++ name ++ ", missing version"⟩
@@ -83,6 +83,7 @@ structure Prepared where
   tree : Tree
   settings : Settings
   warnings : List String := []
+  missingName : Bool := false
 
 def edit (tree : Tree) (target : Node) (change : Change) (specs : List (String × String)) :
     Except Graph.Error (Tree × List String) := do
@@ -102,6 +103,7 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
   let mut tree := tree
   let mut warnings := []
   let mut explicit := settings.explicit
+  let mut missingName := false
   if !change.add.isEmpty || !change.remove.isEmpty then
     -- Arborist resolves additions for all selected workspaces into a
     -- shared list. The final relative specification wins for duplicate
@@ -111,15 +113,19 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
       let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
       let specs ← resolveAdds fetch ctx target change.add
       additions := additions.push (loc, specs)
-    let shared := additions.toList.flatMap Prod.snd
+    -- An absent name becomes the JS property key "undefined" during
+    -- resolution. Save still needs the original (absent) edge name.
+    let specs := additions.toList.flatMap Prod.snd
+    missingName := specs.any (·.1.isEmpty)
+    let shared := specs.map fun (key, spec) => (if key.isEmpty then "undefined" else key, spec)
     for (loc, specs) in additions do
       let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
       let (next, notes) ← ExceptT.mk (pure (edit tree target change shared))
       tree := next
       warnings := warnings ++ notes
-      explicit := explicit ++ specs.map (fun r => (loc, r.1))
+      explicit := explicit ++ (specs.filter (!·.1.isEmpty)).map (fun r => (loc, r.1))
   let names := if change.updateAll then [] else change.update
   let settings := {settings with requested := change.mutates, explicit, placement.updateNames := names}
-  return ⟨tree, settings, warnings⟩
+  return ⟨tree, settings, warnings, missingName⟩
 
 end Vnpm.Resolver.Requests

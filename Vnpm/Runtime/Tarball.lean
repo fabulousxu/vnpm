@@ -37,6 +37,9 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Opt
       if stat.type != .file || stat.byteSize.toNat > Archive.limit then
         return .error (tarError (commandError cfg "EFBIG" "Expected a bounded regular archive file") notice)
       let data ← IO.FS.readBinFile path
+      if data.isEmpty then
+        let msg := "Cache input stream was empty"
+        return .error (tarError (commandError cfg "ENODATA" msg) notice "ENODATA" msg)
       let mut verified := none
       if expected.isSome then
         let actual ← measure (Registry.Download.algorithm expected) data
@@ -73,7 +76,10 @@ def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument :=
     (expected : Option String := none) (label : Option String := none) : IO (Except PackageError Packument) := do
   cl.prepareArchive
   match ← cl.fileTarball file expected label with
-  | .error e => return .error e
+  | .error e =>
+    if e.code != "ENODATA" then return .error e
+    let msg := warnTar cl.cfg "tar" "TAR_BAD_ARCHIVE: Unrecognized archive format"
+    return .error {e with notice := msg ++ e.notice, result.stderr := msg ++ e.result.stderr}
   | .ok t =>
     let result ← cl.readArchive t asDocument
     if !asDocument && t.payload.hash.alg != .sha512 then

@@ -1,0 +1,142 @@
+import Vnpm.Install.Command
+import Vnpm.Lockfile.Rebuild
+import Vnpm.Lockfile.YarnTree
+
+namespace Vnpm.Install.Save
+
+open Config Graph Resolver Package
+
+structure Policy where
+  command : String
+  save : Bool
+  useLock : Bool
+  dry : Bool
+  globalMode : Bool
+  updated : Bool
+
+def Policy.project (p : Policy) :=
+  !p.dry && !p.globalMode && p.command != "ci"
+
+def Policy.manifests (p : Policy) := p.project && p.save
+
+def Policy.lock (p : Policy) := p.project && p.useLock && (p.save || p.updated)
+
+def Policy.hidden (p : Policy) := !p.globalMode && !p.dry
+
+def hiddenFile := "node_modules/.package-lock.json"
+
+def Policy.permits (p : Policy) (rel : String) :=
+  (p.hidden && (rel == hiddenFile || rel == "yarn.lock")) ||
+  (p.lock && rel == "package-lock.json") ||
+  (p.manifests && (rel == "package.json" || rel.endsWith "/package.json"))
+
+def savePrefix (cfg : Layers) :=
+  if cfg.flag "save-exact" then "" else cfg.string "save-prefix" "^"
+
+def specification (pre : String) (parent child : Node) (e : Edge) (req : Spec.Result) : String := Id.run do
+  if let some (target, kind) := req.registryTarget? then
+    let requested := Dependencies.savedRange pre child.version target.rawSpec (kind.type == "range")
+    return if e.name == child.packageName then requested else "npm:" ++ child.packageName ++ "@" ++ requested
+  match req.source with
+  | .git g =>
+    let some repo := g.hosted | return g.save
+    if !repo.auth.isEmpty || repo.scheme == "https" then return repo.https
+    return repo.shortcut
+  | .path file =>
+    if e.kind == .workspace then return Dependencies.preferred pre child.version
+    return "file:" ++ Path.relative parent.realpath file.fetch
+  | _ => return req.save?.getD req.request.rawSpec
+
+def overlap (spec old : String) : Bool :=
+  match SemVer.Range.parse spec, SemVer.Range.parse old with
+  | some a, some b => a.intersects b
+  | _, _ => false
+
+def replace (pkg : Json) (name spec : String) (kind : Option Dependencies.SaveType)
+    (localDep : Bool) : Json := Id.run do
+  let value := Json.str spec
+  if let some k := kind then
+    let next := Dependencies.set pkg k name value
+    if k == .prod then return Dependencies.dropEntry next "optionalDependencies" name
+    return next
+  let mut next := pkg
+  let dev := Dependencies.present pkg .dev name
+  if Dependencies.present pkg .prod name then next := Dependencies.set next .prod name value
+  if dev then next := Dependencies.set next .dev name value
+  for k in [Dependencies.SaveType.peer, .optional] do
+    if Dependencies.present pkg k name &&
+        (!dev || localDep || !overlap spec ((pkg.get k.field).text name)) then
+      next := Dependencies.set next k name value
+  return next
+
+def pinned (t : Tree) (n : Node) : Bool := Id.run do
+  let some exact := SemVer.Range.parse n.version | return false
+  return (t.edgesIn n.location).any fun e =>
+    (SemVer.Range.parse e.spec).any (·.subset exact)
+
+def updated (t : Tree) (change : Requests.Change) : List EdgeId := Id.run do
+  if !change.updateAll && change.update.isEmpty then return []
+  return t.all.flatMap fun n =>
+    if !n.isRoot && n.resolveParent == some "" &&
+        (change.updateAll || change.update.contains n.name) && !pinned t n then
+      (t.edgesIn n.location).map fun e => (e.src, n.name)
+    else []
+
+structure Changes where
+  tree : Tree
+  edited : List String := []
+
+/-- Only refresh declarations on the package manifests selected for saving.
+    Preserve the solver's peer, optional and development flags. -/
+def adjust (t : Tree) (change : Requests.Change) (explicit : List EdgeId)
+    (patches : Patches.Plan) (pre : String) : Except Graph.Error Changes := do
+  let mut docs : Graph.Map Json := {}
+  let mut edited := if change.remove.isEmpty then [] else (change.select t).1.targets
+  let requests := (if change.updateAll then [] else explicit) ++ updated t change
+  for (loc, name) in requests do
+    let some parent := t.node? loc | continue
+    if !parent.isTop then continue
+    let some e := edge? t loc name | continue
+    let some child := e.dest.bind t.node? | continue
+    let req ← (Spec.resolve ⟨parent.realpath, t.opts.home⟩ name e.spec).mapError (fun e => ⟨e.code,e.message⟩)
+    let spec := specification pre parent child e req
+    let pkg := docs[loc]?.getD parent.pkg
+    let localDep := req.type == "file" || req.type == "directory"
+    docs := docs.insert loc (replace pkg name spec change.saveType localDep)
+    edited := loc :: edited
+  edited := (edited ++ explicit.map Prod.fst).eraseDups
+  if edited.isEmpty then return {tree := t}
+  let records := t.all.map fun n =>
+    let pkg := docs[n.location]?.getD n.pkg
+    {n with pkg := if n.isRoot then patches.applyRoot pkg else pkg}
+  let tree ← Mutation.reconnect t records edited
+  return ⟨{tree with flags := t.flags}, edited⟩
+
+/-- package-json's dependency update has its own field order and keeps
+    original peer/production duplicates. Other user fields stay in place. -/
+def manifest (original pkg : Json) : Json := Id.run do
+  let mut result := original
+  let optional := pkg.get "optionalDependencies"
+  for key in Update.depTypes do
+    let fields := Collate.sortBy (Update.entries (pkg.get key)) Prod.fst
+    let fields := if key == "dependencies" then fields.filter fun (name, _) =>
+        (optional.get? name).isNone
+      else fields
+    result := result.assign key (if fields.isEmpty then none else some (Json.object fields))
+  for (name, _) in (original.get "peerDependencies").fields do
+    let some value := (result.get "peerDependencies").get? name | continue
+    if ((original.get "dependencies").get? name).isSome then
+      result := Dependencies.set result .prod name value
+  for field in ["bundleDependencies", "patchedDependencies"] do
+    result := result.assign field (pkg.get? field)
+  return result
+
+def layoutFor (s : Lockfile.State) (root : Option String) :=
+  match root with
+  | none => s
+  | some raw => {s with layout := some (Package.layout raw)}
+
+def hidden (s : Lockfile.State) : Lockfile.State :=
+  {s with options.hidden := true, version := .num 3}
+
+end Vnpm.Install.Save
