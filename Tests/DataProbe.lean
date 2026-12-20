@@ -8,6 +8,7 @@ import Tests.Ideal
 import Tests.IdealInput
 import Tests.Solve
 import Tests.Extensions
+import Tests.Transform
 import Tests.Patches
 import Tests.Yarn
 import Tests.Ci
@@ -132,6 +133,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["solve"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Solve.probe)).compress
+    return
+  if args == ["transform"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Transform.probe)).compress
     return
   if args == ["extensions"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Extensions.probe)).compress

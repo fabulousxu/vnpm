@@ -38,7 +38,8 @@ private def install (c : Context) (doc : CommandDoc) (target : Loaded) (add : Li
   -- prefix or the overrides used only by the installer.
   let _ ← ExceptT.mk (Script.environment c.loaded c.session)
   let change := Install.arguments target "install" add []
-  let opts := Install.input target doc.path
+  -- Cache directories are not trusted project roots.
+  let opts := {Install.input target doc.path with graph.extensionHost := none}
   let start ← IO.monoMsNow
   let base ← ExceptT.mk (Reify.context target doc change opts start none true)
   let ctx := {base with
@@ -64,7 +65,7 @@ private def prepare (c : Context) (doc : CommandDoc) (dir : System.FilePath) (re
   let _ ← DiskCache.directory dir ["node_modules"]
   let _ ← DiskCache.pathFor dir ["package.json"]
   let _ ← DiskCache.pathFor dir ["package-lock.json"]
-  let tree ← match ← loadActual (graphOptions loaded) (inventory := true) with
+  let tree ← match ← loadActual {graphOptions loaded with extensionHost := none} (inventory := true) with
     | .error e => throw (graphError c.cfg doc.path root e)
     | .ok t => pure t
   let p ← checked c.cfg (plan tree req)

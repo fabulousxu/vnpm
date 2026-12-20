@@ -40,6 +40,17 @@ def edgeLabel (edge : Json) (color : Bool) : String :=
   (if kind == "prod" then "" else style color kind ++ " ") ++
     (if edge.get "bundled" == .bool true then style color "bundled" ++ " " else "") ++ dep ++ " from "
 
+def repairs (edge : Json) (color : Bool) : String := Id.run do
+  let dim := paint color "2" "22"
+  let mut notes := ""
+  if let some data := edge.get? "packageExtensions" then
+    notes := notes ++ dim (" (added by packageExtensions[\"" ++ field data "selector" ++
+      "\"]." ++ field data "field" ++ "." ++ edge.text "name" ++ ")")
+  if let some data := edge.get? "npmExtension" then
+    notes := notes ++ dim (" (changed by .npm-extension " ++ field data "extensionPoint" ++
+      " " ++ field data "field" ++ "." ++ edge.text "name" ++ ")")
+  return notes
+
 def render (node : Json) (color : Bool) : Nat → Except String String
   | 0 => .error "explanation render depth exceeded"
   | fuel + 1 => do
@@ -47,7 +58,7 @@ def render (node : Json) (color : Bool) : Nat → Except String String
       let origin := edge.get "from"
       let root := !Package.Update.truthy (origin.get "name") && !Package.Update.truthy (origin.get "version")
       let message ← if root then pure "the root project" else render origin color fuel
-      return edgeLabel edge color ++ message
+      return edgeLabel edge color ++ message ++ repairs edge color
     let links ← (node.get "linksIn").items.mapM (render · color fuel)
     let rows := edges ++ links
     let text := if rows.isEmpty then "" else ("\n" ++ String.intercalate "\n" rows).replace "\n" "\n  "

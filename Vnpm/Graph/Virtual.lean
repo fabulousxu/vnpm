@@ -26,7 +26,8 @@ def node (opts : Options) (loc : String) (info : Json) : Node :=
     else if old.startsWith "file:" && truthy (info.get "_where") then "" else old
   { Node.create opts.root loc pkg with
     resolved, integrity := info.text "integrity" (pkg.text "_integrity")
-    extensionApplied := (info.get? "packageExtensionsApplied").filter truthy }
+    extensionApplied := (info.get? "packageExtensionsApplied").filter truthy
+    moduleApplied := (info.get? "npmExtensionApplied").filter truthy }
 
 def missing (loc target : String) : Error :=
   ⟨"EMISSINGTARGET", "Missing target in lock file: \"" ++ target ++ "\" is referenced by \"" ++

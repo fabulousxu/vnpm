@@ -118,7 +118,7 @@ def own (c : Context) (cmd : String) : IO (Option String) := do
 
 def global (c : Context) (spec : Package.Spec.Result) (pkg : Json) (cmd : String) : IO (Option String) := do
   let some dir := c.location.globalBin | return none
-  let opts := {graphOptions c.loaded with root := Path.absolute c.loaded.paths.globalPrefix "lib", global := true}
+  let opts := {graphOptions c.loaded with root := Path.absolute c.loaded.paths.globalPrefix "lib", global := true, extensionHost := none}
   let .ok tree ← loadActual opts | return none
   if (installed tree spec false true (some pkg)).isSome && (← isFile (dir ++ "/" ++ cmd)) then return some dir
   return none

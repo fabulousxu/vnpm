@@ -21,6 +21,7 @@ structure Options where
   global : Bool := false
   workspaces : List (String × String) := []
   extension : Extension.Settings := {}
+  extensionHost : Option Extension.Host := none
   linked : Bool := false
   deriving Repr
 
@@ -47,6 +48,7 @@ structure Node where
   overridePath : Option OverrideSet.Path := none
   overridden : Bool := false
   extensionApplied : Option Json := none
+  moduleApplied : Option Json := none
   deriving Repr
 
 namespace Node

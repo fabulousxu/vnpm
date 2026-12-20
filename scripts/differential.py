@@ -20,6 +20,8 @@ from check_ideal import check_ideal
 from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_package_extensions import check_extensions
+from check_transform import check_transform
+from check_transform_cli import check_transform_cli
 from check_patched_dependencies import check_patch_selectors
 from check_yarn import check_yarn
 from check_ci import check_ci
@@ -218,6 +220,7 @@ def main():
         check_ideal(npm, env, BIN / "dataProbe")
         check_disk(npm, env, BIN / "dataProbe")
         check_extensions(npm, env, BIN / "dataProbe")
+        check_transform(npm, env, BIN / "dataProbe")
         check_patch_selectors(npm, env, BIN / "dataProbe")
         check_yarn(npm, env, BIN / "dataProbe")
         check_ci(npm, env, BIN / "dataProbe")
@@ -351,6 +354,7 @@ def main():
         check_bundles(npm, env, BIN / "dataProbe")
         check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)
         check_cases("Project extensions", extension_cases(), npm, local_bin, isolated_env)
+        check_transform_cli(npm, local_bin, isolated_env)
         check_proxy_rules(npm, env, BIN / "dataProbe")
         check_proxy_cli(npm, local_bin, isolated_env)
         check_tls(npm, local_bin, isolated_env)

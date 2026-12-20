@@ -1,4 +1,5 @@
 import Vnpm.Graph.Bundle
+import Vnpm.Graph.Transform
 import Vnpm.Graph.Listing
 import Vnpm.Graph.Selection
 import Vnpm.Data.Object
@@ -62,7 +63,11 @@ def edgeValue (tree : Tree) (edge : Edge) (origin : Json) : Json := Id.run do
     row := (row.set "rawSpec" (.str edge.rawSpec)).set "overridden" (.bool true)
   if Bundle.explicit tree edge then row := row.set "bundled" (.bool true)
   if let some error := edge.problem then row := row.set "error" (.str error.label)
-  return row.set "from" origin
+  row := row.set "from" origin
+  if let some n := tree.node? edge.src then
+    row := row.assign "packageExtensions" (Transform.annotation "selector" edge.name n.extensionApplied)
+    row := row.assign "npmExtension" (Transform.annotation "extensionPoint" edge.name n.moduleApplied)
+  return row
 
 def retained (edge : Edge) : Bool := edge.problem.isNone || edge.src.isEmpty
 
@@ -71,6 +76,10 @@ def retained (edge : Edge) : Bool := edge.problem.isNone || edge.src.isEmpty
 def registration (tree : Tree) (edge : Edge) : Nat := Id.run do
   let some node := tree.node? edge.src | return 0
   if node.isRoot then return if tree.opts.workspaces.isEmpty then 0 else 3
+  -- Replacing Node.package detaches and re-registers *all* of its
+  -- edges, after the ordinary scan. Declarative rules run last.
+  if node.extensionApplied.isSome then return 2 * tree.order.length + 10
+  if node.moduleApplied.isSome then return 2 * tree.order.length + 9
   if node.isTop then return 1
   return 4 + 2 * (node.location.splitOn "/node_modules/").length +
     if node.name.startsWith "@" then 1 else 0

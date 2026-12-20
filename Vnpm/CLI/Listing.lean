@@ -31,9 +31,9 @@ def jsonItem (long : Bool) (rootProblems : List String) (rootError : Bool)
     if !n.version.isEmpty then out := out.set "version" (.str n.version)
     if !item.deduped && !n.resolved.isEmpty then out := out.set "resolved" (.str n.resolved)
     if let some flag := item.overridden then out := out.set "overridden" (.bool flag)
-    if !item.deduped && !n.isLink then
-      for key in ["packageExtensionsApplied", "npmExtensionApplied"] do
-        if Package.Update.truthy (n.pkg.get key) then out := out.set key (n.pkg.get key)
+    if !item.deduped then
+      out := out.assign "packageExtensionsApplied" n.extensionApplied
+      out := out.assign "npmExtensionApplied" n.moduleApplied
     if n.isRoot && !n.pkg.fields.isEmpty then
       out := out.set "name" (.str (if n.packageName.isEmpty then n.name else n.packageName))
     if long then
@@ -97,9 +97,9 @@ def humanLabel (tree : Tree) (long filter color : Bool) (item : Item) : String :
       if !n.isLink then
         if let some patch := ((n.pkg.get "patched").get "path").string? then
           text := text ++ " " ++ paint color "36" "39" ("[patched: " ++ patch ++ "]")
-        for (key, title) in [("packageExtensionsApplied", "packageExtensions"), ("npmExtensionApplied", ".npm-extension")] do
-          let ext := extensionText (n.pkg.get key)
-          if !ext.isEmpty then text := text ++ " " ++ dim (title ++ ": " ++ ext)
+      for (applied, title) in [(n.extensionApplied, "packageExtensions"), (n.moduleApplied, ".npm-extension")] do
+        let ext := extensionText (applied.getD .null)
+        if !ext.isEmpty then text := text ++ " " ++ dim (title ++ ": " ++ ext)
       if !n.resolved.isEmpty then
         let spec := Package.Spec.parse ⟨tree.opts.root, tree.opts.home⟩ n.resolved
         if spec.toOption.any (·.type == "git") then text := text ++ " (" ++ n.resolved ++ ")"

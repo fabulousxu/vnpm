@@ -28,6 +28,6 @@ def check (root : String) (opts : Settings) : IO (Except Lockfile.Error Unit) :=
       | .ok (some _) => pure (esm.getD (cjs.getD 0))
   if size == 0 then
     return .error ⟨"ENPMEXTENSIONSHAPE", ".npm-extension must export a transformManifest function"⟩
-  return .error ⟨"ENOTSUP", "vnpm does not yet execute project extensions"⟩
+  return .error ⟨"ENOTSUP", "vnpm cannot execute project extensions in this context"⟩
 
 end Vnpm.Runtime.Extension

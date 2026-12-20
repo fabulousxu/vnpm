@@ -52,7 +52,7 @@ def metadata (input : Input) (n : Node) : Json := Id.run do
   data := mark data "hasInstallScript" (script n.pkg)
   if let some patch := input.patches.byLocation[n.location]? then data := data.set "patched" patch.json
   if let some applied := n.extensionApplied then data := data.set "packageExtensionsApplied" applied
-  if let some applied := (n.pkg.get? "npmExtensionApplied").filter truthy then
+  if let some applied := n.moduleApplied then
     data := data.set "npmExtensionApplied" applied
   let resolved := relativeResolution t.opts n
   if !resolved.isEmpty && !(input.omitResolved && registryDependency t n.location) then

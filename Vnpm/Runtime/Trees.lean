@@ -10,6 +10,7 @@ def graphOptions (loaded : Loaded) : Graph.Options :=
   let root := Path.parent (loaded.paths.modules cfg.isGlobal)
   { root, home := loaded.ctx.home, installLinks := cfg.flag "install-links"
     global := cfg.isGlobal, legacyPeerDeps := cfg.flag "legacy-peer-deps"
+    extensionHost := if cfg.isGlobal then none else some ⟨loaded.ctx.nodeExe,cfg.string "loglevel" == "silly"⟩
     extension := Graph.Extension.settings cfg, linked := cfg.string "install-strategy" == "linked" }
 
 def graphError (cfg : Layers) (command root : String) (e : Graph.Error) : Result := Id.run do

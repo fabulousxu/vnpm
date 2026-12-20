@@ -200,7 +200,8 @@
 - [x] P8 exec、vnpx 本地入口、缓存与命令执行。
 - [x] P8 exec 的注册表与归档来源、终端交互、缓存竞争和跨实现复用。
 - [x] P3/P8 init 与 create 的本地及模拟注册表初始化器和工作区登记。
-- [ ] P8 项目扩展执行。
+- [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
+- [ ] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -622,8 +623,8 @@
 
 ### P4 / P8 项目扩展发现
 
-- [选择](Vnpm/Graph/Extension.lean)和[实际树扫描](Vnpm/Runtime/Extension.lean)按来源和选项顺序处理 `ignore-extension`、`ignore-scripts`、`extension-file`。两个默认文件同时存在时报 `ENPMEXTENSIONDUP`，空文件报缺少导出。隐藏锁快速路径和只读虚拟树沿用独立流程。
-- [证明](Vnpm/Proofs/Extension.lean)约束显式选择的规范化路径、后缀、默认文件互斥，以及 CLI 层最后设置 `--ignore-scripts` 时禁用。后续显式 `--no-ignore-extension` 可覆盖此前的隐式禁用。[76 个 CLI 对照](scripts/check_extension.py)比较错误、配置顺序和显式禁用。这里仅保证词法路径边界，不通过符号链接加载模块。**暂未执行扩展**。遇到启用的非空模块会明确报 `ENOTSUP`，另有单测覆盖。P8 尚需实现受控加载和变换。
+- [选择](Vnpm/Graph/Extension.lean)和[非执行式检查](Vnpm/Runtime/Extension.lean)按来源和选项顺序处理 `ignore-extension`、`ignore-scripts`、`extension-file`。两个默认文件同时存在时报 `ENPMEXTENSIONDUP`，空文件报缺少导出。隐藏锁快速路径和只读虚拟树沿用独立流程。
+- [证明](Vnpm/Proofs/Extension.lean)约束显式选择的规范化路径、后缀、默认文件互斥，以及 CLI 层最后设置 `--ignore-scripts` 时禁用。后续显式 `--no-ignore-extension` 可覆盖此前的隐式禁用。[76 个 CLI 对照](scripts/check_extension.py)比较错误、配置顺序和显式禁用。此检查本身只保证词法路径边界，遇到启用的非空模块会明确报 `ENOTSUP`，另有单测覆盖。P8 的项目入口额外核对真实路径并运行扩展，依赖来源和工具缓存仍采用非执行式检查。
 
 ### P5 / P9 可复现目录归档
 
@@ -963,3 +964,10 @@
 - [请求转换](Vnpm/Package/Init/External.lean)沿用 P3 的 create 包名语义，分别处理作用域、显式隐私参数和转发的参数。固定版 init 直接把扁平配置传给 libnpmexec，额外包取自 `packages`。字符串数组不会给安装钩子授予布尔许可，显式执行的初始化器仍能运行。
 - [执行](Vnpm/Runtime/ExternalInit.lean)复用工具解析、安装锁和脚本环境，工作区按路径依次创建。在初始化器实际生成清单后注册成员，失败时保留此前的写入。与内置模板不同，这条路径不会自动安装根依赖。
 - [5 条定理](Vnpm/Proofs/ExternalInit.lean)覆盖调用参数、拒绝输入、目录顺序、空列表和无隐式授权。[差分](scripts/check_external_init.py)匹配 495 个离线 CLI 场景与 108 个本地模拟注册表场景，包含未安装的工具、脚本失败、信号、部分成功和工作区写入。测试只运行自编写的程序。自定义 init-module 模板另行处理。
+
+### P4 / P8 实际树中的项目扩展
+
+- [加载器](Vnpm/Runtime/ExtensionModule.lean)在允许执行项目代码的根目录选择一个 CommonJS 或 ES 模块。用独立 Node 进程加载项目提供的函数，通过 JSON 传入私有清单副本、根目录和扩展点。会话内按完整性或来源与包标识缓存结果，包含无变化结果。原版和 vnpm 都在命中时返回首次变换的完整结果。缓存定理保证其受保护字段来自同一标识下的有效输入，不能据此推断磁盘上每份同标识清单都具有相同字段。扩展自己的输出与应答分开转发。移除预加载变量，跳过全局搜索路径，依赖源、工具安装缓存和全局安装目录均不提供执行入口。
+- **仅在信任项目代码时启用**。Node、文件系统、加载期间路径与内容的稳定性均在证明之外。子进程仍能读写文件或启动其他进程。支持同步返回的 JSON 清单，原版同进程的 JS 对象原型、非 JSON 值、非文本控制台输出、进程状态与详细调试日志仍有差异。也不能用入口的真实路径检查约束模块自行导入的代码。
+- [校验与合并](Vnpm/Package/Transform.lean)拒绝异步、字段篡改、非字符串规格与错误的 peer 元数据，按 UTF-16 顺序记录变动依赖。[实际扫描](Vnpm/Runtime/ActualTransform.lean)先执行模块，再应用声明式规则，最后重新建边与查找缺包。链接只复制变更来源，保留自己的清单。ls、explain 和 query 观察相应的图及登记顺序。隐藏锁与只读虚拟树不执行项目代码。
+- [12 条变换定理](Vnpm/Proofs/Transform.lean)与[6 条节点定理](Vnpm/Proofs/ActualTransform.lean)覆盖成功校验、允许字段、缺失字段、变更来源、节点身份和解释字段。[数据对照](scripts/check_transform.py)匹配 1,308 组清单。[命令行对照](scripts/check_transform_cli.py)匹配 697 个场景，含作用域、模块格式、禁用开关、缓存、超长 Unicode 输入、链接、错误与别名。另验证 4 个差异，原版会沿符号链接运行根外模块，vnpm 在执行前以 ENPMEXTENSIONPATH 拒绝。

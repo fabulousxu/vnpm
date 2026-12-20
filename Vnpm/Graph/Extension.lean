@@ -5,6 +5,12 @@ namespace Vnpm.Graph.Extension
 
 open Config
 
+/-- Carried only by graph loads that permit executing project code. -/
+structure Host where
+  executable : String
+  silly : Bool := false
+  deriving Repr
+
 structure Settings where
   ignore : Bool := false
   file : String := ""
