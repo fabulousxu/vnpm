@@ -59,6 +59,13 @@ private def displayKey (key : String) (flag : Bool := false) : String :=
   (if flag then "--" ++ name else "\"" ++ name ++ "\"") ++
     (if name == key then "" else s!" ({key})")
 
+def publishUnknown (cfg : Layers) (key : String) : String :=
+  if known key then "" else
+  let msg := s!"Unknown publishConfig config {displayKey key}. " ++
+    "This will stop working in the next major version of npm. " ++
+    "See `npm help npmrc` for supported config options."
+  logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" msg)
+
 def configMessages (loaded : Loaded) : String := Id.run do
   let cfg := loaded.config
   let mut out := String.join (loaded.warnings.map (logLines cfg "warn"))

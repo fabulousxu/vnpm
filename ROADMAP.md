@@ -212,7 +212,8 @@
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
 - [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
 - [x] P9 发布前的目录清单、自动修正诊断和元数据文件读取。
-- [ ] P9 发布版本策略、脚本、来源证明、unpublish 与 stage。
+- [x] P9 publish 与 stage publish 的版本策略、授权、发布配置和本地目录提交。
+- [ ] P9 发布脚本、工作区、归档来源、来源证明、unpublish 与其余 stage 子命令。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1049,3 +1050,9 @@
 - [准备逻辑](Vnpm/Package/PublishManifest.lean)先复用 pkg fix 再应用发布规范化，保留清单字段插入顺序。单独记录修正说明和可执行文件缺失、内置模块冲突警告。合并自动发现的 README、AUTHORS、手册页、类型声明、二进制入口、原生绑定和 Git 提交。仅在内存生成结果。
 - [目录读取](Vnpm/Runtime/PublishManifest.lean)从选中的包根读取，依赖检查和读取之间目录不被替换。README、AUTHORS 和 Git 值不跟随符号链接，Git 引用必须在 refs 之下。未展开 Git 工作树的 .git 指向文件或任意多层符号引用。[9 条定理](Vnpm/Proofs/PublishManifest.lean)检查 README 选择、类型声明补入和已有字段保留、Git 路径及拒绝非法路径时无文件读取。
 - [186 组元数据对照](scripts/check_publish_manifest.py)逐字检查最终 JSON、修正清单、警告、错误及源目录快照。另验 6 项差异，npm 通过 README、AUTHORS、Git 文件链接或越界引用读取到目录外的标记，vnpm 省略这些来源。
+
+### P9 发布入口和版本策略
+
+- [命令](Vnpm/Commands/Publish.lean)支持 publish 与 stage publish。合并两次读取的清单配置，显式 CLI 选项优先。打印所请求的标签，允许最终清单设置实际分发标签。按目标注册表目录检查授权，普通发布 PUT、暂存 POST。JSON 只列出已完成的提交及返回的暂存标识。预演保留本地打包和注册表历史查询，不发起写或身份交换。启用来源证明时先拒绝无证明写入，后续接入提供方。
+- [版本策略](Vnpm/Registry/ReleaseCheck.lean)过滤预发布和已弃用项。沿用原版的历史查询失败语义，服务器仍需检查冲突。无 force 时拒绝稳定版重复发布，默认标签还要求候选版本比可见稳定版本都高。清单只可调整注册表、标签、访问级别和来源证明设置，不能提供发布凭据或覆盖预演、离线、脚本与传输保护。
+- [10 条定理](Vnpm/Proofs/ReleaseCheck.lean)检查预发布、弃用、拒绝覆盖、默认标签版本递增、显式标签和配置保护。[796 个差分](scripts/check_publish_cli.py)核对完整上传字节、请求顺序、状态、文件和输出。另核对 8 项离线差异，原版仍发 PUT 或 POST，vnpm 返回 ENOTCACHED 且没有请求。所有测试凭据为合成字符串，测试进程只可连接本机临时服务。
