@@ -12,19 +12,22 @@ private def report (cfg : Layers) (code summary detail : String) (messages : Lis
     stdout := if cfg.flag "json" then jsonError code summary detail else ""
     stderr := String.join (lines.map (logLines cfg "error")) ++ exitLog cfg }
 
-def missing (cfg : Layers) (path : String) : Result :=
-  let msg := "Could not read package.json: Error: ENOENT: no such file or directory, open '" ++
+def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
+  let lead := if wrapped then "Could not read package.json: Error: " else ""
+  let msg := lead ++ "ENOENT: no such file or directory, open '" ++
       path ++ "'"
   let detail := "This is related to npm not being able to find a file."
   report cfg "ENOENT" msg detail ["syscall open", "path " ++ path, "errno -2",
     "enoent " ++ msg, "enoent " ++ detail, "enoent"] 254
 
-def directory (cfg : Layers) : Result :=
-  let msg := "Could not read package.json: Error: EISDIR: illegal operation on a directory, read"
+def directory (cfg : Layers) (wrapped := true) : Result :=
+  let lead := if wrapped then "Could not read package.json: Error: " else ""
+  let msg := lead ++ "EISDIR: illegal operation on a directory, read"
   report cfg "EISDIR" msg "" ["syscall read", "errno -21", msg] 235
 
-def malformed (cfg : Layers) (reason : String) : Result :=
-  let msg := "Invalid package.json: JSONParseError: " ++ redact reason
+def malformed (cfg : Layers) (reason : String) (wrapped := true) : Result :=
+  let lead := if wrapped then "Invalid package.json: JSONParseError: " else ""
+  let msg := lead ++ redact reason
   let one := "Failed to parse JSON data."
   let two := "Note: package.json must be actual JSON, not just JavaScript."
   report cfg "EJSONPARSE" msg (one ++ "\n" ++ two)

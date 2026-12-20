@@ -20,4 +20,20 @@ def run : IO Unit := do
     throw (IO.userError "runtime precedence")
   IO.println "Package, workspace and runtime version reporting passed."
 
+  -- libnpmversion/test/version.js "no current version" and "same version, not allowed".
+  let .ok version := Package.Bump.currentVersion (.obj []) |
+    throw (IO.userError "missing version")
+  let .ok result := Package.Bump.choose version "minor" "" false |
+    throw (IO.userError "could not bump minor")
+  unless result.current == "0.0.0" && result.next == "0.1.0" &&
+      (Package.Bump.choose "v1.0.1" "1.0.1+build" "" false).toOption.isNone do
+    throw (IO.userError "current version or same version")
+  let .ok lock := Json.parse "{\"packages\":{\"\":{\"name\":\"test\"},\"foo\":{}},\"_id\":\"x\"}" |
+    throw (IO.userError "lock fixture")
+  let changed := Package.Bump.lockfile lock result.next
+  unless changed.render ==
+      "{\"packages\":{\"\":{\"name\":\"test\",\"version\":\"0.1.0\"},\"foo\":{}},\"version\":\"0.1.0\"}" do
+    throw (IO.userError "lock metadata")
+  IO.println "Version change and lock update tests passed."
+
 end Tests.Version

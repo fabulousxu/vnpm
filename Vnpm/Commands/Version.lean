@@ -1,3 +1,5 @@
+import Vnpm.Package.Bump
+import Vnpm.Runtime.Write
 import Vnpm.Runtime.PackageFile
 import Vnpm.Runtime.Node
 import Vnpm.Package.Update
@@ -53,10 +55,66 @@ def list (loaded : Loaded) : IO Result := do
   if cfg.flag "json" then return .output (out.render "  ")
   return .output (Inspect.value (some out) (cfg.string "color" == "always") 2)
 
+open Package
+
+/-- Like libnpmversion, a missing or malformed lock is not an error. If a
+    readable file changes concurrently the stale-data guard prevents the write. -/
+private def updateLock (dir next : String) : IO Bool := do
+  let path := Path.absolute dir "package-lock.json"
+  unless ← isFile path do return false
+  let .ok raw ← (IO.FS.readFile path).toBaseIO | return false
+  let .ok file := decode path raw | return false
+  if file.content == .null then return false
+  let contents := Bump.render file (Bump.lockfile file.content next)
+  return (← (updateFile path raw contents).toBaseIO).isOk
+
+private def hasScripts (pkg : Json) : Bool :=
+  ["preversion", "version", "postversion"].any fun event =>
+    Update.truthy ((pkg.get "scripts").get event)
+
+private def changeOne (cfg : Layers) (requested : String) (item : Target) : IO Result := do
+  let file ← match ← readDocument cfg item.path false with
+    | .error err => return err
+    | .ok file => pure file
+  let current ← match Bump.currentVersion file.content with
+    | .error err => return commandError cfg "" err
+    | .ok current => pure current
+  if requested == "from-git" then return .failure "vnpm: from-git is not implemented"
+  let change ← match Bump.choose current requested (cfg.string "preid") (cfg.flag "allow-same-version") with
+    | .error err => return commandError cfg "" err
+    | .ok change => pure change
+  if !cfg.flag "ignore-scripts" && hasScripts file.content then
+    return .failure "vnpm: version lifecycle scripts are not implemented"
+  if cfg.flag "git-tag-version" && (← (System.FilePath.mk item.path / ".git").pathExists) then
+    return .failure "vnpm: Git tagging is not implemented"
+  let contents := Bump.render file (Bump.manifest file.content change.next)
+  if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
+    return commandError cfg "" err.toString
+  let _ ← updateLock item.path change.next
+  return .output (cfg.string "tag-version-prefix" ++ change.next)
+
+def change (loaded : Loaded) (requested : String) : IO Result := do
+  let cfg := loaded.config
+  let items ← if Workspaces.requested cfg then do
+      match ← targets loaded with
+      | .error err => return err
+      | .ok items =>
+        if cfg.flag "workspaces-update" then
+          return .failure "vnpm: workspace reification after version changes is not implemented"
+        pure items
+    else pure [{ path := loaded.paths.base cfg.isGlobal : Target }]
+  let mut output := ""
+  for item in items do
+    if let some name := item.workspace then output := output ++ name ++ "\n"
+    let result ← changeOne cfg requested item
+    output := output ++ result.stdout
+    if result.exitCode != 0 then return { result with stdout := output }
+  return { stdout := output }
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   match args with
   | [] => list loaded
-  | [_] => pure (.failure "vnpm: version changes are not implemented")
+  | [requested] => change loaded requested
   | _ => pure (usageError loaded.config doc)
 
 end Vnpm.VersionCommand

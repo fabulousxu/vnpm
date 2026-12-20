@@ -5,13 +5,13 @@ namespace Vnpm.Runtime
 
 open Config CLI Workspaces
 
-def readDocument (cfg : Layers) (dir : String) : IO (Except Result Package.Document) := do
+def readDocument (cfg : Layers) (dir : String) (wrapped := true) : IO (Except Result Package.Document) := do
   let path := Path.absolute dir "package.json"
-  if ← (System.FilePath.mk path).isDir then return .error (PackageError.directory cfg)
+  if ← (System.FilePath.mk path).isDir then return .error (PackageError.directory cfg wrapped)
   match ← (IO.FS.readFile path).toBaseIO with
-  | .error (.noFileOrDirectory ..) => return .error (PackageError.missing cfg path)
+  | .error (.noFileOrDirectory ..) => return .error (PackageError.missing cfg path wrapped)
   | .error err => return .error (commandError cfg "" err.toString)
-  | .ok raw => return (Package.decode path raw).mapError (PackageError.malformed cfg)
+  | .ok raw => return (Package.decode path raw).mapError (PackageError.malformed cfg · wrapped)
 
 structure Target where
   path : String

@@ -33,3 +33,45 @@ def list_cases():
             cases.append(Case(args + " " + options, files=ws))
         cases.append(Case(args, "project/pkgs/a", files=ws))
     return cases
+
+
+def change_cases():
+    # libnpmversion/test/version.js "not a git dir", "covers lockfile with packages['']"
+    # and commands/version.js "no workspaces-update".
+    import json
+    opts = " --no-git-tag-version --ignore-scripts"
+    current = {"name": "@scope/demo", "_id": "@scope/demo@1.2.3", "version": "1.2.3",
+               "unknown": {"kept": 10}, "scripts": {"preversion": "exit 83", "postversion": "exit 84"}}
+    cases = [Case("version " + op + opts, files=project(current)) for op in [
+        "major", "minor", "patch", "pre", "premajor", "preminor", "prepatch", "prerelease",
+        "prerelease --preid beta", "pre --preid=rc.2", "prepatch --preid=a..b", "release",
+        "1.2.3", "1.2.3 --json", "v1.2.3+build", "1.2.3 --allow-same-version", "v3.1.9+build",
+        "=v1.0.0", "01.02.003beta", "0.1.2-rc.1", "2.3.4 --json", "major --tag-version-prefix=",
+        "patch --tag-version-prefix=rel-v", "minor --force", "major --no-save", "minor --dry-run",
+        "v1", "not-valid", "bad --json", "not-valid -s", "major -s", "patch --prefix=missing",
+    ]]
+    for raw in ["{}", "null", "[]", "false", "42", '"str"', "[1, 2]", "{", "", "invalid",
+                '{"version":42}', '{"version":false}', '{"version":""}', '{"version":"bad"}',
+                '{"version":"1.0.0-beta.1+foo"}', '{"version":"v1.0.1+build"}', '{"version":"01.1.0"}',
+                '\ufeff{"version":"0.0.9"}', json.dumps(current, indent=3).replace("\n", "\r\n")]:
+        for command in ["patch", "2.1.0 --json"]:
+            cases.append(Case("version " + command + opts, files={"project/package.json": raw}))
+    for suffix in ["", " --json"]:
+        args = "version patch" + suffix + opts
+        cases.extend([Case(args), Case(args, dirs=("project/package.json",))])
+    for lock in ["{", "null", "{}", "[]", '"x"', '{"name":"demo","_id":"x","lockfileVersion":1}',
+                 '{"version":"1.2.3","packages":{}}', '{"packages":{"":{"name":"x","_id":"x@1"}}}',
+                 '{"packages":{"":null,"node_modules/lib":{"version":"1.0.0"}}}',
+                 '{"_id":"x","version":"1.2.3","packages":{"":{"version":"1"},"foo":{"v":"22"}}}',
+                 '{\r\n\t"lockfileVersion": 3,\r\n\t"version": "1.2.3"\r\n}\r\n']:
+        cases.append(Case("version patch" + opts, files={**project(current),
+                          "project/package-lock.json": lock, "project/npm-shrinkwrap.json": lock}))
+    ws = workspaces()
+    for command in ["--workspaces patch", "-w aa minor", "-w aa -w xx major", "-w unknown patch",
+                    "--workspaces 1.1.1 --json", "--workspaces bad --json",
+                    "patch --include-workspace-root --workspaces"]:
+        cases.append(Case("version " + command + opts + " --no-workspaces-update", files=ws))
+    partial = {**ws, "project/pkgs/b/package.json": '{"name":"@scope/b","version":"2.0.0"}'}
+    cases.append(Case("version --workspaces 2.0.0 --no-workspaces-update" + opts, files=partial))
+    cases.append(Case("version patch --no-workspaces-update" + opts, "project/pkgs/a", files=ws))
+    return cases
