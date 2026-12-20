@@ -24,6 +24,12 @@ import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Workspaces
 import Vnpm.Package.Query
 
+private def proxyRules (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str raw, .str skip]) := Vnpm.Json.parse input | return .null
+  let some url := Vnpm.Registry.Address.parse raw | return .null
+  let cfg := Vnpm.Config.Layers.set {} .cli {bindings := [("noproxy", .text skip)]}
+  return .bool (Vnpm.Registry.Proxy.bypass (Vnpm.Registry.Proxy.settings cfg []) url)
+
 private def query (input : String) : Lean.Json := Id.run do
   let .ok spec := Vnpm.Json.parse input | return .null
   let data := spec.get "data"
@@ -110,6 +116,7 @@ def main (args : List String) : IO Unit := do
     | ["semverRelations"] => pure Tests.RelationProbe.relations
     | ["selectors"] => pure Tests.SelectorProbe.select
     | ["platformChecks"] => pure Tests.PickProbe.platform
+    | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
     | ["create"] => pure Tests.CreateProbe.check

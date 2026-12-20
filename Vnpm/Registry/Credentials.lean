@@ -32,12 +32,23 @@ def authorization (cfg : Layers) (key : String) : Option String := do
   let password ← String.fromUTF8? (Binary.displayBase64 secret)
   return "Basic " ++ Binary.base64 (user ++ ":" ++ password).toUTF8
 
+def certificate (cfg : Layers) (key : String) : Option (String × String) := do
+  let cert := cfg.string (key ++ ":certfile")
+  let secret := cfg.string (key ++ ":keyfile")
+  guard (!cert.isEmpty && !secret.isEmpty)
+  return (cert, secret)
+
+def identity (cfg : Layers) (u : URL) : Option (String × String) := do
+  guard (u.scheme == "https")
+  let key ← (keys u).find? fun k => (authorization cfg k).isSome || (certificate cfg k).isSome
+  certificate cfg key
+
 def select (cfg : Layers) : List String → Option (String × String)
   | [] => none
   | key :: rest =>
     match authorization cfg key with
     | some value => some (key, value)
-    | none => select cfg rest
+    | none => if (certificate cfg key).isSome then none else select cfg rest
 
 def registry (cfg : Layers) : Option URL := Address.parse (cfg.string "registry")
 

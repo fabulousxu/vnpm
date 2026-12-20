@@ -1,3 +1,4 @@
+import Vnpm.Data.Uri
 import Vnpm.Registry.Http
 
 namespace Vnpm.Registry.Address
@@ -12,19 +13,6 @@ structure URL where
 def URL.origin (u : URL) := u.scheme ++ "://" ++ u.host
 def URL.format (u : URL) := u.origin ++ u.path ++ u.query
 
-def dots (segment : String) := segment.toLower.replace "%2e" "."
-
-def normalizePath (path : String) : String := Id.run do
-  let parts := (path.splitOn "/").tail
-  let mut stack := []
-  for part in parts do
-    match dots part with
-    | "." => pure ()
-    | ".." => stack := stack.tail
-    | _ => stack := part :: stack
-  if [".", ".."].contains (dots (parts.getLast?.getD "")) then stack := "" :: stack
-  return "/" ++ String.intercalate "/" stack.reverse
-
 /-- HTTP origins are scheme and canonical host including any non-default
     port. Credentials in URLs and ambiguous authority characters are rejected. -/
 def parse (raw : String) : Option URL := do
@@ -36,7 +24,7 @@ def parse (raw : String) : Option URL := do
   let tail := ((url.drop (scheme.length + 3 + host.length)).takeWhile (· != '#')).toString
   let path := (tail.takeWhile (· != '?')).toString
   guard (path.startsWith "/")
-  return ⟨scheme, host, normalizePath path, (tail.drop path.length).toString⟩
+  return ⟨scheme, host, Uri.normalizePath path true, (tail.drop path.length).toString⟩
 
 def sameOrigin (a b : URL) : Bool := a.scheme == b.scheme && a.host == b.host
 

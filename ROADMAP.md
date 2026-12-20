@@ -139,7 +139,8 @@
 - [x] P5 内存 tar 解析和 gzip 读取。
 - [x] P5 归档下载与校验、缓存互读和 cache add。
 - [x] P5 作用域令牌与 Basic 认证、GET 重定向。
-- [ ] P5 代理、其他源及 diff、doctor。
+- [x] P5 HTTP 代理选择、CA 文件与双向 TLS。
+- [ ] P5 其他源及 diff、doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -537,3 +538,8 @@
 - [凭据解析](Vnpm/Registry/Credentials.lean)按主机与最长路径段匹配令牌、Basic 或用户名和编码密码，初始请求支持同来源注册表回退。针对启用的一次性密码设置 `npm-auth-type`。重定向逐跳解析相对路径，最多跟随 20 次。不把认证信息加到 URL、进程参数或缓存索引。
 - [证明](Vnpm/Proofs/Credentials.lean)覆盖首项匹配、认证头的配置来源、跨来源过滤、转发所需的目标授权与次数界限。前提是 [URL 子集解析器](Vnpm/Registry/Address.lean) 和传输层对目标地址解释一致。尚未覆盖全部 WHATWG 规则、客户端证书和所有永久重定向缓存行为。
 - [123 个 CLI 对照、3 个独立边界场景](scripts/check_credentials.py)均用本机服务器和虚构凭据。**已知差异**。原版按主机名过滤重定向的 Authorization，切换端口仍携带令牌，跨主机名仍带 npm-otp。vnpm 在协议、主机或有效端口变化时移除敏感头，跳出原认证目录时也要求目标路径能直接匹配相同凭据。三个场景逐一断言两套行为，不计入兼容数。
+
+### P5 代理与证书
+
+- [代理选择](Vnpm/Registry/Proxy.lean)按显式配置、环境与目的协议确定代理，并检查命令配置和连接时的环境排除列表。[证明](Vnpm/Proofs/Proxy.lean)覆盖逐段域名匹配、排除优先、显式覆盖和 HTTPS 不回退到 HTTP 代理。[288 个规则和 38 个 CLI 对照](scripts/check_proxy.py)分别断言初次代理选择和实际请求终点，记录本机源站及两个代理的完整请求。
+- [传输层](Vnpm/Runtime/Http.lean)支持 `cafile`，按当前请求直接匹配的最近认证范围选择成对客户端证书和私钥。跨来源跳转后不再传给 curl。[证明](Vnpm/Proofs/Credentials.lean)约束证书选择必须来自 HTTPS 请求的路径键。[15 个 TLS 对照](scripts/check_tls.py)使用临时证书覆盖单向、双向、缺信任根和离线请求。信任 curl、操作系统与证书文件，未证明握手和代理实现。暂不支持 SOCKS、内联 CA、关闭证书校验、完整的证书错误诊断，尚未覆盖代理隧道。

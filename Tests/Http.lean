@@ -76,6 +76,24 @@ def run : IO Unit := do
   let redirected := {resp with status := 302, headers := [("location", "/other")]}
   unless (Registry.Redirect.follow cfg req redirected 19).isOk &&
       !(Registry.Redirect.follow cfg req redirected 20).isOk do throw (IO.userError "redirect count")
+  let keys := Config.Layers.set cfg .global {bindings := [
+    ("//repo.invalid/:certfile", .text "root.crt"), ("//repo.invalid/:keyfile", .text "root.key")]}
+  unless Registry.Credentials.identity keys current == none &&
+      Registry.Credentials.identity keys next == some ("root.crt", "root.key") &&
+      Registry.Credentials.identity keys {next with scheme := "http"} == none do
+    throw (IO.userError "closest auth scope masks parent client certificates")
+  let partialCfg := Config.Layers.set {} .user {bindings := [
+    ("//repo.invalid/:certfile", .text "root.crt")]}
+  unless Registry.Credentials.identity partialCfg next == none do
+    throw (IO.userError "client certificate without key")
+  let proxy := Registry.Proxy.settings {} [("HTTP_PROXY", "http://local/"), ("NO_PROXY", "other.invalid")]
+  unless Registry.Proxy.select proxy next == none &&
+      Registry.Proxy.select proxy {next with scheme := "http"} == some "http://local/" &&
+      Registry.Proxy.select {proxy with noProxy := [".invalid"], explicit := "override"} next == none &&
+      !Registry.Proxy.matchesHost "notexample.org" "example.org" do
+    throw (IO.userError "proxy scheme or host selection")
+  for raw in ["file:///etc", "http://local/\noutput = x", "http://x\\y", "socks5://local/"] do
+    if (Registry.Proxy.address raw).isSome then throw (IO.userError "unsafe proxy URL")
   IO.println "HTTP metadata, cache identity and error fallback checks passed."
 
 end Tests.Http

@@ -13,7 +13,9 @@ theorem first_match (cfg : Layers) (keys : List String) (key value : String)
   | cons k ks ih =>
     cases ha : authorization cfg k with
     | none =>
-      simp [select, ha] at h
+      simp only [select, ha] at h
+      split at h
+      · contradiction
       obtain ⟨prior, rest, eq, auth, before⟩ := ih h
       refine ⟨k :: prior, rest, by simp [eq], auth, ?_⟩
       simpa [ha] using before
@@ -89,3 +91,16 @@ theorem bound (cfg : Config.Layers) (req : Request) (r : Response) (hops : Nat) 
   · omega
 
 end Vnpm.Registry.Redirect
+
+namespace Vnpm.Registry.Credentials
+
+theorem identity_scope (cfg : Config.Layers) (url : Address.URL) (files : String × String)
+    (h : identity cfg url = some files) :
+    url.scheme = "https" ∧ ∃ key ∈ keys url, certificate cfg key = some files := by
+  by_cases scheme : url.scheme = "https"
+  · simp [identity, scheme, guard, Option.bind_eq_some_iff] at h
+    obtain ⟨key, hk, cert⟩ := h
+    exact ⟨scheme, key, List.mem_of_find?_eq_some hk, cert⟩
+  · simp [identity, scheme, guard, Option.bind_eq_some_iff] at h
+
+end Vnpm.Registry.Credentials

@@ -14,7 +14,7 @@ class Reply:
 
 
 class Registry:
-    def __init__(self, route):
+    def __init__(self, route, tls=None):
         self.route = route
         self.requests = []
         self.errors = []
@@ -61,7 +61,10 @@ class Registry:
             do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = handle_request
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_port}/"
+        if tls is not None:
+            self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
+        scheme = "https" if tls is not None else "http"
+        self.url = f"{scheme}://127.0.0.1:{self.server.server_port}/"
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
 
     def __enter__(self):

@@ -1,3 +1,4 @@
+import Vnpm.Registry.Proxy
 import Vnpm.Registry.Redirect
 import Vnpm.Registry.Http
 import Vnpm.Runtime.Node
@@ -30,6 +31,7 @@ structure Client where
   platform : Lifecycle.Platform
   headers : Headers
   notices : IO.Ref (Std.HashSet String)
+  proxy : Registry.Proxy.Settings
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -41,37 +43,52 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-auth-type", if (cfg.string "otp").isEmpty then cfg.string "auth-type" else "legacy"), ("npm-scope", cfg.string "scope"),
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
-  return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {}⟩
+  return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
+    Registry.Proxy.settings cfg loaded.ctx.env⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone
   Registry.Credentials.attach cl.cfg {req with headers := req.headers ++ defaults}
 
-private def transportFailure (url : String) (exitCode : UInt32) : Failure :=
+private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : String) : Failure :=
   let (code, reason) := match exitCode.toNat with
     | 6 => ("ENOTFOUND", "could not resolve host")
     | 7 => ("ECONNREFUSED", "connection refused")
     | 28 => ("ETIMEDOUT", "request timed out")
-    | 35 | 60 => ("EPROTO", "TLS connection failed")
+    | 60 =>
+      if diagnostic.contains "certificate problem: self-signed certificate" then
+        ("DEPTH_ZERO_SELF_SIGNED_CERT",
+          "self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca")
+      else ("EPROTO", "TLS connection failed")
+    | 35 => ("EPROTO", "TLS connection failed")
     | 56 => ("ECONNRESET", "connection reset")
     | _ => ("EFETCH", "transport failed")
   ⟨code, "request to " ++ redact url ++ " failed, reason: " ++ reason⟩
 
 /-- Raw binary GET. Never pass registry data through a shell, curlrc, the
     command line, the inherited environment or automatic redirect handling. -/
-private def curl (cfg : Layers) (req : Request) : IO Outcome := do
+private def curl (cl : Client) (req : Request) (initial : Option (String × String)) : IO Outcome := do
+  let cfg := cl.cfg
+  let some dest := Registry.Address.parse req.url | return .error ⟨"ERR_INVALID_URL", "Invalid URL"⟩
   let some input := curlInput req | return .error ⟨"ERR_INVALID_URL", "Invalid URL or request header"⟩
   let timeout := Cache.seconds (number cfg "fetch-timeout" 300000)
-  let mut args := #["--disable", "--silent", "--globoff", "--http1.1", "--proto", "=http,https",
+  let args := #["--disable", "--silent", "--show-error", "--globoff", "--http1.1", "--proto", "=http,https",
     "--include", "--compressed", "--suppress-connect-headers", "--max-time", timeout, "--config", "-"]
   let mut input := input
-  let proxy := cfg.string "https-proxy" (cfg.string "proxy")
-  if !proxy.isEmpty then
-    unless safeUrl proxy do return .error ⟨"ERR_INVALID_URL", "Invalid proxy URL"⟩
+  if let some raw := Registry.Proxy.select cl.proxy dest then
+    let some proxy := Registry.Proxy.address raw | return .error ⟨"ERR_INVALID_URL", "Invalid proxy URL"⟩
     input := input ++ "proxy = " ++ quoteOption proxy ++ "\n"
-    args := args ++ #["--noproxy", cfg.string "noproxy"]
+  if dest.scheme == "https" then
+    let ca := cfg.string "cafile"
+    if !ca.isEmpty && safeValue ca && (← isFile ca) then
+      input := input ++ "cacert = " ++ quoteOption ca ++ "\n"
+    if let some (cert, key) := initial then
+      if Registry.Credentials.identity cfg dest == some (cert, key) && safeValue cert && safeValue key &&
+          (← isFile cert) && (← isFile key) then
+        input := input ++ "cert = " ++ quoteOption cert ++ "\nkey = " ++ quoteOption key ++ "\n"
   let output ← IO.Process.binOutput {cmd := "/usr/bin/curl", args, inheritEnv := false} (some input.toUTF8)
-  if output.exitCode != 0 then return .error (transportFailure req.url output.exitCode)
+  if output.exitCode != 0 then
+    return .error (transportFailure req.url output.exitCode ((String.fromUTF8? output.stderr).getD ""))
   let some response := parseResponse req.url output.stdout |
     return .error ⟨"EINVALIDRESPONSE", "Invalid response from registry"⟩
   return .ok response
@@ -81,17 +98,17 @@ private def retry (result : Outcome) : Bool :=
   | .error err => ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"].contains err.code
   | .ok response => retryStatus response.status
 
-private def attempt (cl : Client) (req : Request) : IO Outcome := do
+private def attempt (cl : Client) (req : Request) (cert : Option (String × String)) : IO Outcome := do
   let cfg := cl.cfg
   let count := number cfg "fetch-retries" 2
   let bound := min (number cfg "fetch-retry-maxtimeout" 60000) 2147483647
   let factor := number cfg "fetch-retry-factor" 10
   let mut delay := min bound (number cfg "fetch-retry-mintimeout" 10000)
-  let mut result ← curl cfg req
+  let mut result ← curl cl req cert
   for _ in [:count] do
     if !retry result then break
     IO.sleep delay.toUInt32
-    result ← curl cfg req
+    result ← curl cl req cert
     delay := min bound (delay * factor)
   return result
 
@@ -99,14 +116,18 @@ private def attempt (cl : Client) (req : Request) : IO Outcome := do
     original credentials after following a Location header. -/
 private def send (cl : Client) (req : Request) : IO Outcome := do
   let mut current := req
+  let mut cert := (Registry.Address.parse req.url).bind (Registry.Credentials.identity cl.cfg)
   for hop in [:21] do
-    match ← attempt cl current with
+    match ← attempt cl current cert with
     | .error e => return .error e
     | .ok r =>
       if !Registry.Redirect.follows r.status then return .ok r
       match Registry.Redirect.follow cl.cfg current r hop with
       | .error err => return .error err
-      | .ok next => current := next
+      | .ok next =>
+        if !(Registry.Address.parse current.url).any (fun src =>
+            (Registry.Address.parse next.url).any (Registry.Address.sameOrigin src)) then cert := none
+        current := next
   return .error ⟨"EMAXREDIRECT", "maximum redirect reached at: " ++ redact current.url⟩
 
 def Client.get (cl : Client) (req : Request) (stored : Option Response := none)
