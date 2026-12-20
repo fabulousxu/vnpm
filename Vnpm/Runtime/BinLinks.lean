@@ -38,15 +38,15 @@ def fix (tx : Transaction.Session) (rel : String) (mask : Nat) : IO Unit := do
   IO.Prim.setAccessRights dest bits.toUInt32
   tx.publish staged rel
 
-def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit := do
+def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit := do
   let rel := entry.destination
   let src := entry.script
   unless safe rel && safe src do throw (IO.userError s!"Unsafe bin paths: {src}, {rel}")
   if ["package.json","package-lock.json","npm-shrinkwrap.json","yarn.lock",".npmrc",
       "node_modules/.package-lock.json"].contains src then
     throw (IO.userError s!"Refusing project metadata as a bin: {src}")
-  if !(← Transaction.parents tx.root src) then return
-  match ← Transaction.kind (tx.root / src) with
+  if !(← Transaction.parents scripts.root src) then return
+  match ← Transaction.kind (scripts.root / src) with
   | none => return
   | some .file => pure ()
   | _ => throw (IO.userError s!"Unsafe bin file: {src}")
@@ -59,7 +59,10 @@ def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit := 
   let staged ← tx.fresh
   symlink entry.target (tx.root / staged)
   tx.publish staged rel
-  fix tx src mask
+  fix scripts src mask
+
+def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit :=
+  createAt tx tx entry mask
 
 def build (tx : Transaction.Session) (t : Tree) (nodes : List Node) : IO Unit := do
   let mask ← Extract.processMask

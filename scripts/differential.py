@@ -34,6 +34,7 @@ from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
 from check_install_patch import check_install_patch
+from check_install_global import check_install_global
 from check_patch_apply import check_patch_apply
 from check_patch_catalog import check_patch_catalog
 from check_patch_add import check_patch_add
@@ -252,6 +253,7 @@ def main():
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)
+        check_install_global(npm, local_bin, isolated_env)
         check_patch_catalog(npm, local_bin, isolated_env)
         check_patch_add(npm, local_bin, isolated_env)
         check_patch_commit(npm, local_bin, isolated_env)

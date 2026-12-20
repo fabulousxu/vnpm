@@ -18,6 +18,7 @@ structure Context where
   session : Manifests.Session
   dry : Bool
   start : Nat
+  invalidRemoval : Option String := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.cmd (ctx : Context) := ctx.doc.path
@@ -47,11 +48,20 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
   let cmd := doc.path
   let cfg := loaded.config
   if let some err := Install.Command.validate cfg doc args then return .error err
-  let args ← if cmd == "uninstall" && args.isEmpty && cfg.isGlobal then do
-      match ← normalizedAt loaded.paths.localPrefix with
-      | some pkg => pure [pkg.text "name"]
-      | none => return .error (usageError cfg doc)
-    else pure args
+  let (args, invalidRemoval) ← if cmd == "uninstall" && args.isEmpty && cfg.isGlobal then do
+      let dir := loaded.paths.localPrefix
+      let (pkg, err) ← Actual.readManifest dir
+      if let some e := err then
+        if ["ENOENT","ENOTDIR"].contains e.code then return .error (usageError cfg doc)
+        if let .error result ← readDocument cfg dir then return .error result
+        return .error (commandError cfg e.code e.message)
+      -- Arborist validates the inferred argument after creating the global root.
+      match pkg.get? "name" with
+      | some (.str name) => pure ([name], none)
+      | none => pure ([""], some "Cannot read properties of undefined (reading 'indexOf')")
+      | some .null => pure ([""], some "Cannot read properties of null (reading 'name')")
+      | _ => pure ([""], some "arg.indexOf is not a function")
+    else pure (args, none)
   let members ← match ← targets loaded false true with
     | .error e => return .error e
     | .ok targets => pure (targets.filterMap (·.workspace))
@@ -72,7 +82,7 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
   let session ← Manifests.start client
   let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
   let settings := if Install.Command.dedupe cmd then {s with save := false} else s
-  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start⟩
+  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval⟩
 
 def missingBins (actual ideal : Tree) : IO Locations := do
   let mut missing : Locations := {}
@@ -119,6 +129,7 @@ def failed (ctx : Context) (error : Ideal.Error) : IO Result := do
 
 def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let cfg := ctx.cfg
+  if let some reason := ctx.invalidRemoval then return .error (commandError cfg "" reason)
   let session := ctx.session
   let graph := ctx.config.graph
   let allow := ctx.cmd != "ci" && cfg.read .cli "allow-unused-patches" == some (.flag true)
@@ -165,6 +176,9 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   let actual ← match scanned with
     | .error e => return .error (attach (← diagnostic ctx e) p.messages)
     | .ok t => pure t
+  if cfg.isGlobal && p.solution.prepared.missingName then
+    let msg := "Cannot destructure property 'name' of '.for' as it is undefined."
+    return .error (attach (commandError cfg "" msg) p.messages)
   let opts : Install.Diff.Options := {
     inert := p.solution.result.inert, omitted := ctx.settings.omitted
     missingBins := ← missingBins actual ideal

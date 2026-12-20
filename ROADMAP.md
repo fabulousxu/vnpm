@@ -177,7 +177,8 @@
 - [x] P7 patch ls、patch rm 与安装同步。
 - [x] P7 patch add、commit、编辑目录和重放检查。
 - [x] P7 patch update 三方合并和冲突后登记。
-- [ ] P7 全局、link 与 linked 布局。
+- [x] P7 POSIX 全局安装、更新、卸载和无脚本重建。
+- [ ] P7 link 与 linked 布局。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -795,3 +796,9 @@
 - [patch update](Vnpm/Commands/PatchUpdate.lean)从补丁文件名恢复基线，在虚拟库存选择目标或接受 --to。拒绝无效版本、重复目标和覆盖已有登记。用两份独立校验的包和旧补丁在[临时 Git 仓库](Vnpm/Runtime/PatchRebase.lean)三方合并。只使用 /usr/bin/git，关闭外部配置、模板、钩子、传输和自动维护。归档和补丁都不得写入 Git 管理目录。外部 Git 的合并语义、POSIX 元数据、目录稳定性和清理是信任边界。
 - 无冲突时生成并重放补丁，更新登记和锁，保留仍适用的范围。冲突时只交付编辑目录和标记，后续 commit 按确切登记改名或保留范围，不自动换入模块。沿用编辑目录保护。未覆盖工作目录清理失败、外部 Git 故障的全部诊断及脚本审核失败的恢复。
 - [证明](Vnpm/Proofs/PatchRebase.lean)检查目标不同、不会覆盖现有登记和两份归档的路径约束。[65 个离线、129 个注册表进程与 12 步连续对照](scripts/check_patch_update.py)含失效、删除冲突、清洁合并、空补丁、标记、同名和范围、清单更新、缺失与越界路径、更新后真实安装，比较完整请求、输出和文件。[单测](Tests/PatchRebase.lean)另查两种 Git 元数据位置均在导入前被拒绝。
+
+### P7 全局安装及命令所有权
+
+- [全局布局](Vnpm/Runtime/GlobalLayout.lean)在独立 prefix/lib 中进行浅层安装、更新与卸载。全局不保存清单和锁。命令放入 prefix/bin，重建和安装都检查已有目标。卸载也处理旧版 share/man 的归属链接，不新建手册链接。显式全局安装 npm 会先单独读取清单，用目标 npm 自身的版本及当前 Node 做引擎检查，对应 test/lib/commands/install.js 的 npm i -g npm engines check 三例。
+- 包、全局链接、显式目录的脚本各在自己的文件系统上暂存。只接受真实目录，拒绝祖先链接、未知的外部脚本根和强制覆盖目录。沿用事务的单写者假设，未覆盖进程崩溃、并发替换或多个暂存目录清理途中失败的原子性。[证明](Vnpm/Proofs/GlobalLayout.lean)涉及引擎约束、已有文件所有权、路径组成、旧版手册节号及外部来源授权。[故障测试](Tests/GlobalLayout.lean)在修改包、链接、脚本字节和权限后抛出异常，确认三个目录均恢复。
+- [全局对照](scripts/check_install_global.py)仅使用临时 prefix，329 个离线进程、72 个本机注册表进程与 24 步连续操作逐项比较，另查 7 个 vnpm 路径拒绝。12 个差异单列。原版在 8 例中会把其他命令或普通文件随旧包一起移除，vnpm 保留它们。4 例中归档和链接争用同一命令，原版在 EEXIST 后留下 bin 目录或悬空链接，vnpm 在写入前失败。区分大小写的 POSIX 文件系统按精确路径检查归属。空名称目录的全局安装按物理目录名放置，本地安装的空名称边保存规则仍待补齐。

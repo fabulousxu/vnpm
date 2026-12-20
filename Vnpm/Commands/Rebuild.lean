@@ -1,5 +1,5 @@
 import Vnpm.Install.Rebuild
-import Vnpm.Runtime.BinLinks
+import Vnpm.Runtime.GlobalLayout
 import Vnpm.Runtime.Trees
 
 namespace Vnpm.RebuildCommand
@@ -22,10 +22,14 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
       Materialize.hasHooks n.pkg ["preinstall","install","postinstall","prepare"]) then
     return commandError cfg "ENOTSUP" "vnpm does not yet run rebuild hooks"
   if cfg.flag "bin-links" && nodes.any (fun n => !(Command.binFiles tree n).isEmpty) then
-    if cfg.isGlobal then return commandError cfg "ENOTSUP" "vnpm does not yet link global executables"
     try
+      if let some r ← Runtime.GlobalLayout.conflicts cfg tree nodes then return r
+      if let some r ← Runtime.GlobalLayout.overlap cfg tree nodes (fun n => n.path) then return r
+      let allowed := [loaded.ctx.cwd,loaded.paths.localPrefix] ++ Install.GlobalLayout.directories ctx args
       let root ← IO.FS.realPath tree.opts.root
-      Transaction.withSession root fun tx => Executables.build tx tree nodes
+      Transaction.withSession root fun tx =>
+        Runtime.GlobalLayout.withScope tx tree nodes allowed fun scope =>
+          Runtime.GlobalLayout.build scope tree nodes
     catch error => return commandError cfg "EINSTALL" error.toString
   return .output "rebuilt dependencies successfully"
 

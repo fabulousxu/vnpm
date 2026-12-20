@@ -1,6 +1,6 @@
 import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
-import Vnpm.Runtime.BinLinks
+import Vnpm.Runtime.GlobalLayout
 import Vnpm.Runtime.Retention
 import Vnpm.Runtime.PatchApply
 
@@ -12,16 +12,6 @@ def prepareLink (tx : Transaction.Session) (tree : Tree) (node : Node) : IO Stri
   let path ← tx.fresh
   symlink (Materialize.linkTarget tree node) (tx.root / path)
   return path
-
-def retireBins (tx : Transaction.Session) (actual : Tree) (n : Node) : IO Unit := do
-  for (file, _) in Install.Command.binFiles actual n do
-    let dir := Config.Path.parent file
-    let some base := Install.Command.binRoot actual n | continue
-    if dir != base then throw (IO.userError "Invalid bin directory")
-    let rel := Path.relative actual.opts.root file
-    if (← Transaction.parents tx.root rel) && (← Transaction.kind (tx.root / rel)) == some .dir then
-      throw (IO.userError s!"Refusing to retire a directory as a bin: {rel}")
-    tx.retire rel
 
 structure Staged where
   packages : Graph.Map Unpack.Unpacked := {}
@@ -71,8 +61,9 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
       state := {state with failed, notes := state.notes ++ e.notice}
   return state
 
-def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task)
+def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List Materialize.Task)
     (staged : Staged) : IO Unit := do
+  let tx := scope.packages
   let retained := Install.Retention.children s.tree s.plan staged.failed
   -- A changed parent can contain another changed dependency. Secure all
   -- unchanged islands before replacing even the outermost package.
@@ -84,7 +75,7 @@ def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materiali
   for task in todo do
     if staged.failed.contains task.location then continue
     match task.edit with
-    | .change old _ | .remove old => retireBins tx s.actual old
+    | .change old _ | .remove old => Runtime.GlobalLayout.retire scope s.actual old
     | .add _ => pure ()
     match task.edit.desired? with
     | none => tx.retire task.location
@@ -96,7 +87,7 @@ def applyTasks (s : Scheduled) (tx : Transaction.Session) (todo : List Materiali
       tx.publish path task.location
       Runtime.Retention.restore tx (saved[task.location]?.getD #[])
   for n in Install.Retention.roots s.tree staged.failed do
-    if let some prior := s.actual.node? n.location then retireBins tx s.actual prior
+    if let some prior := s.actual.node? n.location then Runtime.GlobalLayout.retire scope s.actual prior
     tx.retire n.location
   if Materialize.cleanStore s.ctx.cfg s.ctx.change then tx.retire "node_modules/.store"
 
@@ -124,26 +115,33 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
     Materialize.createsModules todo
   try
+    let build := todo.filterMap (·.edit.desired?)
+    if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then return attach conflict s.messages
     return ← Transaction.withSession snap.root fun tx => do
       let staged ← match ← (prepareFiles s tx).run with
         | .error e => return attach e s.messages
         | .ok data => pure data
-      let build := todo.filterMap (·.edit.desired?)
       let bins := if cfg.flag "bin-links" then build.filter (!staged.failed.contains ·.location) else []
       let patches := Resolver.Patches.dropRecords s.solution.patches.byLocation staged.unpatched.toList
       let s := {s with plan.ignored := s.plan.ignored.union staged.failed, messages := s.messages ++ staged.notes
                        solution.patches.byLocation := patches}
+      let origin := fun (n : Node) =>
+        (staged.packages[n.location]?.map (tx.root / ·.staged)).getD (System.FilePath.mk n.path)
+      if let some r ← Runtime.GlobalLayout.overlap cfg s.tree bins origin then return attach r s.messages
       let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
         | .error e => return attach (← diagnostic s.ctx e) s.messages
         | .ok job => pure job
       let report ← finish {s with messages := s.messages ++ job.messages} job.tree
       if report.exitCode != 0 then return report
-      snap.check
-      clean tx s.cleanup
-      applyTasks s tx todo staged
-      Executables.build tx s.tree bins
-      tx.write job.writes
-      return report
+      let env := s.ctx.loaded.ctx
+      let roots := Install.GlobalLayout.directories ⟨env.cwd,env.home⟩ s.ctx.change.add
+      Runtime.GlobalLayout.withScope tx s.tree bins roots fun scope => do
+        snap.check
+        clean tx s.cleanup
+        applyTasks s scope todo staged
+        Runtime.GlobalLayout.build scope s.tree bins
+        tx.write job.writes
+        return report
   catch error => return attach (commandError cfg "EINSTALL" error.toString) s.messages
 
 end Vnpm.Runtime.Reify

@@ -32,6 +32,7 @@ import Vnpm.Proofs.PatchSelection
 import Vnpm.Proofs.PatchCreate
 import Vnpm.Proofs.PatchRegistration
 import Vnpm.Proofs.PatchRebase
+import Vnpm.Proofs.GlobalLayout
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource

@@ -79,6 +79,12 @@ def Session.directory (s : Session) (dir : String) (link : Bool) : IO (Except Gr
     let .error result ← readDocument s.client.cfg dir |
       return ← s.failure e (commandError s.client.cfg e.code e.message)
     return ← s.failure e result
+  -- An empty string is a real edge key. For a global directory request,
+  -- Arborist uses the link's folder as the physical name. A missing name
+  -- instead makes the explicit edge undefined and fails at diff time.
+  let pkg := if s.client.cfg.isGlobal && pkg.get? "name" == some (.str "") then
+      pkg.set "name" (.str (Workspaces.folderName dir))
+    else pkg
   return .ok (pkg.set "_resolved" (.str ("file:" ++ dir)))
 
 /-- A no-store response has no cache integrity event in pacote. Retain
