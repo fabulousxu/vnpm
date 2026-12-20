@@ -144,6 +144,7 @@ import Vnpm.Proofs.Http
 import Vnpm.Proofs.Submit
 import Vnpm.Proofs.Deprecate
 import Vnpm.Proofs.DistTag
+import Vnpm.Proofs.Oidc
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

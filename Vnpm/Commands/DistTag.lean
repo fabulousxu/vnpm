@@ -1,5 +1,5 @@
 import Vnpm.Registry.DistTag
-import Vnpm.Runtime.RegistryAPI
+import Vnpm.Runtime.Oidc
 import Vnpm.Runtime.PackageFacts
 import Vnpm.CLI.SpecLog
 
@@ -14,7 +14,8 @@ def getTags (cl : HttpClient.Client) (p : Package.Spec.Result) : Run Json.Fields
 def list (loaded : Loaded) (cl : HttpClient.Client) (raw : String) : Run Unit := do
   let p ← spec loaded raw
   try
-    let tags ← getTags cl p
+    let current ← cl.forPackage loaded p.request
+    let tags ← getTags current p
     emit (String.intercalate "\n" (lines tags))
   catch e =>
     let info := SpecLog.render loaded.ctx.cwd (cl.cfg.string "color" == "always") p
@@ -35,6 +36,7 @@ def change (loaded : Loaded) (doc : CommandDoc) (cl : HttpClient.Client) (cmd : 
       throw (usageError cfg doc "" "must provide a spec with a name and version, and a tag to add")
     tag ← value cfg (checkTag tag)
   else if name.isEmpty then throw (usageError cfg doc)
+  let cl ← cl.forPackage loaded p.request
   let tags ← getTags cl p
   let edit ← if cmd.action == .add then do
       let some edit := add tags tag version | do

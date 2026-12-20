@@ -209,7 +209,8 @@
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
 - [x] P9 dist-tag、工作区列表及标签更新。
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
-- [ ] P9 CI 令牌交换、publish、unpublish 与 stage。
+- [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
+- [ ] P9 publish、unpublish 与 stage。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1028,3 +1029,9 @@
 
 - 从固定副本的 ci-info [生成](scripts/ci_data.py)有序的 53 项[平台表](Vnpm/Config/Vendors.lean)，保留[许可证](docs/ci-info-LICENSE)。[平台选择](Vnpm/Config/CI.lean)按最后一个满足条件的平台生成 HTTP 和生命周期的 user-agent，并保留独立的 Actions、GitLab 和 CircleCI 标志。显式 CI=false 禁用全部识别。[4 条定理](Vnpm/Proofs/CI.lean)检查退出、匹配依据、优先顺序和无匹配。
 - [506 组 CI 布尔值和 548 组标识及平台标志](scripts/check_exec_tty.py)对照 ci-info 与上游配置 flatten。覆盖 GitHub 托管、自管、企业和无效服务器。新增[27 个受控脚本场景](scripts/check_run.py)核对实际子进程环境。
+
+### P9 CI 令牌交换
+
+- [交换逻辑](Vnpm/Registry/Oidc.lean)和[传输](Vnpm/Runtime/Oidc.lean)识别 GitHub Actions、GitLab、CircleCI。优先使用环境指定的 ID 令牌，GitHub 也可通过独立请求取得。交换结果只替换当前包使用的客户端 CLI 授权项。每次从原始配置开始，失败保留回退凭据。身份请求不附加 npm 授权头或证书，两个响应都不缓存，不跟随重定向。依赖受信任的 CI 环境、代理与证书配置。
+- [11 条定理](Vnpm/Proofs/Oidc.lean)涵盖来源、CI=false、令牌优先级、授权头唯一性、有效响应、回退、非 CLI 层和其他配置键保留，以及预演或离线无请求。[372 个回环场景](scripts/check_oidc.py)使用虚构身份检查 dist-tag 每步请求，包括工作区混合成功与失败。
+- 另验证 12 项差异。上游在离线或预演时也可能 POST，注册表子目录会被绝对交换路径丢弃，同源跳转可携带身份材料。vnpm 只在非预演且非离线时向受信任配置（排除项目配置和发布清单）也选中的同一注册表根目录交换。仅支持 HTTPS 或数字回环 HTTP，拒绝交换端点和身份端点跳转。CI 声明触发的来源证明属于发布步骤。

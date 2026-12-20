@@ -15,7 +15,7 @@ from test_ports import guard
 INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
                  "install_global", "link", "install_linked", "install_bundles", "workspace_update", "dependency_scripts",
                  "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init", "module_install",
-                 "pack_registry", "deprecate", "dist_tag"}
+                 "pack_registry", "deprecate", "dist_tag", "oidc"}
 
 
 def pair(title, item, npm, binary, isolated_env):
@@ -27,11 +27,12 @@ def pair(title, item, npm, binary, isolated_env):
     with Registry(route, accept_order=title == "module_install") as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
         def expand(value):
-            if isinstance(value, bytes):
+            if not isinstance(value, str):
                 return value
             return value.replace("{URL}", server.url).replace("{AUTH_SCOPE}", server.url.removeprefix("http:"))
 
-        case = replace(case, files={k: expand(v) for k, v in case.files.items()})
+        case = replace(case, files={k: expand(v) for k, v in case.files.items()},
+                       env={k: expand(v) for k, v in case.env.items()})
         for label, cmd in [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]),
                            ("vnpm", [binary])]:
             if title in INSTALL_CASES:
