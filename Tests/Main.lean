@@ -44,6 +44,7 @@ import Tests.Contents
 import Tests.PackPlan
 import Tests.Submit
 import Tests.Deprecate
+import Tests.DistTag
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -251,6 +252,7 @@ def main : IO Unit := do
   Tests.PackPlan.run
   Tests.Submit.run
   Tests.Deprecate.run
+  Tests.DistTag.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

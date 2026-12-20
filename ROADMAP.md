@@ -207,7 +207,8 @@
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
 - [x] P9 注册表写请求、预演、来源限制和重定向。
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
-- [ ] P9 publish、unpublish、stage 与 dist-tag。
+- [x] P9 dist-tag、工作区列表及标签更新。
+- [ ] P9 CI 令牌交换、publish、unpublish 与 stage。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1015,3 +1016,9 @@
 
 - [命令](Vnpm/Commands/Deprecate.lean)按包作用域读取带 write=true 的完整元数据，使用[选择和变换函数](Vnpm/Registry/Deprecate.lean)分别做宽松范围校验、包含预发行版本的严格匹配。撤销写入空串。遇到无匹配、预演或版本对象错误时不提交修改。写请求和通知共用[注册表命令接口](Vnpm/Runtime/RegistryAPI.lean)。
 - [10 条定理](Vnpm/Proofs/Deprecate.lean)覆盖版本键和顺序、匹配列表、对象仅改 deprecated 字段、空值错误、顶层字段保留和 PUT 的触发条件与请求体。[536 个回环场景](scripts/check_deprecate.py)逐字比对读写、通知、冲突、权限、非交互 OTP、作用域镜像和异常元数据。另验证 6 个离线差异，npm 在空缓存下仍发 GET 并在非预演时 PUT，vnpm 按 P5 离线策略返回 ENOTCACHED，未发请求。
+
+### P9 分发标签
+
+- [dist-tag](Vnpm/Commands/DistTag.lean)支持列表、添加、移除及别名。区分当前项目和工作区的点号参数，逐成员打印，记录失败并继续。按 UTF-16 排序完整行，清除 _etag，复现列表异常时的[包规格诊断](Vnpm/CLI/SpecLog.lean)，敏感 URL 做脱敏。
+- [标签操作](Vnpm/Registry/DistTag.lean)和[9 条定理](Vnpm/Proofs/DistTag.lean)涵盖工作区条件、标签集合、行排列、拒绝 SemVer 范围、相同值免写、缺失拒删、PUT 字节、DELETE 和路径检查。预演继续使用 P9 不发送定理。
+- [748 个回环场景](scripts/check_dist_tag.py)核对请求、错误、作用域和工作区。另验证 9 个差异。6 个预演中上游仍会写，vnpm 仅 GET 并按日志级别提示。3 个空、点或双点标签会被 URL 解析为集合或父路径，vnpm 以 EINVALIDTAGNAME 拒绝写入。CI 令牌交换单独处理。

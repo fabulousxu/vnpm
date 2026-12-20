@@ -11,6 +11,7 @@ import Vnpm.Commands.Browse
 import Vnpm.Commands.Exec
 import Vnpm.Commands.Diff
 import Vnpm.Commands.Deprecate
+import Vnpm.Commands.DistTag
 import Vnpm.Runtime.PackCommand
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -60,6 +61,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "install-scripts" | "approve-scripts" | "deny-scripts" => InstallScripts.run loaded doc args
   | "rebuild" => RebuildCommand.run loaded doc args
   | "deprecate" | "undeprecate" => DeprecateCommand.run loaded doc args
+  | "dist-tag" => DistTagCommand.run loaded doc args
   | "pack" => PackCommand.run loaded args
   | "exec" => ExecCommand.run loaded doc args
   | "explore" => BrowseCommand.explore loaded doc args
