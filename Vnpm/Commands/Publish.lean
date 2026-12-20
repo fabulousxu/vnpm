@@ -4,6 +4,7 @@ import Vnpm.Runtime.PackCommand
 import Vnpm.Runtime.PublishManifest
 import Vnpm.Runtime.Publication
 import Vnpm.Runtime.Attestation
+import Vnpm.Runtime.Identity
 
 namespace Vnpm.PublishCommand
 
@@ -84,9 +85,6 @@ def prior (cl : HttpClient.Client) (resolved : Package.Spec.Result) : Run (List 
   match ← cl.preferOnline.packument resolved.request false false with
   | .ok doc => log doc.notice; return ReleaseCheck.history doc.data
   | .error e => log e.notice; return []
-
-def needAuth (cfg : Layers) (text : String) :=
-  RegistryError.describe cfg "ENEEDAUTH" text "You need to authorize this machine using `npm login`" "need auth"
 
 def options (c : Context) (cfg : Layers) (base : String) : Publish.Options :=
   {registry := base, nodeVersion := c.pack.cl.platform.node

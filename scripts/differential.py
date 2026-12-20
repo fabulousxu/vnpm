@@ -72,6 +72,7 @@ from check_publish_provenance import check_publish_provenance
 from check_unpublish import check_unpublish
 from check_stage import check_stage
 from check_stage_download import check_stage_download
+from check_whoami import check_whoami
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -391,6 +392,7 @@ def main():
         check_unpublish(npm, local_bin, isolated_env)
         check_stage(npm, local_bin, isolated_env)
         check_stage_download(npm, local_bin, isolated_env)
+        check_whoami(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

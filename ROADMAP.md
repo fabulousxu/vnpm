@@ -220,7 +220,8 @@
 - [x] P9 unpublish 的版本校验、分发标签和修订号删除。
 - [x] P9 stage 的查询、批准与拒绝。
 - [x] P9 stage download 和完整暂存包流程。
-- [ ] P10 身份查询、认证与配置写入、组织和权限、令牌、可信发布、审计。
+- [x] P10.1 `whoami` 本地身份、注册表查询和多账户缓存隔离。
+- [ ] P10 认证与配置写入、组织和权限、令牌、可信发布、审计。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1104,3 +1105,9 @@
 - [归档核对](Vnpm/Archive/StageDownload.lean)要求精确的 `package/package.json`，拒绝歧义。[下载](Vnpm/Runtime/StageDownload.lean)报告实际压缩字节的摘要，文件名包含 UUID，当前目录单分量写入，拒绝写符号链接。沿用 pack 的有界解压和稳定父目录假设。与上游一样，`stage download --dry-run` 仍会保存本地文件。
 - [7 条定理](Vnpm/Proofs/StageDownload.lean)涵盖唯一清单、原始字节与检查结果、摘要参数、文件名和路径。[270 个 CLI 对照](scripts/check_stage_download.py)包含 gzip 失败、缺包名、缺版本、目录冲突、权限和失败时的 JSON 合并，另测 12 个目标与清单拒绝差异。
 - [联调](scripts/check_stage_cycle.py)让两种实现独立和交替操作同一个临时项目以及有状态模拟注册表。两种包名、四种运行次序、每次 16 步，共 128 步，覆盖预演、暂存、查询、下载、批准、改标签、弃用和撤销、删除版本、重新暂存和拒绝。核对每一步请求、退出码、双流和文件，复算附件摘要。将已验证时间和校验和的原始 pacote 缓存条目存入 `.lake/build/stage-cycle-raw`，只归一这些字段。
+
+### P10.1 账户身份与缓存隔离
+
+- [账户解析](Vnpm/Registry/Account.lean)依照 `getCredentialsByURI` 的精确地址选取令牌、用户名与密码、组合凭据或证书。[身份查询](Vnpm/Runtime/Identity.lean)本地取用户名，令牌与证书向 `/-/whoami` 查询。发布预检复用同一份解析逻辑。真正的 HTTP 头仍按目标 URL 的路径逐级匹配。
+- [10 条定理](Vnpm/Proofs/Account.lean)覆盖作用域、方法顺序、查询条件、读次数和关闭缓存。[596 个对照](scripts/check_whoami.py)检查成功、缺少凭据、服务端错误、不同层次与无效响应，另测 6 个脱敏与缓存差异。带口令 URL 的 JSON 用户名在 vnpm 中同样脱敏。身份请求禁用共享缓存，响应中的通知按无缓存路径显示。
+- 同一临时缓存先后使用两个虚构令牌。模拟注册表允许公开缓存 300 秒时，上游只查询一次，两次均返回第一个用户名。vnpm 核对两次请求各自携带对应令牌、返回各自身份、没有留下缓存文件。独立导出副本中 `libnpmaccess`、`libnpmorg`、`libnpmteam` 三个上游工作区的原测与覆盖率检查均通过，仅作基线。

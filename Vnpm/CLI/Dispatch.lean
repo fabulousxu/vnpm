@@ -15,6 +15,7 @@ import Vnpm.Commands.DistTag
 import Vnpm.Commands.Publish
 import Vnpm.Commands.Unpublish
 import Vnpm.Commands.Stage
+import Vnpm.Runtime.Identity
 import Vnpm.Runtime.PackCommand
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -67,6 +68,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "dist-tag" => DistTagCommand.run loaded doc args
   | "pack" => PackCommand.run loaded args
   | "stage list" | "stage view" | "stage approve" | "stage reject" | "stage download" => StageCommand.run loaded doc args
+  | "whoami" => WhoamiCommand.run loaded
   | "unpublish" => UnpublishCommand.run loaded doc args
   | "publish" | "stage publish" => PublishCommand.run loaded doc args
   | "exec" => ExecCommand.run loaded doc args

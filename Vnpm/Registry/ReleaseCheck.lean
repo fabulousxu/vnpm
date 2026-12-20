@@ -2,7 +2,7 @@ import Vnpm.Data.Utf8
 import Vnpm.Registry.Publish
 import Vnpm.Config.Display
 import Vnpm.Config.Auth
-import Vnpm.Registry.Credentials
+import Vnpm.Registry.Account
 import Vnpm.Archive.PackPlan
 
 namespace Vnpm.Registry.ReleaseCheck
@@ -78,13 +78,6 @@ def setting (cfg : Layers) (field : String × Json) : Layers :=
 def overlay (original current : Layers) (pkg : Json) :=
   (fields original pkg).foldl setting current
 
-def hasAuth (cfg : Layers) (base : String) : Bool := Id.run do
-  let some scope := Auth.scope? base | return false
-  if (Credentials.certificate cfg scope).isSome then return true
-  let val := fun key => cfg.string (scope ++ ":" ++ key)
-  if !(val "_authToken").isEmpty || (!(val "username").isEmpty && !(val "_password").isEmpty) then
-    return true
-  let decoded := Utf8.decode (Binary.displayBase64 (val "_auth"))
-  return !((decoded.splitOn ":").headD "").isEmpty
+def hasAuth (cfg : Layers) (base : String) : Bool := Account.available cfg base
 
 end Vnpm.Registry.ReleaseCheck
