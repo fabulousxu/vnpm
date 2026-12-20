@@ -10,7 +10,7 @@ def entry (args : List String) : IO UInt32 := do
     match ← Runtime.load (← Runtime.context) parsed with
     | .error msg => (Result.configError msg).emit
     | .ok loaded =>
-      let result ← dispatch loaded parsed
+      let result ← dispatch loaded parsed args
       {result with stdout := Display.format result.stdout, stderr := Display.format result.stderr}.emit
 
 end Vnpm.CLI

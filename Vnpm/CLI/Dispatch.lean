@@ -20,6 +20,7 @@ import Vnpm.Commands.Logout
 import Vnpm.Commands.Membership
 import Vnpm.Commands.Access
 import Vnpm.Commands.Owner
+import Vnpm.Commands.Trust
 import Vnpm.Runtime.PackCommand
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -59,7 +60,7 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let docs ← readDocuments loaded.ctx.appRoot
   return HelpSearch.result terms docs (cfg.flag "long") (cfg.string "color" == "always")
 
-private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
+private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
   let cfg := loaded.config
   match doc.path with
   | "install" | "ci" | "update" | "uninstall" | "prune" | "dedupe" | "find-dupes" =>
@@ -77,6 +78,8 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "org" | "team" => MembershipCommand.run loaded doc args
   | "access" => AccessCommand.run loaded doc args
   | "owner" => OwnerCommand.run loaded doc args
+  | "trust github" | "trust gitlab" | "trust circleci" | "trust list" | "trust revoke" =>
+    TrustCommand.run loaded doc raw
   | "unpublish" => UnpublishCommand.run loaded doc args
   | "publish" | "stage publish" => PublishCommand.run loaded doc args
   | "exec" => ExecCommand.run loaded doc args
@@ -165,7 +168,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let next := execute loaded args
   return { next with messages := messages ++ next.messages }
 
-def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
+def dispatch (loaded : Loaded) (args : Argv) (raw : List String) : IO Result := do
   let decision := prepare loaded args
   let result ← match decision.action with
     | .done result => pure result
@@ -184,7 +187,7 @@ def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
-      return ← runCommand loaded target rest
+      return ← runCommand loaded target rest raw
   return result.prepend decision.messages
 
 end Vnpm.CLI

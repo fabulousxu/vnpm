@@ -85,14 +85,18 @@ private def abbreviate? (key : String) (names : List String) : Option String :=
 private def abbreviated (key full : String) : String :=
   s!"Invalid abbreviated flag \"--{key}\". Did you mean \"--{full}\"?"
 
-private def expand (key : String) : Except String (Option (List String)) := do
-  if (kinds.lookup key).isSome then return none
-  if let some exact := shorthands.lookup key then return some exact
+structure Table where
+  types : List (String × Kind) := kinds
+  shorts : List (String × List String) := shorthands
+
+private def expand (table : Table) (key : String) : Except String (Option (List String)) := do
+  if (table.types.lookup key).isSome then return none
+  if let some exact := table.shorts.lookup key then return some exact
   if !key.isEmpty then
-    if let some singles := key.toList.mapM (fun c => shorthands.lookup (String.singleton c)) then
+    if let some singles := key.toList.mapM (fun c => table.shorts.lookup (String.singleton c)) then
       return some singles.flatten
-  if (abbreviate? key (kinds.map Prod.fst)).isNone then
-    if let some full := abbreviate? key (shorthands.map Prod.fst) then
+  if (abbreviate? key (table.types.map Prod.fst)).isNone then
+    if let some full := abbreviate? key (table.shorts.map Prod.fst) then
       throw (abbreviated key full)
   return none
 
@@ -102,11 +106,11 @@ private def stripNegations : List Char → Option Bool → String × Option Bool
     else (String.ofList (a :: b :: '-' :: rest), neg)
   | chars, neg => (String.ofList chars, neg)
 
-private def startFlag (st : Scan) (rawName : String) (hadEq : Bool) : Except String Scan := do
+private def startFlag (table : Table) (st : Scan) (rawName : String) (hadEq : Bool) : Except String Scan := do
   let (key, negated) := stripNegations rawName.toList none
-  let kind := kinds.lookup key
+  let kind := table.types.lookup key
   if kind.isNone then
-    if let some full := abbreviate? key (kinds.map Prod.fst) then
+    if let some full := abbreviate? key (table.types.map Prod.fst) then
       throw (abbreviated key full)
   return { st with pending := some ⟨key, kind, negated, hadEq⟩ }
 
@@ -120,22 +124,22 @@ def offer (st : Scan) (word : String) : Scan × Bool := Id.run do
       :: next.warnings }, false)
   return (next, false)
 
-private def canonical (st : Scan) (word : String) : Except String Scan := do
+private def canonical (table : Table) (st : Scan) (word : String) : Except String Scan := do
   let (next, used) := offer st word
   if used then return next
-  if word.startsWith "--" then return ← startFlag next (word.drop 2).toString false
+  if word.startsWith "--" then return ← startFlag table next (word.drop 2).toString false
   return { next with reversed := word :: next.reversed }
 
 /-- Split on '=' only at the flag currently being consumed. Subsequent '=' characters
     in a value (e.g. registry queries and script parameters) remain part of that value. -/
-private def parts (next : Scan) : List String → Except String Scan
+private def parts (table : Table) (next : Scan) : List String → Except String Scan
   | [] => .ok next
   | piece :: rest => do
     let key := (piece.dropWhile (· == '-')).toString
-    let expanded ← expand key
+    let expanded ← expand table key
     let scanned ← match expanded with
-      | some tokens => tokens.foldlM canonical next
-      | none => startFlag next key (!rest.isEmpty)
+      | some tokens => tokens.foldlM (canonical table) next
+      | none => startFlag table next key (!rest.isEmpty)
     if rest.isEmpty then return scanned
     let value := String.intercalate "=" rest
     let (more, used) := offer scanned value
@@ -143,9 +147,9 @@ private def parts (next : Scan) : List String → Except String Scan
     if isTerminator value then return { more with stopped := true }
     if !value.startsWith "-" || value == "-" then
       return { more with reversed := value :: more.reversed }
-    parts more rest
+    parts table more rest
 
-def step (st : Scan) (word : String) : Except String Scan :=
+def stepWith (table : Table) (st : Scan) (word : String) : Except String Scan :=
   if st.stopped then .ok { st with reversed := word :: st.reversed }
   else
     let (next, used) := offer st word
@@ -153,7 +157,9 @@ def step (st : Scan) (word : String) : Except String Scan :=
     else if isTerminator word then .ok { next with stopped := true }
     else if !word.startsWith "-" || word == "-" then
       .ok { next with reversed := word :: next.reversed }
-    else parts next (word.splitOn "=")
+    else parts table next (word.splitOn "=")
+
+def step := stepWith {}
 
 /-- Config checks multi-letter single-hyphen shorthands across the original argv
     before nopt sees the option terminator. -/

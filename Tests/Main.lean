@@ -61,6 +61,7 @@ import Tests.Logout
 import Tests.Membership
 import Tests.Access
 import Tests.Owner
+import Tests.Trust
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -285,6 +286,7 @@ def main : IO Unit := do
   Tests.Membership.run
   Tests.Access.run
   Tests.Owner.run
+  Tests.Trust.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

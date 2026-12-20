@@ -37,19 +37,24 @@ private def isUuid (input : List Char) : Bool :=
     parts.all (·.toList.all fun c => c.isDigit || ('a' ≤ c.toLower && c.toLower ≤ 'f')) &&
     !(input[36]?.any word)
 
-private def scrub : List Char → String → String
+private def scrub (keepIds : Bool) : List Char → String → String
   | [], acc => acc
   | c :: rest, acc =>
-    if !word c then scrub rest (acc.push c)
-    else if isUuid (c :: rest) then scrub (rest.drop 35) (acc ++ "***")
+    if !word c then scrub keepIds rest (acc.push c)
+    else if !keepIds && isUuid (c :: rest) then scrub keepIds (rest.drop 35) (acc ++ "***")
     else
       let letters := rest.takeWhile word
       let token := String.ofList (c :: letters)
-      scrub (rest.drop letters.length) (acc ++ if isSecret token then "npm_***" else token)
+      scrub keepIds (rest.drop letters.length) (acc ++ if isSecret token then "npm_***" else token)
 termination_by chars _ => chars.length
 decreasing_by all_goals simp <;> omega
 
 def redact (text : String) : String :=
-  scrub (hidePasswords text).toList ""
+  scrub false (hidePasswords text).toList ""
+
+/-- A public trust identifier is displayed literally. Credentials and
+    passwords still receive the normal treatment. -/
+def publicIds (text : String) : String :=
+  scrub true (hidePasswords text).toList ""
 
 end Vnpm.Config
