@@ -22,7 +22,7 @@ def standard (text : String) : IO Unit := do
 structure Session where
   command : String
   seen : IO.Ref (List String)
-  base : IO.Ref (Option Environment)
+  base : IO.Ref (Option (Environment × Nat))
 
 def session (command : String) : IO Session := do
   return ⟨command, ← IO.mkRef [], ← IO.mkRef none⟩
@@ -35,14 +35,14 @@ private def announce (state : Session) (cfg : Layers) (line : String) : IO Unit 
 
 def environment (loaded : Loaded) (state : Session) : IO (Except Result Environment) := do
   let cfg := loaded.config
-  if let some e ← state.base.get then return .ok e
+  if let some (e,_) ← state.base.get then return .ok e
   let facts ← match ← nodeInfo loaded.ctx with
     | .error why => return .error (commandError cfg "" why)
     | .ok facts => pure facts
   let platform := { node := facts.versions.text "node", os := facts.platform, arch := facts.arch : Platform }
   let npmBin := (← IO.appPath).toString
   let env := commandEnv loaded.ctx loaded.exportConfig cfg loaded.paths npmBin state.command platform
-  state.base.set (some env)
+  state.base.set (some (env,facts.parallelism))
   return .ok env
 
 inductive Failure where

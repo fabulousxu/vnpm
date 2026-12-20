@@ -95,6 +95,7 @@ import Vnpm.Proofs.Process
 import Vnpm.Proofs.AllowScripts
 import Vnpm.Proofs.Review
 import Vnpm.Proofs.Approval
+import Vnpm.Proofs.Build
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile

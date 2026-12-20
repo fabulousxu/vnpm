@@ -20,24 +20,29 @@ def line (cfg : Layers) (level key text : String) (numeric := false) : String :=
 
 def notice (cfg : Layers) (text : String) : String := line cfg "notice" "run" text
 
-def failure (cfg : Layers) (dir shell script : String) (status : UInt32) : Result :=
+def captured (cfg : Layers) (lines : List String) : String :=
+  String.join (lines.map fun text => line cfg "error" "" (text.replace "\r\n" "\n"))
+
+def failure (cfg : Layers) (dir shell script : String) (status : UInt32)
+    (lines : List String := []) : Result :=
   let detail := shell ++ " -c " ++ redact script
   let summary := "command failed"
   let json := Json.obj [("error", .obj [("code", .num status.toNat), ("summary", .str summary),
-    ("detail", .str detail)])]
+    ("detail", .str (String.intercalate "\n" (detail :: lines)))])]
   let footer := if cfg.string "logs-max" == "0" then
       line cfg "error" "" "Log files were not written due to the config logs-max=0" else ""
   { exitCode := status
     stdout := if cfg.flag "json" then json.render "  " ++ "\n" else ""
     stderr := line cfg "error" "code" (toString status) true ++ line cfg "error" "path" dir ++
-      line cfg "error" "" summary ++ line cfg "error" "command" detail ++ footer }
+      line cfg "error" "" summary ++ line cfg "error" "command" detail ++ captured cfg lines ++ footer }
 
-def signalFailure (cfg : Layers) (dir shell script sig : String) : Result :=
+def signalFailure (cfg : Layers) (dir shell script sig : String) (lines : List String := []) : Result :=
   let command := shell ++ " -c " ++ redact script
   let summary := "command failed"
-  let out := if cfg.flag "json" then jsonError "" summary (sig ++ "\n" ++ command) else ""
+  let out := if cfg.flag "json" then jsonError "" summary (String.intercalate "\n" (sig :: command :: lines)) else ""
   let log := line cfg "error"
-  let err := log "path" dir ++ log "" summary ++ log "signal" sig ++ log "command" command ++ exitLog cfg
+  let err := log "path" dir ++ log "" summary ++ log "signal" sig ++ log "command" command ++
+    captured cfg lines ++ exitLog cfg
   {exitCode := 1, stdout := out, stderr := err}
 
 def missing (cfg : Layers) (dir shell : String) : Result :=

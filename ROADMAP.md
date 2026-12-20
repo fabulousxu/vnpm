@@ -188,7 +188,8 @@
 - [x] P2/P8 devEngines 约束与命令前检查。
 - [x] P8 POSIX 退出信号与转发。
 - [x] P8 安装脚本来源与授权匹配、install-scripts、approve-scripts、deny-scripts。
-- [ ] P7/P8 依赖安装钩子、rebuild 与严格审核。
+- [x] P7/P8 rebuild 的依赖与链接脚本、严格审核、前台和后台执行。
+- [ ] P7/P8 接入安装、更新、ci、链接存储等路径的依赖脚本与严格审核。
 - [ ] P8 项目根生命周期、install-test、install-ci-test。
 - [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -875,3 +876,10 @@
 - [命令](Vnpm/Commands/InstallScripts.lean)处理 ls、approve、deny、prune 和两个独立别名，支持按名称和范围选择、全部待审核项、JSON、固定版本和拒绝已有冲突。[写入](Vnpm/Lifecycle/Approval.lean)清理过期的单版本批准。**缺少可固定版本时按原版退回全版本批准并警告。只有 prune 支持 dry-run 预览，approve 与 deny 传入该标志仍写入清单。** 当前阶段尚未接入实际安装钩子。
 - [身份与授权定理](Vnpm/Proofs/AllowScripts.lean)覆盖版本未知、别名、来源建议条件、拒绝优先、项目策略隔离。[审核证明](Vnpm/Proofs/Review.lean)约束待审项、保留与移除的充要条件，证明仍匹配活跃脚本的条目不被移除。[修改证明](Vnpm/Proofs/Approval.lean)验证写入拒绝、保留冲突和按名授权条件。证明不涵盖磁盘竞态和外部输入真实性。
 - [数据差分](scripts/check_allow_scripts.py)包含 354 组身份与策略、480 组来源优先级、1,440 组脚本枚举。[487 个 CLI 对照](scripts/check_script_commands.py)比较输出、退出码、清单字节和所有安装文件，含隐藏锁、嵌套版本、别名、Git、路径、捆绑、全局模式拒绝和错误。测试脚本带标记，审核命令不会执行它们。
+
+### P7/P8 rebuild 的脚本执行
+
+- [命令入口](Vnpm/Commands/Rebuild.lean)在选择目标后按实际树检查严格策略，加载隐藏锁标记与本地 binding.gyp，再做构建前检查。[队列](Vnpm/Lifecycle/Build.lean)按深度和路径排序，普通依赖先于链接，依次运行 preinstall、仅链接的 prepare、bin 链接、install、postinstall。工作区受信，普通依赖要求明确允许，显式绕过策略的选项会放行所有脚本。ignore-scripts 优先级更高。只有显式通过危险开关时，rebuild 才会执行项目根的安装脚本。
+- [授权证明](Vnpm/Proofs/Build.lean)追溯每个已安排的事件及其清单来源，证明在未绕过策略的情况下，未获明确授权的非工作区脚本不会进入执行计划。验证忽略脚本产生空队列，以及 bin 不受脚本授权影响。未证明脚本内容本身、终端行为、并发顺序或任意外部副作用。
+- [运行时](Vnpm/Runtime/BuildScripts.lean)按阶段等待所有已启动的进程。前台串行运行。后台按 Node 可用并行度减一且至少一个的规则调度，失败后停止分配并等待已启动的任务。多个并发失败时诊断及完成顺序可能随调度变化。[Linux 接口](native/process.c)使用独立管道与 poll 排空输出，区分信号、主动退出和 exec 失败。输出在内存缓冲，受可用内存限制。node-gyp 仍依赖本机或包提供的可执行文件。
+- [408 个新增 CLI 对照](scripts/check_rebuild_scripts.py)覆盖无授权、明确拒绝、工作区、版本未知、根包、全量绕过、过滤、隐藏锁、前后台错误、信号、环境、模拟 node-gyp、并发同步和 bin 时间点。另保留原有 rebuild 对照。[本地测试](Tests/Process.lean)检查双管道共 327674 字节输出及状态标签。

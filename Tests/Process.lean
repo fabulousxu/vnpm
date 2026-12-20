@@ -37,6 +37,16 @@ def run : IO Unit := do
     unless (← Runtime.Posix.run cwd "script" [] (("VALUE","kept")::path)) == .exited 7 &&
         (← IO.FS.readFile (dir / "observed")) == "kept" do
       throw (IO.userError "child PATH, cwd, environment or exit status")
+    let capture := fun body => Runtime.Posix.capture cwd "sh" ["-c",body] path
+    let big ← capture "read input && exit 7; head -c 131073 /dev/zero >&2; head -c 196601 /dev/zero; exit 143"
+    unless big.status == .exited 143 && big.stdout.size == 196601 && big.stderr.size == 131073 &&
+        big.stdout.data.all (· == 0) && big.stderr.data.all (· == 0) do
+      throw (IO.userError "captured child: stdin, exit status or concurrent drains")
+    let child ← capture "echo out; echo err >&2; kill -TERM $$"
+    unless child.status == .signaled 15 && child.stdout == "out\n".toUTF8 && child.stderr == "err\n".toUTF8 &&
+        (← Runtime.Posix.capture cwd "missing" [] path).status == .failed 2 &&
+        (← Runtime.Posix.capture cwd "sh" ["-c","exit 0\x00"] path).status == .failed 22 do
+      throw (IO.userError "captured child status, streams or spawn errors")
   IO.println "Foreground process lookup, spawn failure, exit and signal distinctions passed."
 
 end Tests.Process

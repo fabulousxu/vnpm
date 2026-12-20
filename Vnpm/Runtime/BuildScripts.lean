@@ -1,0 +1,131 @@
+import Vnpm.CLI.BuildLog
+import Vnpm.Runtime.Review
+import Vnpm.Runtime.Script
+import Vnpm.Install.Retention
+
+namespace Vnpm.Runtime.BuildScripts
+
+open CLI Config Graph Lifecycle Lifecycle.Build
+
+def preflight (cfg : Layers) (tree : Tree) (opts : Lifecycle.Review.Options) : IO (Option Result) := do
+  if !cfg.flag "strict-allow-scripts" then return none
+  return BuildLog.strict cfg (← Review.collect tree opts)
+
+def hydrate (n : Node) (path : String) (ancient : Bool) : IO Node := do
+  let mut scripts := n.pkg.get "scripts"
+  let has := (events true).any (fun ev => Package.Update.truthy (scripts.get ev))
+  if !has && (ancient || Lockfile.Rebuild.script n.pkg) then
+    let (disk,_) ← Actual.readManifest path
+    scripts := disk.get "scripts"
+  let pkg := n.pkg.set "scripts" scripts
+  if Lifecycle.Review.considerGyp pkg && (← Review.binding path) then
+    scripts := scripts.set "install" (.str "node-gyp rebuild")
+  return {n with pkg := n.pkg.set "scripts" scripts}
+
+def items (tree : Tree) (nodes : List Node) (o : Settings) (ancient := false) : IO (List Item) := do
+  let idx := ScriptIdentity.linkIndex tree
+  let mut items := []
+  for node in nodes do
+    let target := (tree.node? node.target).getD node
+    let target ← if o.ignore then pure target else hydrate target node.path ancient
+    items := item tree idx o node target :: items
+  return items.reverse
+
+def background (cfg : Layers) (inv : Invocation) (env : Environment) : IO (Option Result) := do
+  let shell := Script.shellName cfg
+  let r ← Posix.capture inv.dir shell ["-c",inv.command] env
+  if r.status == .exited 0 then return none
+  let output := [r.stdout,r.stderr].map fun bytes => SemVer.trim (Utf8.decode bytes)
+  let lines := output.filter (!·.isEmpty)
+  return some <| match r.status with
+    | .exited code => ScriptLog.failure cfg inv.dir shell inv.command code.toUInt32 lines
+    | .signaled n => ScriptLog.signalFailure cfg inv.dir shell inv.command (BuildLog.signalName n) lines
+    | .failed 2 => ScriptLog.missing cfg inv.dir shell
+    | .failed errno => commandError cfg "ESPAWN" s!"spawn {shell}: errno {errno}"
+
+def run (loaded : Loaded) (state : Script.Session) (h : Hook) : IO (Option Result) := do
+  let cfg := loaded.config
+  let n := h.item.target
+  let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "")
+  if cfg.flag "foreground-scripts" then
+    match ← Script.run loaded state n.path n.pkg h.event h.script [] extra with
+    | .ok _ => return none
+    | .error e => return some e
+  let .str script := h.script | return some (commandError cfg "" "cmd.trim is not a function")
+  let base ← match ← Script.environment loaded state with
+    | .ok env => pure env
+    | .error e => return some e
+  let inv : Invocation := {dir := n.path,pkg := n.pkg,event := h.event,script,extra}
+  background cfg inv (inv.env loaded.ctx.appRoot base)
+
+structure Builder where
+  loaded : Loaded
+  session : Script.Session
+  tree : Tree
+  optional : Bool := false
+  failed : IO.Ref Locations
+  linkBins : List Node → IO Unit
+
+def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) := do
+  if error.isSome && b.optional then
+    if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) h.item.node.location then
+      b.failed.set failed
+      return none
+  return error
+
+private abbrev Job := Task (Except IO.Error (Hook × Option Result))
+
+/-- Only child execution runs concurrently. Commit failures in the parent
+    and drain every started job before crossing a phase or moving any files. -/
+def parallel (b : Builder) (hooks : List Hook) (limit : Nat) : IO (Option Result) := do
+  let mut waiting := hooks
+  let mut jobs : List Job := []
+  let mut first : Option Result := none
+  for _ in [:hooks.length] do
+    for _ in [:hooks.length] do
+      if first.isSome || jobs.length >= max 1 limit then break
+      let h :: tail := waiting | break
+      waiting := tail
+      if (← b.failed.get).contains h.item.target.location then continue
+      let task ← IO.asTask (prio := .dedicated) do
+        return (h, ← run b.loaded b.session h)
+      jobs := task :: jobs
+    let job :: rest := jobs | break
+    let (finished,pending) ← IO.waitAny' (job :: rest)
+    jobs := pending
+    let outcome ← match finished with
+      | .error e => pure (some (commandError b.loaded.config "ESPAWN" e.toString))
+      | .ok (h,error) => check b h error
+    if first.isNone then first := outcome
+  return first
+
+def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
+  for wave in waves do
+    if wave.isEmpty then continue
+    if !b.loaded.config.flag "foreground-scripts" && wave.length > 1 then
+      if let .error err ← Script.environment b.loaded b.session then return some err
+      let cpus := ((← b.session.base.get).map Prod.snd).getD 1
+      if let some e ← parallel b wave (max 1 (cpus - 1)) then return some e
+    else
+      for h in wave do
+        if (← b.failed.get).contains h.item.target.location then continue
+        if let some err ← check b h (← run b.loaded b.session h) then return some err
+  return none
+
+def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
+  if let some e ← stages b plan.before then return some e
+  let failed ← b.failed.get
+  let bins := plan.bins.filter (fun n => !failed.contains n.location && !failed.contains n.target)
+  if !bins.isEmpty then b.linkBins bins
+  stages b plan.after
+
+def execute (b : Builder) (o : Settings) (nodes : List Node) (ancient := false) : IO (Option Result) := do
+  if o.ignore && !o.bins then return none
+  let (deps,links) := Build.split b.tree (← items b.tree nodes o ancient)
+  -- Both strict checks must complete before the first dependency hook.
+  if let some e := BuildLog.late b.loaded.config o links true then return some e
+  if let some e := BuildLog.late b.loaded.config o deps false then return some e
+  if let some e ← perform b (batch o deps false) then return some e
+  perform b (batch o links true)
+
+end Vnpm.Runtime.BuildScripts

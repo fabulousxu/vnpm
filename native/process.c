@@ -1,14 +1,16 @@
-// Foreground POSIX process boundary. All argv, PATH candidates, environment
+// POSIX process boundary. All argv, PATH candidates, environment
 // values and the working directory are supplied by Lean. No command parsing.
 #define _GNU_SOURCE
 #include <lean/lean.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -41,14 +43,56 @@ static char **strings(b_lean_obj_arg data) {
     return out;
 }
 
+// Keep control descriptors separate from stdio, even if one or more of
+// the caller's standard streams have been closed.
+static int make_pipe(int fds[2]) {
+    if (pipe2(fds, O_CLOEXEC) < 0) return errno;
+    for (int i = 0; i < 2; ++i) {
+        if (fds[i] >= 3) continue;
+        int next = fcntl(fds[i], F_DUPFD_CLOEXEC, 3);
+        if (next < 0) {
+            int error = errno;
+            close(fds[0]);
+            close(fds[1]);
+            return error;
+        }
+        close(fds[i]);
+        fds[i] = next;
+    }
+    return 0;
+}
+
+static int exec_error(int fd) {
+    int error = 0;
+    ssize_t n;
+    do { n = read(fd, &error, sizeof(error)); } while (n < 0 && errno == EINTR);
+    return n == 0 || n == sizeof(error) ? error : EIO;
+}
+
+static uint32_t outcome(int status, int error) {
+    if (error) return 512 + error;
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
+    return 512 + ECHILD;
+}
+
 // No heap allocation or Lean runtime calls are allowed in the forked child.
-static void execute(int fd, const char *cwd, char **paths, char **argv, char **env) {
+static void execute(int fd, const char *cwd, char **paths, char **argv, char **env,
+                    const int *streams) {
     struct sigaction reset = {.sa_handler = SIG_DFL};
     sigemptyset(&reset.sa_mask);
     for (int i = 1; i < NSIG; ++i)
         if (i != SIGKILL && i != SIGSTOP) sigaction(i, &reset, NULL);
     sigprocmask(SIG_SETMASK, &reset.sa_mask, NULL);
     int error = ENOENT;
+    if (streams) {
+        for (int i = 0; i < 3; ++i) {
+            if (dup2(streams[i], i) < 0) {
+                error = errno;
+                goto failure;
+            }
+        }
+    }
     if (chdir(cwd) < 0) {
         error = errno;
     } else {
@@ -61,6 +105,7 @@ static void execute(int fd, const char *cwd, char **paths, char **argv, char **e
             }
         }
     }
+failure:;
     ssize_t n;
     do { n = write(fd, &error, sizeof(error)); } while (n < 0 && errno == EINTR);
     _exit(127);
@@ -76,10 +121,8 @@ static uint32_t launch(const char *cwd, char **paths, char **argv, char **env) {
     int pipefd[2], error = 0, status = 0;
     struct sigaction old_int, old_term, handler = {.sa_handler = forward, .sa_flags = SA_RESTART};
     sigemptyset(&handler.sa_mask);
-    if (pipe2(pipefd, O_CLOEXEC) < 0) {
-        error = errno;
-        goto finish;
-    }
+    error = make_pipe(pipefd);
+    if (error) goto finish;
     atomic_store(&pending_int, 0);
     atomic_store(&pending_term, 0);
     atomic_store(&target, 0);
@@ -102,7 +145,7 @@ static uint32_t launch(const char *cwd, char **paths, char **argv, char **env) {
     pid_t pid = fork();
     if (pid == 0) {
         close(pipefd[0]);
-        execute(pipefd[1], cwd, paths, argv, env);
+        execute(pipefd[1], cwd, paths, argv, env, NULL);
     }
     if (pid < 0) error = errno;
     pthread_sigmask(SIG_SETMASK, &old_mask, NULL);
@@ -121,11 +164,7 @@ static uint32_t launch(const char *cwd, char **paths, char **argv, char **env) {
         while (atomic_load(&forwarding)) sched_yield();
         do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
         if (waited < 0) error = errno;
-        if (!error) {
-            ssize_t n;
-            do { n = read(pipefd[0], &error, sizeof(error)); } while (n < 0 && errno == EINTR);
-            if (n != 0 && n != sizeof(error)) error = EIO;
-        }
+        if (!error) error = exec_error(pipefd[0]);
     }
 restore_term:
     sigaction(SIGTERM, &old_term, NULL);
@@ -137,10 +176,7 @@ close_pipe:
     if (pipefd[1] >= 0) close(pipefd[1]);
 finish:
     atomic_flag_clear(&busy);
-    if (error) return 512 + error;
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
-    return 512 + ECHILD;
+    return outcome(status, error);
 }
 
 LEAN_EXPORT lean_obj_res vnpm_posix_wait(b_lean_obj_arg cwd, b_lean_obj_arg candidates,
@@ -165,4 +201,92 @@ LEAN_EXPORT lean_obj_res vnpm_posix_raise(uint32_t sig) {
         raise(sig);
     }
     return lean_io_result_mk_ok(lean_box(0));
+}
+
+// Background hooks must drain both pipes concurrently, including when
+// a child writes more than a pipe's capacity before touching the other.
+static int drain(int out, int err, lean_object **data) {
+    struct pollfd streams[2] = {{.fd = out, .events = POLLIN}, {.fd = err, .events = POLLIN}};
+    while (streams[0].fd >= 0 || streams[1].fd >= 0) {
+        int ready = poll(streams, 2, -1);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            return errno;
+        }
+        for (int i = 0; i < 2; ++i) {
+            if (!streams[i].revents) continue;
+            size_t used = lean_sarray_size(data[i]);
+            size_t cap = lean_sarray_capacity(data[i]);
+            if (used == cap) {
+                if (cap > SIZE_MAX / 2 || lean_alloc_sarray_would_overflow(1, 2 * cap)) return ENOMEM;
+                cap *= 2;
+                lean_object *larger = lean_alloc_sarray(1, used, cap);
+                memcpy(lean_sarray_cptr(larger), lean_sarray_cptr(data[i]), used);
+                lean_dec(data[i]);
+                data[i] = larger;
+            }
+            ssize_t n = read(streams[i].fd, lean_sarray_cptr(data[i]) + used, cap - used);
+            if (n > 0) lean_sarray_set_size(data[i], used + n);
+            else if (n == 0) streams[i].fd = -1;
+            else if (errno != EINTR) return errno;
+        }
+    }
+    return 0;
+}
+
+// No foreground signal handlers for captured processes. Stdin is an
+// immediately closed pipe. All descriptors are close-on-exec except stdio.
+static uint32_t capture(const char *cwd, char **paths, char **argv, char **env, lean_object **data) {
+    if (!paths || !argv || !env) return 512 + ENOMEM;
+    if (!paths[0] || !argv[0]) return 512 + EINVAL;
+    int fds[4][2], status = 0, error = 0;
+    for (int i = 0; i < 4; ++i) {
+        error = make_pipe(fds[i]);
+        if (error) {
+            for (int j = 0; j < i; ++j) {
+                close(fds[j][0]);
+                close(fds[j][1]);
+            }
+            return 512 + error;
+        }
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        int stdio[3] = {fds[0][0], fds[1][1], fds[2][1]};
+        execute(fds[3][1], cwd, paths, argv, env, stdio);
+    }
+    if (pid < 0) error = errno;
+    for (int i = 0; i < 4; ++i) close(fds[i][1]);
+    close(fds[0][0]);
+    if (pid > 0) {
+        error = exec_error(fds[3][0]);
+        if (!error) error = drain(fds[1][0], fds[2][0], data);
+    }
+    for (int i = 1; i < 4; ++i) close(fds[i][0]);
+    if (pid > 0) {
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        if (waited < 0) error = errno;
+    }
+    return outcome(status, error);
+}
+
+static lean_object *pair(lean_object *first, lean_object *second) {
+    lean_object *p = lean_alloc_ctor(0, 2, 0);
+    lean_ctor_set(p, 0, first);
+    lean_ctor_set(p, 1, second);
+    return p;
+}
+
+LEAN_EXPORT lean_obj_res vnpm_posix_capture(b_lean_obj_arg cwd, b_lean_obj_arg candidates,
+                                           b_lean_obj_arg args, b_lean_obj_arg environment) {
+    char **paths = strings(candidates);
+    char **argv = strings(args);
+    char **env = strings(environment);
+    lean_object *data[2] = {lean_alloc_sarray(1, 0, 4096), lean_alloc_sarray(1, 0, 4096)};
+    uint32_t result = capture(lean_string_cstr(cwd), paths, argv, env, data);
+    free(paths);
+    free(argv);
+    free(env);
+    return lean_io_result_mk_ok(pair(lean_box_uint32(result), pair(data[0], data[1])));
 }

@@ -43,7 +43,7 @@ def projectTree (loaded : Loaded) (command : String) (forcePeers := false)
     | .ok values => pure values
   let lockOptions : Lockfile.Options := {requested := (cfg.string "lockfile-version").toNat?}
   let input ← if allowVirtual && cfg.flag "package-lock-only" then loadVirtual opts lockOptions
-    else loadActual opts lockOptions forceScan
+    else loadActual opts lockOptions forceScan (inventory := command == "rebuild")
   match input with
   | .error e => return .error (graphError cfg command opts.root e)
   | .ok tree =>
