@@ -33,3 +33,24 @@ def check_json(npm, env, binary):
         } catch { return null }
       })))
     """)
+
+
+def check_suggest(npm, env, binary):
+    from itertools import product
+    strings = ["", "🚀", "🦭", "😊", "a🚀", "编辑", "a" * 65]
+    for n in range(1, 5):
+        strings += ["".join(chars) for chars in product("ab", repeat=n)]
+    pairs = [a + "\n" + b for a, b in product(strings, repeat=2)]
+    check_values(npm, env, binary, "distance", pairs, r"""
+      const {distance} = require("fastest-levenshtein")
+      console.log(JSON.stringify(inputs.map(s => distance(...s.split("\n")))))
+    """)
+    commands = json.loads(subprocess.check_output(
+        ["node", "--no-global-search-paths", "-e",
+         "console.log(JSON.stringify(require('./lib/utils/cmd-list').commands))"],
+        cwd=npm, env=env, timeout=30))
+    inputs = commands + [s[:i] + s[i+1:] for s in commands for i in range(len(s))]
+    check_values(npm, env, binary, "suggest", inputs, """
+      const suggest = require("./lib/utils/did-you-mean.js")
+      console.log(JSON.stringify(inputs.map(s => suggest(null, s))))
+    """)

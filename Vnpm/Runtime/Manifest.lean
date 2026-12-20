@@ -1,0 +1,15 @@
+import Vnpm.Runtime.Config
+import Vnpm.Data.Json
+
+namespace Vnpm.Runtime
+
+def readJson (path : String) : IO (Except String Json) := do
+  unless ← isFile path do return .error s!"not a file: {path}"
+  match ← (IO.FS.readFile path).toBaseIO with
+  | .error err => return .error err.toString
+  | .ok contents => return Json.parseFile contents
+
+def readPackage (dir : String) : IO (Except String Json) :=
+  readJson (Config.Path.absolute dir "package.json")
+
+end Vnpm.Runtime

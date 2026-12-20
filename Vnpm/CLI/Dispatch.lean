@@ -1,6 +1,7 @@
 import Vnpm.CLI.Command
 import Vnpm.CLI.Usage
-import Vnpm.CLI.Diagnostics
+import Vnpm.CLI.Suggest
+import Vnpm.Runtime.Manifest
 
 namespace Vnpm.CLI
 
@@ -31,37 +32,58 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
     else .failure "vnpm: help topic search is not implemented"
   | name => .failure s!"vnpm: command '{name}' is not implemented"
 
-private def execute (loaded : Loaded) (args : Argv) : Result := Id.run do
+inductive Action where
+  | done (result : Result)
+  | unknown (raw : String)
+  | command (target : CommandDoc) (args : List String)
+
+structure Decision where
+  action : Action
+  messages : String := ""
+
+private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
   let raw := args.command.head?.getD ""
-  if raw.isEmpty then return { overview loaded with exitCode := 1 }
-  let some name := resolve? raw | return .failure "vnpm: unknown command or unsupported option"
-  let some doc := lookupDoc? "" name | return .failure s!"vnpm: missing command descriptor '{name}'"
-  if let some err := workspaceConflict? cfg then return err
+  if raw.isEmpty then return { action := .done { overview loaded with exitCode := 1 } }
+  let some name := resolve? raw | return { action := .unknown raw }
+  let some doc := lookupDoc? "" name |
+    return { action := .done (.failure s!"vnpm: missing command descriptor '{name}'") }
+  if let some err := workspaceConflict? cfg then return { action := .done err }
   let initial := if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args
   match route (cfg.flag "usage") doc raw args.command.tail with
-  | .help target parent => return (Result.output (Usage.command target parent)).prepend initial
-  | .invalid target parent reason => return (usageError cfg target parent reason).prepend initial
+  | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
+  | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
   | .run target rest =>
     if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
-      return err.prepend initial
+      return ⟨.done err, initial⟩
     let (messages, invalid) := unknownConfigs cfg
-    let result := match invalid with
-      | some err => err
-      | none => runCommand loaded target rest
-    return result.prepend (initial ++ messages)
+    let action := match invalid with
+      | some err => Action.done err
+      | none => Action.command target rest
+    return ⟨action, initial ++ messages⟩
 
-def dispatch (loaded : Loaded) (args : Argv) : Result := Id.run do
+def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
   let mut messages := configMessages loaded
-  if args.isVersion then return (Result.output npmVersion).prepend messages
+  if args.isVersion then return ⟨.done (.output npmVersion), messages⟩
   if let some (source, value) := cfg.find "extension-file" then
     if value != .null && ![.cli, .project, .defaults].contains source then
       let why := "`extension-file` may only be set in project config or on the command line, " ++
         s!"not from {source.label} config"
-      return (commandError cfg "ENPMEXTENSIONCONFIG" why).prepend messages
+      return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
   if cfg.flag "force" then
     messages := messages ++ logLines cfg "warn" "using --force Recommended protections disabled."
-  return (execute loaded args).prepend messages
+  let next := execute loaded args
+  return { next with messages := messages ++ next.messages }
+
+def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
+  let decision := prepare loaded args
+  let result ← match decision.action with
+    | .done result => pure result
+    | .unknown raw => do
+      let pkg ← readPackage loaded.paths.localPrefix
+      pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
+    | .command target rest => pure (runCommand loaded target rest)
+  return result.prepend decision.messages
 
 end Vnpm.CLI

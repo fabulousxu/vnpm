@@ -162,3 +162,26 @@ def usage_cases(docs):
     ]:
         cases.append(Case(args))
     return cases
+
+
+def unknown_cases():
+    # test/lib/utils/did-you-mean.js "with package.json", test/lib/npm.js "aliases and typos"
+    manifest = '{"name":"pkg","scripts":{"install":"exists","posttest":"exists"},"bin":{"npx":"exists"}}'
+    cases = [Case(args) for args in [
+        "nistall", "sttest --json", "npxx --silent", "qwuijbo", "thisisnotacommand",
+        "birthday", "Install -h", "prefixg --bad", "install- --json", "ve",
+        "do", "安装", "😅nstall", "-- nistall", ["a\"b"], "rooot --force", "instll --json",
+    ]]
+    for cmd in ["nistall", "sttest", "npxx", "qwuijbo"]:
+        cases.append(Case(cmd, files={"project/package.json": manifest}))
+    for data in [
+        "{", "{}", '{"scripts":null,"bin":null}',
+        '{"scripts":{"builder":true,"buildz":"one","builda":"two","buildc":"three","buildb":"four"}}',
+        '{"scripts":{"build":false,"buildd":"ok"},"bin":{"build":"file","build2":"file"}}',
+        '{"bin":["lib/build"]}', '{"name":"@scope/build","bin":"cli.js"}',
+        '{"bin":{"./bin/build":"cli.js","buildd":false}}',
+        '{"scripts":{"build":"one","buildd":"two","build":"three"}}',
+        '\ufeff{"scripts":{"build":"ok"}}',
+    ]:
+        cases.append(Case("builde --json", "project/sub", files={"project/package.json": data}))
+    return cases

@@ -77,7 +77,8 @@
 - [x] P1 解析 argv 的选项、短写、取值边界、位置参数与提前退出。配置域校验和错误输出继续在 P2 完善。
 - [x] P2 首步接入配置来源与本地/全局 `prefix`、`root`，验证 cwd、父目录、环境和 `--prefix` 的影响。
 - [x] P1 无命令和 `help` 概览、68 个命令与 11 个子命令的快速帮助、子命令用法错误。
-- [ ] P1/P2 继续未知命令、主题搜索、补全、隐式 workspace 和配置命令。
+- [x] P1 常见未知命令、脚本和可执行文件建议。
+- [ ] P1/P2 继续主题搜索、补全、隐式 workspace 和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -113,3 +114,8 @@
 
 - [有序 JSON](Vnpm/Data/Json.lean) 供诊断和包清单共用。保留字段顺序、重复键的最后值、数字索引顺序和可选 BOM。[字段更新定理](Vnpm/Proofs/Json.lean) 证明 `put` 后查找目标键得到新值，其他键的查找不变。该函数已用于组装 [JSON 错误](Vnpm/CLI/Diagnostics.lean)。
 - [数据差分](scripts/check_data.py) 在隔离环境对照 Node 的 JSON.parse / JSON.stringify，152 组包含全部 ASCII 字符、嵌套、重复键、控制字符和非法输入。对象与数组最大嵌套默认 1024。数值沿用 Lean 十进制模型，超大数、浮点舍入、孤立代理项和 JS 的完整等价性尚未覆盖。
+
+### P1 未知命令和建议
+
+- [建议](Vnpm/CLI/Suggest.lean) 按 UTF-16 单元计算编辑距离，候选依次来自命令、脚本和可执行文件。仅在需要时读取 [包清单](Vnpm/Runtime/Manifest.lean)。[定理](Vnpm/Proofs/Suggest.lean) 保证最多返回三项，所有结果来自候选集且通过严格阈值。编辑距离算法的最优性尚未证明。
+- [数据对照](scripts/check_data.py) 比较 1369 组编辑距离和 480 组内置命令建议。[进程差分](scripts/check_cli.py) 比较 31 组错误诊断，包括别名歧义、Unicode、清单损坏、显式空脚本及脚本顺序。尚缺 `directories.bin` 自动扫描、完整清单规范化和继承属性名的 JS 异常。

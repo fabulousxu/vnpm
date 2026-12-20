@@ -8,4 +8,4 @@ def main (args : List String) : IO UInt32 := do
   | .ok parsed =>
     match ← Runtime.load (← Runtime.context) parsed with
     | .error msg => (Result.configError msg).emit
-    | .ok loaded => (dispatch loaded parsed).emit
+    | .ok loaded => (← dispatch loaded parsed).emit

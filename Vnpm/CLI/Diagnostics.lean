@@ -20,13 +20,15 @@ def jsonError (code summary : String) (detail : String := "") : String :=
   let fields := Json.put "detail" (.str detail) fields
   (Json.obj [("error", .obj fields)]).render "  " ++ "\n"
 
-def commandError (cfg : Layers) (code summary : String) : Result :=
-  let codeLine := if code.isEmpty then "" else logLines cfg "error" ("code " ++ code)
-  let logs := if cfg.string "logs-max" == "0" then
+def exitLog (cfg : Layers) : String :=
+  if cfg.string "logs-max" == "0" then
       logLines cfg "error" "Log files were not written due to the config logs-max=0"
     else ""
+
+def commandError (cfg : Layers) (code summary : String) : Result :=
+  let codeLine := if code.isEmpty then "" else logLines cfg "error" ("code " ++ code)
   { stdout := if cfg.flag "json" then jsonError code summary else ""
-    stderr := codeLine ++ logLines cfg "error" summary ++ logs
+    stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
     exitCode := 1 }
 
 private def known (key : String) : Bool := Id.run do
