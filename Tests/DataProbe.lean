@@ -1,3 +1,4 @@
+import Tests.Placement
 import Vnpm.CLI.Display
 import Tests.GitSource
 import Tests.Doctor
@@ -153,6 +154,8 @@ def main (args : List String) : IO Unit := do
     | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["depValid"] => pure Tests.GraphProbe.valid
     | ["tree"] => pure Tests.TreeProbe.check
+    | ["placement"] => pure Tests.Placement.check
+    | ["relations"] => pure Tests.Placement.relations
     | ["flags"] => pure Tests.TreeProbe.withFlags
     | ["overrides"] => pure Tests.TreeProbe.overridden
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec

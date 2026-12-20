@@ -1,0 +1,133 @@
+import Vnpm.Graph.Bundle
+
+namespace Vnpm.Resolver
+
+open Graph
+
+def edge? (t : Tree) (parent name : String) : Option Edge :=
+  (t.edgesOut parent).find? (·.key == name.toLower)
+
+def child? (t : Tree) (parent name : String) : Option Node :=
+  t.slots[(parent, name.toLower)]?.bind t.node?
+
+def resolve? (t : Tree) (parent name : String) : Option Node := do
+  let n ← t.node? parent
+  n.search.findSome? fun p => child? t p name
+
+def descendant (t : Tree) (loc ancestor : String) : Bool :=
+  (t.node? loc).any (·.search.contains ancestor)
+
+def nestable (t : Tree) (name loc : String) : Bool :=
+  (t.node? loc).any fun n =>
+    n.isRoot || n.resolveParent.isNone || n.globalTop || !(edge? t loc name).any (·.kind.isPeer)
+
+/-- Skip peer owners, but stop at project boundaries, top-level global
+    packages and nodes with no resolution parent. -/
+def deepest? (t : Tree) (start name : String) : Option String := do
+  let n ← t.node? start
+  n.search.find? (nestable t name)
+
+def satisfies (t : Tree) (n : Node) (e : Edge) : Bool := Id.run do
+  let some src := t.node? e.src | return false
+  let o := src.origin t.opts t.lock
+  let o := if e.original.isSome then {o with ctx.base := t.opts.root, resolved := ""} else o
+  return (e.validate o n.candidate).valid
+
+def sameContent (a b : Node) : Bool :=
+  if a.name != b.name then false
+  else if a.isRoot && b.isRoot then a.path == b.path
+  else if !a.integrity.isEmpty && !b.integrity.isEmpty then a.integrity == b.integrity
+  else if !a.resolved.isEmpty && !b.resolved.isEmpty then a.resolved == b.resolved
+  else !a.packageName.isEmpty && a.packageName == b.packageName && !a.version.isEmpty && a.version == b.version
+
+def equivalent (left right : Tree) (a b : Node) : Bool :=
+  if a.isLink then
+    a.name == b.name && b.isLink &&
+      (left.node? a.target).any (fun x => (right.node? b.target).any (sameContent x))
+  else sameContent a b
+
+/-- Within one inventory a location denotes one object, even for an
+    incomplete manifest without name or version. -/
+def matchesIn (t : Tree) (a b : Node) := a.location == b.location || equivalent t t a b
+
+def dependencySet (t : Tree) (roots : List String) (keep : Edge → Bool) :
+    Except Graph.Error Locations :=
+  Walk.reachableFrom (fun loc => ((t.edgesOut loc).filter keep).filterMap (·.dest))
+    (roots.foldl Walk.Queue.push {}) t.nodes.size
+
+def internal (t : Tree) (keep : Edge → Bool) (group : Locations) (loc : String) : Bool :=
+  (t.edgesIn loc).all (fun e => !keep e || group.contains e.src)
+
+/-- gather-dep-set drops nodes needed from outside, repeating because one
+    removal can expose another outside edge. Each pass deletes at least one
+    element, including in cyclic graphs. -/
+def pruneExternal (t : Tree) (keep : Edge → Bool) (items : List String) : List String :=
+  let group : Locations := .ofList items
+  let smaller := items.filter (internal t keep group)
+  if _h : smaller.length < items.length then pruneExternal t keep smaller else items
+termination_by items.length
+decreasing_by exact _h
+
+def gather (t : Tree) (roots : List String) (keep : Edge → Bool) :
+    Except Graph.Error Locations := do
+  let reachable ← dependencySet t roots keep
+  return .ofList (pruneExternal t keep reachable.toList)
+
+def ignoredPeer (t : Tree) (current : Node) (ignored : List String) (e : Edge) : Bool :=
+  !current.isTop && e.kind.isPeer && (t.node? e.src).any fun src =>
+    src.parent == current.parent && ignored.contains src.name
+
+def permits (t : Tree) (cur candidate : Node) (ignored : List String) (group : Locations)
+    (e : Edge) : Bool :=
+  ignoredPeer t cur ignored e || group.contains e.src || satisfies t candidate e
+
+def canReplace (t : Tree) (cur candidate : Node) (ignored : List String := [])
+    (sameRules := true) : Except Graph.Error Bool := do
+  if cur.name != candidate.name || cur.packageName != candidate.packageName then return false
+  if !sameRules && !(t.edgesOut cur.location).isEmpty then return false
+  let group ← gather t [cur.location] (fun e => e.dest != some cur.location && e.problem.isNone)
+  return (t.edgesIn cur.location).all (permits t cur candidate ignored group)
+
+def compareVersions (a b : Node) : Option Ordering := do
+  let x ← SemVer.parse a.version
+  let y ← SemVer.parse b.version
+  return SemVer.cmp x y
+
+def canDedupe (t : Tree) (n : Node) (prefer explicitRequest overridden := false) :
+    Except Graph.Error Bool := do
+  if (Bundle.bundler t n.location).any (!·.isEmpty) then return false
+  let some parent := n.resolveParent.bind t.node? | return false
+  let some grand := parent.resolveParent | return false
+  if (t.edgesIn n.location).isEmpty then return true
+  let some other := resolve? t grand n.name | return false
+  if matchesIn t other n then return true
+  if !(← canReplace t n other) then return false
+  let order := compareVersions other n
+  return prefer || order == some .eq || (!overridden && order == some .gt) || explicitRequest
+
+def peer (e : Edge) := e.kind.isPeer && e.problem.isNone
+
+def peerUnion (t : Tree) (start : String) : Except Graph.Error Locations :=
+  let both := fun loc => ((t.edgesOut loc).filter peer).filterMap (·.dest) ++
+    ((t.edgesIn loc).filter peer).map (·.src)
+  Walk.reachableFrom both (Walk.Queue.push {} start) t.nodes.size
+
+structure PeerEntry where
+  edge : Edge
+  members : Locations
+
+/-- Peer entry sets are directed from each entry. A shared peer need not
+    bring in every other package which depends on it. -/
+def peerEntries (t : Tree) (loc : String) : Except Graph.Error (List PeerEntry) := do
+  let group ← peerUnion t loc
+  let mut out := []
+  for target in group do
+    let entries := (t.edgesIn target).filter fun e =>
+      e.problem.isNone && (!e.kind.isPeer || (t.node? e.src).any (·.isTop))
+    if entries.isEmpty then continue
+    let reachable ← dependencySet t [target] peer
+    if reachable.contains loc then
+      for e in entries do out := ⟨e, reachable⟩ :: out
+  return out.reverse
+
+end Vnpm.Resolver
