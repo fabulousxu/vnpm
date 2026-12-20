@@ -18,6 +18,7 @@ from check_fetch import normalize_cache
 from check_ideal import ORACLE, package
 from check_package_extensions import tree_cases
 from check_patched_dependencies import tree_patches
+from check_yarn import tree_yarn, pinned_archives, check_unknown_digest
 from mock_registry import Registry, Reply
 from test_ports import guard
 
@@ -80,6 +81,8 @@ def pair(npm, binary, isolated_env, i, d):
                 (directory / "package.json").write_text(json.dumps(info))
             if "lock" in inp:
                 (root / "project/package-lock.json").write_text(json.dumps(inp["lock"]))
+            if "yarn" in inp:
+                (root / "project/yarn.lock").write_text(inp["yarn"])
             for path, data in inp.get("patches", {}).items():
                 file = root / "project" / path
                 if not file.resolve().is_relative_to(root/"project"):
@@ -188,7 +191,7 @@ def check_invalid_edges(npm, binary, isolated_env):
 
 
 def check_solve(npm, binary, isolated_env):
-    inputs = [*cases(), *tree_cases(), *tree_patches()]
+    inputs = [*cases(), *tree_cases(), *tree_patches(), *tree_yarn(), *pinned_archives()]
 
     def compare(item):
         i, d = item
@@ -201,6 +204,7 @@ def check_solve(npm, binary, isolated_env):
     print(f"Ideal runtime: {len(inputs)} trees, warnings, errors, requests and files match.")
     check_invalid_edges(npm, binary, isolated_env)
     check_patch_symlink(npm, binary, isolated_env)
+    check_unknown_digest(npm, binary, isolated_env)
 
 
 def check_patch_symlink(npm, binary, isolated_env):

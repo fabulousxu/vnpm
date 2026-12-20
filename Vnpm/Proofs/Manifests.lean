@@ -13,7 +13,7 @@ theorem refusal_before_cache (cfg : Config.Layers) (q : Candidate.Request) (j : 
 theorem cached_permitted (cfg : Config.Layers) (q : Candidate.Request) (j : Journal) (pkg : Json)
     (hit : action cfg q j = .reuse pkg) :
     SourcePolicy.check cfg q.spec q.root = none ∧ q.link = false ∧ q.full = true ∧
-      j.manifests[cacheKey q.spec]? = some pkg := by
+      j.manifests[key q]? = some pkg := by
   unfold action at hit
   split at hit
   · contradiction

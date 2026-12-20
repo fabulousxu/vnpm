@@ -21,6 +21,7 @@ from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_package_extensions import check_extensions
 from check_patched_dependencies import check_patch_selectors
+from check_yarn import check_yarn
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
@@ -170,6 +171,7 @@ def main():
         check_disk(npm, env, BIN / "dataProbe")
         check_extensions(npm, env, BIN / "dataProbe")
         check_patch_selectors(npm, env, BIN / "dataProbe")
+        check_yarn(npm, env, BIN / "dataProbe")
         check_solve(npm, BIN / "dataProbe", isolated_env)
         check_dependencies(npm, env, BIN / "dataProbe")
         check_selectors(npm, env, BIN / "dataProbe")

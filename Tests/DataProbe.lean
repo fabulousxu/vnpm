@@ -7,6 +7,7 @@ import Tests.IdealInput
 import Tests.Solve
 import Tests.Extensions
 import Tests.Patches
+import Tests.Yarn
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -182,6 +183,7 @@ def main (args : List String) : IO Unit := do
     | ["optionalSets"] => pure Tests.Requirements.check
     | ["ideal"] => pure Tests.Ideal.check
     | ["patchRules"] => pure Tests.Patches.probe
+    | ["yarn"] => pure Tests.Yarn.probe
     | ["dependencyEdits"] => pure Tests.Dependencies.edits
     | ["savedRanges"] => pure Tests.Dependencies.ranges
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec

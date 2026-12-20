@@ -44,7 +44,17 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
   let pending ← (Requests.prepare fetch i.tree (seed.configure s) ctx change).run
   let p ← ExceptT.mk (pure (pending.mapError (fun e => failure e notes)))
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))
-  let proposed ← (Ideal.run p.tree p.settings fetch limits prefetch).run
+  let yarn := Lockfile.Yarn.parse seed.state.yarnRaw
+  let pin : Candidate.Request → Except Graph.Error Candidate.Request := fun q => do
+    if q.link || !q.full then return q
+    let hint ← (Lockfile.Yarn.check ctx yarn seed.loaded q.spec).mapError fun e =>
+      (⟨e.code, e.message⟩ : Graph.Error)
+    return {q with hint}
+  let provider : Candidate.Fetch m := fun q => match pin q with
+    | .ok request => fetch request
+    | .error e => pure (.error e)
+  let batch := fun requests => prefetch (List.filterMap (fun q => (pin q).toOption) requests)
+  let proposed ← (Ideal.run p.tree p.settings provider limits batch).run
   let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes []))
   return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
     ExtensionRules.notes table result.tree, {}⟩

@@ -22,7 +22,7 @@ def lockInput (root : String) (opts : Options) : IO Input := do
     let file := dir / opts.filename
     let raw ← optionalText file
     let yarn ← if opts.hidden then pure "" else optionalText (dir / "yarn.lock")
-    let input := { Lockfile.parse raw with hasYarn := !yarn.isEmpty }
+    let input := { Lockfile.parse raw with hasYarn := !yarn.isEmpty, yarnRaw := yarn }
     if opts.hidden then return ← Hidden.validateInput root file input
     return input
   catch e =>

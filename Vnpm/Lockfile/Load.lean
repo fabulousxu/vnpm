@@ -28,6 +28,7 @@ structure Input where
   layout : Option Layout := none
   loadingError : Option Error := none
   hasYarn : Bool := false
+  yarnRaw : String := ""
   deriving Repr, BEq
 
 structure State extends Input where

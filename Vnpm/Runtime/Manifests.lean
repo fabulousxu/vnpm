@@ -4,6 +4,7 @@ import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.PackageFile
 import Vnpm.Runtime.Trees
+import Vnpm.Integrity.Recorded
 
 namespace Vnpm.Runtime.Manifests
 
@@ -82,7 +83,7 @@ def Session.directory (s : Session) (dir : String) (link : Bool) : IO (Except Gr
 
 /-- A no-store response has no cache integrity event in pacote. Retain
     the measured digest locally for the later install even in that case. -/
-def Session.remote (s : Session) (spec : Package.Spec.Result) (url : String) :
+def Session.remote (s : Session) (spec : Package.Spec.Result) (url : String) (expected : Option String) :
     IO (Except HttpClient.PackageError Packument) := do
   let c := s.client
   c.prepareArchive
@@ -90,22 +91,32 @@ def Session.remote (s : Session) (spec : Package.Spec.Result) (url : String) :
     | .ok target => pure target
     | .error e => return .error {
         code := e.code, message := e.message, result := commandError c.cfg e.code e.message}
-  match ← c.downloadWithCache target with
+  match ← c.downloadWithCache {target with expected, origin := spec.format} with
   | .error e => return .error e
   | .ok (tar, cached) =>
     s.journal.modify fun j => {j with measured := j.measured.insert tar.resolved tar.payload.hash.render}
     return (← c.readArchive tar false).map fun p =>
-      if cached then p else {p with data := p.data.erase "_integrity"}
+      if cached || expected.isSome then p else {p with data := p.data.erase "_integrity"}
 
 def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) : IO (Except Graph.Error Json) := do
   let spec := q.spec
   let c := s.client
-  if let some (target, _) := spec.registryTarget? then return ← s.registry target q.full snapshot
+  let expected := q.hint.bind (·.integrity)
+  if expected.any (fun sri => (Integrity.parse sri).isEmpty) then
+    let e := Integrity.invalid
+    return ← s.failure ⟨e.code, e.message⟩ (commandError c.cfg e.code e.message)
+  if let some (target, _) := spec.registryTarget? then
+    let result ← s.registry target q.full snapshot
+    let .ok pkg := result | return result
+    let some sri := expected | return result
+    match Integrity.combine (Integrity.parse sri) (Integrity.parse (pkg.text "_integrity")) with
+    | .error e => return ← s.failure ⟨e.code,e.message⟩ (commandError c.cfg e.code e.message)
+    | .ok combined => return .ok (pkg.set "_integrity" (.str (Integrity.render combined)))
   let packet ← match spec.source with
     | .path file =>
       if !file.archive then return ← s.directory file.fetch q.link
-      c.fileManifest file
-    | .remote url => s.remote spec url
+      c.fileManifest file (expected := expected) (label := q.hint.map (·.spec.format))
+    | .remote url => s.remote spec url expected
     | .git _ => c.gitManifest spec q.root
     | _ => return .error ⟨"EINVALIDSPEC", "Not a registry or external source"⟩
   match packet with
@@ -126,6 +137,9 @@ def cacheKey (spec : Package.Spec.Result) : String :=
   if spec.registry then spec.request.raw
   else spec.type ++ ":" ++ spec.fetch?.getD spec.format ++ ":" ++ spec.format
 
+def key (q : Candidate.Request) :=
+  cacheKey q.spec ++ ((q.hint.bind (·.integrity)).map ("\x00" ++ ·)).getD ""
+
 /-- Policy is checked even for links and cached entries. The root status
     belongs to the requesting edge, not to the cached package. -/
 def action (cfg : Layers) (q : Candidate.Request) (j : Journal) : Action :=
@@ -133,12 +147,15 @@ def action (cfg : Layers) (q : Candidate.Request) (j : Journal) : Action :=
   | some reason => .refuse reason
   | none =>
     if q.link || !q.full then .load
-    else match j.manifests[cacheKey q.spec]? with
+    else match j.manifests[key q]? with
       | some doc => .reuse doc
       | none => .load
 
 def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := fun q => do
   let cfg := s.client.cfg
+  if let some d := Registry.SourcePolicy.check cfg q.spec q.root then
+    return ← s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
+  let q := if let some hint := q.hint then {q with spec := hint.spec} else q
   match action cfg q snapshot with
   | .refuse d => s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
   | .reuse doc => return .ok doc
@@ -146,7 +163,7 @@ def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := f
     let answer ← s.read q snapshot
     if let .ok pkg := answer then
       if q.full && !q.link then
-        s.journal.modify fun j => {j with manifests := j.manifests.insert (cacheKey q.spec) pkg}
+        s.journal.modify fun j => {j with manifests := j.manifests.insert (key q) pkg}
     return answer
 
 def Session.fetch (s : Session) : Candidate.Fetch IO := fun q => do

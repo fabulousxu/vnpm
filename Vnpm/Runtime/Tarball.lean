@@ -22,14 +22,14 @@ def Client.prepareArchive (cl : Client) : IO Unit := do
   DiskCache.prepare cl.cachePath
   let _ ← DiskCache.directory cl.cachePath ["tmp"] true
 
-def Client.fileTarball (cl : Client) (file : Package.Spec.Local) :
-    IO (Except PackageError Tarball) := do
+def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Option String := none)
+    (label : Option String := none) : IO (Except PackageError Tarball) := do
   let cfg := cl.cfg
   let path := FilePath.mk file.fetch
   let mut notice := ""
-  for _ in [:2] do
+  for attempt in [:2] do
     match ← path.metadata.toBaseIO with
-    | .error (.noFileOrDirectory ..) => notice := notice ++ retryWarning cfg file.save
+    | .error (.noFileOrDirectory ..) => notice := notice ++ retryWarning cfg (label.getD file.save) expected
     | .error e => return .error (tarError (commandError cfg "" e.toString) notice)
     | .ok stat =>
       if stat.type == .dir then return .error (tarError (CLI.PackageError.directory cfg false) notice
@@ -37,12 +37,23 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) :
       if stat.type != .file || stat.byteSize.toNat > Archive.limit then
         return .error (tarError (commandError cfg "EFBIG" "Expected a bounded regular archive file") notice)
       let data ← IO.FS.readBinFile path
+      let mut verified := none
+      if expected.isSome then
+        let actual ← measure (Registry.Download.algorithm expected) data
+        match Vnpm.Archive.capture expected data actual with
+        | .ok val => verified := some val
+        | .error e =>
+          notice := notice ++ retryWarning cfg (label.getD file.save) expected
+          if attempt == 0 then continue
+          let err := Registry.Download.failure expected actual data.size e
+          return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
       let h ← DiskCache.store cl.cachePath data
+      let payload := verified.getD (.measured data h)
       let entry : Cache.Entry := {
-        key := "pacote:tarball:" ++ file.save, integrity := h.render,
+        key := "pacote:tarball:" ++ file.save, integrity := Registry.Download.indexIntegrity h payload.hash,
         time := ← DiskCache.clock, size := some data.size}
       DiskCache.insert cl.cachePath entry
-      return .ok ⟨.measured data h, file.fetch, file.save, notice⟩
+      return .ok ⟨payload, file.fetch, file.save, notice⟩
   return .error (tarError (CLI.PackageError.missing cfg file.fetch false) notice
     "ENOENT" ("ENOENT: no such file or directory, open '" ++ file.fetch ++ "'"))
 
@@ -58,12 +69,18 @@ def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) : IO (Exc
     let notice := t.notice ++ warnTar cl.cfg "tar" msg
     return .error (tarError (commandError cl.cfg "TAR_BAD_ARCHIVE" msg) notice "TAR_BAD_ARCHIVE" msg)
 
-def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument := false) :
-    IO (Except PackageError Packument) := do
+def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument := false)
+    (expected : Option String := none) (label : Option String := none) : IO (Except PackageError Packument) := do
   cl.prepareArchive
-  match ← cl.fileTarball file with
+  match ← cl.fileTarball file expected label with
   | .error e => return .error e
-  | .ok t => cl.readArchive t asDocument
+  | .ok t =>
+    let result ← cl.readArchive t asDocument
+    if !asDocument && t.payload.hash.alg != .sha512 then
+      let h ← measure .sha512 t.payload.data
+      let sri := Integrity.render [t.payload.hash,h]
+      return result.map fun doc => {doc with data := doc.data.set "_integrity" (.str sri)}
+    return result
 
 
 open Registry

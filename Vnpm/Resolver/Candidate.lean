@@ -1,5 +1,6 @@
 import Vnpm.Resolver.Requirements
 import Vnpm.Resolver.ExtensionRules
+import Vnpm.Lockfile.Yarn
 import Vnpm.Data.Object
 
 namespace Vnpm.Resolver.Candidate
@@ -12,6 +13,7 @@ structure Request where
   link : Bool
   owner : String
   full : Bool := true
+  hint : Option Lockfile.Yarn.Hint := none
   deriving Repr
 
 abbrev Fetch (m : Type → Type) := Request → m (Except Graph.Error Json)

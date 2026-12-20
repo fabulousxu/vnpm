@@ -20,6 +20,7 @@ def export_reference(dest):
         "git", "--no-optional-locks", "-C", SOURCE, "archive", REVISION, "--",
         "package.json", "index.js", "bin", "lib", "node_modules",
         "test/lib/commands/help-search.js", "workspaces/arborist/test/query-selector-all.js",
+        ":(glob)workspaces/arborist/test/fixtures/*/yarn.lock",
         ":(glob)workspaces/*/lib/**", ":(glob)workspaces/*/package.json",
     ])
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
