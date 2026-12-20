@@ -9,6 +9,7 @@ import tempfile
 from check_cli import snapshot
 from check_data import json_equal
 from check_ideal import example, ORACLE
+from check_global import global_requests
 from test_ports import guard
 
 
@@ -158,6 +159,12 @@ def collect_disk(npm, env, binary, cases):
                 (parent / "package.json").write_text(json.dumps(pkg, separators=(",", ":")))
             if "lock" in d:
                 (root / "package-lock.json").write_text(json.dumps(d["lock"]))
+            for loc, dest in d.get("diskLinks", {}).items():
+                link = root / loc
+                if not link.resolve().is_relative_to(root) or not (link.parent / dest).resolve().is_relative_to(root):
+                    raise ValueError((loc, dest))
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(dest)
             inputs.append(dict(d, root=str(root)))
         before = snapshot(fixtures)
         with tempfile.TemporaryFile(dir=td) as data:
@@ -175,10 +182,12 @@ def collect_disk(npm, env, binary, cases):
 
 
 def check_disk(npm, env, binary):
-    for group in [installed, locked, disabled, legacy, workspaces, selected, local]:
+    for group in [installed, locked, disabled, legacy, workspaces, selected, local, global_requests]:
         cases = list(group())
         divergences = 0
-        for d, want, got in collect_disk(npm, env, binary, cases):
+        # Serialize the global fixture's filesystem work for deterministic insertion of children.
+        case_env = dict(env, UV_THREADPOOL_SIZE="1") if group is global_requests else env
+        for d, want, got in collect_disk(npm, case_env, binary, cases):
             if d.get("repair"):
                 divergences += 1
                 check_legacy_edge(d, want, got)

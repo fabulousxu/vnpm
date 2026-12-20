@@ -43,6 +43,7 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
   let notes := i.warnings ++ selectNotes
   let pending ← (Requests.prepare fetch i.tree (seed.configure s) ctx change).run
   let p ← ExceptT.mk (pure (pending.mapError (fun e => failure e notes)))
+  let p := {p with settings.explicit := p.settings.explicit ++ Global.explicit p.tree change}
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))
   let yarn := Lockfile.Yarn.parse seed.state.yarnRaw
   let pin : Candidate.Request → Except Graph.Error Candidate.Request := fun q => do

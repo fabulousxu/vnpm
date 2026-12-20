@@ -1,6 +1,7 @@
 import Vnpm.Resolver.Requests
 import Vnpm.Runtime.Actual
 import Vnpm.Runtime.Digest
+import Vnpm.Runtime.Global
 
 namespace Vnpm.Runtime.IdealInput
 
@@ -63,6 +64,8 @@ def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
     without package.json can still be used for explicit additions. -/
 def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Seed) := do
   let graph := opts.graph
+  if graph.global then
+    if let .error e := Global.validate change then return .error e
   let ctx : Package.Spec.Context := ⟨graph.root, graph.home⟩
   if let .error e := Requests.validate ctx change then return .error e
   let .ok real ← (IO.FS.realPath graph.root).toBaseIO |
@@ -94,6 +97,9 @@ def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Se
   let tree ← match records with
     | .error e => return .error e
     | .ok tree => pure tree
+  let tree ← match ← Global.update tree change with
+    | .error e => return .error e
+    | .ok updated => pure updated
   if let .error e ← Extension.check graph.root graph.extension then return .error e
   let loaded := state.loaded || (origin == .actual && tree.all.any (·.parent == some ""))
   let state := if loaded && !state.loaded then

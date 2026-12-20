@@ -12,7 +12,7 @@ def settings (d : Json) : Settings :=
   let flag := GraphProbe.flag opts
   let placement : Place.Options := {
     force := flag "force", strict := flag "strictPeerDeps", legacy := flag "legacyPeerDeps",
-    strategy := match opts.text "installStrategy" with
+    strategy := if flag "global" then .shallow else match opts.text "installStrategy" with
       | "shallow" => .shallow
       | "nested" => .nested
       | _ => .hoisted }

@@ -12,6 +12,7 @@ import Vnpm.Proofs.Manifests
 import Vnpm.Proofs.Extensions
 import Vnpm.Proofs.Patches
 import Vnpm.Proofs.Yarn
+import Vnpm.Proofs.Global
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles

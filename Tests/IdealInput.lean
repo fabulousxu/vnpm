@@ -11,7 +11,7 @@ def check (text : String) : IO Lean.Json := do
   let home ← Std.Internal.UV.System.osHomedir
   let graph : Graph.Options := {
     root := d.text "root", home, legacyPeerDeps := GraphProbe.flag opts "legacyPeerDeps"
-    installLinks := GraphProbe.flag opts "installLinks" }
+    global := GraphProbe.flag opts "global", installLinks := GraphProbe.flag opts "installLinks" }
   let change := {Ideal.requests d with
     workspaces := (opts.get "workspaces").items.filterMap Json.string?
     includeRoot := GraphProbe.flag opts "includeWorkspaceRoot"}
@@ -35,6 +35,14 @@ def check (text : String) : IO Lean.Json := do
     return Lean.Json.arr #[.null, Lean.toJson warnings, Ideal.render result]
 
 def run : IO Unit := do
+  let .error e := Runtime.Global.validate {} | throw (IO.userError "missing global request accepted")
+  unless e.message == "global requires add, rm, or update option" do throw (IO.userError e.message)
+  let .error e := Runtime.Global.validate {add := ["a"], workspaces := ["w"]} |
+    throw (IO.userError "accepted global workspace selection")
+  unless e.message == "Cannot operate on workspaces in global mode" do throw (IO.userError e.message)
+  let path := "/prefix/lib/node_modules/@scope/a"
+  unless Runtime.Global.request path (some "../../../src") == "file:/prefix/src" &&
+      Runtime.Global.request path none == "*" do throw (IO.userError "incorrect global update request")
   let graph : Graph.Options := { root := "/app", home := "/home/u" }
   let cfg : Runtime.IdealInput.Options := {graph}
   let disabled := {cfg with useLock := false}
