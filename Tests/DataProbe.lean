@@ -1,3 +1,4 @@
+import Tests.DiffFiles
 import Tests.Diff
 import Tests.ArchiveProbe
 import Vnpm.Data.Pattern
@@ -71,6 +72,9 @@ def main (args : List String) : IO Unit := do
   if args == ["archive"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.check)).compress
     return
+  if args == ["diffFiles"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.DiffFiles.check)).compress
+    return
   if args == ["fetch"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.FetchProbe.check)).compress
     return
@@ -118,6 +122,7 @@ def main (args : List String) : IO Unit := do
     | ["selectors"] => pure Tests.SelectorProbe.select
     | ["platformChecks"] => pure Tests.PickProbe.platform
     | ["diffPatch"] => pure Tests.Diff.patchProbe
+    | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest

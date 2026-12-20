@@ -30,6 +30,12 @@ structure Entry where
   mode : Nat
   bytes : ByteArray
   directory : Bool := false
+  regular : Bool := true
+  source : Option String := none
+
+/-- The original member name is only used for matching diff filters. Never
+    resolve it on disk. Use the validated path for all path operations. -/
+def Entry.originalName (e : Entry) := e.source.getD ("package/" ++ e.path.text)
 
 namespace Tar
 
@@ -136,7 +142,9 @@ def read (bytes : ByteArray) : Except String (Array Entry) := do
       if ![0, 48, 53, 55].contains h.kind then continue
       let some path ← path name | continue
       let directory := h.kind == 53 || name.endsWith "/"
-      results := results.push {path, mode := h.mode, bytes := payload, directory}
+      results := results.push {
+        path, mode := h.mode, bytes := payload, directory,
+        regular := h.kind == 48, source := some name}
   throw "invalid tar block layout"
 
 def manifest (entries : Array Entry) : Except String Json := do
