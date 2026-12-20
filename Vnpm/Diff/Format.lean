@@ -34,13 +34,13 @@ def paint (code text : String) : String :=
   else String.intercalate "\r" <| (text.splitOn "\r").map fun part =>
     if part.isEmpty then "" else "\x1b[" ++ code ++ "m" ++ part ++ "\x1b[39m"
 
-def Edit.render (color : Bool) (e : Edit) : String :=
+def Edit.render (color : Bool) (e : Edit) (keepTabs := false) : String :=
   let (mark, code, token) := match e with
     | .keep _ line => (" ", "", line)
     | .drop line => ("-", "31", line)
     | .add line => ("+", "32", line)
   let text := if token.endsWith "\n" then (token.dropEnd 1).toString else token
-  let text := if text.endsWith "\t" then (text.dropEnd 1).toString else text
+  let text := if !keepTabs && text.endsWith "\t" then (text.dropEnd 1).toString else text
   let line := mark ++ text
   let body := if !color || code.isEmpty then line else
     let run := (line.takeWhile fun c => c != '\r' && c.toNat != 0x2028 && c.toNat != 0x2029).toString
@@ -65,7 +65,7 @@ def windows (edits : Array Edit) (context : Nat) : List (Nat × Nat) := Id.run d
 def span (prior : Nat) (count : Int) : String :=
   toString (if count == 0 then prior else prior + 1) ++ "," ++ toString count
 
-def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
+def hunks (opts : Options) (edits : Array Edit) (keepTabs := false) : String := Id.run do
   let mut out := ""
   let mut pos := 0
   let mut x := 0
@@ -80,7 +80,7 @@ def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
       let e := edits[i]!
       if e.old.isSome then x := x + 1
       if e.next.isSome then y := y + 1
-      content := content ++ e.render opts.color
+      content := content ++ e.render opts.color keepTabs
     -- Negative context reaches jsdiff unchanged. Its count arithmetic
     -- remains signed and its trailing context uses slice(0, context).
     let adjust := min 0 opts.context
@@ -89,7 +89,7 @@ def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
       for i in [stop:edits.size] do
         if let .keep _ _ := edits[i]! then last := i + 1 else break
       for i in [stop:last - adjust.natAbs] do
-        content := content ++ edits[i]!.render opts.color
+        content := content ++ edits[i]!.render opts.color keepTabs
     let head := "@@ -" ++ span old ((x-old : Nat) + adjust) ++
       " +" ++ span next ((y-next : Nat) + adjust) ++ " @@"
     out := out ++ paint (if opts.color then "36" else "") head ++ "\n" ++ content

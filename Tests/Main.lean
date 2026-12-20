@@ -20,6 +20,8 @@ import Tests.Retention
 import Tests.RegistrySource
 import Tests.PatchApply
 import Tests.PatchCatalog
+import Tests.PatchSelection
+import Tests.PatchCreate
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -178,6 +180,8 @@ def main : IO Unit := do
   Tests.RegistrySource.run
   Tests.PatchApply.run
   Tests.PatchCatalog.run
+  Tests.PatchSelection.run
+  Tests.PatchCreate.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

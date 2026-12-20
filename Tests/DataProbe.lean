@@ -12,6 +12,7 @@ import Tests.Ci
 import Tests.InstallDiff
 import Tests.RegistrySource
 import Tests.PatchApply
+import Tests.PatchCreate
 import Tests.LockTree
 import Tests.Dependencies
 import Vnpm.CLI.Display
@@ -196,6 +197,7 @@ def main (args : List String) : IO Unit := do
     | ["installDiff"] => pure Tests.InstallDiff.probe
     | ["registrySource"] => pure Tests.RegistrySource.probe
     | ["patchApply"] => pure Tests.PatchApply.probe
+    | ["patchCreate"] => pure Tests.PatchCreate.probe
     | ["lockTree"] => pure Tests.LockTree.probe
     | ["installOutput"] => pure Tests.InstallDiff.output
     | ["dependencyEdits"] => pure Tests.Dependencies.edits

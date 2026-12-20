@@ -175,7 +175,8 @@
 - [x] P7 从注册表和远程 URL 安装、镜像改写和来源限制。
 - [x] P7 依赖补丁应用、失败处理与锁记录。
 - [x] P7 patch ls、patch rm 与安装同步。
-- [ ] P7 patch add、commit、update、全局与 linked 布局。
+- [x] P7 patch add、commit、编辑目录和重放检查。
+- [ ] P7 patch update、全局与 linked 布局。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -781,3 +782,9 @@
 
 - [patch ls 与 rm](Vnpm/Commands/PatchCatalog.lean)复用选择器胜出顺序，统计实际节点并只向冲突的范围报告歧义。按名称或显式版本移除登记，先检查孤立文件的路径，再用事务写清单和移除文件，随后调用安装流程同步依赖和锁。[定理](Vnpm/Proofs/PatchCatalog.lean)刻画删除及保留条件、版本、共享文件和允许的相对路径。普通 rm 的登记变更和后续安装是两次操作，如原版一样，即使后者因未使用的补丁失败，已移除的登记也不会自动恢复。原版 patch rm --dry-run 也会修改登记及删除文件。严格脚本审核的失败恢复待 P8 接入。
 - [177 个离线与 48 个本机注册表用例](scripts/check_patch_catalog.py)对照输出、文件、模式、链接、锁和 HTTP 请求。另有 4 个差异单列。原版在临时 fixture 中经目录链接删除外部补丁，或移除 .npmrc、重写当作补丁的根锁，vnpm 报 EPATCHUNSAFE 并保留文件。另有两个选择器以不同相对写法引用同一路径，原版删除文件，vnpm 保留，双方均报告剩余选择器未使用。
+
+### P7 提取编辑目录与提交补丁
+
+- [patch add](Vnpm/Commands/PatchAdd.lean)按安装版本和来源筛选，显式范围无匹配时查询注册表。对确切版本下载，检查摘要并修正 bin 权限。支持简写、作用域包、--edit-dir 和随机临时目录。[编辑目录](Vnpm/Runtime/PatchEdit.lean)拒绝路径中的链接、项目和当前目录的祖先、Git 仓库根。原版可清空已有非空目录，vnpm 要求命令行同时明确给出 --edit-dir 和 --ignore-existing，避免配置文件触发清除。两例差异单独验证。在稳定 POSIX 目录、可信临时目录和 /usr/bin/mktemp 下工作。
+- [patch commit](Vnpm/Commands/PatchCommit.lean)与清洁归档比较，按 UTF-16 顺序[生成补丁](Vnpm/Patch/Create.lean)。排除根 package.json、更新标记、.git 和 node_modules 目录，保留行尾制表符，以 /dev/null 标记增删。写入前必须重新解析完整补丁，检查文件顺序、路径及逐一重放的结果。比较对象是 UTF-8 解码后的普通文件文本，不保证还原二进制、链接和权限。拒绝不可表示的路径与无法重放的差异。默认仅在成功后移除编辑目录，--keep-edit-dir 保留。冲突标记仅能处理同包的登记。
+- [选版](Vnpm/Proofs/PatchSelection.lean)、[重放](Vnpm/Proofs/PatchCreate.lean)与[登记证明](Vnpm/Proofs/PatchRegistration.lean)覆盖来源检查、候选约束、标记权限、重放和元数据排除。[add](scripts/check_patch_add.py)对照 66 个离线、88 个注册表用例与 2 个随机目录，检查六位后缀和对应文件，只归一化目录名并留下原始输出。[commit](scripts/check_patch_commit.py)对照 24 个离线与 105 个本机注册表用例。[373 组补丁](scripts/check_patch_create.py)核对原版 diffDirs 的字节以及 Arborist 重放的文件。[16 步连续执行](scripts/check_patch_cycle.py)复用同一项目与缓存，检查重新安装、ci 及 rm 后的三个文件和清单。所有网络仅使用隔离本机端口。严格脚本模式失败后的登记恢复仍交 P8。
