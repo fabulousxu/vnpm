@@ -2,6 +2,7 @@ import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
 import Vnpm.Runtime.BinLinks
 import Vnpm.Runtime.Retention
+import Vnpm.Runtime.PatchApply
 
 namespace Vnpm.Runtime.Reify
 
@@ -26,6 +27,7 @@ structure Staged where
   packages : Graph.Map Unpack.Unpacked := {}
   notes : String := ""
   failed : Locations := {}
+  unpatched : Locations := {}
 
 def deprecated (cfg : Layers) (n : Node) : String :=
   let message := n.pkg.get "deprecated"
@@ -35,6 +37,7 @@ def deprecated (cfg : Layers) (n : Node) : String :=
   else ""
 
 def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged := do
+  let cfg := s.ctx.cfg
   let mask ← Extract.processMask
   let mut state : Staged := {}
   -- Arborist starts fetches during depth-first descent. Publication uses
@@ -47,7 +50,20 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
     match ← (Unpack.stage s tx node mask).run with
     | .ok data =>
       state := {state with packages := state.packages.insert node.location data
-                           notes := state.notes ++ data.notice ++ warning}
+                           notes := state.notes ++ data.notice}
+      if let some patch := s.solution.patches.byLocation[node.location]? then
+        if let .error e ← PatchApply.confirm s.tree.opts.root patch then
+          throw (attach (commandError cfg e.code e.message) state.notes)
+        if let .error e ← (PatchApply.applyTo (tx.root / data.staged) patch.content).run then
+          if cfg.read .cli "ignore-patch-failures" != some (.flag true) then
+            throw (attach (e.render cfg) state.notes)
+          if node.inStore then
+            let msg := "Cannot skip the failed patch for " ++ node.name ++ " under install-strategy=linked. " ++
+              "Fix the patch or install with a different strategy."
+            throw (attach (commandError cfg "EPATCHFAILED" msg) state.notes)
+          state := {state with unpatched := state.unpatched.insert node.location
+                               notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
+      state := {state with notes := state.notes ++ warning}
     | .error e =>
       if e.code.isEmpty || e.code.startsWith "EPATCH" then throw (attach e.result state.notes)
       let some failed := Install.Retention.dropOnError s.tree state.failed node.location |
@@ -92,8 +108,6 @@ def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Erro
       throw ⟨"ENOTSUP", "vnpm does not yet execute root install hooks"⟩
   for task in todo do
     let some node := task.edit.desired? | continue
-    if s.solution.patches.byLocation.contains node.location then
-      throw ⟨"ENOTSUP", "vnpm does not yet apply patches to dependencies"⟩
     if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then
       throw ⟨"ENOTSUP", "vnpm does not yet execute dependency install hooks"⟩
 
@@ -116,7 +130,9 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
         | .ok data => pure data
       let build := todo.filterMap (·.edit.desired?)
       let bins := if cfg.flag "bin-links" then build.filter (!staged.failed.contains ·.location) else []
-      let s := {s with plan.ignored := s.plan.ignored.union staged.failed, messages := s.messages ++ staged.notes}
+      let patches := Resolver.Patches.dropRecords s.solution.patches.byLocation staged.unpatched.toList
+      let s := {s with plan.ignored := s.plan.ignored.union staged.failed, messages := s.messages ++ staged.notes
+                       solution.patches.byLocation := patches}
       let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
         | .error e => return attach (← diagnostic s.ctx e) s.messages
         | .ok job => pure job

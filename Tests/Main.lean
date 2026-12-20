@@ -18,6 +18,7 @@ import Tests.Extract
 import Tests.BinLinks
 import Tests.Retention
 import Tests.RegistrySource
+import Tests.PatchApply
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -174,6 +175,7 @@ def main : IO Unit := do
   Tests.BinLinks.run
   Tests.Retention.run
   Tests.RegistrySource.run
+  Tests.PatchApply.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

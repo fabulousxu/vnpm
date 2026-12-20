@@ -33,6 +33,8 @@ from check_bin_links import check_bin_links
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
+from check_install_patch import check_install_patch
+from check_patch_apply import check_patch_apply
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
@@ -186,6 +188,7 @@ def main():
         check_ci(npm, env, BIN / "dataProbe")
         check_install_diff(npm, env, BIN / "dataProbe")
         check_registry_source(npm, env, BIN / "dataProbe")
+        check_patch_apply(npm, env, BIN / "dataProbe")
         check_lock_tree(npm, env, BIN / "dataProbe")
         check_install_output(npm, env, BIN / "dataProbe")
         check_solve(npm, BIN / "dataProbe", isolated_env)
@@ -241,6 +244,7 @@ def main():
         check_rebuild(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
+        check_install_patch(npm, local_bin, isolated_env)
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]

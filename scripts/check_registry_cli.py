@@ -29,12 +29,12 @@ def pair(title, item, npm, binary, isolated_env):
         case = replace(case, files={k: expand(v) for k, v in case.files.items()})
         for label, cmd in [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]),
                            ("vnpm", [binary])]:
-            if title == "install_registry":
+            if title in {"install_registry", "install_patch"}:
                 cmd = guard([server.server.server_port], cmd)
             r = run_cli(server, root, case, cmd, isolated_env)
             if any("/_cacache/index-v5/" in k for k in r.files):
                 r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
-                                          pacote=title in {"tarball", "diff_cli", "bundles", "install_registry"})
+                                          pacote=title in {"tarball", "diff_cli", "bundles", "install_registry", "install_patch"})
             results.append(r.result())
             shutil.rmtree(root)
     return results

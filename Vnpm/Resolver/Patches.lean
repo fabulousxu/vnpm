@@ -78,6 +78,9 @@ structure Plan where
   removed : Locations := {}
   dropped : List Selector := []
 
+def dropRecords (table : Graph.Map Patch) (ignored : List String) : Graph.Map Patch :=
+  ignored.foldl (fun acc loc => acc.erase loc) table
+
 def Plan.applyRoot (p : Plan) (pkg : Json) : Json :=
   if p.dropped.isEmpty then pkg
   else
