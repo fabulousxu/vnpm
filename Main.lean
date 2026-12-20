@@ -1,16 +1,18 @@
+import Vnpm.CLI.Argv
 import Vnpm.CLI.Command
+import Vnpm.CLI.Result
 
-/-- The npm compatibility target. The vnpm project version lives in lakefile.toml. -/
-def npmVersion := "12.2.3"
+open Vnpm.CLI
 
 def main (args : List String) : IO UInt32 := do
-  match args with
-  | ["-v"] | ["--version"] =>
-    IO.println npmVersion
-    return 0
-  | [] => IO.eprintln "vnpm: expected a command"
-  | raw :: _ =>
-    match Vnpm.CLI.resolve? raw with
-    | some name => IO.eprintln s!"vnpm: command '{name}' is not implemented"
-    | none => IO.eprintln "vnpm: unknown command or unsupported option"
-  return 1
+  let result : Result := match Argv.parse args with
+    | .error msg => .configError msg
+    | .ok parsed =>
+      if parsed.isVersion then .output npmVersion
+      else match parsed.command with
+        | [] => .failure "vnpm: expected a command"
+        | raw :: _ =>
+          match resolve? raw with
+          | some name => .failure s!"vnpm: command '{name}' is not implemented"
+          | none => .failure "vnpm: unknown command or unsupported option"
+  result.emit

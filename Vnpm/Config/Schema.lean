@@ -1,0 +1,98 @@
+namespace Vnpm.Config
+
+/-- How a key consumes argv. Domain checks (enumerations, paths, etc.) follow scanning. -/
+inductive Kind where
+  | switch | nullableSwitch | color | browser
+  | text | nullableText | path | nullablePath | number | nullableNumber
+  | strings | nullableStrings | choices | value | nullableValue
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def Kind.nullable : Kind → Bool
+  | .nullableSwitch | .browser | .nullableText | .nullablePath | .nullableNumber
+  | .nullableStrings | .nullableValue => true
+  | _ => false
+
+def Kind.multiple : Kind → Bool
+  | .strings | .nullableStrings | .choices => true
+  | _ => false
+
+def Kind.boolean : Kind → Bool
+  | .switch | .nullableSwitch | .color | .browser => true
+  | _ => false
+
+/-- npm 12.2.3 workspaces/config/lib/definitions. The differential suite checks the
+    key set and consumption categories against the pinned JS definitions. -/
+def kinds : List (String × Kind) := groups.flatMap fun (kind, names) =>
+    (names.splitOn " ").map fun name => (name, kind)
+where
+  groups : List (Kind × String) := [
+    (.switch, "all allow-same-version audit bin-links bypass-2fa commit-hooks"),
+    (.switch, "dangerously-allow-all-scripts description dev diff-ignore-all-space"),
+    (.switch, "diff-name-only diff-no-prefix diff-text dry-run engine-strict force"),
+    (.switch, "foreground-scripts format-package-lock fund git-tag-version global global-style"),
+    (.switch, "if-present ignore-extension ignore-scripts include-staged include-workspace-root"),
+    (.switch, "include-attestations init-private install-links json legacy-bundling legacy-peer-deps"),
+    (.switch, "link long offline omit-lockfile-registry-resolved package-lock package-lock-only"),
+    (.switch, "allow-unused-patches ignore-patch-failures ignore-existing keep-edit-dir parseable"),
+    (.switch, "allow-scripts-pending allow-scripts-pin prefer-dedupe prefer-offline prefer-online"),
+    (.switch, "progress provenance read-only rebuild-bundle save save-bundle save-dev save-exact"),
+    (.switch, "save-optional save-peer save-prod packages-all sign-git-commit sign-git-tag"),
+    (.switch, "strict-peer-deps strict-allow-scripts strict-npmrc strict-ssl timing unicode"),
+    (.switch, "update-notifier usage version versions workspaces-update"),
+    (.nullableSwitch, "expect-results optional production workspaces yes"),
+    (.color, "color"), (.browser, "browser"),
+    (.text, "call diff-dst-prefix diff-src-prefix editor git heading init-author-email"),
+    (.text, "init-author-name init-license init-type init.author.email init.author.name"),
+    (.text, "init.license message pack-destination patches-dir preid save-prefix scope"),
+    (.text, "searchexclude searchopts shell tag tag-version-prefix user-agent viewer"),
+    (.nullableText, "_auth cert cpu key libc name node-options os otp password token-description"),
+    (.nullableText, "script-shell to"),
+    (.path, "cache cafile globalconfig global-ignore-file init-module init.module node-gyp"),
+    (.path, "prefix provenance-file userconfig"),
+    (.nullablePath, "extension-file logs-dir edit-dir"),
+    (.number, "cache-max cache-min diff-unified fetch-retries fetch-retry-factor"),
+    (.number, "fetch-retry-maxtimeout fetch-retry-mintimeout fetch-timeout logs-max maxsockets"),
+    (.number, "searchlimit searchstaleness"),
+    (.nullableNumber, "depth expect-result-count expires min-release-age which"),
+    (.strings, "allow-scripts diff noproxy package workspace min-release-age-exclude"),
+    (.nullableStrings, "ca cidr orgs packages scopes"), (.choices, "include omit"),
+    (.value, "allow-directory allow-file allow-git allow-remote auth-type init-author-url"),
+    (.value, "init.author.url init-version init.version install-strategy location loglevel"),
+    (.value, "registry replace-registry-host sbom-format sbom-type umask"),
+    (.nullableValue, "access also audit-level before https-proxy local-address lockfile-version"),
+    (.nullableValue, "only proxy packages-and-scopes-permission orgs-permission")
+  ]
+
+/-- Values are already expanded long flags, optionally followed by an argument. -/
+def shorthands : List (String × List String) := [
+  ("enjoy-by", ["--before"]), ("d", ["--loglevel", "info"]),
+  ("dd", ["--loglevel", "verbose"]), ("ddd", ["--loglevel", "silly"]),
+  ("quiet", ["--loglevel", "warn"]), ("q", ["--loglevel", "warn"]),
+  ("s", ["--loglevel", "silent"]), ("silent", ["--loglevel", "silent"]),
+  ("verbose", ["--loglevel", "verbose"]), ("desc", ["--description"]),
+  ("help", ["--usage"]), ("local", ["--no-global"]), ("n", ["--no-yes"]),
+  ("no", ["--no-yes"]), ("porcelain", ["--parseable"]), ("readonly", ["--read-only"]),
+  ("reg", ["--registry"]), ("iwr", ["--include-workspace-root"]), ("ws", ["--workspaces"]),
+  ("a", ["--all"]), ("c", ["--call"]), ("f", ["--force"]), ("g", ["--global"]),
+  ("L", ["--location"]), ("l", ["--long"]), ("m", ["--message"]), ("p", ["--parseable"]),
+  ("C", ["--prefix"]), ("S", ["--save"]), ("B", ["--save-bundle"]), ("D", ["--save-dev"]),
+  ("E", ["--save-exact"]), ("O", ["--save-optional"]), ("P", ["--save-prod"]),
+  ("?", ["--usage"]), ("H", ["--usage"]), ("h", ["--usage"]), ("v", ["--version"]),
+  ("w", ["--workspace"]), ("y", ["--yes"])
+]
+
+inductive Value where
+  | text (s : String)
+  | flag (b : Bool)
+  | null
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def Value.render : Value → String
+  | .text s => s
+  | .flag b => toString b
+  | .null => "null"
+
+/-- Bindings are stored newest first, keeping repeated flags for list options. -/
+abbrev Bindings := List (String × Value)
+
+end Vnpm.Config

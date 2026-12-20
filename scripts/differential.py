@@ -8,6 +8,8 @@ import subprocess
 import tarfile
 import tempfile
 
+from check_argv import check_argv
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".lake/build/bin"
@@ -89,12 +91,14 @@ def run_version(base, argv):
 
 
 def main():
-    subprocess.run(["lake", "build", "vnpm", "resolveProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "resolveProbe", "argvProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp:
         base = Path(tmp)
         npm = base / "npm"
         export_reference(npm)
-        check_names(npm, isolated_env(base))
+        env = isolated_env(base)
+        check_names(npm, env)
+        check_argv(npm, env, BIN / "argvProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):
@@ -103,6 +107,17 @@ def main():
             if expected != (0, f"{version}\n".encode(), b"") or actual != expected:
                 raise SystemExit(f"{flag}: npm={expected!r}, vnpm={actual!r}")
             print(f"{flag} matches npm {version} (exit, stdout, stderr, empty cache).")
+        version_args = [
+            ["install", "--version"], ["--version", "--versions"], ["--version", "--json"],
+            ["--prefix", "dir", "-v"], ["-gv"], ["--no-version=false"],
+            ["-v", "--unknown"], ["--ver"], ["-ws"], ["-v", "--bef", "2022-01-01"],
+        ]
+        for i, args in enumerate(version_args):
+            expected = run_version(base / f"npm-{i}", [*cli, *args])
+            actual = run_version(base / f"vnpm-{i}", [BIN / "vnpm", *args])
+            if expected != actual:
+                raise SystemExit(f"{args}: npm={expected!r}, vnpm={actual!r}")
+        print(f"{len(version_args)} early-exit and argument error cases match.")
 
 
 if __name__ == "__main__":

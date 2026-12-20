@@ -1,5 +1,6 @@
 import Lean
 import Vnpm
+import Tests.Argv
 
 open Vnpm.CLI
 
@@ -7,7 +8,8 @@ open Vnpm.CLI
 open Lean in
 run_cmd do
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
-  for decl in [``select_exact, ``select_sound, ``resolve_mem] do
+  for decl in [``select_exact, ``select_sound, ``resolve_mem,
+      ``Argv.stopped_suffix, ``Argv.delimiter, ``Argv.delimiter_suffix] do
     for dependency in ← collectAxioms decl do
       unless allowed.contains dependency do
         throwError "{decl} depends on unexpected axiom {dependency}"
@@ -38,3 +40,4 @@ def main : IO Unit := do
   for raw in ["install-", "installC", "is", "do", "ve", "Install", "--version", "安装"] do
     checkResolution raw none
   IO.println "Command resolution tests passed (68 commands, 56 aliases and edge cases)."
+  Tests.Argv.run

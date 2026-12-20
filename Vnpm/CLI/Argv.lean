@@ -1,0 +1,168 @@
+import Vnpm.Config.Schema
+
+namespace Vnpm.CLI
+
+open Vnpm.Config
+
+structure Argv where
+  options : Bindings := []
+  positional : List String := []
+  warnings : List String := []
+  deriving Repr, BEq
+
+namespace Argv
+
+def isVersion (args : Argv) : Bool :=
+  args.options.lookup "version" == some (.flag true)
+
+def command (args : Argv) : List String :=
+  if args.options.lookup "versions" == some (.flag true) then ["version"] else args.positional
+
+structure Pending where
+  key : String
+  kind : Option Kind
+  negated : Option Bool
+  hadEq : Bool
+
+def Pending.isBool (p : Pending) : Bool :=
+  p.negated.isSome || (p.kind.map Kind.boolean).getD (!p.hadEq)
+
+def Pending.defaultValue (p : Pending) : Value :=
+  if p.isBool then .flag (!p.negated.getD false)
+  else if p.kind == some .text then .text ""
+  else .flag true
+
+def isTerminator (s : String) : Bool :=
+  match s.toList with
+  | '-' :: '-' :: rest => rest.all (· == '-')
+  | _ => false
+
+/-- Determine whether the current flag consumes the next word, before expanding it. -/
+def Pending.consume? (p : Pending) (word : String) : Option Value := Id.run do
+  let nullable := p.kind.any Kind.nullable
+  if p.isBool || (nullable && word == "false") then
+    if word == "true" || word == "false" then
+      let value := (word == "true") != p.negated.getD false
+      if !value && nullable && !p.kind.any Kind.boolean && p.key != "proxy" then
+        return some .null
+      return some (.flag value)
+    if nullable && word == "null" then return some .null
+    if p.kind == some .color && word == "always" then return some (.text word)
+    if p.kind == some .browser && !word.isEmpty &&
+        !(word.startsWith "-" && !word.startsWith "--" && word != "-") then
+      return some (.text word)
+    return none
+  if isTerminator word then return none
+  if p.kind == some .text && word.startsWith "-" && word != "-" &&
+      !word.startsWith "---" then return none
+  let value := word.trimAscii.toString
+  if nullable && value == "null" then return some .null
+  return some (.text value)
+
+structure Scan where
+  options : Bindings := []
+  reversed : List String := []
+  warnings : List String := []
+  pending : Option Pending := none
+  stopped : Bool := false
+
+def Scan.put (st : Scan) (p : Pending) (value : Value) : Scan :=
+  { st with options := (p.key, value) :: st.options, pending := none }
+
+def Scan.flush (st : Scan) : Scan :=
+  match st.pending with
+  | none => st
+  | some p => st.put p p.defaultValue
+
+def Scan.finish (st : Scan) : Argv :=
+  ⟨st.flush.options, st.reversed.reverse, st.warnings.reverse⟩
+
+private def abbreviate? (key : String) (names : List String) : Option String :=
+  match names.filter (·.startsWith key) with
+  | [name] => if name == key then none else some name
+  | _ => none
+
+private def abbreviated (key full : String) : String :=
+  s!"Invalid abbreviated flag \"--{key}\". Did you mean \"--{full}\"?"
+
+private def expand (key : String) : Except String (Option (List String)) := do
+  if (kinds.lookup key).isSome then return none
+  if let some exact := shorthands.lookup key then return some exact
+  if !key.isEmpty then
+    if let some singles := key.toList.mapM (fun c => shorthands.lookup (String.singleton c)) then
+      return some singles.flatten
+  if (abbreviate? key (kinds.map Prod.fst)).isNone then
+    if let some full := abbreviate? key (shorthands.map Prod.fst) then
+      throw (abbreviated key full)
+  return none
+
+private def stripNegations : List Char → Option Bool → String × Option Bool
+  | a :: b :: '-' :: rest, neg =>
+    if a.toLower == 'n' && b.toLower == 'o' then stripNegations rest (some (!neg.getD false))
+    else (String.ofList (a :: b :: '-' :: rest), neg)
+  | chars, neg => (String.ofList chars, neg)
+
+private def startFlag (st : Scan) (rawName : String) (hadEq : Bool) : Except String Scan := do
+  let (key, negated) := stripNegations rawName.toList none
+  let kind := kinds.lookup key
+  if kind.isNone then
+    if let some full := abbreviate? key (kinds.map Prod.fst) then
+      throw (abbreviated key full)
+  return { st with pending := some ⟨key, kind, negated, hadEq⟩ }
+
+/-- A pending option can consume a raw token, including a dashed path. -/
+def offer (st : Scan) (word : String) : Scan × Bool := Id.run do
+  let some p := st.pending | return (st, false)
+  if let some value := p.consume? word then return (st.put p value, true)
+  let next := st.flush
+  if p.kind.isNone && !p.hadEq && !word.isEmpty && !word.startsWith "-" then
+    return ({ next with warnings := s!"\"{word}\" is being parsed as a normal command line argument."
+      :: next.warnings }, false)
+  return (next, false)
+
+private def canonical (st : Scan) (word : String) : Except String Scan := do
+  let (next, used) := offer st word
+  if used then return next
+  if word.startsWith "--" then return ← startFlag next (word.drop 2).toString false
+  return { next with reversed := word :: next.reversed }
+
+/-- Split on '=' only at the flag currently being consumed. Subsequent '=' characters
+    in a value (e.g. registry queries and script parameters) remain part of that value. -/
+private def parts (next : Scan) : List String → Except String Scan
+  | [] => .ok next
+  | piece :: rest => do
+    let key := (piece.dropWhile (· == '-')).toString
+    let expanded ← expand key
+    let scanned ← match expanded with
+      | some tokens => tokens.foldlM canonical next
+      | none => startFlag next key (!rest.isEmpty)
+    if rest.isEmpty then return scanned
+    let value := String.intercalate "=" rest
+    let (more, used) := offer scanned value
+    if used then return more
+    if isTerminator value then return { more with stopped := true }
+    if !value.startsWith "-" || value == "-" then
+      return { more with reversed := value :: more.reversed }
+    parts more rest
+
+def step (st : Scan) (word : String) : Except String Scan :=
+  if st.stopped then .ok { st with reversed := word :: st.reversed }
+  else
+    let (next, used) := offer st word
+    if used then .ok next
+    else if isTerminator word then .ok { next with stopped := true }
+    else if !word.startsWith "-" || word == "-" then
+      .ok { next with reversed := word :: next.reversed }
+    else parts next (word.splitOn "=")
+
+/-- Config checks multi-letter single-hyphen shorthands across the original argv
+    before nopt sees the option terminator. -/
+def parse (args : List String) : Except String Argv := do
+  if let some (key, _) := shorthands.find? (fun (s, _) => s.length > 1 && args.contains ("-" ++ s)) then
+    throw s!"-{key} is not a valid single-hyphen cli flag. Did you mean --{key}?"
+  let st ← args.foldlM step {}
+  return st.finish
+
+end Argv
+
+end Vnpm.CLI
