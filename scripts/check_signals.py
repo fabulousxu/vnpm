@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 
 from check_cli import Case, fixture, snapshot, worker_count
 from check_ls import files
@@ -39,11 +40,50 @@ def self_signals():
         yield script_case(cmd,"exit "+str(code)),code
 
 
-def relay(npm,binary,isolated_env,sig,code,cmd):
+def blocked_reader(proc,deadline):
+    # READY is written by the command *before* read. A signal during the
+    # transition can leave bash blocked in read with an unhandled trap.
+    # Require the actual script, on our pipe, sleeping in read(0).
+    pipe = os.fstat(proc.stdin.fileno())
+    group = Path("/proc")/str(proc.pid)/"task"
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise AssertionError(("exited before read",proc.pid,proc.returncode))
+        for children in group.glob("*/children"):
+            try:
+                pids = children.read_text().split()
+            except FileNotFoundError:
+                continue  # a helper thread finished while walking task/
+            for pid in pids:
+                child = Path("/proc")/pid
+                try:
+                    fd = (child/"fd/0").stat()
+                    if not os.path.samestat(pipe,fd):
+                        continue
+                    if "pipe_read" in (child/"wchan").read_text():
+                        return
+                except FileNotFoundError:
+                    continue
+        time.sleep(.001)
+    raise AssertionError(("script never blocked on fixture stdin",proc.pid))
+
+
+def relay(npm,binary,isolated_env,sig,code,cmd,*,direct=False):
     label = signal.Signals(sig).name[3:]
     # The shell announces readiness after installing its trap. Keep stdin
     # open until it has exited, so read blocks without races or polling.
     body = f"trap 'echo caught-{label} > caught; exit {code}' {label}; echo READY; read token; exit 81"
+    if direct:
+        # A second fixture retains immediate delivery after READY. The exec'd
+        # Python process exits from its handler even if pause has not started.
+        program = ("import os,signal\n"
+                   f"def end(*_):\n with open('caught','w') as f: f.write('caught-{label}\\n')\n"
+                   f" os._exit({code})\n"
+                   f"signal.signal(signal.SIG{label},end)\n"
+                   "os.write(1,b'READY\\n')\n"
+                   "signal.pause()\n"
+                   "os._exit(81)\n")
+        body = "exec /usr/bin/python3 -I -c " + shlex.quote(program)
     c = script_case(cmd,body)
     results = []
     with tempfile.TemporaryDirectory(dir=npm.parent) as td:
@@ -54,11 +94,14 @@ def relay(npm,binary,isolated_env,sig,code,cmd):
             with subprocess.Popen(guard([], [*prefix,*shlex.split(cmd)]),cwd=cwd,env=env,stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True) as proc:
                 try:
+                    deadline = time.monotonic()+20
                     if not select.select([proc.stdout],[],[],20)[0]:
                         raise AssertionError(("fixture did not become ready",cmd))
                     ready = proc.stdout.readline()
                     if ready!=b"READY\n":
                         raise AssertionError(("unexpected readiness",ready,cmd))
+                    if not direct:
+                        blocked_reader(proc,deadline)
                     proc.send_signal(sig)
                     proc.wait(timeout=20)
                     out,err = proc.communicate(timeout=20)
@@ -88,4 +131,5 @@ def check_signals(npm,binary,isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare,enumerate(local)))
         list(pool.map(lambda item: relay(npm,binary,isolated_env,*item),sent))
-    print(f"Foreground signals: {len(local)} child outcomes and {len(sent)} forwarded signals match.")
+        list(pool.map(lambda item: relay(npm,binary,isolated_env,*item,direct=True),sent))
+    print(f"Foreground signals: {len(local)} child outcomes and {len(sent)} blocked + {len(sent)} immediate signals match.")

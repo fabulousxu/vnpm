@@ -123,3 +123,9 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 
 - [pack 往返](../scripts/check_pack_cycle.py)中的临时 npm 运行 `pack ../build/s-p-1.0.0.tgz --pack-destination=../stage --ignore-scripts --json` 一次超过 40 秒。同组连续 4 轮 320 步随后全部通过。未定位超时原因。
 - [信号转发](../scripts/check_signals.py)的 `run test --silent` 一次在子进程报告 READY 后向 npm 父进程发送 SIGINT，原版退出 -2 且未写 caught，vnpm 正常转发、写入 caught 并退出 42。原版 run-script-pkg.js 在 spawn 返回后才安装父进程监听器，子脚本就绪不保证该步骤已完成。相同 SIGINT 场景复验 80 次均匹配。尚未确认竞争窗口是否为此次原因。
+
+### 前台信号与脚本就绪
+
+标签回归的隔离目录另一次在 20 秒等候期内未等到 vnpm 退出。维持原先测试，连续运行 30 轮 12 组信号用例，得到 351 次匹配、2 次原版收到 SIGTERM 后退出 -15、7 次 vnpm 超时。Linux 进程状态显示，超时时父进程在 waitid，子 shell 在管道的 read(0)。一次性独立诊断构建在转发后记录 kill 的返回值，1200 次短时诊断中 37 次超时，37 次均返回成功。这只能确认内核接受了信号，不能证明 shell 已处理。生产实现未加入诊断代码。
+
+[信号测试](../scripts/check_signals.py)保留 shell 程序、READY 检查、超时、信号、输出、返回状态和文件快照断言。在同一 20 秒就绪限时内额外要求子进程确实在测试管道的读取中阻塞，依赖 Linux /proc 的任务、文件描述符和 wchan 可见性。不满足条件报错。同时增加第二组 12 项，受控 Python 脚本安装退出处理器并发出 READY，父进程仍在收到 READY 后立即发信号。两组连续 30 轮共 720 次匹配。另保留全部 70 个子进程信号和退出码对照。
