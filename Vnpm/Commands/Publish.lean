@@ -5,6 +5,7 @@ import Vnpm.Runtime.PublishManifest
 import Vnpm.Runtime.Publication
 import Vnpm.Runtime.Attestation
 import Vnpm.Runtime.Identity
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.PublishCommand
 
@@ -106,7 +107,8 @@ def submit (c : Context) (cl : HttpClient.Client) (opts : Publish.Options) (pkg 
   let some doc ← Runtime.Attestation.certify c.pack.loaded cl opts release bytes doc | return none
   let some op := Publish.request c.stage (cfg.flag "dry-run") release doc | return none
   let ep : Endpoint := {base := opts.registry, path := op.path, id := release.spec.format}
-  let some res ← write cl ep op.change | return none
+  let allowOtp := !c.stage && Mfa.configured c.cfg ep.request.url
+  let some res ← write cl ep op.change (allowOtp := allowOtp) | return none
   if !c.stage then return none
   let obj ← take (HttpClient.jsonBody cfg res)
   if obj == .null then throw (commandError cfg "" "Cannot read properties of null (reading 'stageId')")

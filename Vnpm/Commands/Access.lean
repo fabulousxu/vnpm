@@ -2,6 +2,7 @@ import Vnpm.Registry.Access
 import Vnpm.Runtime.Identity
 import Vnpm.Runtime.PackageFacts
 import Vnpm.CLI.Run
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.AccessCommand
 

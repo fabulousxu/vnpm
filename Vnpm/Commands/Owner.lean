@@ -1,6 +1,7 @@
 import Vnpm.Registry.Owner
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Commands.View
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.OwnerCommand
 
@@ -31,7 +32,9 @@ private def update (cl : HttpClient.Client) (p : Package.Spec.Result) (u : Updat
     return false
   let ep := RegistryAPI.package cl p u.path
   let fail := fun err => commandError cfg "EOWNERMUTATE" ("Failed to update package: " ++ Json.quote (redact err))
-  match ← cl.submitDirect ep.base ep.request op with
+  let out ← try otpSubmit cl ep op catch err =>
+    if err.errorCode == "ECANCELED" then throw (fail "canceled") else throw err
+  match out with
   | .ok none => return false
   | .error err => throw (fail err.message)
   | .ok (some r) =>

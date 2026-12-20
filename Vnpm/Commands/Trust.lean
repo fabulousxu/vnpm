@@ -3,6 +3,7 @@ import Vnpm.Registry.Trust
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Runtime.PackageFile
 import Vnpm.Runtime.RegistryPrompt
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.TrustCommand
 
@@ -88,7 +89,7 @@ def confirm (cfg : Layers) : Run Bool := do
   match cfg.find "yes" with
   | some (.cli,.flag true) => return true
   | some (_,.flag _) => return false
-  | _ => return consent (← prompt "Do you want to proceed? (y/N) (n) ")
+  | _ => return consent (← prompt cfg "Do you want to proceed? (y/N) (n) ")
 
 def endpoint (loaded : Loaded) (name resource : String) (writing : Bool) : Run Endpoint := do
   let p ← spec loaded name
@@ -148,7 +149,8 @@ def execute (loaded : Loaded) (doc : CommandDoc) (raw : List String) : Run Resul
     if doc.name == "revoke" then revoke loaded name (text args.options "id")
     else
       let ep ← endpoint loaded name "trust" false
-      display cfg name (← direct (← start loaded "trust") ep.request)
+      let r ← otpRead (← start loaded "trust") ep.request true
+      display cfg name (← take (HttpClient.jsonBody cfg r))
   return {}
 
 def run (loaded : Loaded) (doc : CommandDoc) (raw : List String) : IO Result :=

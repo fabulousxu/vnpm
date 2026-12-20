@@ -1,6 +1,7 @@
 import Vnpm.Registry.Membership
 import Vnpm.Runtime.Identity
 import Vnpm.CLI.Run
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.MembershipCommand
 
@@ -10,7 +11,7 @@ open RegistryAPI (Endpoint emit log take write start value accountEndpoint)
 private abbrev Work := RegistryAPI.Run
 
 def listMembers (cl : HttpClient.Client) (ep : Endpoint) : Work Json := do
-  let res ← RegistryAPI.fetch cl ep
+  let res ← RegistryAPI.otpRead cl ep.request
   value cl.cfg (stream res.text)
 
 private def preview (cfg : Layers) : Work Unit :=

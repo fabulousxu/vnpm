@@ -1,6 +1,7 @@
 import Vnpm.Registry.Stage
 import Vnpm.Runtime.StageDownload
 import Vnpm.CLI.KeyValues
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.StageCommand
 

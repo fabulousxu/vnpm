@@ -2,6 +2,7 @@ import Vnpm.Registry.DistTag
 import Vnpm.Runtime.Oidc
 import Vnpm.Runtime.PackageFacts
 import Vnpm.CLI.SpecLog
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.DistTagCommand
 

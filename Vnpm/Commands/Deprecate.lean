@@ -1,5 +1,6 @@
 import Vnpm.Registry.Deprecate
 import Vnpm.Runtime.RegistryAPI
+import Vnpm.Runtime.Mfa
 
 namespace Vnpm.DeprecateCommand
 

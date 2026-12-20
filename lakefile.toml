@@ -19,12 +19,17 @@ name = "requestBody"
 path = "native/payload.c"
 text = true
 
+[[input_file]]
+name = "terminalInput"
+path = "native/terminal.c"
+text = true
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock", "requestBody"]
+moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput"]
 
 [[lean_exe]]
 name = "vnpm"
