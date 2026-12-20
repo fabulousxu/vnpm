@@ -1,3 +1,4 @@
+import Tests.Http
 import Tests.Cache
 import Tests.Integrity
 import Tests.Pick
@@ -113,6 +114,7 @@ def main : IO Unit := do
   Tests.Pick.run
   Tests.Integrity.run
   Tests.Cache.run
+  Tests.Http.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

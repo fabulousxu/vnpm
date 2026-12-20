@@ -129,6 +129,7 @@
 - [x] P5 cacache 索引、内容寻址与互读。
 - [x] P5 cache ls 和 cache npx ls/info。
 - [x] P5 cache clean、verify 和 npx rm。
+- [x] P5 GET 调度与 ping，记录离线差异。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -474,3 +475,9 @@
 
 - [缓存维护](Vnpm/Runtime/CacheVerify.lean)支持 `cache clean/clear/rm`、`cache npx rm` 和 `cache verify/check`。遍历时拒绝内容路径的符号链接，重算摘要，清理无引用和损坏内容，压缩仍活动的桶，清空临时目录并记录最后校验时间。[证明](Vnpm/Proofs/CacheVerify.lean)刻画保留及损坏条件和文件、字节、索引的计数守恒。
 - [58 个场景及一次连续校验](scripts/check_cache_verify.py)检查拒绝整库删除、强制删除、缩写、演练模式、共享内容、重复行、损坏和孤儿数据。原始动态值存于 `.lake/build/cache-raw/`，验证耗时、时间戳和删除行校验和后再比较。保留上游指定键清理会删除共享内容的行为，后续校验记录缺失。假设单写者、缓存目录上级可信、标准摘要与目录布局。尚未覆盖并发修改、硬链接权限保留和任意深度的畸形目录。
+
+### P5 GET 请求与连通性
+
+- [调度](Vnpm/Registry/Http.lean)按离线、优先使用缓存、优先联网和新鲜度选择响应。[证明](Vnpm/Proofs/Http.lean)涵盖计划和实际 `Client.get`，离线命中只返回缓存，未命中只返回 `ENOTCACHED`。证明传给 curl 的请求通过 URL 和请求头检查，拒绝含控制字符的值。系统 Node 提供版本和平台信息，[传输](Vnpm/Runtime/Http.lean)信任 `/usr/bin/curl` 及系统 TLS，禁用 curlrc 和继承环境，固定 HTTP(S) 与 HTTP/1.1，输入由管道传递，按状态重试。暂未覆盖完整代理、证书、重定向、凭据、流式处理、网络故障文案和高日志级别。
+- [ping](Vnpm/Commands/Ping.lean)对照[仅监听回环地址的注册表](scripts/mock_registry.py)，[91 个 CLI 场景](scripts/check_ping.py)包含重试、压缩、认证挑战、JSON 和通知。比较请求次数、方法、目标、按小写字段名解析的头、请求体、退出码、输出与文件树。`.lake/build/ping-raw/` 保留原始输出，校验耗时字段落在子进程运行区间内、两处耗时一致后再替换。
+- **已知兼容性差异**。此版 npm 在 `lib/utils/ping.js` 传入 `cache: false`，使 `ping --offline` 仍发 GET。vnpm 遵守 P5 离线承诺，拒绝发送并报告 `ENOTCACHED`。独立测试断言原版发送一次本机请求、vnpm 发送零次，未算入兼容数。

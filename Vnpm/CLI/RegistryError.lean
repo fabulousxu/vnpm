@@ -1,0 +1,85 @@
+import Vnpm.Registry.Http
+import Vnpm.CLI.ScriptLog
+import Vnpm.Package.Name
+import Vnpm.Package.Update
+
+namespace Vnpm.CLI.RegistryError
+
+open Config Registry.Http
+
+def notice (cfg : Layers) (response : Response) : String :=
+  if response.cached then "" else
+    ((response.headers.lookup "npm-notice").map (ScriptLog.line cfg "notice" "" ·)).getD ""
+
+def describe (cfg : Layers) (code summary : String) (detail := "") (label := "")
+    (rendered : Option String := none) : Result :=
+  let header := if code.isEmpty then "" else ScriptLog.line cfg "error" "code" code
+  let text := rendered.getD (summary ++ if detail.isEmpty then "" else "\n" ++ detail)
+  {exitCode := 1, stderr := header ++ ScriptLog.line cfg "error" label text ++ exitLog cfg,
+   stdout := if cfg.flag "json" then jsonError code summary detail else ""}
+
+def missing (cfg : Layers) (summary id : String) : Result := Id.run do
+  if id.isEmpty || id == "-" then return describe cfg "E404" summary "" "404"
+  let initial := s!"The requested resource '{id}' could not be found or you do not have permission to access it."
+  let name := (id.take 1).toString ++ ((id.drop 1).takeWhile (· != '@')).toString
+  let issues := Package.Name.errors name ++ Package.Name.warnings name
+  let mut extra := []
+  if !issues.isEmpty then
+    extra := ["This package name is not valid, because "] ++
+      (issues.zipIdx.map fun (msg, i) => s!" {i+1}. {msg}")
+  let rest := String.intercalate "\n" (extra ++ ["", "Note that you can also install from a",
+    "tarball, folder, http url, or git url."])
+  let detail := initial ++ "\n" ++ rest
+  return describe cfg "E404" summary detail "404" (some (summary ++ "\n\n " ++ detail))
+
+def challenge (cfg : Layers) (raw text fallback : String) : Result := Id.run do
+  let methods := (raw.splitOn ",").map (·.trimAscii.toString.toLower)
+  if methods.contains "ipaddress" then
+    return commandError cfg "EAUTHIP" "Login is not allowed from your IP address"
+  if methods.contains "otp" || (raw.isEmpty && text.contains "one-time pass") then
+    let summary := "This operation requires a one-time password from your authenticator."
+    let detail := "You can provide a one-time password by passing --otp=<code> to the command you ran.\n" ++
+      "If you already provided a one-time password then it is likely that you either typoed it, or it timed out. Please try again."
+    return describe cfg "EOTP" summary detail
+  let values := raw.splitToList (fun c => c == ',' || c.isWhitespace)
+  let login := "To correct this please try logging in again with:\n  npm login"
+  if values.contains "Bearer" then
+    return describe cfg "E401" "Unable to authenticate, your authentication token seems to be invalid." login
+  if values.contains "Basic" then
+    let detail := "If you were trying to login, change your password, create an authentication token or enable two-factor authentication " ++
+      "then that means you likely typed your password in incorrectly.\nPlease try again, or recover your password at:\n" ++
+      "  https://www.npmjs.com/forgot\n\nIf you were doing some other operation then your saved credentials are probably out of date.\n" ++ login
+    return describe cfg "E401" "Incorrect or missing password." detail
+  if raw.isEmpty then return commandError cfg "E401" fallback
+  return commandError cfg "E401" ("Unable to authenticate, need: " ++ raw)
+
+def explanation (res : Response) : String := Id.run do
+  let some body := res.json | return ""
+  match body with
+  | .obj _ | .arr _ =>
+    for k in ["error", "message"] do
+      if Package.Update.truthy (body.get k) then return " - " ++ Inspect.asString (body.get k)
+    return if body.render == "{}" then "" else " - " ++ body.render
+  | _ => return ""
+
+def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := Id.run do
+  let message := redact (r.reason ++ " - GET " ++ r.url ++ explanation r)
+  let full := toString r.status ++ " " ++ message
+  match r.status with
+  | 401 => return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full
+  | 403 =>
+    return describe cfg "E403" full ("In most cases, you or one of your dependencies are requesting a package version " ++
+      "that is forbidden by your security policy, or on a server you do not have access to.") "403"
+  | 404 => return missing cfg message id
+  | _ => return commandError cfg ("E" ++ toString r.status) full
+
+def check (cfg : Layers) (req : Request) (result : Outcome) : Except Result Response :=
+  match result with
+  | .error err => .error (commandError cfg err.code err.message)
+  | .ok r =>
+    if r.status < 400 then .ok r
+    else
+      let err := responseError cfg r req.packageId
+      .error {err with stderr := notice cfg r ++ err.stderr}
+
+end Vnpm.CLI.RegistryError
