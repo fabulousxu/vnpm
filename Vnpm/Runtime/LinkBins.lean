@@ -6,12 +6,12 @@ namespace Vnpm.Runtime.LinkBins
 open Graph Config Install.Link
 
 def withScope (tx : Transaction.Session) (t : Tree) (nodes : List Node) (roots : List String)
-    (run : GlobalLayout.Scope → IO α) : IO α := do
+    (run : GlobalLayout.Scope → IO α) (reject : α → Bool := fun _ => false) : IO α := do
   let paths := nodes.filterMap fun n => do
     guard (n.isLink && !(Package.bins n.pkg).isEmpty && Install.Materialize.writable n)
     guard (access t.opts.root n.realpath roots == .explicitRoot)
     return n.realpath
-  GlobalLayout.withSources ⟨tx,tx,{}⟩ run paths.eraseDups
+  GlobalLayout.withSources ⟨tx,tx,{}⟩ run reject paths.eraseDups
 
 /-- Resolve the source from the same first contender as the bin planner.
     Being inside a symlink installed by an earlier global link does not

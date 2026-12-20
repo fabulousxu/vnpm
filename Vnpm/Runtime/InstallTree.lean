@@ -115,40 +115,67 @@ def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List
     tx.retire n.location
   if Materialize.cleanStore s.ctx.cfg s.ctx.change then tx.retire "node_modules/.store"
 
-def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Error Unit := do
-  let cfg := s.ctx.cfg
-  let scripts := !(cfg.flag "ignore-scripts")
-  for task in todo do
-    let some node := task.edit.desired? | continue
-    if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then
-      throw ⟨"ENOTSUP", "vnpm does not yet execute dependency install hooks"⟩
-
 def writeTasks (s : Scheduled) (plan : Install.Diff.Plan) : Except Graph.Error (List Materialize.Task) := do
   let prune ← pruneTargets s s.tree
   let trash := prune.toArray.map (fun n => Install.Diff.Change.mk (.remove n) "")
   Materialize.tasks {plan with changes := plan.changes ++ trash}
 
-def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
+def rejected : Outcome → Bool
+  | .error _ => true
+  | .ok _ => false
+
+/-- Build only nodes that were actually unpacked or linked. Bin creation
+    is the barrier between prepare and install. A required failure rejects
+    every open session, including global bins and linked script edits. -/
+def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
+    (inventory : BundlePayload.Inventory) (queue : List Node) (staged : Staged)
+    (linkBins : List Node → IO Unit) : IO (Except Result (Locations × Option Tree)) := do
+  let cfg := s.ctx.cfg
+  let tree := inventory.tree
+  let active := queue.filter (!staged.failed.contains ·.location)
+  if cfg.flag "ignore-scripts" && !cfg.flag "bin-links" then return .ok (staged.failed,none)
+  let failed ← IO.mkRef staged.failed
+  let builder : BuildScripts.Builder := {
+    loaded := s.ctx.loaded, session := s.ctx.scripts, tree, failed, optional := true, linkBins }
+  let supplied := inventory.supplied.toList.filterMap (fun loc => (tree.node? loc).map (·.path))
+  let opts := s.ctx.access.build cfg supplied
+  let state := s.solution.state
+  let ancient := state.loaded && decide (Lockfile.numericVersion (state.originalVersion.getD .null) < 2)
+  let items ← BuildScripts.items tree active opts ancient
+  let refreshed := Lifecycle.Build.refresh tree items
+  if opts.ignore then
+    linkBins active
+    return .ok (staged.failed,refreshed)
+  if let some e ← BuildScripts.executeItems builder opts items then return .error e
+  let dropped ← failed.get
+  for n in Install.Retention.roots tree dropped do
+    if staged.failed.contains n.location then continue
+    Runtime.GlobalLayout.retire scope tree n
+    scope.packages.retire n.location
+  return .ok (dropped,refreshed)
+
+def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
   let cfg := s.ctx.cfg
   let todo ← match writeTasks s s.plan with
-    | .error e => return attach (← diagnostic s.ctx e) s.messages
+    | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
     | .ok todo => pure todo
-  if let .error e := preflight s todo then return attach (← diagnostic s.ctx e) s.messages
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
     Materialize.createsModules todo
+  let pending ← IO.mkRef s.messages
   try
     let build := todo.filterMap (·.edit.desired?)
-    if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then return attach conflict s.messages
-    return ← Transaction.withSession snap.root fun tx => do
+    if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then
+      return .error (attach conflict s.messages)
+    return ← Transaction.withSession snap.root (reject := rejected) fun tx => do
       let (staged,expanded) ← match ← (prepareTree s tx).run with
-        | .error e => return attach e s.messages
+        | .error e => return .error (attach e s.messages)
         | .ok data => pure data
       let inventory := expanded.inventory
       let tree := inventory.tree
       let s := {s with plan := expanded.plan}
       let physical := BundlePayload.actions inventory s.plan
       let todo ← match writeTasks s physical with
-        | .error e => return attach (← diagnostic s.ctx e) s.messages
+        | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
         | .ok todo => pure todo
       let build := todo.filterMap (·.edit.desired?)
       let queue := Install.Rebuild.expand tree build (cfg.flag "rebuild-bundle")
@@ -158,12 +185,11 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
                        solution.patches.byLocation := patches}
       let origin := fun (n : Node) =>
         (staged.packages[n.location]?.map (tx.root / ·.staged)).getD (System.FilePath.mk n.path)
-      if let some r ← Runtime.GlobalLayout.overlap cfg tree bins origin then return attach r s.messages
-      let job ← match publication s snap (BinLinks.normalize tree bins) modules with
-        | .error e => return attach (← diagnostic s.ctx e) s.messages
+      if let some r ← Runtime.GlobalLayout.overlap cfg tree bins origin then return .error (attach r s.messages)
+      let normalized := BinLinks.normalize tree bins
+      let job ← match publication s snap normalized modules with
+        | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
         | .ok job => pure job
-      let report ← finish {s with messages := s.messages ++ job.messages} job.tree
-      if report.exitCode != 0 then return report
       let env := s.ctx.loaded.ctx
       let roots := Install.GlobalLayout.directories ⟨env.cwd,env.home⟩ s.ctx.change.add
       let linking := s.ctx.cmd == "link" && !s.tree.opts.global
@@ -171,14 +197,30 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
         snap.check
         clean tx s.cleanup
         applyTasks {s with plan := physical} scope todo staged
-        if linking then LinkBins.build scope tree bins s.ctx.linkRoots
-        else Runtime.GlobalLayout.build scope tree bins
+        let linkBins := fun nodes =>
+          if linking then LinkBins.build scope tree nodes s.ctx.linkRoots
+          else Runtime.GlobalLayout.build scope tree nodes
+        Script.diagnostic s.messages
+        pending.set ""
+        let (failed,updated) ← match ← buildTree s scope inventory queue staged linkBins with
+          | .error err => return .error err
+          | .ok failed => pure failed
+        -- Optional failures shrink the visible tree and its hidden lock.
+        -- The project lock keeps the complete platform-independent graph.
+        let final := {s with plan.ignored := s.plan.ignored.union failed}
+        let job ← if failed.size == staged.failed.size && updated.isNone then pure job else do
+          let normalized := (updated.map (BinLinks.normalize · bins)).getD normalized
+          match publication final snap normalized modules with
+          | .error e => return .error (← diagnostic s.ctx e)
+          | .ok job => pure job
+        let outcome := finish {final with messages := job.messages} job.tree
+        if rejected outcome then return outcome
         BundlePlan.clean tx inventory
         tx.write job.writes
-        return report
+        return outcome
       if linking then
-        return ← LinkBins.withScope tx tree bins s.ctx.linkRoots publish
-      Runtime.GlobalLayout.withScope tx tree bins roots publish
-  catch error => return attach (commandError cfg "EINSTALL" error.toString) s.messages
+        return ← LinkBins.withScope tx tree bins s.ctx.linkRoots publish rejected
+      Runtime.GlobalLayout.withScope tx tree bins roots publish rejected
+  catch error => return .error (attach (commandError cfg "EINSTALL" error.toString) (← pending.get))
 
 end Vnpm.Runtime.Reify

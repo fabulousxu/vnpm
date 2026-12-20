@@ -35,9 +35,19 @@ structure Session where
   pending : IO.Ref String
   seen : IO.Ref (List String)
   base : IO.Ref (Option (Environment × Nat))
+  delayed : Option (IO.Ref (Option Nat)) := none
 
 def session (command : String) : IO Session := do
-  return ⟨command, ← IO.mkRef "", ← IO.mkRef [], ← IO.mkRef none⟩
+  return ⟨command, ← IO.mkRef "", ← IO.mkRef [], ← IO.mkRef none, none⟩
+
+/-- Let transaction handlers unwind before reproducing a fatal child signal. -/
+def withCleanup (state : Session) (work : Session → IO α) (reifying := false) : IO α := do
+  if state.delayed.isSome then return ← work state
+  let signal ← IO.mkRef none
+  try work {state with delayed := some signal}
+  finally
+    if let some number ← signal.get then
+      unless reifying && Lifecycle.Process.trapped number do Posix.propagate number
 
 private def announce (state : Session) (cfg : Layers) (line : String) : IO Unit := do
   unless ["verbose", "silly"].contains (cfg.string "loglevel") do
@@ -74,7 +84,7 @@ def shellName (cfg : Layers) :=
   if shell.isEmpty then "sh" else shell
 
 def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
-    (restart := false) : IO (Except Failure Unit) := do
+    (restart := false) (delayed : Option (IO.Ref (Option Nat)) := none) : IO (Except Failure Unit) := do
   let shell := shellName cfg
   -- The built-in restart delegates to this executable. Never depend on a
   -- system npm. The public lifecycle script and notice retain their spelling.
@@ -90,9 +100,11 @@ def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
   | .signaled number =>
     -- Node ignores SIGPIPE, so the CLI handles this rejection as an
     -- ordinary signal error. Fatal signals must survive to the caller.
-    if number != 13 then Posix.propagate number
-    let label := if number == 13 then "SIGPIPE" else "signal " ++ toString number
-    return .error (.signal inv.dir shell inv.command label)
+    if number != 13 then
+      match delayed with
+      | none => Posix.propagate number
+      | some pending => pending.set (some number)
+    return .error (.signal inv.dir shell inv.command (Lifecycle.Process.signalName number))
 
 /-- Lifecycle commands inherit the terminal. Flush notices before starting
     the process so child diagnostics and CLI messages retain their order. -/
@@ -111,7 +123,7 @@ def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
   let inv : Invocation := { dir, pkg, event, script, args, extra, bins }
   let env := inv.env loaded.ctx.appRoot env
   let env := if nodeGyp.isEmpty then env else env.set "npm_config_node_gyp" nodeGyp
-  let result ← spawn cfg inv env restart
+  let result ← spawn cfg inv env restart state.delayed
   -- input.end flushes pending JSON output at the end of the first
   -- foreground script (including a failed one) in install-test.
   standard (← state.pending.swap "")

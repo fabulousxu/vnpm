@@ -12,6 +12,8 @@ structure Settings where
   bins : Bool := true
   strict : Bool := false
   payload : List String := []
+  reviewOnly : Option Json.Fields := none
+  owners : List String := []
 
 def settings (cfg : Layers) (entries : Json.Fields) : Settings :=
   {entries, ignore := cfg.flag "ignore-scripts", bypass := cfg.flag "dangerously-allow-all-scripts"
@@ -56,8 +58,9 @@ def commands (x : Item) (links : Bool) : Json.Fields :=
     return (ev,body)
 
 def unreviewed (o : Settings) (links : Bool) (x : Item) : Bool :=
-  o.strict && !o.ignore && !o.bypass && !x.owner && !x.storeLink && !x.payload &&
-    !(commands x links).isEmpty && (AllowScripts.verdict x.identity o.entries).isNone
+  o.strict && !o.ignore && !o.bypass && !x.owner && !o.owners.contains x.target.realpath &&
+    !x.storeLink && !x.payload && !(commands x links).isEmpty &&
+    (AllowScripts.verdict x.identity (o.reviewOnly.getD o.entries)).isNone
 
 structure Hook where
   item : Item
@@ -90,6 +93,24 @@ def split (t : Tree) (items : List Item) : List Item × List Item :=
   let deps := deps.filter (fun x => t.opts.global || !targets.contains x.node.location)
   let cmp := fun (a b : Item) => Resolver.before t a.node b.node
   (deps.mergeSort cmp,links.mergeSort cmp)
+
+/-- Refresh only script metadata on existing nodes. In particular, reading
+    a package to discover a default install script cannot change the
+    resolver's source, path, version or incoming edges. -/
+def remember (n : Node) (scripts : Json) : Node :=
+  {n with pkg := n.pkg.set "scripts" scripts}
+
+def refresh (tree : Tree) (items : List Item) : Option Tree := Id.run do
+  let mut changed := false
+  let mut nodes := tree.nodes
+  for x in items do
+    let scripts := x.target.pkg.get "scripts"
+    for loc in [x.target.location,x.node.location] do
+      let some n := nodes[loc]? | continue
+      if n.pkg.get "scripts" == scripts then continue
+      changed := true
+      nodes := nodes.insert loc (remember n scripts)
+  return if changed then some {tree with nodes} else none
 
 def env (x : Item) (nodePath : String) : Environment := Id.run do
   let flag := fun (b : Bool) => if b then "1" else ""

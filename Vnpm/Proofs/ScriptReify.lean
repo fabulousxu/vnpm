@@ -1,0 +1,51 @@
+import Vnpm.Lifecycle.Reify
+import Vnpm.Proofs.Build
+import Vnpm.Proofs.Object
+
+namespace Vnpm.Lifecycle.Reify
+
+open Config Graph Build
+
+theorem root_iff {dry globalMode ignore changed : Bool} {pkg cmd : Json} {event : String} :
+    (event,cmd) ∈ root dry globalMode ignore changed pkg ↔
+    dry = false ∧ globalMode = false ∧ ignore = false ∧ changed = true ∧
+    event ∈ changes ∧ (pkg.get "scripts").get? event = some cmd ∧ Package.Update.truthy cmd := by
+  unfold root
+  split
+  · simp_all <;> grind
+  · simp [List.mem_filterMap,guard,Option.bind_eq_some_iff]
+    grind
+
+theorem denied (a : Access) (cfg : Layers) (payload : List String) (xs : List Item) (links : Bool)
+    (h : Hook) (normal : cfg.flag "dangerously-allow-all-scripts" = false)
+    (dep : h.item.node.workspace = false) (missing : AllowScripts.verdict h.item.identity a.grants.entries ≠ some true) :
+    h ∉ (batch (a.build cfg payload) xs links).hooks :=
+  refused normal dep missing
+
+theorem bundled {a : Access} {cfg : Layers} {payload : List String} {xs : List Item} {links : Bool}
+    {h : Hook} (normal : cfg.flag "dangerously-allow-all-scripts" = false) (part : h.item.payload = true) :
+    h ∉ (batch (a.build cfg payload) xs links).hooks := by
+  intro mem
+  have ok := (permitted mem).2.1
+  simp [runnable, allowed, Access.build, settings, normal, part] at ok
+
+theorem review_only (a : Access) (cfg : Layers) (payload : List String) (entries : Json.Fields)
+    (owners : List String) (xs : List Item) (links : Bool) :
+    batch ({a with review := some entries,owners}.build cfg payload) xs links =
+      batch (a.build cfg payload) xs links := by
+  rfl
+
+theorem inert_not_pending {a : Access} {cfg : Layers} {inert : Locations} {t : Tree}
+    {n : Node} {s : ScriptIdentity.Subject} (inactive : inert.contains n.location) :
+    Review.pending (a.options cfg inert) t n s = false := by
+  simp [Review.pending,Review.candidate,Access.options,inactive]
+
+theorem record_scripts (n : Node) (data : Json) :
+    (remember n data).pkg.get? "scripts" = some data :=
+  Json.get_set _ _ _
+
+theorem preserve_fields {key : String} (other : key ≠ "scripts") (n : Node) (data : Json) :
+    (remember n data).pkg.get? key = n.pkg.get? key :=
+  Json.get_set_other other _ _
+
+end Vnpm.Lifecycle.Reify

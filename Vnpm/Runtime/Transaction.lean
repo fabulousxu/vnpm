@@ -140,7 +140,7 @@ def Session.rollback (s : Session) : IO Unit := do
     recovery or isolation from concurrent directory substitutions. If a
     rollback fails, preserve all remaining backups for manual recovery. -/
 def withSession (root : FilePath) (f : Session → IO α)
-    (before : Action → IO Unit := fun _ => pure ()) : IO α := do
+    (before : Action → IO Unit := fun _ => pure ()) (reject : α → Bool := fun _ => false) : IO α := do
   requireRoot root
   let name := ".vnpm-" ++ (← uuid)
   let dir := root / name
@@ -156,6 +156,15 @@ def withSession (root : FilePath) (f : Session → IO α)
     catch recovery =>
       throw (IO.userError s!"{cause}\nRollback failed: {recovery}\nBackups retained in {dir}")
     throw cause
+  -- A structured command failure carries streams and status that must
+  -- survive rollback intact. Do not catch a failed rollback a second time.
+  if reject value then
+    try
+      s.rollback
+      IO.FS.removeDirAll dir
+    catch recovery =>
+      throw (IO.userError s!"Rollback failed: {recovery}\nBackups retained in {dir}")
+    return value
   try IO.FS.removeDirAll dir
   catch err => throw (IO.userError s!"Install committed, cleanup failed in {dir}: {err}")
   return value

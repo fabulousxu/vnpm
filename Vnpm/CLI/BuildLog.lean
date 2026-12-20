@@ -52,11 +52,10 @@ def rebuilt (cfg : Layers) (xs : List Entry) : Result :=
     Install.Command.warning cfg "rebuild" (blockedMessage xs ++ ". " ++ help)
   {Result.output "rebuilt dependencies successfully" with stderr}
 
-/-- Linux names used in command-failed diagnostics for piped children. -/
-def signalName (n : Nat) : String :=
-  (["","SIGHUP","SIGINT","SIGQUIT","SIGILL","SIGTRAP","SIGABRT","SIGBUS","SIGFPE","SIGKILL",
-    "SIGUSR1","SIGSEGV","SIGUSR2","SIGPIPE","SIGALRM","SIGTERM","SIGSTKFLT","SIGCHLD","SIGCONT",
-    "SIGSTOP","SIGTSTP","SIGTTIN","SIGTTOU","SIGURG","SIGXCPU","SIGXFSZ","SIGVTALRM","SIGPROF",
-    "SIGWINCH","SIGIO","SIGPWR","SIGSYS"][n]?).getD ("signal " ++ toString n)
+def terminated (cfg : Layers) (signal : String) : Result :=
+  let summary := "process terminated"
+  let out := if cfg.flag "json" then jsonError "" summary signal else ""
+  let err := logLines cfg "error" summary ++ ScriptLog.line cfg "error" "signal" signal ++ exitLog cfg
+  {exitCode := 1, stdout := out, stderr := err}
 
 end Vnpm.CLI.BuildLog

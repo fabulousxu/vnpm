@@ -69,16 +69,16 @@ structure Scope where
   links : Transaction.Session
   sources : Graph.Map Transaction.Session := {}
 
-def withSources (scope : Scope) (run : Scope → IO α) : List String → IO α
+def withSources (scope : Scope) (run : Scope → IO α) (reject : α → Bool) : List String → IO α
   | [] => run scope
   | path :: rest =>
-    Transaction.withSession path fun tx =>
-      withSources {scope with sources := scope.sources.insert path tx} run rest
+    Transaction.withSession path (reject := reject) fun tx =>
+      withSources {scope with sources := scope.sources.insert path tx} run reject rest
 
 /-- All roots have separate on-device staging directories. Keep the outer
     sessions active while the innermost operation publishes its results. -/
 def withScope (tx : Transaction.Session) (t : Tree) (nodes : List Node) (allowed : List String)
-    (run : Scope → IO α) : IO α := do
+    (run : Scope → IO α) (reject : α → Bool := fun _ => false) : IO α := do
   if !t.opts.global then return ← run ⟨tx,tx,{}⟩
   let base := Path.parent t.opts.root
   unless tx.root.toString == t.opts.root && t.opts.root == Path.absolute base "lib" do
@@ -89,8 +89,8 @@ def withScope (tx : Transaction.Session) (t : Tree) (nodes : List Node) (allowed
     unless external base t n allowed do
       throw (IO.userError ("Unauthorized global executable source: " ++ n.realpath))
     needed := needed.push n.realpath
-  Transaction.withSession base fun links =>
-    withSources ⟨tx,links,{}⟩ run needed.toList.eraseDups
+  Transaction.withSession base (reject := reject) fun links =>
+    withSources ⟨tx,links,{}⟩ run reject needed.toList.eraseDups
 
 def source (scope : Scope) (entry : Install.BinLinks.Entry) :
     IO (Transaction.Session × Install.BinLinks.Entry) := do

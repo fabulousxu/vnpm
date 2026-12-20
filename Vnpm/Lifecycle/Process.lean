@@ -22,4 +22,16 @@ def candidates (tool : String) (env : Config.Environment) : List String :=
   else ((env.lookup "PATH").getD "/usr/bin:/bin").splitOn ":" |>.map fun dir =>
     if dir.isEmpty then tool else dir ++ "/" ++ tool
 
+/-- Linux names used in command-failed diagnostics for piped children. -/
+def signalName (n : Nat) : String :=
+  (["","SIGHUP","SIGINT","SIGQUIT","SIGILL","SIGTRAP","SIGABRT","SIGBUS","SIGFPE","SIGKILL",
+    "SIGUSR1","SIGSEGV","SIGUSR2","SIGPIPE","SIGALRM","SIGTERM","SIGSTKFLT","SIGCHLD","SIGCONT",
+    "SIGSTOP","SIGTSTP","SIGTTIN","SIGTTOU","SIGURG","SIGXCPU","SIGXFSZ","SIGVTALRM","SIGPROF",
+    "SIGWINCH","SIGIO","SIGPWR","SIGSYS"][n]?).getD ("signal " ++ toString n)
+
+/-- Signals handled during the filesystem phase of Arborist reify on Linux.
+    The OS still reports an uncatchable kill as a signal. -/
+def trapped (number : Nat) : Bool :=
+  [1,2,3,5,6,12,14,15,16,24,25,26,29,30,31].contains number
+
 end Vnpm.Lifecycle.Process

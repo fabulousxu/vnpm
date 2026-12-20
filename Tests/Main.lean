@@ -80,6 +80,7 @@ import Tests.AllowScripts
 import Tests.Review
 import Tests.Build
 import Tests.RootLifecycle
+import Tests.ScriptReify
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -163,6 +164,7 @@ def main : IO Unit := do
   Tests.Review.run
   Tests.Build.run
   Tests.RootLifecycle.run
+  Tests.ScriptReify.run
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run

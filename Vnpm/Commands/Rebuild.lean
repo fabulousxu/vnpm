@@ -25,7 +25,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   let opts := Review.options cfg policy
   if let some e ← BuildScripts.preflight cfg tree opts then return e
   let session ← Script.session doc.path
-  let execute := fun linkBins => do
+  let execute := fun session linkBins => do
     let builder : BuildScripts.Builder := {loaded,session,tree,failed := ← IO.mkRef {},linkBins}
     BuildScripts.execute builder (Lifecycle.Build.settings cfg policy.entries) nodes
   try
@@ -34,10 +34,11 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
       if let some r ← Runtime.GlobalLayout.overlap cfg tree nodes (fun n => n.path) then return r
       let allowed := [loaded.ctx.cwd,loaded.paths.localPrefix] ++ Install.GlobalLayout.directories ctx args
       let root ← IO.FS.realPath tree.opts.root
-      Transaction.withSession root fun tx =>
-        Runtime.GlobalLayout.withScope tx tree nodes allowed fun scope =>
-          execute (Runtime.GlobalLayout.build scope tree)
-    else execute (fun _ => pure ())
+      Script.withCleanup session fun current =>
+        Transaction.withSession root fun tx =>
+          Runtime.GlobalLayout.withScope tx tree nodes allowed fun scope =>
+            execute current (Runtime.GlobalLayout.build scope tree)
+    else execute session (fun _ => pure ())
     if let some e := err then return e
   catch error => return commandError cfg "EINSTALL" error.toString
   return BuildLog.rebuilt cfg (← Review.collect tree opts)

@@ -5,40 +5,77 @@ namespace Vnpm.Runtime.Reify
 
 open CLI
 
-/-- Run one reification, including the snapshot taken before resolution.
-    A named npm link may require two separate commits of this kind. -/
-def execute (ctx : Context) : IO Result := do
+private def reify (ctx : Context) : IO Outcome := do
   let cfg := ctx.cfg
   if cfg.isGlobal then
-    if let .error e := Global.validate ctx.change then return commandError cfg e.code e.message
+    if let .error e := Global.validate ctx.change then return .error (commandError cfg e.code e.message)
     if !ctx.dry then
       try GlobalLayout.prepare ctx.config.graph.root
-      catch e => return commandError cfg "EINSTALL" e.toString
+      catch e => return .error (commandError cfg "EINSTALL" e.toString)
   let snapshot ← if ctx.dry then pure none else do
     match ← (Reify.capture ctx).toBaseIO with
-    | .error err => return commandError cfg "EINSTALL" err.toString
+    | .error err => return .error (commandError cfg "EINSTALL" err.toString)
     | .ok snap => pure (some snap)
-  match ← Reify.resolve ctx with
+  let p ← match ← Reify.resolve ctx with
+    | .error err => return .error err
+    | .ok p => pure p
+  let (p,snapshot) ← match ← RootScripts.afterCleanup p snapshot with
+    | .error err => return .error err
+    | .ok prepared => pure prepared
+  if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
+    return ← Script.withCleanup ctx.scripts (reifying := true) fun scripts =>
+      Linked.execute {p with ctx.scripts := scripts} snapshot
+  let s ← match ← Reify.schedule p with
+    | .error err => return .error err
+    | .ok s => pure s
+  if ctx.dry || cfg.flag "package-lock-only" then
+    let result ← match ← BundlePlan.complete s with
+      | .error err => return .error err
+      | .ok r => pure r
+    let s := {s with plan := result.plan}
+    match snapshot with
+    | none => return Reify.finish s result.inventory.tree
+    | some snap => return ← Reify.lockOnly s snap result.inventory.tree
+  match snapshot with
+  | none => return Reify.finish s p.tree
+  | some snap =>
+    Script.withCleanup ctx.scripts (reifying := true) fun scripts =>
+      Reify.installTree {s with ctx.scripts := scripts} snap
+
+def configure (ctx : Context) : IO (Except Result Context) := do
+  let regular := Lifecycle.Reify.regular ctx.cmd
+  if ctx.cmd == "link" || (!regular && !Lifecycle.Reify.strict ctx.cfg) then return .ok ctx
+  let policy ← match ← Review.configure ctx.loaded with
+    | .error e => return .error e
+    | .ok p => pure p
+  Script.diagnostic (Review.warnings ctx.cfg policy)
+  let access := if regular then Lifecycle.Reify.explicit ctx.cmd policy
+    else {ctx.access with review := some policy.entries}
+  return .ok {ctx with access}
+
+def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
+  let cfg := ctx.cfg
+  let some root := out.tree.node? "" | return none
+  let hooks := Lifecycle.Reify.root ctx.dry cfg.isGlobal (cfg.flag "ignore-scripts")
+    (!out.plan.changes.isEmpty) root.pkg
+  for (event,cmd) in hooks do
+    if let some e ← BuildScripts.invoke ctx.loaded ctx.scripts root event cmd then return some e
+  return none
+
+/-- A named npm link can require two separate reifications. Root hooks
+    observe the committed tree. A failure after commit does not undo it. -/
+def execute (ctx : Context) : IO Result := do
+  let ctx ← match ← configure ctx with
+    | .error e => return e
+    | .ok ctx => pure ctx
+  if let .error err ← RootScripts.run ctx .beforeResolve then return err
+  let outcome ← reify ctx
+  match outcome with
   | .error err => return err
-  | .ok p =>
-    let (p,snapshot) ← match ← RootScripts.afterCleanup p snapshot with
-      | .error err => return err
-      | .ok prepared => pure prepared
-    if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
-      return ← Linked.execute p snapshot
-    match ← Reify.schedule p with
-    | .error err => return err
-    | .ok s =>
-      if ctx.dry || cfg.flag "package-lock-only" then
-        let result ← match ← BundlePlan.complete s with
-          | .error err => return err
-          | .ok r => pure r
-        let s := {s with plan := result.plan}
-        match snapshot with
-        | none => return ← Reify.finish s result.inventory.tree
-        | some snap => return ← Reify.lockOnly s snap result.inventory.tree
-      match snapshot with
-      | none => Reify.finish s p.tree
-      | some snap => Reify.installTree s snap
+  | .ok done =>
+    Script.diagnostic done.messages
+    if let some e ← onChanges ctx done then return e
+    if let .error err ← RootScripts.run ctx .afterInstall then return err
+    report ctx {done with messages := ""}
 
 end Vnpm.Runtime.Reify

@@ -1,5 +1,7 @@
 import Vnpm.Install.Command
-import Vnpm.Runtime.Script
+import Vnpm.Runtime.BuildScripts
+import Vnpm.Lifecycle.Reify
+import Vnpm.CLI.InstallScriptsLog
 import Vnpm.Install.Output
 import Vnpm.Runtime.Manifests
 import Vnpm.Runtime.ExtensionHash
@@ -22,6 +24,7 @@ structure Context where
   start : Nat
   invalidRemoval : Option String := none
   linkRoots : List String := []
+  access : Lifecycle.Reify.Access := {}
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.cmd (ctx : Context) := ctx.doc.path
@@ -57,8 +60,8 @@ def context (loaded : Loaded) (doc : CommandDoc) (change : Requests.Change)
   let session ← Manifests.start client
   let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
   let settings := {s with save}
-  return .ok ⟨loaded, doc, change, config, settings, session, ← Script.session cmd,
-              Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
+  return .ok {loaded, doc, change, config, settings, session, scripts := ← Script.session cmd
+              dry := Install.Command.dry cfg cmd, start, invalidRemoval}
 
 def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Except Result Context) := do
   let start ← IO.monoMsNow
@@ -162,6 +165,10 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let messages := initial ++ notes cfg sol.notes ++
     Install.Diagnostics.engineWarnings cfg ctx.settings sol.result.engineWarnings ++ notes cfg sol.after ++
     patchNotices cfg sol.patches.dropped
+  if ctx.access.preflight then
+    let opts := ctx.access.options cfg sol.result.inert
+    if let some e ← BuildScripts.preflight cfg sol.result.tree opts then
+      return .error (attach e messages)
   let mut roots := []
   if let some t := locked then
     let ideal := sol.result.tree
@@ -221,15 +228,33 @@ def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
     tree ← Flags.calculate tree
   return tree
 
-def finish (s : Scheduled) (tree : Tree) : IO Result := do
+/-- Delay observable output until after metadata publication, dependency
+    events and project hooks. Keep the exact tree that was committed. -/
+structure Completed where
+  tree : Tree
+  plan : Install.Diff.Plan
+  summary : Install.Output.Summary
+  messages : String
+
+abbrev Outcome := Except Result Completed
+
+def finish (s : Scheduled) (tree : Tree) : Outcome := do
   let cfg := s.ctx.cfg
-  let tree ← match projected s tree with
-    | .error e => return attach (commandError cfg e.code e.message) s.messages
-    | .ok visible => pure visible
-  match Install.Output.summarize s.plan tree (cfg.flag "fund") with
-  | .error e => return attach (commandError cfg e.code e.message) s.messages
-  | .ok summary =>
-    let elapsed := (← IO.monoMsNow) - s.ctx.start
-    return {stdout := Install.Output.display cfg s.plan summary elapsed s.ctx.dry, stderr := s.messages}
+  let fail := fun (e : Graph.Error) => attach (commandError cfg e.code e.message) s.messages
+  let tree ← (projected s tree).mapError fail
+  let summary ← (Install.Output.summarize s.plan tree (cfg.flag "fund")).mapError fail
+  return ⟨tree,s.plan,summary,s.messages⟩
+
+def report (ctx : Context) (completed : Completed) : IO Result := do
+  if !ctx.access.report then return {stderr := completed.messages}
+  let cfg := ctx.cfg
+  let t := completed.tree
+  let members := String.join (t.all.map (InstallScriptsLog.workspace cfg))
+  let pending ← Review.collect t (ctx.access.options cfg)
+  let elapsed := (← IO.monoMsNow) - ctx.start
+  let stdout := if cfg.flag "json" && cfg.string "loglevel" != "silent" && !pending.isEmpty then
+      (completed.summary.json.set "unreviewedScripts" (.arr (pending.map InstallScriptsLog.entry))).render "  " ++ "\n"
+    else Install.Output.display cfg completed.plan completed.summary elapsed ctx.dry
+  return {stdout, stderr := completed.messages ++ members ++ InstallScriptsLog.message cfg pending}
 
 end Vnpm.Runtime.Reify

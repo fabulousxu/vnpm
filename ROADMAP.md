@@ -189,7 +189,8 @@
 - [x] P8 POSIX 退出信号与转发。
 - [x] P8 安装脚本来源与授权匹配、install-scripts、approve-scripts、deny-scripts。
 - [x] P7/P8 rebuild 的依赖与链接脚本、严格审核、前台和后台执行。
-- [ ] P7/P8 接入安装、更新、ci、链接存储等路径的依赖脚本与严格审核。
+- [x] P7/P8 常规安装、更新、ci、去重、清理、移除及全局安装的依赖脚本与严格审核。
+- [ ] P7/P8 linked 存储、npm link、目录归档、隐式工作区更新和 patch 的特殊授权与恢复。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
 - [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -873,7 +874,7 @@
 
 - [来源识别](Vnpm/Lifecycle/ScriptIdentity.lean)只使用已解析地址、入边和链接确定授权身份。注册表地址缺少版本时只从入边取名，精确版本批准不生效，拒绝继续生效。存储区链接须一致，普通链接可按本地来源匹配。[解析](Vnpm/Lifecycle/AllowScripts.lean)分别验证配置与清单，按优先级选择一份策略，保留三态判定和拒绝优先。参考基线只用布尔值授权，不接受 dist-tag 和普通范围。项目安装禁止从 CLI 和环境临时加白。
 - [审核](Vnpm/Lifecycle/Review.lean)和[磁盘读取](Vnpm/Runtime/Review.lean)区别锁文件标记、清单脚本与 binding.gyp，待审核列表不包含工作区、链接条目和捆绑包。单工作线程时按同层优先读取磁盘，隐藏锁直接保留清单次序。读取顺序仍受文件系统并发影响。合成提示只作报告。
-- [命令](Vnpm/Commands/InstallScripts.lean)处理 ls、approve、deny、prune 和两个独立别名，支持按名称和范围选择、全部待审核项、JSON、固定版本和拒绝已有冲突。[写入](Vnpm/Lifecycle/Approval.lean)清理过期的单版本批准。**缺少可固定版本时按原版退回全版本批准并警告。只有 prune 支持 dry-run 预览，approve 与 deny 传入该标志仍写入清单。** 当前阶段尚未接入实际安装钩子。
+- [命令](Vnpm/Commands/InstallScripts.lean)处理 ls、approve、deny、prune 和两个独立别名，支持按名称和范围选择、全部待审核项、JSON、固定版本和拒绝已有冲突。[写入](Vnpm/Lifecycle/Approval.lean)清理过期的单版本批准。**缺少可固定版本时按原版退回全版本批准并警告。只有 prune 支持 dry-run 预览，approve 与 deny 传入该标志仍写入清单。** 依赖脚本执行接入下方 P7/P8 阶段。
 - [身份与授权定理](Vnpm/Proofs/AllowScripts.lean)覆盖版本未知、别名、来源建议条件、拒绝优先、项目策略隔离。[审核证明](Vnpm/Proofs/Review.lean)约束待审项、保留与移除的充要条件，证明仍匹配活跃脚本的条目不被移除。[修改证明](Vnpm/Proofs/Approval.lean)验证写入拒绝、保留冲突和按名授权条件。证明不涵盖磁盘竞态和外部输入真实性。
 - [数据差分](scripts/check_allow_scripts.py)包含 354 组身份与策略、480 组来源优先级、1,440 组脚本枚举。[487 个 CLI 对照](scripts/check_script_commands.py)比较输出、退出码、清单字节和所有安装文件，含隐藏锁、嵌套版本、别名、Git、路径、捆绑、全局模式拒绝和错误。测试脚本带标记，审核命令不会执行它们。
 
@@ -890,3 +891,10 @@
 - [运行时](Vnpm/Runtime/RootScripts.lean)在安装成功后按 install、postinstall、prepublish、preprepare、prepare、postprepare 顺序重新读取当前清单。脚本产生的外部副作用无法回滚。**即便传入 --dry-run 或 --package-lock-only，原版和 vnpm 仍会执行项目根自动脚本。需要禁用时使用 --ignore-scripts。**
 - [install-test 与 install-ci-test](Vnpm/Commands/InstallTest.lean)仅将参数传给安装步骤。成功后显式调用 test，沿用外层命令名和已输出的通知。--ignore-scripts 跳过自动钩子，仍运行显式 test。缺少 test 时将 JSON 错误并入安装摘要，实际执行时在首个测试脚本结束后刷新摘要。
 - [7 条定理](Vnpm/Proofs/RootLifecycle.lean)约束禁用脚本、指定依赖、前后置条件、显式命令、默认 node-gyp 和非零状态中止测试。[319 个对照](scripts/check_root_lifecycle.py)检查命令行输出、退出与信号、清单、锁、模块目录和事件记录，含工作区、动态生成依赖和模拟 node-gyp。使用本机受控脚本，不涵盖任意脚本、并发修改或系统工具链。
+
+### P7/P8 安装过程中的脚本与审核
+
+- [安装入口](Vnpm/Runtime/ExecuteInstall.lean)先固定项目授权，再运行根前置脚本。install、ci、update 对理想树做严格预检，ci 在清理之前拒绝。实际安装接入 [Build 队列](Vnpm/Runtime/BuildScripts.lean)，分普通包与链接两轮，启动前对两轮重新检查磁盘脚本和 binding.gyp。工作区及允许的依赖可执行脚本。未审核、显式拒绝及捆绑子包默认不能执行。显式危险绕过不覆盖 ignore-scripts。
+- [事务](Vnpm/Runtime/InstallTree.lean)在必需脚本失败后回滚已记录的安装操作。可选失败按闭包清除，项目锁仍保留完整图，隐藏锁和输出反映实际状态。前台脚本信号区分安装文件阶段的捕获、普通退出和清理后转发。只保护 vnpm 管理的变更，无法回滚任意脚本的外部操作。脚本自行修改事务路径可能使恢复失败，此时保留备份并报错。
+- 树变化并成功写入后，本地非预览安装按顺序处理 predependencies、dependencies、postdependencies，再处理项目根的安装后事件，随后[报告](Vnpm/CLI/InstallScriptsLog.lean)工作区误放的授权和待审核脚本。已提交后的脚本失败保留安装结果。独立的审核策略只影响严格拒绝，不授予执行权限。
+- [7 条定理](Vnpm/Proofs/ScriptReify.lean)验证树变化事件准入、未授权与捆绑包禁入、单独审核对执行队列无影响、停用节点排除及更新脚本时其他字段保持。[差分](scripts/check_dependency_scripts.py)含 1,008 个离线和 180 个本机注册表对照，覆盖批准与拒绝、别名、来源、前后台、信号、全局、可选失败、捆绑包、生成的默认钩子和锁。另单独验证 7 个拒绝后的差异，原版留下 3 个空父目录或 4 个新建链接，vnpm 回滚这些变更。外部脚本只用测试自带的程序。linked 存储、目录打包准备步骤、link 和 patch 的专门行为继续跟踪。

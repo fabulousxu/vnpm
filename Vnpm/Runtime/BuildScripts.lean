@@ -27,7 +27,7 @@ def items (tree : Tree) (nodes : List Node) (o : Settings) (ancient := false) : 
   let mut items := []
   for node in nodes do
     let target := (tree.node? node.target).getD node
-    let target ← if o.ignore then pure target else hydrate target node.path ancient
+    let target ← if o.ignore && !o.bins then pure target else hydrate target node.path ancient
     items := item tree idx o node target :: items
   return items.reverse
 
@@ -39,24 +39,27 @@ def background (cfg : Layers) (inv : Invocation) (env : Environment) : IO (Optio
   let lines := output.filter (!·.isEmpty)
   return some <| match r.status with
     | .exited code => ScriptLog.failure cfg inv.dir shell inv.command code.toUInt32 lines
-    | .signaled n => ScriptLog.signalFailure cfg inv.dir shell inv.command (BuildLog.signalName n) lines
+    | .signaled n => ScriptLog.signalFailure cfg inv.dir shell inv.command (Lifecycle.Process.signalName n) lines
     | .failed 2 => ScriptLog.missing cfg inv.dir shell
     | .failed errno => commandError cfg "ESPAWN" s!"spawn {shell}: errno {errno}"
 
-def run (loaded : Loaded) (state : Script.Session) (h : Hook) : IO (Option Result) := do
+def invoke (loaded : Loaded) (state : Script.Session) (n : Node) (event : String) (cmd : Json)
+    (extra : Environment := []) : IO (Option Result) := do
   let cfg := loaded.config
-  let n := h.item.target
-  let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "")
   if cfg.flag "foreground-scripts" then
-    match ← Script.run loaded state n.path n.pkg h.event h.script [] extra with
+    match ← Script.run loaded state n.path n.pkg event cmd [] extra with
     | .ok _ => return none
     | .error e => return some e
-  let .str script := h.script | return some (commandError cfg "" "cmd.trim is not a function")
+  let .str script := cmd | return some (commandError cfg "" "cmd.trim is not a function")
   let base ← match ← Script.environment loaded state with
     | .ok env => pure env
     | .error e => return some e
-  let inv : Invocation := {dir := n.path,pkg := n.pkg,event := h.event,script,extra}
+  let inv : Invocation := {dir := n.path,pkg := n.pkg,event,script,extra}
   background cfg inv (inv.env loaded.ctx.appRoot base)
+
+def run (loaded : Loaded) (state : Script.Session) (h : Hook) : IO (Option Result) := do
+  let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "")
+  invoke loaded state h.item.target h.event h.script extra
 
 structure Builder where
   loaded : Loaded
@@ -69,6 +72,9 @@ structure Builder where
 def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) := do
   if error.isSome && b.optional then
     if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) h.item.node.location then
+      if let some signal := b.session.delayed then
+        if let some n ← signal.get then
+          return some (BuildLog.terminated b.loaded.config (Lifecycle.Process.signalName n))
       b.failed.set failed
       return none
   return error
@@ -86,7 +92,8 @@ def parallel (b : Builder) (hooks : List Hook) (limit : Nat) : IO (Option Result
       if first.isSome || jobs.length >= max 1 limit then break
       let h :: tail := waiting | break
       waiting := tail
-      if (← b.failed.get).contains h.item.target.location then continue
+      let failed ← b.failed.get
+      if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
       let task ← IO.asTask (prio := .dedicated) do
         return (h, ← run b.loaded b.session h)
       jobs := task :: jobs
@@ -108,7 +115,8 @@ def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
       if let some e ← parallel b wave (max 1 (cpus - 1)) then return some e
     else
       for h in wave do
-        if (← b.failed.get).contains h.item.target.location then continue
+        let failed ← b.failed.get
+        if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
         if let some err ← check b h (← run b.loaded b.session h) then return some err
   return none
 
@@ -119,13 +127,16 @@ def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
   if !bins.isEmpty then b.linkBins bins
   stages b plan.after
 
-def execute (b : Builder) (o : Settings) (nodes : List Node) (ancient := false) : IO (Option Result) := do
-  if o.ignore && !o.bins then return none
-  let (deps,links) := Build.split b.tree (← items b.tree nodes o ancient)
+def executeItems (b : Builder) (o : Settings) (xs : List Item) : IO (Option Result) := do
+  let (deps,links) := Build.split b.tree xs
   -- Both strict checks must complete before the first dependency hook.
   if let some e := BuildLog.late b.loaded.config o links true then return some e
   if let some e := BuildLog.late b.loaded.config o deps false then return some e
   if let some e ← perform b (batch o deps false) then return some e
   perform b (batch o links true)
+
+def execute (b : Builder) (o : Settings) (nodes : List Node) (ancient := false) : IO (Option Result) := do
+  if o.ignore && !o.bins then return none
+  executeItems b o (← items b.tree nodes o ancient)
 
 end Vnpm.Runtime.BuildScripts

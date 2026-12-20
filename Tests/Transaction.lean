@@ -60,6 +60,13 @@ def run : IO Unit := do
     check ((← root.readDir).size == 3) "unfinished commit"
   let size ← count.get
   check (size == 7) "unexpected operation count"
+  IO.FS.withTempDir fun temp => do
+    let root ← prepare temp
+    let result ← withSession root (reject := fun r => r.1 != 0) fun tx => do
+      performBatch tx
+      return (7, "script failure")
+    check (result == (7, "script failure")) "structured failure lost"
+    restored root
   for i in [:size + 1] do
     IO.FS.withTempDir fun temp => do
       let root ← prepare temp

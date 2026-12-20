@@ -79,8 +79,8 @@ def commit (loaded : Loaded) (doc : CommandDoc) (arg : String) : IO Result := Pa
     return {stderr := notice ++ warn reason}
   let messages := notice ++ if generated.manifestChanged then
     warn "changes to package.json are not included in patches and were ignored" else ""
-  let finished : Except Result Result ← liftM (finishCommit loaded doc path r generated.diff m).run
-  match finished with
-  | .ok result | .error result => return Reify.attach result messages
+  -- Reification can emit its own diagnostics and script output immediately.
+  liftM <| Script.diagnostic messages
+  finishCommit loaded doc path r generated.diff m
 
 end Vnpm.PatchCommand
