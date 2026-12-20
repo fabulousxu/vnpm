@@ -1,3 +1,4 @@
+import Vnpm.Data.Pattern
 import Vnpm.Data.Display
 import Tests.FetchProbe
 import Tests.CacheProbe
@@ -88,6 +89,11 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["patterns"] => pure fun s => Id.run do
+      let .ok (.arr [.str pat, .str text]) := Vnpm.Json.parse s | return .null
+      match Vnpm.Pattern.parse pat with
+      | .ok expr => return .bool (Vnpm.Pattern.test expr text)
+      | .error msg => return .str msg
     | ["displayBytes"] => pure fun s => Lean.toJson [Vnpm.Display.bytes (s.toNat?.getD 0),
         Vnpm.Display.bytes (s.toNat?.getD 0) false]
     | ["displayRelative"] => pure fun s => .str (Vnpm.Display.relative 1700000000000

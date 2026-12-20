@@ -1,3 +1,4 @@
+import Vnpm.Commands.Search
 import Vnpm.Commands.View
 import Vnpm.Commands.Ping
 import Vnpm.Commands.Cache
@@ -44,6 +45,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "cache" => CacheCommand.run loaded doc args
   | "ping" => Ping.run loaded
   | "view" => ViewCommand.run loaded args
+  | "search" => SearchCommand.run loaded args
   | "sbom" => SbomCommand.run loaded doc
   | "fund" => Fund.run loaded args
   | "ls" | "ll" => ListCommand.run loaded doc args

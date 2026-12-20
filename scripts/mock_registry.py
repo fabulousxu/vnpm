@@ -22,6 +22,10 @@ class Registry:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            # Flush short fixtures and their HTTP headers in one write. In
+            # npm's search pipeline a later body event can throw outside
+            # the promise that reports a malformed search hit.
+            wbufsize = 65536
 
             def log_message(self, *_):
                 pass

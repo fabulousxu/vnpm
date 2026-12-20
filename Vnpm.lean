@@ -68,3 +68,4 @@ import Vnpm.Proofs.Http
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View
+import Vnpm.Proofs.Search
