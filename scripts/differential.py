@@ -85,6 +85,7 @@ from check_token import check_token, token_data
 from check_profile import check_profile
 from check_two_factor import check_two_factor
 from check_qr import check_qr
+from check_audit_report import check_audit_report
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -374,6 +375,7 @@ def main():
         check_display(npm, env, BIN / "dataProbe")
         token_data(npm, env, BIN / "dataProbe")
         check_qr(npm, env, BIN / "dataProbe")
+        check_audit_report(npm, env, BIN / "dataProbe")
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
         check_registry_cases("view", list(view_cases()), npm, local_bin, isolated_env)
         check_patterns(npm, env, BIN / "dataProbe")

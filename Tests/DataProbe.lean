@@ -1,5 +1,6 @@
 import Tests.AllowScripts
 import Tests.Qr
+import Tests.AuditReport
 import Vnpm.Registry.TokenCreate
 import Tests.Review
 import Tests.Placement
@@ -240,6 +241,7 @@ def main (args : List String) : IO Unit := do
     | ["yarn"] => pure Tests.Yarn.probe
     | ["ci"] => pure Tests.Ci.probe
     | ["cidr"] => pure fun s => Lean.toJson (Vnpm.Cidr.parse s)
+    | ["auditReport"] => pure Tests.AuditReport.probe
     | ["qr"] => pure Tests.Qr.probe
     | ["tokenIds"] => pure fun s => Id.run do
       let .ok values := Vnpm.Json.parse s | return .null

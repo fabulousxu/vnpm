@@ -69,6 +69,7 @@ import Tests.Token
 import Tests.Profile
 import Tests.Qr
 import Tests.TwoFactor
+import Tests.AuditReport
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -301,6 +302,7 @@ def main : IO Unit := do
   Tests.Profile.run
   Tests.Qr.run
   Tests.TwoFactor.run
+  Tests.AuditReport.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
