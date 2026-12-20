@@ -59,7 +59,8 @@ def failure (expected : Option String) (actual : Integrity.Hash) (size : Nat)
   let some raw := expected | return ⟨cause.code, cause.message⟩
   let algorithm := actual.alg.label
   let observed := Integrity.render (cacheDigest.toList ++ [actual])
-  let message := s!"{raw} integrity checksum failed when using {algorithm}: wanted {raw} but got {observed}. ({size} bytes)"
+  let wanted := Integrity.render ((Integrity.parse raw).filter (·.alg == actual.alg))
+  let message := s!"{raw} integrity checksum failed when using {algorithm}: wanted {wanted} but got {observed}. ({size} bytes)"
   return ⟨cause.code, message⟩
 
 def indexIntegrity (stored measured : Integrity.Hash) :=

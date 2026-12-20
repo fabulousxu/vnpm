@@ -27,19 +27,30 @@ structure Staged where
   notes : String := ""
   failed : Locations := {}
 
-def prepareFiles (s : Scheduled) (tx : Transaction.Session) (todo : List Materialize.Task) :
-    ExceptT Result IO Staged := do
+def deprecated (cfg : Layers) (n : Node) : String :=
+  let message := n.pkg.get "deprecated"
+  let name := if n.packageName.isEmpty then n.name else n.packageName
+  if Package.Update.truthy message then
+    Install.Command.warning cfg "deprecated" (name ++ "@" ++ n.version ++ ": " ++ Inspect.asString message)
+  else ""
+
+def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged := do
   let mask ← Extract.processMask
   let mut state : Staged := {}
-  for task in todo do
-    let some node := task.edit.desired? | continue
-    if node.isLink then continue
+  -- Arborist starts fetches during depth-first descent. Publication uses
+  -- the separately validated task list in parent-before-child order.
+  for node in RegistrySource.queue s.tree s.plan do
+    let warning := deprecated s.ctx.cfg node
+    if node.isLink then
+      state := {state with notes := state.notes ++ warning}
+      continue
     match ← (Unpack.stage s tx node mask).run with
     | .ok data =>
-      state := {state with packages := state.packages.insert task.location data, notes := state.notes ++ data.notice}
+      state := {state with packages := state.packages.insert node.location data
+                           notes := state.notes ++ data.notice ++ warning}
     | .error e =>
       if e.code.isEmpty || e.code.startsWith "EPATCH" then throw (attach e.result state.notes)
-      let some failed := Install.Retention.dropOnError s.tree state.failed task.location |
+      let some failed := Install.Retention.dropOnError s.tree state.failed node.location |
         throw (attach e.result state.notes)
       state := {state with failed, notes := state.notes ++ e.notice}
   return state
@@ -100,7 +111,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
     Materialize.createsModules todo
   try
     return ← Transaction.withSession snap.root fun tx => do
-      let staged ← match ← (prepareFiles s tx todo).run with
+      let staged ← match ← (prepareFiles s tx).run with
         | .error e => return attach e s.messages
         | .ok data => pure data
       let build := todo.filterMap (·.edit.desired?)

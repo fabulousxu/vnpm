@@ -1,0 +1,66 @@
+import Vnpm.Install.RegistrySource
+import Vnpm.Runtime.SaveInstall
+
+namespace Vnpm.Runtime.InstallDownload
+
+open Config Graph CLI Package Registry Install HttpClient
+
+abbrev Run := ExceptT HttpClient.PackageError IO
+
+def fail (cfg : Layers) (code msg : String) : Run α :=
+  throw {code, message := msg, result := commandError cfg code msg}
+
+def effective (cfg : Layers) (raw : String) : Option Address.URL := do
+  let u ← Address.parse raw
+  let base ← Address.parse (cfg.string "registry")
+  return RegistrySource.replace u base (cfg.string "replace-registry-host" "npmjs")
+
+def check (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool) : Run Spec.Result := do
+  let cfg := s.ctx.cfg
+  let mut spec := spec
+  let mut blocked := SourcePolicy.check cfg spec direct
+  if let .remote raw := spec.source then
+    let some u := effective cfg raw | fail cfg "ERR_INVALID_URL" "Invalid URL"
+    let ctx : Spec.Context := ⟨s.tree.opts.root,s.tree.opts.home⟩
+    let .ok next := Spec.resolve ctx n.name u.format | fail cfg "ERR_INVALID_URL" "Invalid URL"
+    unless next.type == "remote" do fail cfg "ERR_INVALID_URL" "Invalid URL"
+    spec := next
+    let pick := fun name => HttpClient.registry cfg (Name.scope? name)
+    let approved := RegistrySource.authorized s.tree n pick u
+    blocked := RegistrySource.denial cfg u next approved direct
+  if let some d := blocked then
+    throw {code := d.code, message := d.summary, result := RegistryError.describe cfg d.code d.summary d.detail}
+  return spec
+
+/-- The effective URL was already rewritten and checked by Arborist. A
+    digest remembered from a no-store response stays local to the client. -/
+def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
+    (claim : Option String) : Run Vnpm.Archive.Tarball := do
+  let target : Download.Target := {
+    url, origin := spec.format, packageId := spec.format, label := "remote:" ++ n.name ++ "@" ++ url,
+    expected := if n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
+  ExceptT.mk (s.ctx.session.client.download target claim)
+
+/-- A lock can omit registry tarball addresses. Recover the manifest for the
+    exact version while retaining any checksum provided by the lock. -/
+def byVersion (s : Reify.Scheduled) (spec : Spec.Result) (claim : Option String) :
+    Run Vnpm.Archive.Tarball := do
+  let client := s.ctx.session.client
+  let cfg := client.cfg
+  let some (req, .version _) := spec.registryTarget? |
+    fail cfg "EINVALIDTREE" "Missing exact version for registry download"
+  let packet ← ExceptT.mk (client.manifest req)
+  let target ← match Download.registry cfg req packet.data with
+    | .error e => fail cfg e.code e.message
+    | .ok target => pure target
+  let old := Integrity.parse (claim.getD "")
+  let new := Integrity.parse (target.expected.getD "")
+  let combined ← match Integrity.combine old new with
+    | .error e => fail cfg e.code e.message
+    | .ok rows => pure rows
+  let expected := if combined.isEmpty then none else some (Integrity.render combined)
+  let independent := claim.toList ++ target.expected.toList
+  let tar ← ExceptT.mk (client.download {target with expected} none independent)
+  return {tar with notice := packet.notice ++ tar.notice}
+
+end Vnpm.Runtime.InstallDownload

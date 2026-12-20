@@ -1,6 +1,7 @@
 import Vnpm.Runtime.Extract
 import Vnpm.Runtime.SaveInstall
 import Vnpm.Runtime.Diff
+import Vnpm.Runtime.InstallDownload
 
 namespace Vnpm.Runtime.Unpack
 
@@ -51,16 +52,15 @@ def directory (s : Reify.Scheduled) (path : String) (claim : Option String) : Ru
   let _ ← DiskCache.put client.cachePath ("pacote:tarball:" ++ origin) bytes
   return ⟨payload,path,origin,notice⟩
 
-def fetchLocal (s : Reify.Scheduled) (spec : Spec.Result) (direct : Bool)
+def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
     (claim : Option String) : Run Tarball := do
   let client := s.ctx.session.client
   let cfg := client.cfg
-  if let some denial := SourcePolicy.check cfg spec direct then
-    fatal (RegistryError.describe cfg denial.code denial.summary denial.detail)
+  let spec ← InstallDownload.check s n spec direct
   if let some digest := claim then
     if (Integrity.parse digest).isEmpty then
       fatal (commandError cfg Integrity.invalid.code Integrity.invalid.message)
-    if !cfg.flag "prefer-online" then
+    if !cfg.flag "prefer-online" && !n.resolved.isEmpty then
       if let .ok bytes ← DiskCache.read client.cachePath digest then
         return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
   match spec.source with
@@ -72,7 +72,9 @@ def fetchLocal (s : Reify.Scheduled) (spec : Spec.Result) (direct : Bool)
   | .git _ =>
     if claim.isSome then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
     ExceptT.mk (client.gitTarball spec s.ctx.loaded.ctx.nodeExe {globalIgnore := ← DiffSource.globalIgnore cfg} direct)
-  | _ => fatal (commandError cfg "ENOTSUP" "vnpm does not yet extract remote tarballs")
+  | .remote url => InstallDownload.remote s n spec url claim
+  | .registry (.version _) => InstallDownload.byVersion s spec claim
+  | _ => fatal (commandError cfg "EINVALIDTREE" "Unrecognized package location")
 
 structure Unpacked where
   staged : String
@@ -83,11 +85,13 @@ def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
     (processMask : Nat) : Run Unpacked := do
   let cfg := s.ctx.cfg
   let ctx : Spec.Context := ⟨s.tree.opts.root, s.tree.opts.home⟩
-  let spec ← match Spec.resolve ctx n.name n.resolved with
+  let name := if n.resolved.isEmpty && !n.packageName.isEmpty then n.packageName else n.name
+  let raw := if n.resolved.isEmpty then n.version else n.resolved
+  let spec ← match Spec.resolve ctx name raw with
     | .error e => fatal (commandError cfg e.code e.message)
     | .ok spec => pure spec
   let claim ← required s n
-  let tar ← fetchLocal s spec (rootEdge s.tree n) claim
+  let tar ← fetch s n spec (rootEdge s.tree n) claim
   let source ← checked cfg claim tar.payload
   let mask := (cfg.string "umask").toNat?.getD 0
   let data ← match ← Extract.decode source mask processMask (spec.type == "file") with

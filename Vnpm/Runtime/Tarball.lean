@@ -101,7 +101,8 @@ def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument :=
 
 open Registry
 
-def Client.downloadWithCache (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
+def Client.downloadWithCache (cl : Client) (target : Download.Target) (localIntegrity : Option String := none)
+    (independent : List String := []) :
     IO (Except PackageError (Tarball × Bool)) := do
   let cfg := cl.cfg
   let req := target.request
@@ -134,9 +135,21 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
       let err := Download.failure target.expected actual r.body.size cause
       return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
     | .ok payload =>
+      -- When a lock and a newly recovered manifest provide distinct
+      -- claims, checking only the strongest algorithm of the union could
+      -- lose the lock's constraint. Check each before storing any bytes.
+      let mut delivered := payload
+      for claim in independent.reverse do
+        if Integrity.matchesDigest (Integrity.parse claim) actual then
+          delivered := payload
+          continue
+        match ← verify claim r.body with
+        | .ok verified => delivered := .checked verified
+        | .error e => return .error (tarError (commandError cfg e.code e.message) notice e.code e.message)
       let saved ← cl.save req r cacheAlgorithm
       notice := notice ++ RegistryError.notice cfg (← cl.forDisplay saved)
       if target.cacheTarball then
+        cl.prepareArchive
         let stored ← DiskCache.store cl.cachePath payload.data
         let entry : Cache.Entry := {
           key := "pacote:tarball:" ++ target.origin
@@ -144,12 +157,13 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
           time := ← DiskCache.clock, size := some payload.data.size}
         DiskCache.insert cl.cachePath entry
       let cache := saved.cached || (saved.headers.lookup "x-local-cache").isSome
-      return .ok (⟨payload, req.url, target.origin, notice⟩, cache)
+      return .ok (⟨delivered, req.url, target.origin, notice⟩, cache)
   return .error (tarError (commandError cfg "EINTEGRITY" "No valid tarball") notice)
 
-def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
+def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none)
+    (independent : List String := []) :
     IO (Except PackageError Tarball) := do
-  return (← cl.downloadWithCache target localIntegrity).map Prod.fst
+  return (← cl.downloadWithCache target localIntegrity independent).map Prod.fst
 
 def Client.remoteTarball (cl : Client) (spec : Package.Spec.Result) (raw : String) :
     IO (Except PackageError Tarball) := do
