@@ -46,3 +46,5 @@ import Vnpm.Proofs.Validity
 import Vnpm.Proofs.Tree
 import Vnpm.Proofs.Flags
 import Vnpm.Proofs.Overrides
+import Vnpm.Proofs.Virtual
+import Vnpm.Runtime.Virtual

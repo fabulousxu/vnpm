@@ -1,3 +1,4 @@
+import Vnpm.Graph.Virtual
 import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
@@ -93,5 +94,25 @@ def run : IO Unit := do
   unless closed.size == 2 && closed.contains child && closed.contains sub do
     throw (IO.userError "visited closure includes wrong shadowed target")
   IO.println "Direct overrides and finite graph reachability passed."
+
+  -- workspaces/arborist/test/arborist/load-virtual.js: require a real target,
+  -- reload the target version and invalidate stale flags after a manifest change.
+  let opts : Graph.Options := {root := "/p", home := "/home"}
+  let badLink := Json.obj [("node_modules/x",
+    .obj [("link", .bool true), ("resolved", .str "lib")])]
+  let .error missing := Virtual.records opts (.obj []) badLink {} |
+    throw (IO.userError "accepted missing link target")
+  unless missing.code == "EMISSINGTARGET" do throw (IO.userError "missing link error code")
+  let packages := badLink.set "lib" (.obj [("version", .str "1.0.0")])
+  let raw := Json.obj [("lockfileVersion", .num 3), ("packages", packages)]
+  let .ok state := Vnpm.Lockfile.load {} (Vnpm.Lockfile.parse raw.render) |
+    throw (IO.userError "virtual fixture")
+  let locals := Std.HashMap.ofList [("lib", Json.obj [("version", .str "2.0.0")])]
+  let .ok virtual := Virtual.build opts state (.obj [("devDependencies", req "x")]) locals |
+    throw (IO.userError "virtual graph")
+  let some linkedNode := virtual.node? "node_modules/x" | throw (IO.userError "missing link")
+  unless linkedNode.version == "2.0.0" && linkedNode.pkgid == "x@npm:lib@1.0.0" &&
+      (virtual.flagsAt "lib").dev do throw (IO.userError "link identity or stale dev flag")
+  IO.println "Virtual lock prerequisites, live link targets and flag invalidation passed."
 
 end Tests.Graph

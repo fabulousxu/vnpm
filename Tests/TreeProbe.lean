@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Virtual
 import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
@@ -9,7 +10,7 @@ open Vnpm Vnpm.Graph
 
 def error (e : Graph.Error) : Lean.Json := Lean.toJson [e.code, e.message]
 
-def render (tree : Tree) (withFlags := false) : Lean.Json :=
+def render (tree : Tree) (withFlags := false) (includePackage := false) : Lean.Json :=
   Lean.toJson <| tree.all.map fun n =>
     let outgoing := (tree.edgesOut n.location).map fun e =>
       Lean.Json.arr #[.str e.name, .str e.kind.label, .str e.spec, .str e.rawSpec, Lean.toJson e.accept,
@@ -19,7 +20,7 @@ def render (tree : Tree) (withFlags := false) : Lean.Json :=
     let flags := if withFlags then [f.extraneous, f.dev, f.optional, f.devOptional, f.peer] else []
     Lean.Json.arr #[.str n.location, .str n.name, .str n.packageName, .str n.version, .str n.pkgid,
       Lean.toJson n.parent, Lean.toJson n.fsParent, .str n.target, .str n.resolved, .str n.integrity,
-      .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags]
+      .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags, if includePackage then .str n.pkg.render else .null]
 
 def assemble (d : Json) : Except Graph.Error Tree := do
   let opts : Graph.Options := {
@@ -53,5 +54,20 @@ def overridden (text : String) : Lean.Json := Id.run do
   match (assemble d).bind Overrides.applyRoot with
   | .error e => return error e
   | .ok tree => return render tree
+
+end Tests.TreeProbe
+
+namespace Tests.TreeProbe
+
+open Vnpm Vnpm.Graph
+
+def virtual (text : String) : IO Lean.Json := do
+  let .ok d := Json.parse text | throw (IO.userError "invalid graph request")
+  let opts : Graph.Options := {
+    root := d.text "path", home := ← Std.Internal.UV.System.osHomedir
+    legacyPeerDeps := GraphProbe.flag d "legacy", installLinks := GraphProbe.flag d "install" }
+  match ← Vnpm.Runtime.loadVirtual opts with
+  | .error e => return error e
+  | .ok tree => return render tree true true
 
 end Tests.TreeProbe

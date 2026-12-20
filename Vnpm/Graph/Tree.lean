@@ -27,6 +27,7 @@ structure Node where
   realpath : String
   pkg : Json
   link : Option String := none
+  linkVersion : Option String := none
   resolved : String := ""
   integrity : String := ""
   inStore : Bool := false
@@ -46,7 +47,7 @@ def isLink (n : Node) := n.link.isSome
 def target (n : Node) := n.link.getD n.location
 def isTop (n : Node) := n.parent.isNone || n.globalTop
 def resolveParent (n : Node) := n.parent <|> n.fsParent
-def version (n : Node) := n.pkg.text "version"
+def version (n : Node) := n.linkVersion.getD (n.pkg.text "version")
 def packageName (n : Node) := n.pkg.text "name"
 
 def pkgid (n : Node) : String :=
@@ -54,7 +55,7 @@ def pkgid (n : Node) : String :=
   let alias := if !n.isRoot && !n.packageName.isEmpty && n.name != n.packageName then
       "npm:" ++ n.packageName ++ "@"
     else ""
-  display ++ "@" ++ alias ++ n.version
+  display ++ "@" ++ alias ++ n.pkg.text "version"
 
 def candidate (n : Node) : Candidate :=
   { name := n.name, version := n.version, realpath := n.realpath, resolved := n.resolved
@@ -125,8 +126,13 @@ def build (opts : Options) (records : List Node) (locked : Json := .null) : Exce
     if let some slot := slots[("", name.toLower)]? then
       if let some child := nodes[slot]? then
         if name.toLower == child.packageName.toLower then
-          members := (members.insert slot).insert child.target
-  nodes := nodes.map fun loc n => { n with workspace := !n.isRoot && members.contains loc }
+          members := members.insert slot
+        if let some dest := nodes[child.target]? then
+          if name.toLower == dest.packageName.toLower then members := members.insert child.target
+  let targets := nodes
+  nodes := nodes.map fun loc n =>
+    let linkVersion := n.link.bind fun target => targets[target]?.map Node.version
+    { n with workspace := !n.isRoot && members.contains loc, linkVersion }
   return { opts, nodes, slots, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
 
 def candidates (idx : Index) (src : Node) (d : Dependency) :=
