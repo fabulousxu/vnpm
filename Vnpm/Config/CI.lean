@@ -1,0 +1,48 @@
+import Vnpm.Config.Input
+import Vnpm.Config.Url
+import Vnpm.Config.Vendors
+
+namespace Vnpm.Config.CI
+
+def enabled (env : Environment) := env.lookup "CI" != some "false"
+
+def present (env : Environment) (key : String) :=
+  (env.lookup key).any (!·.isEmpty)
+
+def matchesEnv (env : Environment) : Predicate → Bool
+  | .present key => present env key
+  | .every keys => keys.all (present env)
+  | .either keys => keys.any (present env)
+  | .equals key value => env.lookup key == some value
+  | .includes key text => (env.lookup key).any (·.contains text)
+
+def github (env : Environment) := enabled env && present env "GITHUB_ACTIONS"
+def gitlab (env : Environment) := enabled env && present env "GITLAB_CI"
+def circle (env : Environment) := enabled env && present env "CIRCLECI"
+
+/-- ci-info keeps the name of the last matching vendor. Individual provider
+    flags remain available even when more than one match succeeds. -/
+def vendor (env : Environment) : Option String :=
+  if enabled env then (vendors.reverse.find? fun v => matchesEnv env v.2).map Prod.fst else none
+
+def server (raw runner : String) : String := Id.run do
+  let some url := url? raw | return ""
+  let _ :: body :: _ := url.splitOn "://" | return ""
+  let authority := (body.takeWhile fun (c : Char) => !"/?#".contains c).toString
+  let host := (((authority.splitOn "@").getLast?.getD "").splitOn ":").headD "" |>.toLower
+  if host.isEmpty then return ""
+  if host == "github.com" then
+    return match runner.trimAscii.toString with
+    | "github-hosted" => "dotcom-hosted"
+    | "self-hosted" => "dotcom-selfhosted"
+    | _ => "dotcom"
+  if host == "ghe.com" || host.endsWith ".ghe.com" then return "ghecom"
+  return "ghes"
+
+def agent (env : Environment) : String := Id.run do
+  let some name := vendor env | return ""
+  let sub := if github env then server ((env.lookup "GITHUB_SERVER_URL").getD "")
+      ((env.lookup "RUNNER_ENVIRONMENT").getD "") else ""
+  return "ci/" ++ name ++ if sub.isEmpty then "" else "/" ++ sub
+
+end Vnpm.Config.CI

@@ -117,3 +117,26 @@ def check_ci_info(npm,env,binary):
       process.env = original
       console.log(JSON.stringify(answers))
     """)
+    combos = [{"GITHUB_ACTIONS":"1","GITHUB_SERVER_URL":server,"RUNNER_ENVIRONMENT":runner}
+              for server in ("","  ","bad","https://github.com"," https://GitHub.com/ ",
+                             "http://github.com:80/en","https://ghe.com","https://company.ghe.com",
+                             "https://xghe.com","https://enterprise.invalid")
+              for runner in ("","other"," github-hosted ","self-hosted")]
+    combos += [{"GITHUB_ACTIONS":"true","GITLAB_CI":"true","GITHUB_SERVER_URL":"https://github.com"},
+               {"GITLAB_CI":"true","CIRCLECI":"yes","CI":"woodpecker"}]
+    check_values(npm,env,binary,"ciAgent",inputs+[json.dumps(s) for s in combos],r"""
+      const original = process.env
+      const ci = require.resolve("ci-info")
+      const defs = require.resolve("./workspaces/config/lib/definitions/definitions.js")
+      const answers = inputs.map(input => {
+        process.env = JSON.parse(input)
+        delete require.cache[ci]
+        delete require.cache[defs]
+        const info = require(ci)
+        const opts = {}
+        require(defs)["user-agent"].flatten("user-agent",{"user-agent":"{ci}"},opts)
+        return [opts.userAgent, !!info.GITHUB_ACTIONS, !!info.GITLAB, !!info.CIRCLE]
+      })
+      process.env = original
+      console.log(JSON.stringify(answers))
+    """)

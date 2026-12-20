@@ -194,6 +194,7 @@ def main (args : List String) : IO Unit := do
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
     | ["ciInfo"] => pure Tests.Interaction.probe
+    | ["ciAgent"] => pure Tests.Interaction.agentProbe
     | ["execCommand"] => pure Tests.ExecCommand.probe
     | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)

@@ -1,3 +1,4 @@
+import Vnpm.Config.CI
 import Vnpm.Runtime.Posix
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Node
@@ -66,6 +67,7 @@ def environment (loaded : Loaded) (state : Session) : IO (Except Result Environm
   let npmBin := if path.fileName == some "vnpx" then
     (path.parent.getD "." / "vnpm").toString else path.toString
   let env := commandEnv loaded.ctx loaded.exportConfig cfg loaded.paths npmBin state.command platform
+    (CI.agent loaded.ctx.env)
   state.base.set (some (env,facts.parallelism))
   return .ok env
 

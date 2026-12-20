@@ -208,6 +208,7 @@
 - [x] P9 注册表写请求、预演、来源限制和重定向。
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
 - [x] P9 dist-tag、工作区列表及标签更新。
+- [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [ ] P9 CI 令牌交换、publish、unpublish 与 stage。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -1022,3 +1023,8 @@
 - [dist-tag](Vnpm/Commands/DistTag.lean)支持列表、添加、移除及别名。区分当前项目和工作区的点号参数，逐成员打印，记录失败并继续。按 UTF-16 排序完整行，清除 _etag，复现列表异常时的[包规格诊断](Vnpm/CLI/SpecLog.lean)，敏感 URL 做脱敏。
 - [标签操作](Vnpm/Registry/DistTag.lean)和[9 条定理](Vnpm/Proofs/DistTag.lean)涵盖工作区条件、标签集合、行排列、拒绝 SemVer 范围、相同值免写、缺失拒删、PUT 字节、DELETE 和路径检查。预演继续使用 P9 不发送定理。
 - [748 个回环场景](scripts/check_dist_tag.py)核对请求、错误、作用域和工作区。另验证 9 个差异。6 个预演中上游仍会写，vnpm 仅 GET 并按日志级别提示。3 个空、点或双点标签会被 URL 解析为集合或父路径，vnpm 以 EINVALIDTAGNAME 拒绝写入。CI 令牌交换单独处理。
+
+### P8 / P9 CI 身份标识
+
+- 从固定副本的 ci-info [生成](scripts/ci_data.py)有序的 53 项[平台表](Vnpm/Config/Vendors.lean)，保留[许可证](docs/ci-info-LICENSE)。[平台选择](Vnpm/Config/CI.lean)按最后一个满足条件的平台生成 HTTP 和生命周期的 user-agent，并保留独立的 Actions、GitLab 和 CircleCI 标志。显式 CI=false 禁用全部识别。[4 条定理](Vnpm/Proofs/CI.lean)检查退出、匹配依据、优先顺序和无匹配。
+- [506 组 CI 布尔值和 548 组标识及平台标志](scripts/check_exec_tty.py)对照 ci-info 与上游配置 flatten。覆盖 GitHub 托管、自管、企业和无效服务器。新增[27 个受控脚本场景](scripts/check_run.py)核对实际子进程环境。

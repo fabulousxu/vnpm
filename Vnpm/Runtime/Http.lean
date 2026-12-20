@@ -1,3 +1,4 @@
+import Vnpm.Config.CI
 import Vnpm.Registry.Proxy
 import Vnpm.Registry.Submit
 import Vnpm.Runtime.Payload
@@ -40,7 +41,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     | .error msg => return .error ⟨"", msg⟩
     | .ok info => pure info
   let platform : Lifecycle.Platform := ⟨facts.versions.text "node", facts.platform, facts.arch⟩
-  let headers := [("user-agent", Lifecycle.userAgent cfg platform),
+  let headers := [("user-agent", Lifecycle.userAgent cfg platform (CI.agent loaded.ctx.env)),
     ("npm-auth-type", if (cfg.string "otp").isEmpty then cfg.string "auth-type" else "legacy"), ("npm-scope", cfg.string "scope"),
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]

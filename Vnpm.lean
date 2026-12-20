@@ -109,6 +109,7 @@ import Vnpm.Proofs.Npx
 import Vnpm.Proofs.ExecCommand
 import Vnpm.Proofs.ExecCache
 import Vnpm.Proofs.Interaction
+import Vnpm.Proofs.CI
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.ExternalInit

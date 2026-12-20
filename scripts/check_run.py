@@ -128,7 +128,19 @@ def restarts():
         yield Case("restart "+flags, files={**project(app(scripts)),path:wrapper}, executable=(path,))
 
 
+def ci_environment():
+    data = project(app({"ci-agent":'printf "<%s>\\n" "$npm_config_user_agent"'}))
+    for env in [{"GITHUB_ACTIONS":"1","GITHUB_SERVER_URL":"https://github.com",
+                 "RUNNER_ENVIRONMENT":"github-hosted"},{"CIRCLECI":"true"},{"GITLAB_CI":"true"},
+                {"CI":"false","GITHUB_ACTIONS":"true"},{"CI":"true"},{"CI":"woodpecker"},
+                {"GITLAB_CI":"true","GITHUB_ACTIONS":"true","GITHUB_SERVER_URL":"https://acme.ghe.com"},
+                {"BUILD_ID":"x","JENKINS_URL":"https://example.invalid"},{"TF_BUILD":"1"}]:
+        for flags in ("","--silent","--user-agent='⟦{CI}⟧ {ci}'"):
+            yield Case("run ci-agent "+flags,files=data,env=env)
+
+
 def cases():
+    yield from ci_environment()
     yield from listings()
     yield from scripts()
     yield from members()

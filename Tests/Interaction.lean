@@ -11,6 +11,12 @@ def probe (raw : String) : Lean.Json := Id.run do
   let env := doc.fields.map fun (key,value) => (key,value.string?.getD "")
   return Lean.toJson (ci env)
 
+def agentProbe (raw : String) : Lean.Json := Id.run do
+  let .ok doc := Json.parse raw | return .null
+  let env := doc.fields.map fun (key,value) => (key,value.string?.getD "")
+  return Lean.toJson [Lean.toJson (Config.CI.agent env),Lean.toJson (Config.CI.github env),
+    Lean.toJson (Config.CI.gitlab env),Lean.toJson (Config.CI.circle env)]
+
 def run : IO Unit := do
   let env := [("ALPIC_HOST","true"),("CI","false")]
   unless interaction "sh" "sh" true env == .introduce &&

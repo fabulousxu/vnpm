@@ -1,4 +1,4 @@
-import Vnpm.Config.Input
+import Vnpm.Config.CI
 
 namespace Vnpm.Exec
 
@@ -7,13 +7,11 @@ namespace Vnpm.Exec
     or CI are implied by the respective general check. -/
 def markers := [
   "BUILD_ID","BUILD_NUMBER","CI","CI_APP_ID","CI_BUILD_ID","CI_BUILD_NUMBER","CI_NAME",
-  "CONTINUOUS_INTEGRATION","RUN_ID","AGOLA_GIT_REF","ALPIC_HOST","AC_APPCIRCLE","APPVEYOR",
-  "CODEBUILD_BUILD_ARN","TF_BUILD","bamboo_planKey","BITBUCKET_COMMIT","BITRISE_IO","BUDDY_WORKSPACE_ID",
-  "BUILDKITE","CIRCLECI","CIRRUS_CI","CF_PAGES","WORKERS_CI","CF_BUILD_ID","CM_BUILD_ID","DRONE",
-  "DSARI","EARTHLY_CI","EAS_BUILD","GERRIT_PROJECT","GITEA_ACTIONS","GITHUB_ACTIONS","GITLAB_CI",
-  "GO_PIPELINE_LABEL","BUILDER_OUTPUT","HARNESS_BUILD_ID","HUDSON_URL","LAYERCI","MAGNUM","NETLIFY",
-  "NEVERCODE","PROW_JOB_ID","RELEASE_BUILD_ID","RENDER","SAILCI","SCREWDRIVER","SEMAPHORE","STRIDER",
-  "TEAMCITY_VERSION","TRAVIS","VELA","NOW_BUILDER","VERCEL","APPCENTER_BUILD_ID","CI_XCODE_PROJECT","XCS"]
+  "CONTINUOUS_INTEGRATION","RUN_ID"] ++ Config.CI.vendors.flatMap fun (_,rule) =>
+    match rule with
+    | .present k => [k]
+    | .either keys => keys
+    | _ => []
 
 def ci (env : Config.Environment) : Bool :=
   env.lookup "CI" != some "false" &&

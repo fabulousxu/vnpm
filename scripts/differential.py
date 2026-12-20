@@ -71,6 +71,7 @@ from check_writer import check_writer
 from check_extension import cases as extension_cases
 from check_argv import check_argv
 from config_data import check_defaults
+from ci_data import check_vendors
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
@@ -281,6 +282,7 @@ def main():
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
+        check_vendors(npm)
         check_env(npm, env, BIN / "dataProbe")
         check_script_data(npm, env, BIN / "dataProbe")
         check_allow_scripts(npm, env, BIN / "dataProbe")
