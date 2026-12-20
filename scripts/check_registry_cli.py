@@ -31,7 +31,7 @@ def pair(title, item, npm, binary, isolated_env):
             r = run_cli(server, root, case, cmd, isolated_env)
             if any("/_cacache/index-v5/" in k for k in r.files):
                 r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
-                                          pacote=title in {"tarball", "diff_cli"})
+                                          pacote=title in {"tarball", "diff_cli", "bundles"})
             results.append(r.result())
             shutil.rmtree(root)
     return results

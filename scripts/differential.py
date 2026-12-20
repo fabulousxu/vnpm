@@ -14,6 +14,7 @@ from check_diff import check_patches
 from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
 from check_packlist import check_packlist
+from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
 from check_extension import cases as extension_cases
 from check_argv import check_argv
@@ -239,6 +240,8 @@ def main():
         check_diff_files(npm, env, BIN / "dataProbe")
         check_packlist(npm, env, BIN / "dataProbe")
         writer.result()
+        check_bundles(npm, env, BIN / "dataProbe")
+        check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)
         check_cases("Project extensions", extension_cases(), npm, local_bin, isolated_env)
         check_proxy_rules(npm, env, BIN / "dataProbe")
         check_proxy_cli(npm, local_bin, isolated_env)

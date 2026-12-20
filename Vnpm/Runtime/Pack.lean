@@ -1,6 +1,7 @@
 import Vnpm.Archive.Pack
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.Packlist
+import Vnpm.Runtime.Bundles
 
 namespace Vnpm.Runtime.Pack
 
@@ -39,14 +40,18 @@ def checkFile (root : System.FilePath) (path : Path) : IO Nat := do
   return stat.byteSize.toNat
 
 def collect (root : System.FilePath) (pkg : Json) (names : List String)
-    (doc : Option Package.Document := none) : IO (Except String (Array Entry)) := do
+    (doc : Option Package.Document := none) (slot := "") (used := 1024) :
+    IO (Except String (Array Entry)) := do
   if !names.all (fun name => safePath (name.splitOn "/")) then return .error "invalid package path"
   let attributes ← modes root names
   let mut entries := #[]
-  let mut size := 1024
+  let mut size := used
   for name in names, mode in attributes do
-    let .ok e := Pack.member pkg name mode ByteArray.empty | return .error "invalid package member"
-    let fileSize ← checkFile root e.path
+    let .ok localEntry := Pack.member pkg name mode ByteArray.empty | return .error "invalid package member"
+    let .ok e := if slot.isEmpty then .ok localEntry else
+        (Vnpm.Archive.Bundles.path slot name).bind (Pack.member pkg · mode ByteArray.empty)
+      | return .error "invalid bundled member"
+    let fileSize ← checkFile root localEntry.path
     if fileSize + size > Runtime.Archive.limit then return .error "archive exceeds input limit"
     let raw ← IO.FS.readBinFile (root / name)
     unless raw.size == fileSize do return .error "package file changed while packing"
@@ -60,12 +65,31 @@ def collect (root : System.FilePath) (pkg : Json) (names : List String)
   return .ok entries
 
 def directory (root : System.FilePath) (doc : Package.Document) (pkg : Json)
-    (opts : Packlist.Options := {}) : IO (Except String Directory) := do
-  if !(pkg.get "bundleDependencies").items.isEmpty then return .error "bundled dependencies are not yet supported"
-  match ← Runtime.Packlist.read root pkg opts with
-  | .error e => return .error e
-  | .ok selection =>
-    return (← collect root pkg selection.files (some doc)).map (⟨·, selection.warnings⟩)
+    (opts : Packlist.Options := {}) (home := "") : IO (Except String Directory) := do
+  let selection ← match ← Runtime.Packlist.read root pkg opts with
+    | .error e => return .error e
+    | .ok s => pure s
+  let files ← match ← collect root pkg selection.files (some doc) with
+    | .error e => return .error e
+    | .ok entries => pure entries
+  if (pkg.get "bundleDependencies").items.isEmpty then return .ok ⟨files, selection.warnings⟩
+  let folders ← match ← Bundles.folders root home with
+    | .ok list => pure list
+    | .error e => return .error e
+  let mut warnings := selection.warnings
+  let cost := fun total (e : Entry) => total + Tar.block + Tar.padded e.bytes.size
+  let mut used := files.foldl cost 1024
+  let mut byName : Graph.Map Entry := .ofList (files.toList.map fun e => (e.path.text, e))
+  for group in folders do
+    let batch ← match ← collect group.root pkg group.selection.files none group.slot used with
+      | .ok batch => pure batch
+      | .error e => return .error e
+    used := batch.foldl cost used
+    for e in batch do byName := byName.insert e.path.text e
+    warnings := warnings ++ group.selection.warnings
+  let names := Packlist.sort byName.keys
+  let some entries := names.mapM (fun name => byName[name]?) | return .error "missing bundled member"
+  return .ok ⟨entries.toArray, warnings⟩
 
 /-- Compress only using the platform's zlib. npm uses the Node build of
     zlib, level 9, with the portable gzip OS byte set to 255. -/

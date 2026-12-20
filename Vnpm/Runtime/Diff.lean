@@ -76,14 +76,14 @@ def globalIgnore (cfg : Layers) : IO String := do
   | .error (.noFileOrDirectory ..) => return ""
   | .error e => throw e
 
-def directory (cl : Client) (node dir : String) (doc : Package.Document) (pkg : Json) :
+def directory (cl : Client) (node dir home : String) (doc : Package.Document) (pkg : Json) :
     Run (Array Vnpm.Archive.Entry) := do
   let cfg := cl.cfg
   let root := System.FilePath.mk dir
   if !cfg.flag "ignore-scripts" && !((pkg.get "scripts").text "prepare").isEmpty then
     throw (commandError cfg "ENOTSUP" "vnpm does not yet run directory prepare scripts")
   if let .error e ← Extension.check dir {} then throw (commandError cfg e.code e.message)
-  let result ← Pack.directory root doc pkg {globalIgnore := ← globalIgnore cfg}
+  let result ← Pack.directory root doc pkg {globalIgnore := ← globalIgnore cfg} home
   let data ← match result with
     | .error err => throw (commandError cfg "" err)
     | .ok data => pure data
@@ -107,7 +107,7 @@ def read (cl : Client) (ctx : Package.Spec.Context) (top node : String) (m : Man
       | .error err => throw (commandError cfg "" err)
       | .ok data => return data
     allow cfg resolved false
-    return ← directory cl node path doc m.pkg
+    return ← directory cl node path ctx.home doc m.pkg
   if !m.spec.registry then allow cfg resolved false
   if m.spec.registry && resolved.type != "remote" then
     throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
