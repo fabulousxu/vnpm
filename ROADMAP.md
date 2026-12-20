@@ -79,7 +79,8 @@
 - [x] P1 无命令和 `help` 概览、68 个命令与 11 个子命令的快速帮助、子命令用法错误。
 - [x] P1 常见未知命令、脚本和可执行文件建议。
 - [x] P1 Markdown 帮助搜索、上下文和排序。
-- [ ] P1/P2 继续手册查看、补全、隐式 workspace 和配置命令。
+- [x] P1 手册页查找与常见查看器路径。
+- [ ] P1/P2 继续补全、隐式 workspace 和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -125,3 +126,9 @@
 
 - [帮助搜索](Vnpm/Commands/HelpSearch.lean) 从两级 Markdown 目录读取帮助，去掉页头，保留命中行前后文并按关键词数、命中数和上下文长度排序。[证明](Vnpm/Proofs/HelpSearch.lean) 保证最多十项，每一项都来自输入文档且正文含至少一个查询词。尚未证明排名最优或 Unicode 大小写完全匹配。
 - [搜索差分](scripts/check_help.py) 默认使用固定提交的 9 个原测样本，检查 20 组进程结果。另用 `python3 scripts/upstream.py check-docs` 在完整的 87 篇生成文档上检查 9 组查询。Node 并行读取会使完全同分的顺序变化，重复执行 `help-search npm-extension` 可观察。完整语料测试对两个进程都设置 `UV_THREADPOOL_SIZE=1`，保留原始字节比较。vnpm 对同分项稳定保留读取顺序，当前用文件路径排序来读取。
+
+### P1 手册页选择
+
+- [Help](Vnpm/Commands/Help.lean) 处理数字章节、命令别名、`package.json`、常见的[文件名通配符](Vnpm/Data/Glob.lean)与查看器选择。只从枚举到的手册页中选取候选。多个词或找不到手册时进入 Markdown 搜索。生成资源的步骤见 [README](README.md)。
+- [选择定理](Vnpm/Proofs/Help.lean) 的 `select_lowest` 保证选中项来自输入、符合过滤条件且编号不大于任何其他匹配项，`disabled_browser_prints` 保证浏览器模式下禁用浏览器只生成输出动作。
+- [查看器差分](scripts/check_help.py) 用临时程序记录参数，覆盖 20 组 man、woman、文件 URL、非零退出和可执行文件缺失。另在完整生成文档上跑同一批用例。运行时直接传递独立参数，不解释 shell 表达式。外部真实查看器、复杂扩展 glob、浏览器自定义命令和非 POSIX 平台尚未完整验证。

@@ -52,3 +52,38 @@ def check_built_search(npm, binary, isolated_env):
         "help-search 'no matching document 0123456789'", "help dependency-selectors global-style",
     ]]
     check_cases("Help search (generated docs)", cases, npm, binary, isolated_env)
+
+
+def check_manual(npm, binary, isolated_env, generated=False):
+    import shutil
+    if not generated:
+        # test/lib/commands/help.js mockHelp() and "presence of strange man pages".
+        sections = {5: ["npmrc", "install", "package-json", "config"],
+                    1: ["npm-whoami", "npm-install", "npm-uninstall", "npm-unpublish"],
+                    7: ["disputes", "config"]}
+        for section, pages in sections.items():
+            folder = npm / f"man/man{section}"
+            folder.mkdir(parents=True)
+            for page in pages:
+                (folder / f"{page}.{section}").write_text(f'.TH "{page.upper()}" "{section}"')
+        (npm / "man/man1/config.1strange").write_text("odd suffix")
+    stub = "#!/bin/sh\nprintf '%s\\n' \"$@\" > viewer-args\nexit \"$VIEWER_EXIT\"\n"
+
+    def viewer(args, exit_code=0, missing=False):
+        files = {} if missing else {f"bin/{name}": stub for name in ["man", "emacsclient", "xdg-open"]}
+        return Case(args, env={"PATH": "{BASE}/bin", "VIEWER_EXIT": str(exit_code)},
+                    files=files, executable=tuple(files),
+                    links={"bin/node": shutil.which("node"), "bin/sh": "/bin/sh"})
+
+    cases = [viewer(args) for args in [
+        "help whoami", "help package.json", "help un*", "help '?(un)publish' --viewer woman",
+        "help i", "help install", "help 5 install", "help 7 config", "help config",
+        "help 1 install --viewer=browser --no-browser", "help 5 install --viewer=browser --no-browser",
+        "help 7 config --json --viewer=browser --no-browser", "help npmrc --viewer browser",
+        "help 'un[in]*'", "help whoami --viewer=woman",
+    ]]
+    cases += [viewer("help whoami", 42), viewer("help whoami --json", 3),
+              viewer("help whoami", missing=True), viewer("help package.json --json", missing=True),
+              viewer("help whoami --viewer=browser", 127)]
+    check_cases("Help viewers" + (" (generated docs)" if generated else ""),
+                cases, npm, binary, isolated_env)

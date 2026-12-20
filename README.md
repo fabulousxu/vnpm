@@ -24,7 +24,7 @@ python3 scripts/differential.py
 
 运行 `python3 scripts/upstream.py stage-docs` 将固定版本生成的帮助资源放到 `.lake/build`，随后可用 `lake exe vnpm help-search ERESOLVE`。无文档时搜索结果为空。普通快速帮助不需要生成资源。
 
-`python3 scripts/upstream.py check-docs` 在临时副本生成文档并进行完整语料的搜索差分。`python3 scripts/upstream.py test` 在独立副本运行 npm 的根 TAP 套件。这些命令还需要参考仓库已有配套根目录和文档开发依赖，详见 [上游地图](docs/UPSTREAM.md)。
+`python3 scripts/upstream.py check-docs` 在临时副本生成文档并进行完整语料的搜索和手册查看差分。`python3 scripts/upstream.py test` 在独立副本运行 npm 的根 TAP 套件。这些命令还需要参考仓库已有配套根目录和文档开发依赖，详见 [上游地图](docs/UPSTREAM.md)。
 
 ## 项目导航
 

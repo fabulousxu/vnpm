@@ -110,11 +110,12 @@ def main():
             if args.action == "stage-docs":
                 stage_docs(target)
             if args.action == "check-docs":
-                from check_help import check_built_search
+                from check_help import check_built_search, check_manual
                 subprocess.run(["lake", "build", "vnpm"], cwd=ROOT, check=True)
                 binary = target / "bin/vnpm"
                 shutil.copy2(BIN / "vnpm", binary)
                 check_built_search(target, binary, isolated_env)
+                check_manual(target, binary, isolated_env, generated=True)
 
 
 if __name__ == "__main__":

@@ -34,10 +34,12 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
     if args.isEmpty then return usageError cfg doc
     search loaded args
   | "help" =>
-    let topics := match args with
-      | first :: rest => if first.toNat?.isSome then rest else args
-      | [] => []
+    let (sect, topics) := Help.topics args
     if topics.isEmpty then return overview loaded
+    if let [raw] := topics then
+      let pages ← readPages loaded.ctx.appRoot
+      if let some page := Help.select sect raw pages then
+        return ← view cfg (Help.viewer cfg loaded.ctx.appRoot page)
     search loaded topics
   | name => return .failure s!"vnpm: command '{name}' is not implemented"
 
