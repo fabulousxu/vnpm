@@ -202,7 +202,8 @@
 - [x] P3/P8 init 与 create 的本地及模拟注册表初始化器和工作区登记。
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
-- [ ] P9 pack 命令、生命周期、归档摘要和目的目录。
+- [x] P9 归档清单、摘要、路径分量和日志格式。
+- [ ] P9 pack 命令、生命周期和目的目录。
 - [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -981,3 +982,8 @@
 - [安装](Vnpm/Runtime/Reify.lean)复用去重阶段的实际树，处理严格审核、prune 和仅写锁时不同的加载顺序。项目锁记录 npmExtensionHash，发生修复的节点携带 npmExtensionApplied。禁用变换复用锁定状态，ci 独立检查原始字节摘要。脚本能修改自身、清单或其他进程可见的文件，不保证任意并发副作用相同。
 - [11 条定理](Vnpm/Proofs/ModuleRules.lean)检查失效条件、旧值保持、候选拒绝、规则执行顺序与放置后来源。[差分](scripts/check_module_install.py)匹配 580 个本地和 112 个模拟注册表场景，模拟端按 TCP 接受顺序记录请求。另有 8 个差异，原版并发加载两个树，已安装清单变换失败时可留下正在解包的随机临时目录。vnpm 先停止，独立检查完整项目未变、原始输出、退出码、临时内容，记录在 `.lake/build/rejected-extension-raw`。
 - [连续命令](scripts/check_module_cycle.py)对照 80 步，覆盖两种模块格式、hoisted 与 linked、新增、禁用、更改、移除、过期 ci、隐藏锁和来源显示。linked 对本地 tarball 的磁盘 ls 报 ELSPROBLEMS，虚拟锁读取成功，两种结果分别验证。实际注册表、用户账号与任意第三方 JS 均不在测试范围内。
+
+### P9 归档清单与摘要
+
+- [tar 读取器](Vnpm/Archive/Tar.lean)共用头部、PAX、GNU 长路径及字节边界检查。只读[清单](Vnpm/Archive/Contents.lean)保留目录与链接，解包仍跳过链接。[摘要](Vnpm/Runtime/Contents.lean)从原始归档计算 SHA-1 与 SHA-512，沿用 P5 的 gzip 和摘要后端及 512 MiB 限制。只按展示名和目录前缀生成捆绑依赖列表，不把清单条目用于写入。
+- [8 条定理](Vnpm/Proofs/Contents.lean)证明成功目的文件仅一个合法路径分量、名称与版本中的目录分隔符已处理、排序保留条目、总长、计数和捆绑来源。[411 组对照](scripts/check_contents.py)核对上游 lib/utils/tar.js 的完整 JSON 字符串，包括键序、权限、大小、摘要、目录、符号链接、同名作用域和数字排序。英文排序覆盖可打印 ASCII 和数字段，完整 Unicode ICU 次序待补。[文字日志](Vnpm/CLI/TarLog.lean)随命令验证。

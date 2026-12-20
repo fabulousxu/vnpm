@@ -148,6 +148,7 @@ import Vnpm.Proofs.Outdated
 import Vnpm.Proofs.RegistryManifest
 import Vnpm.Proofs.QueryUpdates
 import Vnpm.Proofs.Archive
+import Vnpm.Proofs.Contents
 import Vnpm.Proofs.Download
 import Vnpm.Proofs.Credentials
 import Vnpm.Proofs.Proxy

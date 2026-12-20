@@ -102,6 +102,7 @@ from check_proxy import check_proxy_rules, check_cli as check_proxy_cli
 from check_tls import check_tls
 from check_credentials import cases as credential_cases, check_boundaries, check_path_boundary
 from check_tarball import cases as tarball_cases, check_roundtrips
+from check_contents import check_contents
 from check_archive import check_archive, check_archive_rejections
 from check_registry_manifest import cases as registry_funding_cases, check_manifests
 from check_pick import check_pick, check_platform
@@ -240,6 +241,7 @@ def main():
         check_pick(npm, env, BIN / "dataProbe")
         check_manifests(npm, env, BIN / "dataProbe")
         check_archive(npm, env, BIN / "dataProbe")
+        check_contents(npm, env, BIN / "dataProbe")
         check_archive_rejections(npm, env, BIN / "dataProbe")
         check_integrity(npm, env, BIN / "dataProbe")
         check_cache(npm, env, BIN / "dataProbe")

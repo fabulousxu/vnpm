@@ -27,6 +27,7 @@ import Tests.Packlist
 import Tests.DiffFiles
 import Tests.Diff
 import Tests.ArchiveProbe
+import Tests.Contents
 import Vnpm.Data.Pattern
 import Vnpm.Data.Display
 import Tests.FetchProbe
@@ -109,6 +110,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["packlist"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Packlist.probe)).compress
+    return
+  if args == ["contents"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Contents.check)).compress
     return
   if args == ["archive"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.check)).compress

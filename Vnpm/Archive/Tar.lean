@@ -110,10 +110,11 @@ def pax (bytes : ByteArray) (initial : Extension := {}) : Except String Extensio
 
 def padded (n : Nat) := ((n + block - 1) / block) * block
 
-/-- Read regular files and directories only. Like pacote, do not follow or
-    materialize symlinks or hard links. Check each header before using its size. -/
-def read (bytes : ByteArray) : Except String (Array Entry) := do
-  let mut results := #[]
+/-- The listing and extraction views share header decoding and byte limits.
+    Only inspect an entry after checking the header and payload length. -/
+def fold {α : Type} (bytes : ByteArray) (init : α)
+    (step : α → Header → ByteArray → Except String α) : Except String α := do
+  let mut results := init
   let mut offset := 0
   let mut extra : Extension := {}
   let mut global : Extension := {}
@@ -139,13 +140,19 @@ def read (bytes : ByteArray) : Except String (Array Entry) := do
     else if h.kind != 75 then
       let name := extra.name.getD h.name
       extra := {}
-      if ![0, 48, 53, 55].contains h.kind then continue
-      let some path ← path name | continue
-      let directory := h.kind == 53 || name.endsWith "/"
-      results := results.push {
-        path, mode := h.mode, bytes := payload, directory,
-        regular := h.kind == 48, source := some name}
+      results ← step results {h with name, size} payload
   throw "invalid tar block layout"
+
+/-- Read regular files and directories only. Like pacote, do not follow or
+    materialize symlinks or hard links. -/
+def read (bytes : ByteArray) : Except String (Array Entry) :=
+  fold bytes #[] fun results h payload => do
+    if ![0, 48, 53, 55].contains h.kind then return results
+    let some path ← path h.name | return results
+    let directory := h.kind == 53 || h.name.endsWith "/"
+    return results.push {
+      path, mode := h.mode, bytes := payload, directory,
+      regular := h.kind == 48, source := some h.name}
 
 def manifest (entries : Array Entry) : Except String Json := do
   let some file := entries.findRev? (fun e => !e.directory && e.path.parts == ["package.json"]) |
