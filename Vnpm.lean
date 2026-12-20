@@ -92,6 +92,9 @@ import Vnpm.Proofs.WorkspaceUpdate
 import Vnpm.Proofs.Run
 import Vnpm.Proofs.DevEngines
 import Vnpm.Proofs.Process
+import Vnpm.Proofs.AllowScripts
+import Vnpm.Proofs.Review
+import Vnpm.Proofs.Approval
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile

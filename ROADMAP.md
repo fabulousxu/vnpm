@@ -187,7 +187,10 @@
 - [x] P8 run、test、start、stop、restart 与脚本列表。
 - [x] P2/P8 devEngines 约束与命令前检查。
 - [x] P8 POSIX 退出信号与转发。
-- [ ] P8 安装脚本授权、install-scripts、依赖与根生命周期。
+- [x] P8 安装脚本来源与授权匹配、install-scripts、approve-scripts、deny-scripts。
+- [ ] P7/P8 依赖安装钩子、rebuild 与严格审核。
+- [ ] P8 项目根生命周期、install-test、install-ci-test。
+- [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -864,3 +867,11 @@
 - [Lean 接口](Vnpm/Runtime/Posix.lean)检查 NUL、环境键并将子进程自己的 PATH 候选交给 [Linux 进程接口](native/process.c)。使用 fork、execve、错误管道和 waitid / waitpid，转发 SIGINT、SIGTERM 到单个前台子进程，收割之前等候并发处理器退出。只在子进程修改 cwd 和环境。对自行收到致命信号的脚本，CLI 将信号重新发送给自己，SIGPIPE 按 Node 的忽略行为报告命令失败。
 - [证明](Vnpm/Proofs/Process.lean)检查状态编码的退出、信号和启动失败区间，区分信号和 128 加信号的主动退出，验证带路径的可执行名绕过 PATH。C、libc、内核与实际信号投递属于可信 I/O，未作为 Lean 证明依据。当前只支持一个前台子进程，依赖 Linux、glibc 开发头文件、Lean 自带 Clang。Windows、Node 特有的 SIGUSR1 调试行为、无解释器标记的自定义 shell 和部分启动失败诊断尚未对齐。
 - [本地测试](Tests/Process.lean)验证参数截断拒绝、目录、环境、权限与查找。[差分](scripts/check_signals.py)比较 70 个主动退出与信号结果和 12 个就绪后直接发给 CLI 的信号，包含脚本捕获、返回值、标记文件及后置事件。
+
+### P8 安装脚本审核与授权维护
+
+- [来源识别](Vnpm/Lifecycle/ScriptIdentity.lean)只使用已解析地址、入边和链接确定授权身份。注册表地址缺少版本时只从入边取名，精确版本批准不生效，拒绝继续生效。存储区链接须一致，普通链接可按本地来源匹配。[解析](Vnpm/Lifecycle/AllowScripts.lean)分别验证配置与清单，按优先级选择一份策略，保留三态判定和拒绝优先。参考基线只用布尔值授权，不接受 dist-tag 和普通范围。项目安装禁止从 CLI 和环境临时加白。
+- [审核](Vnpm/Lifecycle/Review.lean)和[磁盘读取](Vnpm/Runtime/Review.lean)区别锁文件标记、清单脚本与 binding.gyp，待审核列表不包含工作区、链接条目和捆绑包。单工作线程时按同层优先读取磁盘，隐藏锁直接保留清单次序。读取顺序仍受文件系统并发影响。合成提示只作报告。
+- [命令](Vnpm/Commands/InstallScripts.lean)处理 ls、approve、deny、prune 和两个独立别名，支持按名称和范围选择、全部待审核项、JSON、固定版本和拒绝已有冲突。[写入](Vnpm/Lifecycle/Approval.lean)清理过期的单版本批准。**缺少可固定版本时按原版退回全版本批准并警告。只有 prune 支持 dry-run 预览，approve 与 deny 传入该标志仍写入清单。** 当前阶段尚未接入实际安装钩子。
+- [身份与授权定理](Vnpm/Proofs/AllowScripts.lean)覆盖版本未知、别名、来源建议条件、拒绝优先、项目策略隔离。[审核证明](Vnpm/Proofs/Review.lean)约束待审项、保留与移除的充要条件，证明仍匹配活跃脚本的条目不被移除。[修改证明](Vnpm/Proofs/Approval.lean)验证写入拒绝、保留冲突和按名授权条件。证明不涵盖磁盘竞态和外部输入真实性。
+- [数据差分](scripts/check_allow_scripts.py)包含 354 组身份与策略、480 组来源优先级、1,440 组脚本枚举。[487 个 CLI 对照](scripts/check_script_commands.py)比较输出、退出码、清单字节和所有安装文件，含隐藏锁、嵌套版本、别名、Git、路径、捆绑、全局模式拒绝和错误。测试脚本带标记，审核命令不会执行它们。

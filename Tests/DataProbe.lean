@@ -1,3 +1,5 @@
+import Tests.AllowScripts
+import Tests.Review
 import Tests.Placement
 import Tests.Place
 import Tests.OverrideSet
@@ -208,6 +210,9 @@ def main (args : List String) : IO Unit := do
     | ["savedRanges"] => pure Tests.Dependencies.ranges
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
+    | ["scriptIdentity"] => pure Tests.AllowScripts.probe
+    | ["allowScripts"] => pure Tests.AllowScripts.resolution
+    | ["installEvents"] => pure Tests.Review.probe
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
     | ["shellQuote"] => pure (Lean.Json.str ∘ Vnpm.Lifecycle.quoteArg)
     | ["semverCoerce"] => pure Tests.SemVerProbe.coercions

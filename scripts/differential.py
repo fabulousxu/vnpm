@@ -98,6 +98,8 @@ from check_outdated import cases as outdated_cases
 from check_search import cases as search_cases, local_cases as local_search_cases, check_patterns
 from check_dev_engines import check_dev_engines
 from check_signals import check_signals
+from check_allow_scripts import check_allow_scripts, check_install_events
+from check_script_commands import check_script_commands
 from check_run import check_run
 from check_workspace_update import check_workspace_update
 from check_version import change_cases, list_cases
@@ -250,6 +252,8 @@ def main():
         check_defaults(npm, env)
         check_env(npm, env, BIN / "dataProbe")
         check_script_data(npm, env, BIN / "dataProbe")
+        check_allow_scripts(npm, env, BIN / "dataProbe")
+        check_install_events(npm, env, BIN / "dataProbe")
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
@@ -334,6 +338,7 @@ def main():
         check_run(npm, local_bin, isolated_env)
         check_dev_engines(npm, local_bin, isolated_env)
         check_signals(npm, local_bin, isolated_env)
+        check_script_commands(npm, local_bin, isolated_env)
         check_prompt(npm, local_bin, isolated_env)
         check_cases("Unsupported initializers", unsupported_initializers(), npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)

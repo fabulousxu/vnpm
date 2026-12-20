@@ -139,17 +139,31 @@ def forDiff (tree : Tree) : Tree :=
   let ordered := tree.all.mergeSort (fun a b => scanRank a <= scanRank b)
   {tree with order := ordered.map (·.location)}
 
+/-- loadFSTree waits for all children of a package before descending
+    into their node_modules. Preserve the order within each class of
+    sibling reads when using one libuv worker. Hidden locks supply their
+    own inventory order and do not use this disk traversal. -/
+def inventoryOrder (tree : Tree) : Tree :=
+  let targets := (tree.all.filterMap (·.link)).foldl (fun (s : Locations) k => s.insert k) {}
+  let rank := fun (n : Node) =>
+    let depth := if n.isRoot then 0 else max 1 ((n.location.splitOn "node_modules/").length - 1)
+    (depth, if targets.contains n.location then 5 else scanRank n)
+  let ranked := tree.all.map (fun n => (rank n,n.location))
+  let ordered := ranked.mergeSort fun ((a,i),_) ((b,j),_) => a < b || (a == b && i <= j)
+  {tree with order := ordered.map Prod.snd}
+
 end Actual
 
 def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false)
-    (forDiff := false) :
+    (forDiff := false) (inventory := false) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
   let opts := {opts with root := path.toString}
   let scan : Json → IO (Except Graph.Error Tree) := fun data => do
     let tree ← Actual.scanTree opts data
-    return if forDiff then tree.map Actual.forDiff else tree
+    return if inventory then tree.map Actual.inventoryOrder
+      else if forDiff then tree.map Actual.forDiff else tree
   if opts.global then return ← scan .null
   if Cached.allowed opts force then
     match ← loadLock opts.root opts.home {hidden := true} with
