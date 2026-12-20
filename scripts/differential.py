@@ -28,6 +28,7 @@ from check_explain import explain_cases
 from check_fund import funding_cases, check_sources
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
+from check_relations import check_relations
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
@@ -99,6 +100,7 @@ def main():
         check_increment(npm, env, BIN / "dataProbe")
         check_coerce(npm, env, BIN / "dataProbe")
         check_ranges(npm, env, BIN / "dataProbe")
+        check_relations(npm, env, BIN / "dataProbe")
         check_names_data(npm)
         check_registry(npm, env, BIN / "dataProbe")
         check_specs(npm, env, BIN / "dataProbe")

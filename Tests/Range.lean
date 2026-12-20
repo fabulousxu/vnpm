@@ -1,3 +1,4 @@
+import Vnpm.SemVer.Relations
 import Vnpm.SemVer.RangeParse
 
 namespace Tests.Range
@@ -28,6 +29,15 @@ def run : IO Unit := do
     throw (IO.userError "partial / full prerelease lower bound")
   unless Range.valid ">=v0.0.0" == some ">=0.0.0" && Range.valid ">=0.0.0" == some "*" do
     throw (IO.userError "GTE0 is replaced before canonicalization")
+  let anyVersion ← parseRange "*"
+  let before ← parseRange "1.0.0-rc.0"
+  unless anyVersion.intersects before && !before.intersects anyVersion do
+    throw (IO.userError "wildcard on right excludes an exact prerelease")
+  let some v := Vnpm.SemVer.parse "2.0.0" | throw (IO.userError "version fixture")
+  let one ← parseRange "^1.2.0"
+  unless one.outside v true && !one.outside v false && one.subset anyVersion &&
+      !one.intersects (← parseRange "2.x") && !anyVersion.subset one do
+    throw (IO.userError "range boundaries and subsets")
   IO.println "SemVer range expansion, prereleases and min/max selection passed."
 
 end Tests.Range
