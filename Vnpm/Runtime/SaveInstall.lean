@@ -60,7 +60,8 @@ structure Publication (p : Save.Policy) where
   messages : String
   allowed : ∀ w ∈ writes, p.permits w.rel = true
 
-def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool) :
+def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
+    (linkedHidden : Option String := none) :
     Except Graph.Error (Publication (policy s)) := do
   let cfg := s.ctx.cfg
   let p := policy s
@@ -91,12 +92,16 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     files := files.push ⟨file, ← snap.content file, Lockfile.stringify state format⟩
   let visible ← projected s changes.tree
   if modules then
-    let hidden ← Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := visible}
+    let hidden ← match linkedHidden with
+      | some raw => pure raw
+      | none => do
+        let cache ← Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := visible}
+        pure (Lockfile.stringify cache)
     let prior ← if s.cleanup.isEmpty then snap.content hiddenFile else pure none
-    files := files.push ⟨hiddenFile, prior, Lockfile.stringify hidden⟩
+    files := files.push ⟨hiddenFile, prior, hidden⟩
   -- Shrinkwrap.save refreshes an auxiliary Yarn lock even when the only
   -- requested save is of the hidden cache (also for ci and --no-save).
-  if p.hidden && state.hasYarn then
+  if p.hidden && state.hasYarn && (p.lock || linkedHidden.isNone) then
     let table ← Lockfile.Yarn.fromTree visible
     if !table.index.isEmpty then
       files := files.push ⟨"yarn.lock", ← snap.content "yarn.lock", table.render⟩

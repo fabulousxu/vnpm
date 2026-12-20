@@ -16,7 +16,7 @@ def Kind.label : Kind → String
   | .link => "link"
 
 /-- origin indexes the logical tree, whereas path and target are locations
-    on disk. A member placeholder is for filtering, not publication. -/
+    on disk. Only undeclared workspace placeholders stay off disk. -/
 structure Item where
   kind : Kind
   origin : String
@@ -28,7 +28,8 @@ structure Item where
   owner : String := ""
   deriving Repr
 
-def Item.physical (e : Item) := e.kind != .member && e.kind != .undeclared
+-- A declared member may have no second link (e.g. an optional directory).
+def Item.physical (e : Item) := e.kind != .undeclared
 
 structure Layout where
   view : View

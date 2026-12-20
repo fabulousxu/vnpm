@@ -180,7 +180,7 @@
 - [x] P7 POSIX 全局安装、更新、卸载和无脚本重建。
 - [x] P7 link 注册及引入全局包和工作区。
 - [x] P7 linked 布局投影与存储键。
-- [ ] P7 linked 差异、安装、隐藏锁和过期目录清理。
+- [x] P7 linked 差异、安装、隐藏锁和过期目录清理。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -814,4 +814,10 @@
 ### P7 linked 物理布局
 
 - [图转换](Vnpm/Install/Isolated/Graph.lean)区分逻辑依赖、工作区和本地链接，处理省略范围、可选依赖、legacy-peer-deps 与 peerDependenciesMeta。按 upstream isolated-reifier.js 的顺序遍历有环图，[存储键](Vnpm/Install/Isolated/Key.lean)取各节点的首条路径、版本、来源和补丁摘要，按 UTF-16 排序。信任[固定的 OpenSSL 后端](Vnpm/Runtime/IsolatedKey.lean)实现 SHAKE256，检查 16 字节长度。性能上目前每个包一次进程调用。
-- [布局](Vnpm/Install/Isolated/Layout.lean)分别记录逻辑来源、物理目录、链接目标以及筛选时用的工作区记录。[证明](Vnpm/Proofs/Isolated.lean)检查存储位置和组成、根与工作区省略规则、重复访问、补丁后缀和同键更新顺序。[293 张图](scripts/check_isolated.py)逐个比较 Arborist.createIsolatedTree 的有序子节点类型、路径、名称、目标、来源和可选标记，含 96 组固定种子的图。此步仅验证布局，尚无 linked 命令写入。
+- [布局](Vnpm/Install/Isolated/Layout.lean)分别记录逻辑来源、物理目录、链接目标以及筛选时用的工作区记录。[证明](Vnpm/Proofs/Isolated.lean)检查存储位置和组成、根与工作区省略规则、重复访问、补丁后缀和同键更新顺序。[293 张图](scripts/check_isolated.py)逐个比较 Arborist.createIsolatedTree 的有序子节点类型、路径、名称、目标、来源和可选标记，含 96 组固定种子的图。真实安装见下一节。
+
+### P7 linked 安装与清理
+
+- [差异计划](Vnpm/Install/Isolated/Plan.lean)依据物理位置、已有链接的真实目标和缺失的 bin 计算工作区内的动作。实际[取包和写入](Vnpm/Runtime/Linked.lean)保留原始逻辑节点的来源约束。根锁保留逻辑图，[隐藏锁](Vnpm/Install/Isolated/Hidden.lean)按隔离树写入链接、存储容器和工作区。代理没有独立的 integrity 字段，因此旧锁重用的第二次安装可省去隐藏锁的摘要。下载前仍检查逻辑节点的摘要约束，验证后才能写缓存或解包。
+- [文件操作](Vnpm/Runtime/LinkedFiles.lean)及[清理](Vnpm/Runtime/StoreCleanup.lean)共用安装事务，可恢复已移走的旧目录。只清理项目内的工作区，保留指向外部的顶层链接。按需更新未变化链接的 bin。只写锁和预演均不执行扫尾。[证明](Vnpm/Proofs/Linked.lean)覆盖可写槽位、拒绝未声明工作区的自身链接、隐藏锁链接、保留有效包、非包目录、外部链接与有效命令。未证明 POSIX 调用和模拟文件系统的等价性。
+- [差分](scripts/check_install_linked.py)对应 Arborist test/isolated-mode.js 的 subsequent linked install、orphan sweep、workspace-filtered install 和 test/arborist/reify.js 的 install strategy linked。379 个离线、118 个本机注册表用例和 78 步连续操作覆盖切换策略、作用域包、错误链接、缺失 bin、可选失败、别名、补丁和提交后再安装。另测 4 个指向外部的父目录链接拒绝后原树不变。与原版分别断言 2 个过期普通文件的保留，以及 3 个原版忽略逻辑摘要装入不同内容、vnpm 拒绝的场景。尚未覆盖任意组合的跨工作区 peer 冲突、Windows shim 和脚本策略。

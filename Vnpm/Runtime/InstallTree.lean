@@ -50,7 +50,10 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
           if node.inStore then
             let msg := "Cannot skip the failed patch for " ++ node.name ++ " under install-strategy=linked. " ++
               "Fix the patch or install with a different strategy."
-            throw (attach (commandError cfg "EPATCHFAILED" msg) state.notes)
+            let result := commandError cfg "EPATCHFAILED" msg
+            let stderr := ScriptLog.line cfg "error" "code" "EPATCHFAILED" ++
+              ScriptLog.line cfg "error" "path" patch.path ++ logLines cfg "error" msg ++ exitLog cfg
+            throw (attach {result with stderr} state.notes)
           state := {state with unpatched := state.unpatched.insert node.location
                                notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
       state := {state with notes := state.notes ++ warning}

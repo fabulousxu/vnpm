@@ -1,6 +1,8 @@
 import Tests.InstallDiff
 import Vnpm.Install.Isolated.Layout
 import Vnpm.Runtime.IsolatedKey
+import Vnpm.Install.Isolated.Hidden
+import Vnpm.Install.Isolated.Sweep
 
 namespace Tests.Isolated
 
@@ -22,6 +24,24 @@ def probe (text : String) : IO Lean.Json := do
     Lean.Json.arr #[.str e.kind.label,.str e.path,.str e.name,Lean.toJson e.target,.str e.resolved,.bool e.optional])
 
 def run : IO Unit := do
+  let .ok input := Json.parse r#"{"nodes":{"":{"dependencies":{"p":"*"}},"node_modules/p":{"name":"p","version":"1.0.0"}}}"# |
+    throw (IO.userError "invalid test tree")
+  let .ok g := (InstallDiff.load input).bind (project · {}) | throw (IO.userError "project graph")
+  let .ok l := layout g (({} : Graph.Map String).insert "node_modules/p" "p@1-key") |
+    throw (IO.userError "test store")
+  let .ok fresh := plan l {} {} | throw (IO.userError "linked plan")
+  let [store,link] := fresh.changes | throw (IO.userError "missing store and link")
+  let .ok present := plan l {} {present := .ofList [store.path,link.path]} | throw (IO.userError "repeat plan")
+  let .ok records := hiddenRecords l false | throw (IO.userError "hidden metadata")
+  unless present.changes.isEmpty && present.retainedLinks.length == 1 &&
+      (records.get "node_modules/p").text "resolved" == store.path &&
+      records.get? (base "p@1-key") == some (.obj []) && (sweep l {}).keys.contains "p@1-key" do
+    throw (IO.userError "incorrect repeat or hidden layout")
+  for path in ["../p",".git/node_modules/p","node_modules/q","package.json"] do
+    if (tasks l [{link with path}]).toOption.isSome then throw (IO.userError ("bad write: " ++ path))
+  unless orphan "/p" "/p/node_modules/x" {} "x" (.link "../local") &&
+      !orphan "/p" "/p/node_modules/x" {} "x" (.link "../../p-other/local") do
+    throw (IO.userError "linked cleanup scope")
   for key in [".","..","a/../x","/x","@s/p/x","@s/..","abc/.git","a/b","a//c"] do
     if (location key "p").isSome then throw (IO.userError ("store key allowed: " ++ key))
   for name in ["..","../../p","@s/../p",".git","/absolute","node_modules"] do

@@ -1,4 +1,4 @@
-import Vnpm.Runtime.InstallTree
+import Vnpm.Runtime.Linked
 
 namespace Vnpm.Runtime.Reify
 
@@ -20,6 +20,8 @@ def execute (ctx : Context) : IO Result := do
   match ← Reify.resolve ctx with
   | .error err => return err
   | .ok p =>
+    if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
+      return ← Linked.execute p snapshot
     match ← Reify.schedule p with
     | .error err => return err
     | .ok s =>

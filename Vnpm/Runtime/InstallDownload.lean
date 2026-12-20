@@ -36,9 +36,13 @@ def check (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool) 
     digest remembered from a no-store response stays local to the client. -/
 def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
     (claim : Option String) : Run Vnpm.Archive.Tarball := do
+  -- Isolated nodes lack a public integrity field. Carry the logical
+  -- digest in the local check, without sending an extra HTTP header.
+  let linked := !s.ctx.cfg.isGlobal && s.ctx.cfg.string "install-strategy" == "linked"
+  let name := if linked && !n.packageName.isEmpty then n.packageName else n.name
   let target : Download.Target := {
-    url, origin := spec.format, packageId := spec.format, label := "remote:" ++ n.name ++ "@" ++ url,
-    expected := if n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
+    url, origin := spec.format, packageId := spec.format, label := "remote:" ++ name ++ "@" ++ url,
+    expected := if linked || n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
   ExceptT.mk (s.ctx.session.client.download target claim)
 
 /-- A lock can omit registry tarball addresses. Recover the manifest for the

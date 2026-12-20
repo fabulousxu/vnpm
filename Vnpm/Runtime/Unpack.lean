@@ -60,7 +60,8 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
   if let some digest := claim then
     if (Integrity.parse digest).isEmpty then
       fatal (commandError cfg Integrity.invalid.code Integrity.invalid.message)
-    if !cfg.flag "prefer-online" && !n.resolved.isEmpty then
+    let linked := !cfg.isGlobal && cfg.string "install-strategy" == "linked"
+    if !linked && !cfg.flag "prefer-online" && !n.resolved.isEmpty then
       if let .ok bytes ← DiskCache.read client.cachePath digest then
         return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
   match spec.source with

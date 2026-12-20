@@ -33,8 +33,6 @@ def checkSelf (ctx : Reify.Context) (args : List String) : IO (Except Result Uni
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if let some err := Install.Command.validate cfg doc args then return err
-  if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
-    return commandError cfg "ENOTSUP" "vnpm does not yet support the linked install strategy"
   match ← Reify.prepare loaded doc args with
   | .error err => return err
   | .ok ctx =>
