@@ -75,6 +75,7 @@ from check_stage_download import check_stage_download
 from check_whoami import check_whoami
 from check_logout import check_logout
 from check_membership import check_membership
+from check_access import check_access
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -397,6 +398,7 @@ def main():
         check_whoami(npm, local_bin, isolated_env)
         check_logout(npm, local_bin, isolated_env)
         check_membership(npm, local_bin, isolated_env)
+        check_access(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

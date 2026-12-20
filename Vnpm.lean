@@ -158,6 +158,7 @@ import Vnpm.Proofs.StageDownload
 import Vnpm.Proofs.Account
 import Vnpm.Proofs.Logout
 import Vnpm.Proofs.Membership
+import Vnpm.Proofs.Access
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View
