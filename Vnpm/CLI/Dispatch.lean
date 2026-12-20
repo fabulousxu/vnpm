@@ -1,3 +1,4 @@
+import Vnpm.Commands.Version
 import Vnpm.Commands.Pkg
 import Vnpm.Commands.Config
 import Vnpm.CLI.Command
@@ -29,6 +30,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   match doc.path with
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args
   | "pkg" => Pkg.run loaded doc args
+  | "version" => VersionCommand.run loaded doc args
   | "completion" => complete loaded args
   | "root" => return .output (loaded.paths.modules cfg.isGlobal)
   | "prefix" => return .output (loaded.paths.base cfg.isGlobal)
@@ -67,7 +69,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   if let some err := workspaceConflict? cfg then return ⟨.done err, validation⟩
   let initial := validation ++
     (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
-  match route (cfg.flag "usage") doc raw args.command.tail with
+  match route (cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)) doc raw args.command.tail with
   | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
   | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
   | .run target rest =>

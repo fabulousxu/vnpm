@@ -23,3 +23,4 @@ import Vnpm.Proofs.Document
 import Vnpm.Proofs.Update
 import Vnpm.Proofs.SemVer
 import Vnpm.Proofs.Fix
+import Vnpm.Proofs.Version

@@ -95,6 +95,7 @@
 - [x] P3 `pkg set`、`pkg delete` 与工作区逐文件保存。
 - [x] P3 SemVer 完整版本解析、清理、优先级比较和构建元数据比较。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
+- [x] P3 `version` 只读列表和 `--versions`。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -221,3 +222,8 @@
 
 - [pkg fix](Vnpm/Package/Fix.lean) 顺序处理 bin、名称与版本、捆绑列表、脚本路径、仓库和依赖。常见 [Git 托管地址](Vnpm/Package/Hosted.lean) 用纯函数解析，未验证全部提供商、编码与认证形式。检查 bin 文件只探测存在性，不执行脚本。[Node 环境接口](Vnpm/Runtime/Node.lean) 在清空继承环境后执行固定元数据查询，内置模块名和运行时版本取决于本机 Node。
 - [证明](Vnpm/Proofs/Fix.lean) 覆盖包名成功返回时的约束、脚本对象及非可选依赖中的值为字符串、保留的捆绑列表为数组。未声明所有修复都幂等。[59 组对照](scripts/check_pkg.py) 包含上游 `pkg.js` 的 `fix` 用例和工作区、异常、脚本、依赖、bin、仓库与换行。
+
+### P3 版本报告
+
+- [version](Vnpm/Commands/Version.lean) 和 `--versions` 按工作区、根包、npm、运行时信息的顺序覆盖同名项。根包使用普通 JSON 解析，读取或解析失败时按上游忽略。运行时元数据由本机 Node 提供。
+- [证明](Vnpm/Proofs/Version.lean) 覆盖聚合时忽略缺少字段的包、有效键的写入及运行时不含 npm 键时 npm 版本优先。[76 组进程对照](scripts/check_version.py) 覆盖文本、JSON、缺失或异常清单、同名项、全局模式、工作区与参数错误。
