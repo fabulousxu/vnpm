@@ -1,3 +1,4 @@
+import Vnpm.CLI.Branch
 import Vnpm.Runtime.Config
 import Vnpm.Data.Json
 import Vnpm.CLI.Usage
@@ -11,7 +12,9 @@ open Vnpm.Config Vnpm.Runtime
 def logLines (cfg : Layers) (level text : String) : String := Id.run do
   let filter := cfg.string "loglevel"
   if filter == "silent" || (filter == "error" && level == "warn") then return ""
-  let label := cfg.string "heading" "npm"
+  let color := cfg.string "color" == "always"
+  let label := paint color "1" "22" (cfg.string "heading" "npm")
+  let level := paint color (if level == "error" then "31" else "33") "39" level
   let lead := (if label.isEmpty then "" else label ++ " ") ++ level
   return String.join ((text.splitOn "\n").map fun s =>
     lead ++ (if s.isEmpty then "" else " " ++ s) ++ "\n")
@@ -28,7 +31,8 @@ def exitLog (cfg : Layers) : String :=
     else ""
 
 def commandError (cfg : Layers) (code summary : String) : Result :=
-  let codeLine := if code.isEmpty then "" else logLines cfg "error" ("code " ++ code)
+  let key := paint (cfg.string "color" == "always") "94" "39" "code"
+  let codeLine := if code.isEmpty then "" else logLines cfg "error" (key ++ " " ++ code)
   { stdout := if cfg.flag "json" then jsonError code summary else ""
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
     exitCode := 1 }

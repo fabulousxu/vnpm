@@ -1,3 +1,4 @@
+import Vnpm.Commands.List
 import Vnpm.Commands.Init
 import Vnpm.Commands.Version
 import Vnpm.Commands.Pkg
@@ -31,6 +32,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   match doc.path with
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args
   | "init" => InitCommand.run loaded args
+  | "ls" | "ll" => ListCommand.run loaded doc args
   | "pkg" => Pkg.run loaded doc args
   | "version" => VersionCommand.run loaded doc args
   | "completion" => complete loaded args

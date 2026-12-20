@@ -1,3 +1,4 @@
+import Tests.Listing
 import Tests.Graph
 import Tests.Lockfile
 import Lean
@@ -97,6 +98,7 @@ def main : IO Unit := do
   Tests.Init.run
   Tests.Lockfile.run
   Tests.Graph.run
+  Tests.Listing.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
