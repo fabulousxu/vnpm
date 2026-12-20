@@ -71,6 +71,7 @@ import Tests.Qr
 import Tests.TwoFactor
 import Tests.AuditReport
 import Tests.AuditBulk
+import Tests.Advisory
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -305,6 +306,7 @@ def main : IO Unit := do
   Tests.TwoFactor.run
   Tests.AuditReport.run
   Tests.AuditBulk.run
+  Tests.Advisory.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
