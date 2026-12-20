@@ -40,6 +40,7 @@ from check_patch_add import check_patch_add
 from check_patch_create import check_patch_create
 from check_patch_commit import check_patch_commit
 from check_patch_cycle import check_patch_cycle
+from check_patch_update import check_patch_update
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
@@ -255,6 +256,7 @@ def main():
         check_patch_add(npm, local_bin, isolated_env)
         check_patch_commit(npm, local_bin, isolated_env)
         check_patch_cycle(npm, local_bin, isolated_env)
+        check_patch_update(npm, local_bin, isolated_env)
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]

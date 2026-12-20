@@ -88,6 +88,13 @@ def attach (r : Result) (notes : String) : Result := {r with stderr := notes ++ 
 
 def diagnostic (ctx : Context) (e : Graph.Error) : IO Result := do
   if let some d ← ctx.session.diagnostic? e then return d.result
+  for template in [Patches.missing "", Patches.escapeError ""] do
+    if e.code == template.code then
+      if let some path := e.message.dropPrefix? template.message then
+        let cfg := ctx.cfg
+        let stderr := ScriptLog.line cfg "error" "code" e.code ++ ScriptLog.line cfg "error" "path" path.toString ++
+          logLines cfg "error" e.message ++ exitLog cfg
+        return {commandError cfg e.code e.message with stderr}
   if e.code == "EJSONPARSE" then
     if let .error err ← readDocument ctx.cfg ctx.config.graph.root then return err
   return graphError ctx.cfg ctx.cmd ctx.config.graph.root e

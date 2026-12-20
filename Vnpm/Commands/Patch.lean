@@ -1,4 +1,4 @@
-import Vnpm.Commands.PatchCommit
+import Vnpm.Commands.PatchUpdate
 
 namespace Vnpm.PatchCommand
 
@@ -10,7 +10,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | ["rm",arg] => rm loaded doc arg
   | ["add",arg] => add loaded arg
   | ["commit",arg] => commit loaded doc arg
-  | ["update",_] => return commandError loaded.config "ENOTSUP" "vnpm does not yet rebase patches"
+  | ["update",arg] => update loaded doc arg
   | "add" :: _ | "commit" :: _ | "rm" :: _ | "update" :: _ => return usageError loaded.config doc
   | [arg] => add loaded arg
   | _ => return usageError loaded.config doc

@@ -176,7 +176,8 @@
 - [x] P7 依赖补丁应用、失败处理与锁记录。
 - [x] P7 patch ls、patch rm 与安装同步。
 - [x] P7 patch add、commit、编辑目录和重放检查。
-- [ ] P7 patch update、全局与 linked 布局。
+- [x] P7 patch update 三方合并和冲突后登记。
+- [ ] P7 全局、link 与 linked 布局。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -788,3 +789,9 @@
 - [patch add](Vnpm/Commands/PatchAdd.lean)按安装版本和来源筛选，显式范围无匹配时查询注册表。对确切版本下载，检查摘要并修正 bin 权限。支持简写、作用域包、--edit-dir 和随机临时目录。[编辑目录](Vnpm/Runtime/PatchEdit.lean)拒绝路径中的链接、项目和当前目录的祖先、Git 仓库根。原版可清空已有非空目录，vnpm 要求命令行同时明确给出 --edit-dir 和 --ignore-existing，避免配置文件触发清除。两例差异单独验证。在稳定 POSIX 目录、可信临时目录和 /usr/bin/mktemp 下工作。
 - [patch commit](Vnpm/Commands/PatchCommit.lean)与清洁归档比较，按 UTF-16 顺序[生成补丁](Vnpm/Patch/Create.lean)。排除根 package.json、更新标记、.git 和 node_modules 目录，保留行尾制表符，以 /dev/null 标记增删。写入前必须重新解析完整补丁，检查文件顺序、路径及逐一重放的结果。比较对象是 UTF-8 解码后的普通文件文本，不保证还原二进制、链接和权限。拒绝不可表示的路径与无法重放的差异。默认仅在成功后移除编辑目录，--keep-edit-dir 保留。冲突标记仅能处理同包的登记。
 - [选版](Vnpm/Proofs/PatchSelection.lean)、[重放](Vnpm/Proofs/PatchCreate.lean)与[登记证明](Vnpm/Proofs/PatchRegistration.lean)覆盖来源检查、候选约束、标记权限、重放和元数据排除。[add](scripts/check_patch_add.py)对照 66 个离线、88 个注册表用例与 2 个随机目录，检查六位后缀和对应文件，只归一化目录名并留下原始输出。[commit](scripts/check_patch_commit.py)对照 24 个离线与 105 个本机注册表用例。[373 组补丁](scripts/check_patch_create.py)核对原版 diffDirs 的字节以及 Arborist 重放的文件。[16 步连续执行](scripts/check_patch_cycle.py)复用同一项目与缓存，检查重新安装、ci 及 rm 后的三个文件和清单。所有网络仅使用隔离本机端口。严格脚本模式失败后的登记恢复仍交 P8。
+
+### P7 更新与合并补丁
+
+- [patch update](Vnpm/Commands/PatchUpdate.lean)从补丁文件名恢复基线，在虚拟库存选择目标或接受 --to。拒绝无效版本、重复目标和覆盖已有登记。用两份独立校验的包和旧补丁在[临时 Git 仓库](Vnpm/Runtime/PatchRebase.lean)三方合并。只使用 /usr/bin/git，关闭外部配置、模板、钩子、传输和自动维护。归档和补丁都不得写入 Git 管理目录。外部 Git 的合并语义、POSIX 元数据、目录稳定性和清理是信任边界。
+- 无冲突时生成并重放补丁，更新登记和锁，保留仍适用的范围。冲突时只交付编辑目录和标记，后续 commit 按确切登记改名或保留范围，不自动换入模块。沿用编辑目录保护。未覆盖工作目录清理失败、外部 Git 故障的全部诊断及脚本审核失败的恢复。
+- [证明](Vnpm/Proofs/PatchRebase.lean)检查目标不同、不会覆盖现有登记和两份归档的路径约束。[65 个离线、129 个注册表进程与 12 步连续对照](scripts/check_patch_update.py)含失效、删除冲突、清洁合并、空补丁、标记、同名和范围、清单更新、缺失与越界路径、更新后真实安装，比较完整请求、输出和文件。[单测](Tests/PatchRebase.lean)另查两种 Git 元数据位置均在导入前被拒绝。

@@ -12,7 +12,7 @@ from mock_registry import Registry, compare_results, run_cli
 from reference import BIN
 from test_ports import guard
 
-INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit"}
+INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update"}
 
 
 def pair(title, item, npm, binary, isolated_env):

@@ -22,6 +22,7 @@ import Tests.PatchApply
 import Tests.PatchCatalog
 import Tests.PatchSelection
 import Tests.PatchCreate
+import Tests.PatchRebase
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -182,6 +183,7 @@ def main : IO Unit := do
   Tests.PatchCatalog.run
   Tests.PatchSelection.run
   Tests.PatchCreate.run
+  Tests.PatchRebase.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run
