@@ -128,9 +128,9 @@ def insert (root : FilePath) (e : Entry) : IO Unit := do
 
 /-- Use a same-filesystem staging file and only publish an index reference
     once the entire payload has been placed at its content address. -/
-def store (root : FilePath) (data : ByteArray) : IO Hash := do
-  let h ← measure .sha512 data
-  let some parts := content h | throw (IO.userError "invalid SHA-512 output")
+def store (root : FilePath) (data : ByteArray) (alg := Algorithm.sha512) : IO Hash := do
+  let h ← measure alg data
+  let some parts := content h | throw (IO.userError "invalid digest output")
   prepare root
   let _ ← directory root ["tmp"] true
   let some path ← pathFor root parts true | throw (IO.userError "missing cache directory")
@@ -148,8 +148,8 @@ def store (root : FilePath) (data : ByteArray) : IO Hash := do
   return h
 
 def put (root : FilePath) (key : String) (data : ByteArray) (metadata : Option Json := none)
-    (time : Option Int := none) : IO Entry := do
-  let h ← store root data
+    (time : Option Int := none) (alg := Algorithm.sha512) : IO Entry := do
+  let h ← store root data alg
   let e : Entry := {key, integrity := h.render, time := time.getD (← clock), size := some data.size, metadata}
   insert root e
   return e

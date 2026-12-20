@@ -1,0 +1,125 @@
+import Vnpm.Registry.Download
+import Vnpm.Archive.Content
+import Vnpm.Runtime.Archive
+import Vnpm.Runtime.RegistryManifest
+import Vnpm.CLI.PackageError
+
+namespace Vnpm.Runtime.HttpClient
+
+open CLI Config Vnpm.Archive System
+
+def warnTar (cfg : Layers) (key msg : String) : String :=
+  logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" key ++ " " ++ msg)
+
+def retryWarning (cfg : Layers) (origin : String) (sri : Option String := none) : String :=
+  warnTar cfg "tarball" ("tarball data for " ++ origin ++ " (" ++ sri.getD "null" ++
+    ") seems to be corrupted. Trying again.")
+
+def tarError (result : CLI.Result) (notice : String) : PackageError :=
+  {notice, result := {result with stderr := notice ++ result.stderr}}
+
+def Client.prepareArchive (cl : Client) : IO Unit := do
+  DiskCache.prepare cl.cachePath
+  let _ ← DiskCache.directory cl.cachePath ["tmp"] true
+
+def Client.fileTarball (cl : Client) (file : Package.Spec.Local) :
+    IO (Except PackageError Tarball) := do
+  let cfg := cl.cfg
+  let path := FilePath.mk file.fetch
+  let mut notice := ""
+  for _ in [:2] do
+    match ← path.metadata.toBaseIO with
+    | .error (.noFileOrDirectory ..) => notice := notice ++ retryWarning cfg file.save
+    | .error e => return .error (tarError (commandError cfg "" e.toString) notice)
+    | .ok stat =>
+      if stat.type == .dir then return .error (tarError (CLI.PackageError.directory cfg false) notice)
+      if stat.type != .file || stat.byteSize.toNat > Archive.limit then
+        return .error (tarError (commandError cfg "EFBIG" "Expected a bounded regular archive file") notice)
+      let data ← IO.FS.readBinFile path
+      let h ← DiskCache.store cl.cachePath data
+      let entry : Cache.Entry := {
+        key := "pacote:tarball:" ++ file.save, integrity := h.render,
+        time := ← DiskCache.clock, size := some data.size}
+      DiskCache.insert cl.cachePath entry
+      return .ok ⟨.measured data h, file.fetch, file.save, notice⟩
+  return .error (tarError (CLI.PackageError.missing cfg file.fetch false) notice)
+
+def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) : IO (Except PackageError Packument) := do
+  match ← Archive.manifest t.payload.data with
+  | .ok pkg =>
+    let data := if asDocument then t.document (cl.cfg.string "tag") pkg else t.manifest pkg
+    return .ok ⟨data, t.notice⟩
+  | .error reason =>
+    let msg := match reason with
+      | "invalid tar header" | "truncated tar entry" => "TAR_BAD_ARCHIVE: Unrecognized archive format"
+      | _ => "TAR_BAD_ARCHIVE: " ++ reason
+    let notice := t.notice ++ warnTar cl.cfg "tar" msg
+    return .error (tarError (commandError cl.cfg "TAR_BAD_ARCHIVE" msg) notice)
+
+def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument := false) :
+    IO (Except PackageError Packument) := do
+  cl.prepareArchive
+  match ← cl.fileTarball file with
+  | .error e => return .error e
+  | .ok t => cl.readArchive t asDocument
+
+
+open Registry
+
+def Client.download (cl : Client) (target : Download.Target) : IO (Except PackageError Tarball) := do
+  let cfg := cl.cfg
+  let req := target.request
+  let mut notice := ""
+  for attempt in [:2] do
+    let mut response ← cl.receive req
+    if let .ok res := response then
+      if res.status >= 400 then response := .ok (← cl.forDisplay res)
+    let r ← match RegistryError.check cfg req response with
+      | .ok r => pure r
+      | .error err =>
+        let header := (response.toOption.map (RegistryError.notice cfg)).getD ""
+        let error := tarError err notice
+        return .error {error with notice := notice ++ header, status := response.toOption.map (·.status)}
+    if r.status != 200 then
+      return .error (tarError (commandError cfg "EINVALIDRESPONSE" "Unexpected tarball response") notice)
+    let alg := Download.algorithm target.expected
+    let actual ← measure alg r.body
+    match Vnpm.Archive.capture target.expected r.body actual with
+    | .error cause =>
+      notice := notice ++ retryWarning cfg target.origin target.expected
+      if attempt == 0 then continue
+      let err := Download.failure target.expected actual r.body.size cause
+      return .error (tarError (commandError cfg err.code err.message) notice)
+    | .ok payload =>
+      let saved ← cl.save req r payload.hash.alg
+      notice := notice ++ RegistryError.notice cfg (← cl.forDisplay saved)
+      if target.cacheTarball then
+        let stored ← DiskCache.store cl.cachePath payload.data
+        let entry : Cache.Entry := {
+          key := "pacote:tarball:" ++ target.origin
+          integrity := Download.indexIntegrity stored payload.hash
+          time := ← DiskCache.clock, size := some payload.data.size}
+        DiskCache.insert cl.cachePath entry
+      return .ok ⟨payload, req.url, target.origin, notice⟩
+  return .error (tarError (commandError cfg "EINTEGRITY" "No valid tarball") notice)
+
+def Client.remoteTarball (cl : Client) (spec : Package.Spec.Result) (raw : String) :
+    IO (Except PackageError Tarball) := do
+  match Download.remote cl.cfg spec raw with
+  | .ok target => cl.download target
+  | .error err => return .error {result := commandError cl.cfg err.code err.message}
+
+def Client.remoteManifest (cl : Client) (spec : Package.Spec.Result) (raw : String) (asDocument := false) :
+    IO (Except PackageError Packument) := do
+  cl.prepareArchive
+  match ← cl.remoteTarball spec raw with
+  | .error e => return .error e
+  | .ok t => cl.readArchive t asDocument
+
+def Client.registryTarball (cl : Client) (target : Package.Spec.Request) (pkg : Json) :
+    IO (Except PackageError Tarball) := do
+  match Download.registry cl.cfg target pkg with
+  | .error err => return .error {result := commandError cl.cfg err.code err.message}
+  | .ok request => cl.download request
+
+end Vnpm.Runtime.HttpClient

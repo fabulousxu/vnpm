@@ -20,7 +20,7 @@ def worker_count():
 class Case:
     args: str | list[str]
     cwd: str = "project"
-    files: dict[str, str] = field(default_factory=dict)
+    files: dict[str, str | bytes] = field(default_factory=dict)
     dirs: tuple[str, ...] = ()
     env: dict[str, str | None] = field(default_factory=dict)
     links: dict[str, str] = field(default_factory=dict)
@@ -50,7 +50,10 @@ def fixture(case, directory, isolated_env):
     for name, content in case.files.items():
         dest = directory / name
         dest.parent.mkdir(exist_ok=True, parents=True)
-        dest.write_text(content.replace("{BASE}", str(directory)))
+        if isinstance(content, bytes):
+            dest.write_bytes(content)
+        else:
+            dest.write_text(content.replace("{BASE}", str(directory)))
     for name in case.executable:
         (directory / name).chmod(0o755)
     for name, target in case.links.items():

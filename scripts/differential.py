@@ -33,6 +33,7 @@ from check_selectors import check_selectors
 from check_query_cli import cases as query_cli_cases
 from check_query_updates import cases as query_update_cases
 from check_sbom import check_sbom
+from check_tarball import cases as tarball_cases, check_roundtrips
 from check_archive import check_archive, check_archive_rejections
 from check_registry_manifest import cases as registry_funding_cases, check_manifests
 from check_pick import check_pick, check_platform
@@ -206,6 +207,8 @@ def main():
         check_registry_cases("outdated", list(outdated_cases()), npm, local_bin, isolated_env)
         check_registry_cases("fund", list(registry_funding_cases()), npm, local_bin, isolated_env)
         check_registry_cases("query updates", list(query_update_cases()), npm, local_bin, isolated_env)
+        check_registry_cases("tarball", list(tarball_cases()), npm, local_bin, isolated_env)
+        check_roundtrips(npm, local_bin, isolated_env)
         check_sbom(npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)

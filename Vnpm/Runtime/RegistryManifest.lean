@@ -16,7 +16,10 @@ def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false
     let packet ← response
     let opts := Registry.ReleasePolicy.direct cfg now cl.platform.node
     let data ← (Registry.Manifest.select target packet.data opts).mapError fun e =>
-      let err := commandError cfg e.code e.message
+      let err := if e.code == "ETARGET" then
+          RegistryError.describe cfg e.code e.message
+            "In most cases you or one of your dependencies are requesting a package version that doesn't exist." "notarget"
+        else commandError cfg e.code e.message
       {result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice}
     return {packet with data}
 

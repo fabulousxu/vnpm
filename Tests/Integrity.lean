@@ -1,3 +1,4 @@
+import Vnpm.Registry.Download
 import Vnpm.Runtime.Digest
 
 namespace Tests.Integrity
@@ -17,6 +18,20 @@ def run : IO Unit := do
   unless size.code == "EBADSIZE" && mismatch.code == "EINTEGRITY" &&
       (Binary.decode64 "YWJj").isSome && (Binary.decode64 "AB==").isNone &&
       (Binary.decode64 "??").isNone do throw (IO.userError "size or encoding")
+  let .ok (.checked checked) := Vnpm.Archive.capture (some sri) data v.measured |
+    throw (IO.userError "archive did not verify explicit claim")
+  unless checked.data == data && checked.expected == parse sri &&
+      !(Vnpm.Archive.capture (some (sri ++ " sha512-WRONG")) data v.measured).isOk do
+    throw (IO.userError "archive integrity gate")
+  let .ok (.measured _ _) := Vnpm.Archive.capture none data v.measured |
+    throw (IO.userError "computed hash is not an external claim")
+  let registry := Config.Layers.set {} .cli {bindings := [("registry", .text "https://mirror.invalid/sub/")]}
+  let .ok mirrored := Registry.Download.replaceHost registry "https://registry.npmjs.org/p/-/p.tgz?x" |
+    throw (IO.userError "mirror selection")
+  unless mirrored == "https://mirror.invalid/p/-/p.tgz" &&
+      !(Registry.Download.replaceHost registry "file:///etc/invalid").isOk &&
+      !(Registry.Download.replaceHost registry "https://name@registry.invalid/p").isOk do
+    throw (IO.userError "tarball origin")
   IO.println "Package integrity, measured content, algorithm priority and error checks passed."
 
 end Tests.Integrity

@@ -1,5 +1,5 @@
 import Vnpm.CLI.View
-import Vnpm.Runtime.Registry
+import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.PackageFacts
 
 namespace Vnpm.ViewCommand
@@ -24,8 +24,10 @@ def loadData (cl : Client) (spec : Package.Spec.Result) : IO (Except HttpClient.
   if let some d := Registry.SourcePolicy.check cl.cfg spec true then
     return .error {result := RegistryError.describe cl.cfg d.code d.summary d.detail}
   if let some (target, _) := spec.registryTarget? then return ← cl.preferOnline.packument target
+  if let .remote url := spec.source then return ← cl.preferOnline.remoteManifest spec url true
   if let .path localPath := spec.source then
-    if !localPath.archive then return ← directory cl.cfg localPath.fetch localPath.save
+    if localPath.archive then return ← cl.fileManifest localPath true
+    return ← directory cl.cfg localPath.fetch localPath.save
   return .error {result := .failure s!"vnpm: view does not yet support {spec.type} sources"}
 
 structure Output where

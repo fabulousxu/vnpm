@@ -20,12 +20,14 @@ def pair(title, item, npm, binary, isolated_env):
     results = []
     with Registry(route) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
-        case = replace(case, files={k: v.replace("{URL}", server.url) for k, v in case.files.items()})
+        case = replace(case, files={k: v if isinstance(v, bytes) else v.replace("{URL}", server.url)
+                                     for k, v in case.files.items()})
         for label, cmd in [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]),
                            ("vnpm", [binary])]:
             r = run_cli(server, root, case, cmd, isolated_env)
             if any("/_cacache/index-v5/" in k for k in r.files):
-                r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end)
+                r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
+                                          pacote=title == "tarball")
             results.append(r.result())
             shutil.rmtree(root)
     return results

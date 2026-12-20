@@ -60,7 +60,9 @@ def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored
      body := verified.data, cached := true}
   return .ok (some ⟨entry, info, response, fresh entry (← DiskCache.clock)⟩)
 
-def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
+/-- Delay storing a new 200 response until the caller has validated
+    the body. Revalidation only updates metadata for existing content. -/
+def Client.receive (cl : Client) (req : Request) : IO Outcome := do
   if !req.cache then return ← cl.get req
   let root := cl.cachePath
   let prior ← match ← cached root req with
@@ -83,10 +85,18 @@ def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
       let info := metadata req r (← DiskCache.clock) prev.info
       DiskCache.insert root {prev.entry with time := ← DiskCache.clock, metadata := some info}
       return .ok prev.response
-    if storable req r then
-      let info := metadata req r (← DiskCache.clock)
-      let _ ← DiskCache.put root (Cache.requestKey req.url) r.body (some info)
-      return .ok {r with headers := ("x-local-cache", root.toString) :: r.headers}
     return .ok r
+
+def Client.save (cl : Client) (req : Request) (r : Response) (alg := Integrity.Algorithm.sha512) :
+    IO Response := do
+  if !storable req r then return r
+  let info := metadata req r (← DiskCache.clock)
+  let _ ← DiskCache.put cl.cachePath (Cache.requestKey req.url) r.body (some info) none alg
+  return {r with headers := ("x-local-cache", cl.cachePath.toString) :: r.headers}
+
+def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
+  match ← cl.receive req with
+  | .error e => return .error e
+  | .ok response => return .ok (← cl.save req response)
 
 end Vnpm.Runtime.HttpClient

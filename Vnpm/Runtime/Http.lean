@@ -28,6 +28,7 @@ structure Client where
   command : String
   platform : Lifecycle.Platform
   headers : Headers
+  notices : IO.Ref (Std.HashSet String)
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -39,7 +40,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-auth-type", cfg.string "auth-type"), ("npm-scope", cfg.string "scope"),
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
-  return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty)⟩
+  return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {}⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone

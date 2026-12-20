@@ -33,8 +33,8 @@ options.cache = require("node:path").join(options.cache, "_cacache")
 """
 
 
-def normalize_cache(files, raw, start, end, known=None):
-    """Only replace timestamps in verified, append-only make-fetch-happen JSON rows."""
+def normalize_cache(files, raw, start, end, known=None, pacote=False):
+    """Only replace timestamps in verified make-fetch-happen and opted-in pacote rows."""
     raw.mkdir(exist_ok=True, parents=True)
     (raw / "time").write_text(f"{start} {end}\n")
     result = dict(files)
@@ -53,6 +53,16 @@ def normalize_cache(files, raw, start, end, known=None):
             if checksum != hashlib.sha1(payload).hexdigest().encode():
                 raise AssertionError((raw, name, row))
             item = json.loads(payload)
+            if pacote and item["key"].startswith("pacote:tarball:"):
+                if row not in known:
+                    if type(item["time"]) is not int or not start <= item["time"] <= end:
+                        raise AssertionError((start, end, item))
+                    known.add(row)
+                stamp = b'"time":%d' % item["time"]
+                if payload.count(stamp) != 1:
+                    raise AssertionError((raw, payload))
+                normalized.append(b"<checksum>\t" + payload.replace(stamp, b'"time":<entry>', 1))
+                continue
             info = item.get("metadata", {})
             if not item["key"].startswith("make-fetch-happen:request-cache:") or "time" not in info:
                 normalized.append(row)

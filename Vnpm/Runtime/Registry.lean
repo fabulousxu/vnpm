@@ -43,6 +43,17 @@ structure PackageError where
   missing : Option (String × String) := none
   deriving Repr
 
+/-- Only the displayed response loses a duplicate notice. The transfer and
+    the cache retain the original headers. -/
+def Client.forDisplay (cl : Client) (r : Response) : IO Response := do
+  let some text := r.headers.lookup "npm-notice" | return r
+  if ["verbose", "silly"].contains (cl.cfg.string "loglevel") ||
+      (RegistryError.notice cl.cfg r).isEmpty then return r
+  if (← cl.notices.get).contains text then
+    return {r with headers := r.headers.filter (·.1 != "npm-notice")}
+  cl.notices.modify (·.insert text)
+  return r
+
 def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true) :
     IO (Except PackageError Packument) := do
   let full := full || (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome
@@ -52,6 +63,7 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
     if !full && r.status == 404 then
       req := packumentRequest cl.cfg target true
       result ← cl.fetch req
+  if let .ok r := result then result := .ok (← cl.forDisplay r)
   return do
     let res ← (RegistryError.check cl.cfg req result).mapError fun e =>
       let missing := result.toOption.bind fun r =>
