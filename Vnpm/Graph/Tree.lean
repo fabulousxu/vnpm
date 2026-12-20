@@ -1,4 +1,5 @@
 import Vnpm.Graph.Validity
+import Vnpm.Graph.Extension
 import Vnpm.Graph.Location
 import Vnpm.Config.Workspaces
 import Vnpm.Lockfile.Load
@@ -18,6 +19,7 @@ structure Options where
   legacyPeerDeps : Bool := false
   global : Bool := false
   workspaces : List (String × String) := []
+  extension : Extension.Settings := {}
   deriving Repr
 
 structure Node where

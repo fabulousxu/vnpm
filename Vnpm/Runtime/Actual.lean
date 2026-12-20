@@ -1,4 +1,5 @@
 import Vnpm.Graph.Ancestors
+import Vnpm.Runtime.Extension
 import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
 import Vnpm.Runtime.Virtual
@@ -114,6 +115,7 @@ def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error T
     | .ok value => pure value
   for (_, path) in opts.workspaces do
     scan ← scanAt opts (Path.relative opts.root path) scan 512
+  if let .error e ← Extension.check opts.root opts.extension then return .error e
   match ← addAncestors opts scan with
   | .error e => return .error e
   | .ok complete => return Graph.Actual.build opts complete.nodes.toList packages

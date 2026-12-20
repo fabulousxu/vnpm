@@ -143,6 +143,7 @@
 - [x] P5 diff 行编辑和补丁格式。
 - [x] P5 diff 归档文件过滤和解码。
 - [x] P5 / P9 目录文件清单、忽略规则和补丁排除。
+- [x] P4 / P8 实际树扫描的项目扩展发现与冲突。
 - [ ] P5 其他源及 diff、doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -562,3 +563,8 @@
 - [忽略规则](Vnpm/Archive/Ignore.lean)和[清单选择](Vnpm/Archive/Packlist.lean)按路径层级处理默认排除、全局规则、`files` 有序包含和否定、嵌套忽略文件、必需入口与项目补丁。按扩展名、基本名、完整路径排序。[目录读取](Vnpm/Runtime/Packlist.lean)跳过内部符号链接，假设遍历期间目录稳定。深度上限 512。文件名含冒号或反斜线时报错。
 - [证明](Vnpm/Proofs/Packlist.lean)覆盖排序只重排、所选文件均在输入清单且满足路径条件、根包排除已解析补丁、无 `.npmrc` 和 `.git` 路径分量。[323 个临时目录](scripts/check_packlist.py)逐项对照 Arborist 和 npm-packlist 的文件、顺序和警告。该对照关闭脚本和扩展执行，以便一起测试两种扩展文件的排除。默认扩展冲突在实际树读取单测另行跟踪。
 - 尚需处理捆绑依赖、完整 glob 与区域排序、目录归档及脚本。严格排除 `.npmrc` 的边界可能与特殊清单将其声明为必需入口时的上游行为有差异。清单遍历会读取未选中子目录的忽略文件，不覆盖权限异常和并发替换。
+
+### P4 / P8 项目扩展发现
+
+- [选择](Vnpm/Graph/Extension.lean)和[实际树扫描](Vnpm/Runtime/Extension.lean)按来源和选项顺序处理 `ignore-extension`、`ignore-scripts`、`extension-file`。两个默认文件同时存在时报 `ENPMEXTENSIONDUP`，空文件报缺少导出。隐藏锁快速路径和只读虚拟树沿用独立流程。
+- [证明](Vnpm/Proofs/Extension.lean)约束显式选择的规范化路径、后缀、默认文件互斥，以及 CLI 层最后设置 `--ignore-scripts` 时禁用。后续显式 `--no-ignore-extension` 可覆盖此前的隐式禁用。[76 个 CLI 对照](scripts/check_extension.py)比较错误、配置顺序和显式禁用。这里仅保证词法路径边界，不通过符号链接加载模块。**暂未执行扩展**。遇到启用的非空模块会明确报 `ENOTSUP`，另有单测覆盖。P8 尚需实现受控加载和变换。
