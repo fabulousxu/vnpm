@@ -205,6 +205,7 @@
 - [x] P9 归档清单、摘要、路径分量和日志格式。
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
+- [x] P9 注册表写请求、预演、来源限制和重定向。
 - [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -1002,3 +1003,9 @@
 - [注册表差分](scripts/check_pack_registry.py)的 255 个固定条件用例核对请求头与顺序、缓存、输出和文件。另 36 个相对发布时间用例按各自起止时间减去七天，验证诊断中的本地截止秒后只替换该时间，原始流存于 .lake/build/pack_registry-raw。54 个本地 Git 场景中，上游退出时偶有 git-clone 临时目录残留，按 P5 单独检查完整增量并保存，逐轮报告，不计入全量相等。
 - 分开验证 10 个差异。注册表的 4 个非远程来源和 4 个无法识别的摘要在 vnpm 被拒绝，不再读取文件、查找其他包、写缓存或交付制品。2 次被 Landlock 阻止的连接，上游显示 EACCES 和 Node 调用栈，curl 后端按连接失败显示 ECONNREFUSED。两边均无后续请求。
 - [80 步往返](scripts/check_pack_cycle.py)在 npm、vnpm 和交替运行的两种顺序下，逐步比对打包、复制归档、安装、ci 和已安装目录打包，检查作用域、bin、捆绑及去除补丁元数据。
+
+### P9 注册表写请求
+
+- [写入调度](Vnpm/Registry/Submit.lean)为 PUT、POST、DELETE 和 PATCH 单独检查预演、离线、来源与路径前缀。没有许可就不调用底层传输。跟随重定向时仍须位于同一注册表目录并维持凭据及证书作用域。303 和 POST 的 301、302 改用 GET。POST 不自动重试。成功或重定向后只移除当前写入 URL 的响应索引，保留其他键共享的内容。
+- [客户端](Vnpm/Runtime/Submit.lean)延用 P5 的 curl、代理和证书接口。请求头走标准输入，二进制体通过 [Linux memfd](native/payload.c)封存，子进程打开 /proc 中的只读描述符路径，结束后关闭。依赖同一用户进程的 procfs 权限、内核文件封印和 curl 的字节传输，这些均为 I/O 信任边界。未将身份材料写入命令行或项目临时目录。
+- [12 条定理](Vnpm/Proofs/Submit.lean)包含实际 Client.submit 预演与离线不发送、路径限制、POST 重试、缓存失效和跳转授权。[106 组回环序列](scripts/check_submit.py)对照 npm-registry-fetch 的请求、重试次数、重定向、缓存读回、字节（含大于 1 MiB 的二进制体）和响应。另验证 12 个预演、离线和跨作用域阻断结果。测试进程树由 Landlock 限定临时服务端口。

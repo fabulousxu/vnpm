@@ -14,12 +14,17 @@ name = "cacheLock"
 path = "native/cache-lock.c"
 text = true
 
+[[input_file]]
+name = "requestBody"
+path = "native/payload.c"
+text = true
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock"]
+moreLinkObjs = ["posixProcess", "cacheLock", "requestBody"]
 
 [[lean_exe]]
 name = "vnpm"

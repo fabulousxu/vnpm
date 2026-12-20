@@ -66,7 +66,8 @@ def explanation (res : Response) : String := Id.run do
     return if body.render == "{}" then "" else " - " ++ body.render
   | _ => return ""
 
-def messageFor (r : Response) := redact (r.reason ++ " - GET " ++ r.url ++ explanation r)
+def messageFor (r : Response) (method := "GET") :=
+  redact (r.reason ++ " - " ++ method ++ " " ++ r.url ++ explanation r)
 
 /-- Commands such as doctor handle the registry exception directly, before
     the top-level CLI has replaced authentication errors with login advice. -/
@@ -88,8 +89,8 @@ def cause (r : Response) : Cause := Id.run do
     if !raw.isEmpty then return ⟨"HttpErrorAuthUnknown", code, "Unable to authenticate, need: " ++ raw⟩
   return ⟨"HttpErrorGeneral", code, toString r.status ++ " " ++ messageFor r⟩
 
-def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := Id.run do
-  let message := messageFor r
+def responseError (cfg : Layers) (r : Response) (id : String := "") (method := "GET") : Result := Id.run do
+  let message := messageFor r method
   let full := toString r.status ++ " " ++ message
   match r.status with
   | 401 => return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full
@@ -99,7 +100,7 @@ def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := 
   | 404 => return missing cfg message id
   | _ => return commandError cfg ("E" ++ toString r.status) full
 
-def check (cfg : Layers) (req : Request) (result : Outcome) : Except Result Response :=
+def check (cfg : Layers) (req : Request) (result : Outcome) (method := "GET") : Except Result Response :=
   match result with
   | .error err =>
     if ["EINVALIDREDIRECT", "EMAXREDIRECT", "DEPTH_ZERO_SELF_SIGNED_CERT"].contains err.code then
@@ -110,7 +111,7 @@ def check (cfg : Layers) (req : Request) (result : Outcome) : Except Result Resp
   | .ok r =>
     if r.status < 400 then .ok r
     else
-      let err := responseError cfg r req.packageId
+      let err := responseError cfg r req.packageId method
       .error {err with stderr := notice cfg r ++ err.stderr}
 
 end Vnpm.CLI.RegistryError

@@ -58,7 +58,7 @@ class Registry:
                     self.wfile.write(data)
                 self.close_connection = True
 
-            do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = handle_request
+            do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = handle_request
 
         # Each connection handles exactly one request. When comparing
         # prefetch order, dispatch in accept order so Python worker threads

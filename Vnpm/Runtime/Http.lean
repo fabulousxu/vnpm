@@ -1,5 +1,6 @@
 import Vnpm.Registry.Proxy
-import Vnpm.Registry.Redirect
+import Vnpm.Registry.Submit
+import Vnpm.Runtime.Payload
 import Vnpm.Registry.Http
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Config
@@ -65,9 +66,10 @@ private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : St
     | _ => ("EFETCH", "transport failed")
   ⟨code, "request to " ++ redact url ++ " failed, reason: " ++ reason⟩
 
-/-- Raw binary GET. Never pass registry data through a shell, curlrc, the
+/-- Raw binary transport. Never pass registry data through a shell, curlrc, the
     command line, the inherited environment or automatic redirect handling. -/
-private def curl (cl : Client) (req : Request) (initial : Option (String × String)) : IO Outcome := do
+private def curl (cl : Client) (req : Request) (initial : Option (String × String))
+    (change : Option Registry.Submit.Change) (body : Option String) : IO Outcome := do
   let cfg := cl.cfg
   let some dest := Registry.Address.parse req.url | return .error ⟨"ERR_INVALID_URL", "Invalid URL"⟩
   let some input := curlInput req | return .error ⟨"ERR_INVALID_URL", "Invalid URL or request header"⟩
@@ -75,6 +77,9 @@ private def curl (cl : Client) (req : Request) (initial : Option (String × Stri
   let args := #["--disable", "--silent", "--show-error", "--globoff", "--http1.1", "--proto", "=http,https",
     "--include", "--compressed", "--suppress-connect-headers", "--max-time", timeout, "--config", "-"]
   let mut input := input
+  if let some action := change then
+    input := input ++ "request = " ++ action.method.text ++ "\nheader = \"Expect:\"\n"
+    if let some path := body then input := input ++ "data-binary = \"@" ++ path ++ "\"\n"
   if let some raw := Registry.Proxy.select cl.proxy dest then
     let some proxy := Registry.Proxy.address raw | return .error ⟨"ERR_INVALID_URL", "Invalid proxy URL"⟩
     input := input ++ "proxy = " ++ quoteOption proxy ++ "\n"
@@ -99,17 +104,19 @@ private def retry (result : Outcome) : Bool :=
   | .error err => ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"].contains err.code
   | .ok response => retryStatus response.status
 
-private def attempt (cl : Client) (req : Request) (cert : Option (String × String)) : IO Outcome := do
+def attempt (cl : Client) (req : Request) (cert : Option (String × String))
+    (change : Option Registry.Submit.Change := none) : IO Outcome :=
+    Payload.withBody (change.bind (·.data)) fun path => do
   let cfg := cl.cfg
-  let count := number cfg "fetch-retries" 2
+  let count := Registry.Submit.attempts (number cfg "fetch-retries" 2) change
   let bound := min (number cfg "fetch-retry-maxtimeout" 60000) 2147483647
   let factor := number cfg "fetch-retry-factor" 10
   let mut delay := min bound (number cfg "fetch-retry-mintimeout" 10000)
-  let mut result ← curl cl req cert
+  let mut result ← curl cl req cert change path
   for _ in [:count] do
     if !retry result then break
     IO.sleep delay.toUInt32
-    result ← curl cl req cert
+    result ← curl cl req cert change path
     delay := min bound (delay * factor)
   return result
 

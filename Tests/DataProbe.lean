@@ -31,6 +31,7 @@ import Tests.Contents
 import Vnpm.Data.Pattern
 import Vnpm.Data.Display
 import Tests.FetchProbe
+import Tests.Submit
 import Tests.CacheProbe
 import Tests.IntegrityProbe
 import Tests.PickProbe
@@ -119,6 +120,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["diffFiles"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.DiffFiles.check)).compress
+    return
+  if args == ["submit"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Submit.check)).compress
     return
   if args == ["fetch"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.FetchProbe.check)).compress
