@@ -1,3 +1,4 @@
+import Vnpm.Config.Dependencies
 import Vnpm.Runtime.Files
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
@@ -46,30 +47,6 @@ structure Loaded where
   paths : Paths
   warnings : List String := []
 
-private def cliLayer (ctx : Context) (entries : Bindings) : Layer × List String := Id.run do
-  let mut keep : Bindings := []
-  let mut warnings : List String := []
-  let mut seen := []
-  for (key, value) in entries do
-    let kind := kinds.lookup key
-    if seen.contains key && !(kind.any Kind.multiple) then continue
-    seen := key :: seen
-    let checked := checkedUrl? key value
-    let problem := if checked.isNone then some "full url with \"http://\"" else match kind, value with
-      | some .path, .flag _ | some .nullablePath, .flag _ => some "valid filesystem path"
-      | _, .text s => if key == "location" && !["global", "user", "project"].contains s then
-          some "one of: global, user, project" else none
-      | _, _ => none
-    if let some description := problem then
-      let quoted := match value with
-        | .text s => (Lean.Json.str s).compress
-        | _ => value.render
-      warnings := s!"invalid config {key}={quoted} set in command line options" ::
-        s!"invalid config Must be {description}" :: warnings
-    else
-      keep := (key, field ctx key (checked.getD value)) :: keep
-  return ({ bindings := keep.reverse }, warnings)
-
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)
   return s!"double-loading config \"{path}\" as \"{source.label}\", previously loaded as \"{prev.label}\""
@@ -79,8 +56,9 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let mut cfg := ({} : Layers).set .defaults (defaults ctx)
   cfg := loadLayer cfg .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
-  let (cli, warnings) := cliLayer ctx args.options
-  cfg := loadLayer (loadLayer cfg .cli cli) .env { bindings := fromEnvironment ctx }
+  let (cli, warnings) := Validation.clean ctx .cli { bindings := args.options }
+  let env := Validation.visibleEnv cli { bindings := fromEnvironment ctx }
+  cfg := loadLayer (loadLayer cfg .cli cli) .env env
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
     | _ => none
@@ -106,7 +84,8 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let system := cfg.string "globalconfig" (Path.absolute (cfg.string "prefix") "etc/npmrc")
   if let some error := conflict? cfg .global system then return .error error
   cfg := loadLayer cfg .global (← readConfig ctx system)
-  cfg := normalizeScope (resolvePaths cfg)
+  if let .error message := Validation.checkSources cfg then return .error message
+  cfg := Dependencies.flatten (normalizeScope (resolvePaths cfg))
   for src in [Source.builtin, .cli, .env, .project, .user, .global] do
     warnings := warnings ++ deprecationWarnings (cfg.atSource src)
   return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings }

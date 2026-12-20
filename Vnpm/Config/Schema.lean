@@ -90,7 +90,7 @@ inductive Value where
   | emptyList
   | infinity
   | null
-  deriving Repr, BEq, DecidableEq, Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 def Value.render : Value → String
   | .text s => s

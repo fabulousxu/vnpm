@@ -53,17 +53,18 @@ structure Decision where
   messages : String := ""
 
 private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
-  let cfg := loaded.config
   let raw := args.command.head?.getD ""
   if raw.isEmpty then return { action := .done { overview loaded with exitCode := 1 } }
   let some name := resolve? raw | return { action := .unknown raw }
   let some doc := lookupDoc? "" name |
     return { action := .done (.failure s!"vnpm: missing command descriptor '{name}'") }
-  let cfg ← match validateCommand cfg doc with
-    | .ok checked => pure checked
-    | .error err => return { action := .done err }
-  if let some err := workspaceConflict? cfg then return { action := .done err }
-  let initial := if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args
+  let (validation, checked) := validateCommand loaded doc
+  let cfg ← match checked with
+    | .ok validated => pure validated
+    | .error err => return ⟨.done err, validation⟩
+  if let some err := workspaceConflict? cfg then return ⟨.done err, validation⟩
+  let initial := validation ++
+    (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
   match route (cfg.flag "usage") doc raw args.command.tail with
   | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
   | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
@@ -82,6 +83,10 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
+  -- The display cannot initialize if its configured level is unknown.
+  if let some level := cfg.get "loglevel" then
+    if !((domains.lookup "loglevel").getD []).contains level.render then
+      return { action := .done { exitCode := 1 } }
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output npmVersion), messages⟩
   if let some (source, value) := cfg.find "extension-file" then

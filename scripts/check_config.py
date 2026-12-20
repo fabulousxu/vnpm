@@ -163,3 +163,63 @@ exit "$1"
         "EDITOR": "/bin/false", "SHELL": "/bin/bash", "NODE_ENV": "production",
         "LC_ALL": "en_US.UTF-8", "NO_COLOR": "1"}))
     return cases
+
+
+def validation_cases(npm, env):
+    # workspaces/config/lib/index.js #loadObject, validate and invalidHandler.
+    definitions = json.loads(subprocess.check_output([
+        "node", "--no-global-search-paths", "-e", """
+        const defs = Object.entries(require('@npmcli/config/lib/definitions').definitions)
+        const domains = defs.filter(([key, {type}]) => key !== 'local-address' &&
+          Array.isArray(type) && type.every(v => v === Array || v === null ||
+          ['string','number'].includes(typeof v))).map(([key]) => key)
+        const conflicts = defs.flatMap(([key, d]) => (d.exclusive || []).map(other => [key, other]))
+        console.log(JSON.stringify({domains, conflicts}))
+        """], cwd=npm, env=env, timeout=30))
+    cases = []
+    for key in definitions["domains"] + ["fetch-retries", "depth", "umask", "proxy", "https-proxy"]:
+        cases.append(Case(["config", "get", key, "--" + key + "=invalid"]))
+        cases.append(Case(["get", key], files={"home/.npmrc": key + "=invalid\n"}))
+        cases.append(Case(["get", key], env={"npm_config_" + key.replace("-", "_"): "invalid"}))
+    for first, second in definitions["conflicts"]:
+        def flag(k):
+            return "--" + k + {"expect-result-count": "=1", "provenance-file": "=path"}.get(k, "")
+        cases.append(Case(["prefix", flag(first), flag(second)]))
+        cases.append(Case(["get", first, second, flag(first)],
+                          env={"npm_config_" + second.replace("-", "_"): "1"}))
+    cases.extend(Case(args) for args in [
+        "root --save-dev --save-prod --json", "get save-dev --no-save-dev --save-prod",
+        "root --save-prod --save-peer --no-save-prod", "config get access --access=bad --access=public",
+        "config get include --include=optional --include=dev --include=none",
+        "config get fetch-retries --fetch-retries", "config get depth --depth",
+        "config get fetch-retries --fetch-retries=1e3", "config get proxy --proxy=false",
+        "get registry --no-registry", "get location --location=bad --silent",
+        "get access --access=bad --json", "root --access=bad --loglevel=bad --location=else",
+        "root --loglevel=invalid --bad", "root --optional", "root --production",
+        "root --dev --only=dev --no-optional", "--version --dev", "root --legacy-bundling",
+    ])
+    for text in ["access=bad\n", "save-dev=false\nsave-prod=false\n", "omit[]=test\nomit[]=dev\n",
+                 "depth=bad\nfetch-retries=invalid\n", "color=abc\nstrict-ssl=abc\n",
+                 "key=foo\n", "only=dev\nproduction=true\n"]:
+        for cmd in ["get", "config get", "config fix"]:
+            cases.append(Case(cmd + " access depth fetch-retries omit color strict-ssl",
+                              files={"home/.npmrc": text}))
+    cases.extend([
+        Case("get registry", files={"prefix/npmrc": "registry=bad\n"}),
+        Case("get access", files={"project/.npmrc": "access=oops\n", "home/.npmrc": "access=public\n"}),
+        Case("prefix --save-dev", files={"project/.npmrc": "save-prod=true\n"}),
+        Case("prefix", files={"home/.npmrc": "save-prod=false\n", "project/.npmrc": "save-dev=true\n"}),
+        Case("prefix", env={"npm_config_save_dev": "true", "npm_config_save_peer": "true"}),
+        Case("config get loglevel", files={"home/.npmrc": "loglevel=invalid\n"}),
+        Case("--version", env={"npm_config_loglevel": "invalid"}),
+        Case("config get loglevel --loglevel=notice", files={"home/.npmrc": "loglevel=invalid\n"}),
+    ])
+    for flags in ["--production", "--no-production", "--dev", "--no-optional", "--optional",
+                  "--only=prod", "--omit=dev --include=dev", "--omit=dev --omit=dev",
+                  "--include=optional --omit=peer --omit=optional", "--also=dev"]:
+        cases.append(Case("config get omit include " + flags))
+        cases.append(Case("config list " + flags))
+    inherited = {"home/.npmrc": "omit[]=optional\n", "project/.npmrc": "include[]=optional\n"}
+    for flags in ["", "--include=dev", "--omit=dev", "--production"]:
+        cases.append(Case("config get omit include " + flags, files=inherited))
+    return cases

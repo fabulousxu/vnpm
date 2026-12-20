@@ -129,7 +129,12 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | ["set"] | ["delete"] | ["del"] | ["rm"] => return usageError cfg doc
   | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))
   | "delete" :: keys | "del" :: keys | "rm" :: keys => mutate loaded (.delete keys)
-  | "fix" :: _ => fix cfg
+  | "fix" :: _ =>
+    let (messages, checked) := validateFiles loaded.ctx cfg
+    let result ← match checked with
+      | .ok valid => fix valid
+      | .error err => pure err
+    return { result with stderr := messages ++ result.stderr }
   | "edit" :: _ =>
     match ← (openEditor loaded.ctx cfg).toBaseIO with
     | .error err => return commandError cfg "" err.toString

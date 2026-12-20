@@ -96,20 +96,31 @@ def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Opti
   return (messages, if sections.isEmpty then none else
     some (commandError cfg "EUNKNOWNCONFIG" (String.intercalate "\n\n" sections)))
 
-/-- The config command itself may inspect a broken configuration. Legacy commands
-    such as get validate file and environment values before dispatching. -/
-def validateCommand (cfg : Layers) (doc : CommandDoc) : Except Result Layers := do
-  if doc.skipConfigValidation then return cfg
-  let some scope := Auth.scope? (cfg.string "registry") |
-    throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
-  let issues := Auth.problems cfg scope
-  if !issues.isEmpty then throw (commandError cfg "ERR_INVALID_AUTH" (Auth.invalidMessage issues))
+/-- Validate in load order. npm constructs a registry scope after each file,
+    before cleaning higher-priority sources. Keep all intervening diagnostics. -/
+def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layers := Id.run do
   let mut cfg := cfg
+  let mut messages := ""
   for src in [Source.global, .user, .project, .env] do
-    let layer := cfg.atSource src
-    let bindings := layer.bindings.map fun (k, v) => (k, (checkedUrl? k v).getD v)
-    cfg := cfg.set src { layer with bindings }
-  return cfg
+    let (layer, lines) := Validation.clean ctx src (cfg.atSource src)
+    messages := messages ++ String.join (lines.map (logLines cfg "warn"))
+    cfg := cfg.set src layer
+    if src != .env && (Auth.scope? (cfg.string "registry")).isNone then
+      return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
+  return (messages, .ok cfg)
+
+/-- The config command can inspect a broken configuration. Legacy commands
+    such as get validate file and environment values before dispatching. -/
+def validateCommand (loaded : Loaded) (doc : CommandDoc) : String × Except Result Layers := Id.run do
+  if doc.skipConfigValidation then return ("", .ok loaded.config)
+  let (messages, result) := validateFiles loaded.ctx loaded.config
+  let .ok cfg := result | return (messages, result)
+  let some scope := Auth.scope? (cfg.string "registry") |
+    return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
+  let issues := Auth.problems cfg scope
+  if !issues.isEmpty then
+    return (messages, .error (commandError cfg "ERR_INVALID_AUTH" (Auth.invalidMessage issues)))
+  return (messages, .ok cfg)
 
 def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
   let explicit := !(cfg.values "workspace").isEmpty

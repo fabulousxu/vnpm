@@ -13,6 +13,7 @@ import Tests.ConfigRead
 import Tests.Edit
 import Tests.Auth
 import Tests.Editor
+import Tests.Validation
 
 open Vnpm.CLI
 
@@ -77,3 +78,4 @@ def main : IO Unit := do
   Tests.Edit.run
   Tests.Auth.run
   Tests.Editor.run
+  Tests.Validation.run

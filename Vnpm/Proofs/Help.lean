@@ -27,6 +27,5 @@ theorem disabled_browser_prints {cfg : Config.Layers} (root : String) (page : Pa
     (view : cfg.string "viewer" = "browser") (disabled : cfg.get "browser" = some (.flag false)) :
     viewer cfg root page = .print (uri root page) := by
   simp [viewer, view, disabled]
-  rfl
 
 end Vnpm.Help
