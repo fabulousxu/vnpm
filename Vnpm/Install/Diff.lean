@@ -117,6 +117,7 @@ structure Plan where
   unchanged : Array String := #[]
   removed : Array String := #[]
   ignored : Locations := {}
+  selected : Option Locations := none
   deriving Repr
 
 /-- Direct unchanged/removal lists precede changed subtrees. The
@@ -182,7 +183,7 @@ def calculate (actual ideal : Tree) (opts : Options := {}) : Except Graph.Error 
   let selected ← scope a i opts.filterNodes
   let input := Input.mk a i opts selected
   let result ← walk input "" "" true true false (actual.nodes.size + ideal.nodes.size + 1)
-  let plan := result.finish
+  let plan := {result.finish with selected}
   return if plan.changes.isEmpty then {plan with leaves := #[""]} else plan
 
 end Vnpm.Install.Diff

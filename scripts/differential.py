@@ -24,6 +24,7 @@ from check_patched_dependencies import check_patch_selectors
 from check_yarn import check_yarn
 from check_ci import check_ci
 from check_install_diff import check_install_diff, check_install_output
+from check_install_cli import check_install_cli
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
@@ -222,6 +223,7 @@ def main():
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
+        check_install_cli(npm, local_bin, isolated_env)
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]

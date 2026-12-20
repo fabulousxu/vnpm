@@ -103,10 +103,18 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
   let mut warnings := []
   let mut explicit := settings.explicit
   if !change.add.isEmpty || !change.remove.isEmpty then
+    -- Arborist resolves additions for all selected workspaces into a
+    -- shared list. The final relative specification wins for duplicate
+    -- names. Keep ownership separately for the explicit edge set.
+    let mut additions := #[]
     for loc in change.targets do
       let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
       let specs ← resolveAdds fetch ctx target change.add
-      let (next, notes) ← ExceptT.mk (pure (edit tree target change specs))
+      additions := additions.push (loc, specs)
+    let shared := additions.toList.flatMap Prod.snd
+    for (loc, specs) in additions do
+      let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
+      let (next, notes) ← ExceptT.mk (pure (edit tree target change shared))
       tree := next
       warnings := warnings ++ notes
       explicit := explicit ++ specs.map (fun r => (loc, r.1))

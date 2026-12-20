@@ -115,7 +115,7 @@ def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) : IO
   let packet ← match spec.source with
     | .path file =>
       if !file.archive then return ← s.directory file.fetch q.link
-      c.fileManifest file (expected := expected) (label := q.hint.map (·.spec.format))
+      c.fileManifest file (expected := expected) (label := some spec.format)
     | .remote url => s.remote spec url expected
     | .git _ => c.gitManifest spec q.root
     | _ => return .error ⟨"EINVALIDSPEC", "Not a registry or external source"⟩

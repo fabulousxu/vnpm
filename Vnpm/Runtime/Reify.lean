@@ -1,0 +1,182 @@
+import Vnpm.Install.Command
+import Vnpm.Install.Output
+import Vnpm.Runtime.Manifests
+import Vnpm.Runtime.ExtensionHash
+import Vnpm.Install.Diagnostics
+import Vnpm.Graph.Selection
+
+namespace Vnpm.Runtime.Reify
+
+open CLI Config Graph Install Resolver
+
+structure Context where
+  loaded : Loaded
+  doc : CommandDoc
+  change : Requests.Change
+  config : IdealInput.Options
+  settings : Settings
+  session : Manifests.Session
+  dry : Bool
+  start : Nat
+
+def Context.cfg (ctx : Context) := ctx.loaded.config
+def Context.cmd (ctx : Context) := ctx.doc.path
+
+structure Prepared where
+  ctx : Context
+  solution : Resolve.Solution
+  cleanup : List String
+  messages : String
+
+def Prepared.tree (p : Prepared) := p.solution.result.tree
+
+structure Scheduled extends Prepared where
+  actual : Tree
+  plan : Install.Diff.Plan
+
+def hostLibc (platform : String) : IO String := do
+  if platform != "linux" then return ""
+  if let .ok res ← (IO.Process.output {
+      cmd := "/usr/bin/getconf",
+      args := #["GNU_LIBC_VERSION"], inheritEnv := false}).toBaseIO then
+    if res.exitCode == 0 && res.stdout.startsWith "glibc " then return "glibc"
+  return "musl"
+
+def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Except Result Context) := do
+  let start ← IO.monoMsNow
+  let cmd := doc.path
+  let cfg := loaded.config
+  if let some err := Install.Command.validate cfg doc args then return .error err
+  let args ← if cmd == "uninstall" && args.isEmpty && cfg.isGlobal then do
+      match ← normalizedAt loaded.paths.localPrefix with
+      | some pkg => pure [pkg.text "name"]
+      | none => return .error (usageError cfg doc)
+    else pure args
+  let members ← match ← targets loaded false true with
+    | .error e => return .error e
+    | .ok targets => pure (targets.filterMap (·.workspace))
+  let config := Install.input loaded cmd
+  let c := Install.arguments loaded cmd args members
+  let change ← if Install.Command.dedupe cmd then do
+      let t ← match ← loadVirtual config.graph config.lock with
+        | .ok t => pure t
+        | .error _ =>
+          match ← loadActual config.graph config.lock with
+          | .ok t => pure t
+          | .error e => return .error (graphError cfg cmd config.graph.root e)
+      pure {c with update := Install.Command.duplicates t}
+    else pure c
+  let client ← match ← HttpClient.client loaded cmd with
+    | .error e => return .error (commandError cfg e.code e.message)
+    | .ok cl => pure cl
+  let session ← Manifests.start client
+  let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
+  let settings := if Install.Command.dedupe cmd then {s with save := false} else s
+  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start⟩
+
+def missingBins (actual ideal : Tree) : IO Locations := do
+  let mut missing : Locations := {}
+  for n in ideal.all do
+    if !actual.nodes.contains n.location then continue
+    for (path, _) in Install.Command.binFiles ideal n do
+      if !(← (System.FilePath.mk path).pathExists) then
+        missing := missing.insert n.location
+        break
+  return missing
+
+def attach (r : Result) (notes : String) : Result := {r with stderr := notes ++ r.stderr}
+
+def diagnostic (ctx : Context) (e : Graph.Error) : IO Result := do
+  if let some d ← ctx.session.diagnostic? e then return d.result
+  if e.code == "EJSONPARSE" then
+    if let .error err ← readDocument ctx.cfg ctx.config.graph.root then return err
+  return graphError ctx.cfg ctx.cmd ctx.config.graph.root e
+
+def notes (cfg : Layers) (entries : Resolve.Notes) :=
+  String.join (entries.map (fun (key, msg) => Install.Command.warning cfg key msg))
+
+def failed (ctx : Context) (error : Ideal.Error) : IO Result := do
+  let cfg := ctx.cfg
+  if let .package f := error then
+    let msg := Install.Diagnostics.engineWarnings cfg ctx.settings f.warnings
+    if let some n := f.node then
+      if f.error.code == "EBADPLATFORM" then
+        return attach (Install.Diagnostics.platformError cfg ctx.settings n) msg
+      if f.error.code == "EBADENGINE" then
+        return attach (Install.Diagnostics.engineError cfg ctx.settings n) msg
+    return attach (← diagnostic ctx f.error) msg
+  diagnostic ctx error.reason
+
+def resolve (ctx : Context) : IO (Except Result Prepared) := do
+  let cfg := ctx.cfg
+  let session := ctx.session
+  let graph := ctx.config.graph
+  let allow := ctx.cmd != "ci" && cfg.read .cli "allow-unused-patches" == some (.flag true)
+  let source := ctx.loaded.ctx
+  let locked ← if ctx.cmd == "ci" then do
+      match ← loadVirtual graph ctx.config.lock with
+      | .error _ => return .error (usageError cfg ctx.doc (reason := Ci.missing))
+      | .ok tree => pure (some tree)
+    else pure none
+  let proposed ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
+    ctx.change {} session.prefetch allow
+  let initial := Install.Command.initial cfg ctx.cmd ++ (← session.journal.get).notices
+  let sol ← match proposed with
+    | .error e =>
+      let r ← failed ctx e.rejection.error
+      return .error (attach r (initial ++ notes cfg e.notes))
+    | .ok sol => pure sol
+  let messages := initial ++ notes cfg sol.notes ++
+    Install.Diagnostics.engineWarnings cfg ctx.settings sol.result.engineWarnings ++ notes cfg sol.after
+  let mut roots := []
+  if let some t := locked then
+    let ideal := sol.result.tree
+    let file ← Extension.fingerprint graph.root graph.extension.file
+    let errors := Ci.validate sol.state t ideal sol.patches sol.extensionHash file
+    match Ci.cleanup errors ctx.dry (ideal.opts.root :: ideal.opts.workspaces.map Prod.snd) with
+    | .error msg => return .error (attach (usageError cfg ctx.doc (reason := msg)) messages)
+    | .ok paths => roots := paths
+  return .ok ⟨ctx, sol, roots, messages⟩
+
+def schedule (p : Prepared) : IO (Except Result Scheduled) := do
+  let ctx := p.ctx
+  let cfg := ctx.cfg
+  let ideal := p.tree
+  if cfg.flag "package-lock-only" then return .ok ⟨p, ideal, {}⟩
+  let actual ← match ← loadActual ctx.config.graph ctx.config.lock with
+    | .error e => return .error (attach (← diagnostic ctx e) p.messages)
+    | .ok t => pure t
+  let opts : Install.Diff.Options := {
+    inert := p.solution.result.inert, omitted := ctx.settings.omitted
+    missingBins := ← missingBins actual ideal
+    patches := p.solution.patches
+    filterNodes := Install.Command.filters cfg actual ideal ctx.change p.solution.prepared.settings }
+  match Install.Diff.calculate actual ideal opts with
+  | .error e => return .error (attach (← diagnostic ctx e) p.messages)
+  | .ok plan => return .ok ⟨p, actual, plan⟩
+
+def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
+  let inactive := s.solution.result.inert.union s.plan.ignored
+  let mut tree ← Mutation.remove tree inactive
+  if s.ctx.cmd == "prune" && s.ctx.cfg.get "workspaces" == some (.flag false) then
+    let keep ← Selection.withoutWorkspaces tree
+    let drop := tree.all.filter (fun n => n.parent.isSome && !keep.contains n.location)
+    tree ← Mutation.remove tree (.ofList (drop.map (·.location)))
+  if let some included := s.plan.selected then
+    let retained := s.actual.all.filter (fun n => !included.contains n.location)
+    let work := tree.all.filter (fun n => included.contains n.location)
+    tree ← Mutation.reconnect tree (work ++ retained)
+  return tree
+
+def finish (s : Scheduled) (tree : Tree) : IO Result := do
+  let cfg := s.ctx.cfg
+  let tree ← match projected s tree with
+    | .error e => return attach (commandError cfg e.code e.message) s.messages
+    | .ok visible => pure visible
+  match Install.Output.summarize s.plan tree (cfg.flag "fund") with
+  | .error e => return attach (commandError cfg e.code e.message) s.messages
+  | .ok summary =>
+    let elapsed := (← IO.monoMsNow) - s.ctx.start
+    return {stdout := Install.Output.display cfg s.plan summary elapsed s.ctx.dry, stderr := s.messages}
+
+end Vnpm.Runtime.Reify
