@@ -41,6 +41,7 @@ import Tests.LockProbe
 import Tests.CreateProbe
 import Tests.Npx
 import Tests.ExecCommand
+import Tests.Interaction
 import Vnpm.Package.License
 import Vnpm.Package.Normalize
 import Tests.SpecProbe
@@ -180,6 +181,7 @@ def main (args : List String) : IO Unit := do
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
+    | ["ciInfo"] => pure Tests.Interaction.probe
     | ["execCommand"] => pure Tests.ExecCommand.probe
     | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)

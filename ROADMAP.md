@@ -198,7 +198,8 @@
 - [x] P8 explore、edit、交互退出与浅层安装包补全。
 - [x] P8 npx 参数改写、exec 的 bin 选择与命令编码。
 - [x] P8 exec、vnpx 本地入口、缓存与命令执行。
-- [ ] P8 注册表与归档来源、终端交互、缓存竞争、外部初始化器和扩展执行。
+- [x] P8 exec 的注册表与归档来源、终端交互、缓存竞争和跨实现复用。
+- [ ] P8 外部初始化器和扩展执行。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -947,4 +948,11 @@
 - [查找](Vnpm/Runtime/Exec.lean)从工作区与根包自己的 bin、沿途 .bin、全局 bin、项目树、包清单和全局安装树选择命令。子进程在当前目录或选中工作区运行，项目清单提供事件环境。命令行调用、包名替换和自定义 shell 分开处理，数值退出码与信号走不同错误路径。
 - [工具缓存](Vnpm/Runtime/ExecInstall.lean)以规范化目录或原始包请求排序，计算 SHA-512 前 16 个十六进制字符。写入 _npx 记录时保留原请求次序，命中时用磁盘清单重选 bin。仅工具安装覆盖 dry-run、package-lock-only、save 与全局位置，项目自身命令强制链接。外部目录的 bin 权限变更走 link 的显式目录授权与回滚路径。
 - [并发锁](Vnpm/Runtime/CacheLock.lean)在读取、确认、安装与更新记录期间连续持有，启动最终命令前释放。原版分两次锁定。锁目录通过 [Linux 描述符](native/cache-lock.c)检查设备、inode 和纳秒时间戳，每秒续期，超过 60 秒才视为失效。检测到锁更换时不运行命令。信任内核调用与缓存父目录，未证明并发原子性，检查与删除之间仍有竞争窗口。异常退出可能留锁。
-- [11 条定理](Vnpm/Proofs/ExecCache.lean)覆盖添加清单、命中时的 bin 来源、取消和询问条件、安装选项、锁时间和所有权判断。[差分](scripts/check_exec.py)用受限 PATH 和本地程序验证 718 个 exec 与 117 个 npx CLI 场景。对打包缓存保留原始索引，校验内容校验和及时间窗后只替换时间与相应校验和。非 ASCII 排序尚未对齐完整 ICU，CI 环境识别仅覆盖常用变量。注册表安装默认审计待 P10。
+- [11 条定理](Vnpm/Proofs/ExecCache.lean)覆盖添加清单、命中时的 bin 来源、取消和询问条件、安装选项、锁时间和所有权判断。[差分](scripts/check_exec.py)用受限 PATH 和本地程序验证 718 个 exec 与 117 个 npx CLI 场景。对打包缓存保留原始索引，校验内容校验和及时间窗后只替换时间与相应校验和。非 ASCII 排序尚未对齐完整 ICU。注册表安装默认审计待 P10。
+
+### P8 exec 来源、终端与并发
+
+- [归档和注册表](scripts/check_exec_sources.py)分别匹配 79 个离线 CLI 和 304 个模拟注册表场景。覆盖 tar、目录、多包、别名、作用域、全局版本、已安装版本、缓存 bin 改名、完整性错误、授权来源和解包后发现 binding.gyp。注册表测试使用 `--no-audit`，逐请求比较方法、URL、头和体，另比较安装文件、权限与输出。
+- P7 的 [bin 规范化](Vnpm/Install/BinLinks.lean)原先把队列中的旧清单写回，导致同时含 bin 和 binding.gyp 的包在项目锁与隐藏锁丢失 hasInstallScript。现仅用队列定位，更新树中的当前清单。[3 条定理](Vnpm/Proofs/BinLinks.lean)证明任意队列都保留 bin 以外字段及节点存在性，另有 24 个本地安装对照。
+- [交互判定](Vnpm/Exec/Interaction.lean)覆盖固定版 ci-info 的通用和供应商环境变量及显式 `CI=false`。[4 条定理](Vnpm/Proofs/Interaction.lean)覆盖标志、优先级、禁用交互的充要条件与免询问。[差分](scripts/check_exec_tty.py)匹配 506 组环境与 114 个伪终端用例，标准输入接真实 PTY，输出流分别保留，未模拟终端编辑器。
+- [并发验证](scripts/check_exec_lock.py)独立启动两个进程，在同一缓存中轮换 npm 与 vnpm。8 组过期锁接管、正常竞争与再次运行结果一致，含心跳、单次安装、完整输出和缓存快照。另有 3 个丢锁和 6 个缓存符号链接拒绝断言。显式请求经链接指向另一个目录时，原版可改写外部脚本权限，vnpm 拒绝此操作，另测 3 个差异。原版 libnpmexec TAP 结果见[上游地图](docs/UPSTREAM.md)。

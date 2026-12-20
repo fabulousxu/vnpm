@@ -1,4 +1,5 @@
 import Vnpm.Install.BinLinks
+import Vnpm.Proofs.Object
 
 namespace Vnpm.Install.BinLinks
 
@@ -43,5 +44,42 @@ theorem ordinary_unchanged (data : ByteArray) (h : windows data = false) : repai
 theorem no_special_bits (old mask : Nat) : mode old mask < 512 := by
   simp only [mode]
   split <;> exact Nat.mod_lt _ (by decide)
+
+open Graph
+
+theorem fixBin_other (pkg : Json) {field : String} (h : field ≠ "bin") :
+    (Package.Fix.fixBin pkg).get? field = pkg.get? field := by
+  unfold Package.Fix.fixBin
+  dsimp only
+  split
+  · exact Json.get_erase_other h pkg
+  · exact Json.get_set_other h pkg _
+
+theorem normalizeAt_other (nodes : Graph.Map Node) (q : Node) (loc : String)
+    {field : String} (h : field ≠ "bin") :
+    ((normalizeAt nodes q)[loc]?).map (·.pkg.get? field) =
+      (nodes[loc]?).map (·.pkg.get? field) := by
+  unfold normalizeAt
+  split
+  · rfl
+  · rename_i n current
+    split
+    · by_cases atLoc : q.location = loc
+      · subst loc
+        simp [current,fixBin_other _ h]
+      · simp [Std.HashMap.getElem?_insert,atLoc]
+    · rfl
+
+theorem normalize_other (t : Tree) (queue : List Node) (loc : String)
+    {field : String} (h : field ≠ "bin") :
+    ((normalize t queue).node? loc).map (·.pkg.get? field) =
+      (t.node? loc).map (·.pkg.get? field) := by
+  unfold Tree.node? normalize
+  dsimp only
+  induction queue generalizing t with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldl_cons]
+    exact (ih {t with nodes := normalizeAt t.nodes x}).trans (normalizeAt_other t.nodes x loc h)
 
 end Vnpm.Install.BinLinks

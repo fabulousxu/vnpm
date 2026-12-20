@@ -1,3 +1,4 @@
+import Vnpm.Lockfile.Rebuild
 import Vnpm.Proofs.BinLinks
 import Vnpm.Proofs.Rebuild
 import Vnpm.Runtime.BinLinks
@@ -15,6 +16,14 @@ def run : IO Unit := do
     unless Install.Rebuild.applies parsed node == wanted do throw (IO.userError "wrong rebuild target")
   for spec in ["a@beta","a@file:x.tgz","a@npm:p","git+file:/r"] do
     if (Install.Rebuild.parse ctx spec).isOk then throw (IO.userError ("unexpected rebuild spec: " ++ spec))
+  let stale := {node with pkg := node.pkg.set "bin" (.str "a.sh")}
+  let discovered := Json.obj [("install",.str "node-gyp rebuild")]
+  let current := {stale with pkg := stale.pkg.set "scripts" discovered}
+  let updated := normalizeAt (Std.HashMap.ofList [(node.location,current)]) stale
+  let some found := updated[node.location]? | throw (IO.userError "lost bin owner")
+  unless found.pkg.get "scripts" == discovered && Lockfile.Rebuild.script found.pkg &&
+      ((normalizeAt {} stale)[node.location]?).isNone do
+    throw (IO.userError "bin normalization replaced script evidence or recreated a deleted node")
   let a : Entry := ⟨"node_modules/.bin/a", "pkg/bin.js", "../pkg/bin.js"⟩
   let b : Entry := ⟨"node_modules/.bin/b", "other/bin.js", "../other/bin.js"⟩
   let c := {b with destination := a.destination}

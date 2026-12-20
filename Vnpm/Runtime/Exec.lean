@@ -1,4 +1,5 @@
 import Vnpm.Exec.Cache
+import Vnpm.Exec.Interaction
 import Vnpm.Runtime.Diff
 
 namespace Vnpm.Runtime.ExecCommand
@@ -42,12 +43,6 @@ def shellExit (cfg : Layers) (code : UInt32) : Result :=
   let error := Json.obj [("error",.obj [("code",.num code.toNat),("summary",.str ""),("detail",.str "")])]
   {exitCode := code, stdout := if cfg.flag "json" then error.render "  " ++ "\n" else ""}
 
-def ci (env : Config.Environment) : Bool :=
-  env.lookup "CI" != some "false" &&
-    ["CI", "CI_BUILD_ID", "CI_BUILD_NUMBER", "CI_NAME", "CONTINUOUS_INTEGRATION", "RUN_ID",
-      "GITHUB_ACTIONS", "GITLAB_CI", "TRAVIS", "CIRCLECI", "BUILDKITE", "TF_BUILD"].any fun k =>
-        (env.lookup k).any (!·.isEmpty)
-
 def banner (cfg : Layers) (target : RunAt) : String :=
   let color := cfg.string "color" == "always"
   let reset := paint color "0" "0"
@@ -66,10 +61,12 @@ def run (c : Context) (args bins : List String) : IO Result := do
   -- libnpmexec supports projects without a manifest (and with malformed
   -- manifests). The child still receives its actual runPath/package.json.
   let pkg := (← Script.load cfg c.location.root).toOption.getD (.obj [])
-  if cmd.script == shell && (← (← IO.getStdin).isTty) then
-    if ci c.loaded.ctx.env then
-      return {stderr := Install.Command.warning cfg "exec" "Interactive mode disabled in CI environment"}
-    Script.standard (banner cfg c.location)
+  match interaction shell cmd.script (← (← IO.getStdin).isTty) c.loaded.ctx.env with
+  | .disabled =>
+    Script.diagnostic (Install.Command.warning cfg "exec" "Interactive mode disabled in CI environment")
+    return {}
+  | .introduce => Script.standard (banner cfg c.location)
+  | .run => pure ()
   let result ← Script.invoke c.loaded c.session c.location.cwd pkg "npx" (.str cmd.script)
     cmd.args (bins := bins)
   match result with

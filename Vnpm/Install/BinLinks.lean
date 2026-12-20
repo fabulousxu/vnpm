@@ -37,13 +37,18 @@ def ordered (t : Tree) (nodes : List Node) :=
 def plan (root : String) (t : Tree) (nodes : List Node) :=
   choose {} ((ordered t nodes).flatMap (entries root t))
 
-/-- bin-links normalizes each package's bin field before the installation
-    metadata is saved. Only nodes in the build queue participate. -/
+/-- The build queue predates script discovery. Use its locations but
+    never overwrite a newer manifest with the queued snapshot. -/
+def normalizeAt (nodes : Graph.Map Node) (queued : Node) : Graph.Map Node :=
+  match nodes[queued.location]? with
+  | none => nodes
+  | some n =>
+    if (n.pkg.get? "bin").isSome then
+      nodes.insert queued.location {n with pkg := Package.Fix.fixBin n.pkg}
+    else nodes
+
 def normalize (t : Tree) (queue : List Node) : Tree :=
-  let nodes := queue.foldl (fun nodes n =>
-    if (n.pkg.get? "bin").isSome then nodes.insert n.location {n with pkg := Package.Fix.fixBin n.pkg}
-    else nodes) t.nodes
-  {t with nodes}
+  {t with nodes := queue.foldl normalizeAt t.nodes}
 
 def mode (current mask : Nat) : Nat :=
   let desired := 0o777 ^^^ (mask % 512)

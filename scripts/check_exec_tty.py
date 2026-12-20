@@ -1,0 +1,119 @@
+"""libnpmexec/test/prompt.js and run-script.js with a real terminal for stdin."""
+
+from concurrent.futures import ThreadPoolExecutor
+from itertools import product
+import os
+from pathlib import Path
+import pty
+import select
+import shlex
+import shutil
+import subprocess
+import tempfile
+
+from check_cli import fixture, snapshot, worker_count
+from check_exec import xcase, directory, root
+from test_ports import guard
+
+
+def terminal(cmd, args, cwd, env, answer):
+    master, slave = pty.openpty()
+    try:
+        with subprocess.Popen(guard([],cmd+args),cwd=cwd,env=env,stdin=slave,
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE) as child:
+            try:
+                prompt = bytearray()
+                if answer is not None:
+                    while not prompt.endswith(b"Ok to proceed? (y) "):
+                        if not select.select([child.stdout],[],[],10)[0]:
+                            raise TimeoutError((args,bytes(prompt)))
+                        data=os.read(child.stdout.fileno(),16384)
+                        if not data:
+                            raise AssertionError(("missing confirmation prompt",args,bytes(prompt)))
+                        prompt.extend(data)
+                    os.write(master,(answer+"\n").encode())
+                tail,err=child.communicate(timeout=15)
+                return child.returncode,bytes(prompt)+tail,err
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def cases():
+    for flags,answer in product([""," --json"," --silent"," --color=always"],[
+            "yes","","Y"," y","YES pls","n","nope"," "," N", "ok","yep"]):
+        yield directory("exec"+flags+" --package=./p -- tool"),answer
+    for flag in ["--yes","--no"]:
+        yield directory("exec "+flag+" --package=./p -c tool"),None
+    for env in [{"CI":"yes"},{"CI":"true"},{"BUILD_ID":"1"},{"BUILD_NUMBER":"7"},
+                {"CI_NAME":"local"},{"CI_APP_ID":"a"},{"CI_BUILD_ID":"3"},{"CI_BUILD_NUMBER":"4"},
+                {"CI":"FALSE"},{"NODE":"/root/app/.heroku/node/bin/node"}]:
+        yield directory("exec --package=./p -- tool",env=env),None
+        yield directory("exec --package=./p -- tool",env={**env,"CI":"false"}),"n"
+    # A real interactive shell is unnecessary. A successful no-op program
+    # as script-shell lets us compare all interactive banners and notices.
+    for flags, ws, ci in product([""," --json"," --silent"," --color=always"],[
+            "", " -w x"," --workspaces"," --workspaces --include-workspace-root"], [None,"true","false"]):
+        app = dict(root,workspaces=["members/*"])
+        members = {"members/x":dict(root,name="x"),"members/y":dict(root,name="y")}
+        yield xcase("exec"+flags+ws+" --script-shell=/bin/true",app=app,packages=members,env={"CI":ci}),None
+
+
+def check_exec_tty(npm,binary,isolated_env):
+    def check(item):
+        i,(case,answer)=item
+        results=[]
+        with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+            path=Path(tmp)/"fixture"
+            for cmd in [["node","--no-global-search-paths",npm/"bin/npm-cli.js"],[binary]]:
+                path.mkdir()
+                cwd,env=fixture(case,path,isolated_env)
+                out=terminal(cmd,shlex.split(case.args),cwd,env,answer)
+                results.append((*out,snapshot(path)))
+                shutil.rmtree(path)
+        if results[0]!=results[1]:
+            raise AssertionError((i,case.args,answer,case.env,results[0][:3],results[1][:3],results[0][3],results[1][3]))
+    rows=list(cases())
+    with ThreadPoolExecutor(max_workers=worker_count()) as workers:
+        list(workers.map(check,enumerate(rows)))
+    print(f"Exec terminal: {len(rows)} prompts, CI decisions and interactive invocations match.")
+
+
+def check_ci_info(npm,env,binary):
+    import json
+    from check_data import check_values
+
+    keys={"BUILD_ID","BUILD_NUMBER","CI","CI_APP_ID","CI_BUILD_ID","CI_BUILD_NUMBER","CI_NAME",
+          "CONTINUOUS_INTEGRATION","RUN_ID","FAKE","ci"}
+    samples=[{},{"NODE":"/usr/app/.heroku/node/bin/node-v1"},{"NODE":"/app/.heroku/bin/node"}]
+    for vendor in json.loads((npm/"node_modules/ci-info/vendors.json").read_text()):
+        rule=vendor["env"]
+        if isinstance(rule,str):
+            keys.add(rule)
+        elif isinstance(rule,list):
+            keys.update(rule)
+            samples.append(dict.fromkeys(rule,"true"))
+        elif "any" in rule:
+            keys.update(rule["any"])
+        elif "env" in rule:
+            samples.append({rule["env"]:rule["includes"]})
+        else:
+            samples.append(rule)
+    samples.extend({k:v} for k,v in product(sorted(keys),["","false","true","0"]))
+    samples.extend({**sample,"CI":"false"} for sample in samples[:])
+    inputs=[json.dumps(row) for row in samples]
+    check_values(npm,env,binary,"ciInfo",inputs,r"""
+      const key = require.resolve("ci-info")
+      const original = process.env
+      const answers = inputs.map(input => {
+        process.env = JSON.parse(input)
+        delete require.cache[key]
+        return require(key).isCI
+      })
+      process.env = original
+      console.log(JSON.stringify(answers))
+    """)

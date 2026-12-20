@@ -70,6 +70,9 @@ from check_init import init_cases, workspace_init_cases
 from check_prompt import check_prompt
 from check_npx import check_npx
 from check_exec import check_exec
+from check_exec_tty import check_ci_info, check_exec_tty
+from check_exec_sources import check_exec_sources
+from check_exec_lock import check_exec_lock
 from check_exec_command import check_exec_command
 from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
@@ -198,6 +201,7 @@ def main():
         check_create(npm, env, BIN / "dataProbe")
         check_npx(npm, env, BIN / "dataProbe")
         check_exec_command(npm, env, BIN / "dataProbe")
+        check_ci_info(npm, env, BIN / "dataProbe")
         check_lock(npm, env, BIN / "dataProbe")
         check_hidden(npm, env, BIN / "dataProbe")
         check_save(npm, env, BIN / "dataProbe")
@@ -358,6 +362,9 @@ def main():
         check_prepare(npm, local_bin, isolated_env)
         check_browse(npm, local_bin, isolated_env)
         check_exec(npm, local_bin, isolated_env)
+        check_exec_sources(npm, local_bin, isolated_env)
+        check_exec_tty(npm, local_bin, isolated_env)
+        check_exec_lock(npm, local_bin, isolated_env)
         check_run(npm, local_bin, isolated_env)
         check_dev_engines(npm, local_bin, isolated_env)
         check_signals(npm, local_bin, isolated_env)
