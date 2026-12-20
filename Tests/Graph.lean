@@ -1,3 +1,4 @@
+import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
 import Vnpm.Graph.Validity
@@ -20,7 +21,7 @@ def run : IO Unit := do
   let .ok nested := Dependency.collect pkg {
     top := false, legacyPeerDeps := true, workspaces := [("b", "/p/b")] } |
       throw (IO.userError "nested deps")
-  unless nested == [⟨"b", "file:/p/b", .workspace, none⟩, ⟨"a", "^1", .prod, none⟩] do
+  unless nested == [⟨"b", "file:/p/b", .workspace, none, none⟩, ⟨"a", "^1", .prod, none, none⟩] do
     throw (IO.userError "workspace ownership")
   let bad := pkg.set "acceptDependencies" (.obj [("a", .bool false)])
   let .error msg := Dependency.collect bad | throw (IO.userError "non-string accept")
@@ -80,5 +81,17 @@ def run : IO Unit := do
   let .error e := w.walk shared 0 | throw (IO.userError "silent work limit")
   unless e.message == "dependency flag work limit exceeded" do throw (IO.userError "work limit")
   IO.println "Flag propagation through shared subgraphs and resource exhaustion passed."
+
+  -- workspaces/arborist/test/override-set.js, and Node.assertRootOverrides.
+  let rule := Json.obj [("b", .str "2")]
+  let .ok base := Tree.build {root := "/p", home := "/home"} [
+      make "" (deps.set "overrides" rule), make child deps] |
+    throw (IO.userError "root override setup")
+  let .error conflict := Overrides.applyRoot base | throw (IO.userError "direct override accepted")
+  unless conflict.code == "EOVERRIDE" do throw (IO.userError "direct override code")
+  let .ok closed := Walk.reachable tree [child] | throw (IO.userError "reachability")
+  unless closed.size == 2 && closed.contains child && closed.contains sub do
+    throw (IO.userError "visited closure includes wrong shadowed target")
+  IO.println "Direct overrides and finite graph reachability passed."
 
 end Tests.Graph

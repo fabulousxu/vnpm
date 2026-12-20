@@ -94,7 +94,7 @@ RENDER = """
       n.location, n.name, n.packageName || '', n.version, n.pkgid, n.parent?.location,
       n.fsParent?.location, n.target.location, n.resolved || '', n.integrity || '', !!n.isWorkspace,
       [...n.edgesOut.values()].map(e =>
-        [e.name, e.type, e.spec, e.accept, e.to?.location, e.error]),
+        [e.name, e.type, e.spec, e.rawSpec, e.accept, e.to?.location, e.error]),
       [...n.edgesIn].map(e => e.from.location + '|' + e.name).sort(),
       flags ? [n.extraneous, n.dev, n.optional, n.devOptional, n.peer] : [],
     ])
@@ -138,9 +138,10 @@ NODE_ORACLE = RENDER + """
         const calcDepFlags = require('./workspaces/arborist/lib/calc-dep-flags.js')
         const {Node, Link} = require('@npmcli/arborist')
         console.log(JSON.stringify(inputs.map(text => {
-          const {nodes,ws,links,legacy,install} = JSON.parse(text)
+          const {nodes,ws,links,legacy,install,loadOverrides} = JSON.parse(text)
+          try {
           const opts = {legacyPeerDeps:legacy, installLinks:install}
-          const root = new Node({...opts, path:'/p',pkg:nodes['']})
+          const root = new Node({...opts, loadOverrides,path:'/p',pkg:nodes['']})
           if (ws) root.workspaces = new Map(Object.entries(ws))
           for (const [loc,pkg] of Object.entries(nodes)) {
             if (loc) new Node({...opts, root,path:'/p/'+loc,pkg,
@@ -150,8 +151,13 @@ NODE_ORACLE = RENDER + """
             const target = root.inventory.get(dest)
             new Link({...opts,path:'/p/'+loc, target, pkg:target.package})
           }
+          if (loadOverrides) root.assertRootOverrides()
           if (withFlags) calcDepFlags(root)
           return render(root,withFlags)
+          } catch (e) {
+            if (!loadOverrides) throw e
+            return [e.code || '',e.message]
+          }
         })))
     """
 
@@ -187,3 +193,20 @@ def flag_layouts():
 def check_flags(npm, env, binary):
     inputs = list(map(json.dumps, flag_layouts()))
     check_values(npm, env, binary, "flags", inputs, "const withFlags = true\n" + NODE_ORACLE)
+
+
+def check_overrides(npm, env, binary):
+    inputs = []
+    for spec, direct, installed, parent in product(
+            ["", "*", "1", "^2", "2.2.0", "$ref", "$local", "$absent", {".": "2.0.0"}],
+            [None, "1", "^2"], [None, "1.0.0", "2.2.0"], [True, False]):
+        deps = {"app": "*"} if parent else {}
+        if direct:
+            deps["b"] = direct
+        pkg = {"dependencies": deps, "overrides": {"b": spec}, "devDependencies": {"ref": "^2"}}
+        nodes = {"": pkg, "node_modules/app": {"name": "app", "version": "1.0.0",
+                                              "dependencies": {"b": "1", "local": "1"}}}
+        if installed:
+            nodes["node_modules/b"] = {"name": "b", "version": installed}
+        inputs.append(json.dumps(dict(nodes=nodes, loadOverrides=True)))
+    check_values(npm, env, binary, "overrides", inputs, "const withFlags = false\n" + NODE_ORACLE)

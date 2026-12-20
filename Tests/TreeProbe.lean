@@ -1,3 +1,4 @@
+import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
 import Tests.GraphProbe
@@ -11,7 +12,7 @@ def error (e : Graph.Error) : Lean.Json := Lean.toJson [e.code, e.message]
 def render (tree : Tree) (withFlags := false) : Lean.Json :=
   Lean.toJson <| tree.all.map fun n =>
     let outgoing := (tree.edgesOut n.location).map fun e =>
-      Lean.Json.arr #[.str e.name, .str e.kind.label, .str e.spec, Lean.toJson e.accept,
+      Lean.Json.arr #[.str e.name, .str e.kind.label, .str e.spec, .str e.rawSpec, Lean.toJson e.accept,
         Lean.toJson e.dest, Lean.toJson (e.problem.map Problem.label)]
     let incoming := (tree.edgesIn n.location).map fun e => e.src ++ "|" ++ e.name
     let f := tree.flagsAt n.location
@@ -46,5 +47,11 @@ def withFlags (text : String) : Lean.Json := Id.run do
   match (assemble d).bind Flags.calculate with
   | .error e => return error e
   | .ok tree => return render tree true
+
+def overridden (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  match (assemble d).bind Overrides.applyRoot with
+  | .error e => return error e
+  | .ok tree => return render tree
 
 end Tests.TreeProbe

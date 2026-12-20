@@ -23,6 +23,7 @@ structure Dependency where
   spec : String
   kind : Kind := .prod
   accept : Option String := none
+  original : Option String := none
   deriving DecidableEq, Repr, Inhabited
 
 structure Scope where
@@ -38,6 +39,7 @@ namespace Dependency
 open Package.Update
 
 def key (d : Dependency) := d.name.toLower
+def rawSpec (d : Dependency) := d.original.getD d.spec
 
 def group (pkg : Json) (kind : Kind) (entries : Json.Fields) :
     Except String (List Dependency) :=

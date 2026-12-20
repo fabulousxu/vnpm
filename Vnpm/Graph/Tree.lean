@@ -139,7 +139,9 @@ def bind (idx : Index) (src : Node) (d : Dependency) : Edge :=
   match idx.resolve src d with
   | none => { d with src := src.location, dest := none, problem := d.problem src.isTop false none }
   | some (loc, child) =>
-    let v := d.validate (src.origin idx.opts idx.lock) child.candidate
+    let o := src.origin idx.opts idx.lock
+    let o := if d.original.isSome then { o with ctx.base := idx.opts.root, resolved := "" } else o
+    let v := d.validate o child.candidate
     let localChild := child.parent == some src.location
     { d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some v)
              errors := v.errors }
