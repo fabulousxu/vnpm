@@ -16,6 +16,7 @@ import Tests.Editor
 import Tests.Validation
 import Tests.Query
 import Tests.Pkg
+import Tests.SemVer
 
 open Vnpm.CLI
 
@@ -83,3 +84,4 @@ def main : IO Unit := do
   Tests.Validation.run
   Tests.Query.run
   Tests.Pkg.run
+  Tests.SemVer.run

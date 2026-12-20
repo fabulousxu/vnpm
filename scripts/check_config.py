@@ -222,4 +222,10 @@ def validation_cases(npm, env):
     inherited = {"home/.npmrc": "omit[]=optional\n", "project/.npmrc": "include[]=optional\n"}
     for flags in ["", "--include=dev", "--omit=dev", "--production"]:
         cases.append(Case("config get omit include " + flags, files=inherited))
+    for value in ["v1.2.3", "1.2.3+build", "1.2.3-rc.1+test", "bad", "1.0.0-03"]:
+        cases.extend([
+            Case(["config", "get", "init-version", "--init-version=" + value]),
+            Case(["config", "set", "init-version=" + value]),
+            Case("get init-version", files={"home/.npmrc": "init-version=" + value + "\n"}),
+        ])
     return cases

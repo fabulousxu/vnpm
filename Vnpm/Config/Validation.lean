@@ -1,4 +1,5 @@
 import Vnpm.Config.Display
+import Vnpm.SemVer.Version
 import Vnpm.Config.Defaults
 import Vnpm.Config.Url
 import Vnpm.Data.Json
@@ -33,6 +34,8 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Strin
   let kind := kinds.lookup key
   if value == .emptyList && kind.any Kind.multiple then return none
   if (checkedUrl? key value).isNone then return some "full url with \"http://\""
+  if ["init-version", "init.version"].contains key && (SemVer.valid value.render).isNone then
+    return some "full valid SemVer string"
   if let some options := domains.lookup key then
     if !options.contains value.render then
       let description := if kind == some .choices then "one or more of: " else "one of: "
@@ -113,6 +116,8 @@ def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except Str
   | some reason => .error reason
   | none =>
     let result := (checkedUrl? key val).getD val
+    let result := if ["init-version", "init.version"].contains key then
+        ((SemVer.valid result.render).map Value.text).getD result else result
     .ok (if src == .cli then field ctx key result else result)
 
 /-- nopt keeps insertion order even if a later scalar replaces a previous value. -/

@@ -1,3 +1,4 @@
+import Tests.SemVerProbe
 import Vnpm.Data.Inspect
 import Vnpm.Data.JsonError
 import Vnpm.Data.Json
@@ -48,6 +49,8 @@ def main (args : List String) : IO Unit := do
   let inspect ← match args with
     | ["json"] => pure inspectJson
     | ["query"] => pure query
+    | ["semver"] => pure Tests.SemVerProbe.parseVersions
+    | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions
     | ["inspect"] => pure fun input => Id.run do
       let .ok v := Vnpm.Json.parse input | return .null
       return Lean.toJson [Vnpm.Inspect.value (some v), Vnpm.Inspect.value (some v) true,
