@@ -1,3 +1,4 @@
+import Tests.Diff
 import Tests.ArchiveProbe
 import Vnpm.Data.Pattern
 import Vnpm.Data.Display
@@ -116,6 +117,7 @@ def main (args : List String) : IO Unit := do
     | ["semverRelations"] => pure Tests.RelationProbe.relations
     | ["selectors"] => pure Tests.SelectorProbe.select
     | ["platformChecks"] => pure Tests.PickProbe.platform
+    | ["diffPatch"] => pure Tests.Diff.patchProbe
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest

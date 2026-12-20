@@ -140,6 +140,7 @@
 - [x] P5 归档下载与校验、缓存互读和 cache add。
 - [x] P5 作用域令牌与 Basic 认证、GET 重定向。
 - [x] P5 HTTP 代理选择、CA 文件与双向 TLS。
+- [x] P5 diff 行编辑和补丁格式。
 - [ ] P5 其他源及 diff、doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -543,3 +544,8 @@
 
 - [代理选择](Vnpm/Registry/Proxy.lean)按显式配置、环境与目的协议确定代理，并检查命令配置和连接时的环境排除列表。[证明](Vnpm/Proofs/Proxy.lean)覆盖逐段域名匹配、排除优先、显式覆盖和 HTTPS 不回退到 HTTP 代理。[288 个规则和 38 个 CLI 对照](scripts/check_proxy.py)分别断言初次代理选择和实际请求终点，记录本机源站及两个代理的完整请求。
 - [传输层](Vnpm/Runtime/Http.lean)支持 `cafile`，按当前请求直接匹配的最近认证范围选择成对客户端证书和私钥。跨来源跳转后不再传给 curl。[证明](Vnpm/Proofs/Credentials.lean)约束证书选择必须来自 HTTPS 请求的路径键。[15 个 TLS 对照](scripts/check_tls.py)使用临时证书覆盖单向、双向、缺信任根和离线请求。信任 curl、操作系统与证书文件，未证明握手和代理实现。暂不支持 SOCKS、内联 CA、关闭证书校验、完整的证书错误诊断，尚未覆盖代理隧道。
+
+### P5 行编辑和补丁格式
+
+- [Myers 搜索](Vnpm/Diff/Edit.lean)逐轮扩展对角线，按原版规则处理相同长度的候选，保留行结束符。超过 400 万个前沿状态显式报错。[证明](Vnpm/Proofs/Diff.lean)覆盖切行与重组、成功编辑序列精确重建两份输入文本、每个保留行满足所选相等关系。未证明最短编辑距离或渲染后的补丁可逆。
+- [渲染器](Vnpm/Diff/Format.lean)支持合并上下文、文件模式、名称、前缀、颜色和二进制扩展表。[2,026 组对照](scripts/check_diff.py)比较 `libnpmdiff` 的完整字符串结果。固定版本的 `format-diff.js` 未把 `diffText` 传给 `shouldPrintPatch`，保留这一行为。尚需接入文件选择、来源解析和命令，特殊控制符和负数上下文仍有边界。

@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import tempfile
 
+from binary_data import check_binary_data
+from check_diff import check_patches
 from check_argv import check_argv
 from config_data import check_defaults
 from check_completion import check_completion
@@ -215,6 +217,8 @@ def main():
         check_registry_cases("credentials", list(credential_cases()), npm, local_bin, isolated_env)
         check_boundaries(npm, local_bin, isolated_env)
         check_path_boundary(npm, local_bin, isolated_env)
+        check_binary_data(npm)
+        check_patches(npm, env, BIN / "dataProbe")
         check_proxy_rules(npm, env, BIN / "dataProbe")
         check_proxy_cli(npm, local_bin, isolated_env)
         check_tls(npm, local_bin, isolated_env)
