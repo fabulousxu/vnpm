@@ -15,3 +15,4 @@ import Vnpm.Proofs.Workspaces
 import Vnpm.Proofs.Display
 import Vnpm.Proofs.Edit
 import Vnpm.Proofs.Auth
+import Vnpm.Proofs.Editor

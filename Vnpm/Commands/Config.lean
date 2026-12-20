@@ -28,11 +28,6 @@ def sourcePath (src : Source) (layer : Layer) : String :=
   | .cli => "command line options"
   | _ => layer.path.getD ""
 
-private def sortKeys (keys : List String) : List String :=
-  let order := fun (s : String) => if s.startsWith "_" then "0" ++ s else
-    if s.startsWith "/" || s.startsWith "@" then "1" ++ s else "2" ++ s.toLower
-  keys.mergeSort fun a b => order a <= order b
-
 private def layerLines (cfg : Layers) (src : Source) : List String :=
   let layer := cfg.atSource src
   let keys := if src == .defaults then displayOrder.filter (layer.keys.contains ·)
@@ -135,7 +130,11 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))
   | "delete" :: keys | "del" :: keys | "rm" :: keys => mutate loaded (.delete keys)
   | "fix" :: _ => fix cfg
-  | "edit" :: _ => return .failure "vnpm: config edit is not implemented"
+  | "edit" :: _ =>
+    match ← (openEditor loaded.ctx cfg).toBaseIO with
+    | .error err => return commandError cfg "" err.toString
+    | .ok 0 => return {}
+    | .ok code => return commandError cfg "" s!"editor process exited with code: {code}"
   | _ => return usageError cfg doc
 
 end Vnpm.ConfigCommand

@@ -136,3 +136,30 @@ def auth_cases():
             {"home/.npmrc": "username=alice\n", "prefix/npmrc": "_password=fake\n"}]:
         cases.extend(Case(args, files=files) for args in ["config fix", "config fix --location=project"])
     return cases
+
+
+def editor_cases():
+    # config.js "config edit", "config edit - editor exits non-0".
+    editor = """#!/bin/sh
+printf '%s\\n' "$@" > "$HOME/args"
+printf '%s\\n' "editing"
+printf '%s\\n' "editor diagnostic" >&2
+exit "$1"
+"""
+    cases = []
+    for args, code, data in [
+            ("", 0, {}), ("--json", 1, {}), ("--global", 0, {}),
+            ("--location=project", 0, {}), ("--location=user", 0, {"home/.npmrc": "; notes\n"}),
+            ("", 0, {"home/.npmrc": "tag=beta\nall=false\n;comment\nregistry=https://example.test\n"}),
+            ("", 3, {"home/.npmrc": "all=true\n"}),
+            ("", 0, {"home/.npmrc": "foo=bar\nbar=baz"}),
+            ("--location=project", 0, {"project/.npmrc": "tag=t\naccess=public\n"}),
+            ("--location=global", 0, {"prefix/npmrc": "tag=t\naccess=public\n"}),
+            ("", 0, {"home/.npmrc": "noproxy[]=a\nnoproxy[]=z\n_auth=dummy\n"}),
+            ("--userconfig './custom config'", 0, {"project/custom config": "color=true\n"})]:
+        cases.append(Case("config edit " + args, files={**data, "editor": editor},
+                          executable=("editor",), env={"EDITOR": "{BASE}/editor " + str(code) + " --test"}))
+    cases.append(Case("config edit --editor='/bin/true'", env={
+        "EDITOR": "/bin/false", "SHELL": "/bin/bash", "NODE_ENV": "production",
+        "LC_ALL": "en_US.UTF-8", "NO_COLOR": "1"}))
+    return cases

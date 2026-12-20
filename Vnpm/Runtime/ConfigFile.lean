@@ -1,5 +1,6 @@
 import Vnpm.Config.Edit
 import Vnpm.Runtime.Write
+import Vnpm.Config.Editor
 
 namespace Vnpm.Runtime
 
@@ -9,5 +10,20 @@ def saveConfig (layer : Layer) (location : Edit.Location) (content : String) : I
   let some path := layer.path | throw (IO.userError "Missing configuration path")
   if content.isEmpty then removeFileIfPresent path layer.raw
   else replaceFile path layer.raw content location.permissions
+
+def openEditor (ctx : Context) (cfg : Layers) : IO UInt32 := do
+  let loc := Edit.location cfg
+  let layer := cfg.atSource loc.source
+  let some path := layer.path | throw (IO.userError "Missing configuration path")
+  let some cmd := Editor.invocation (cfg.string "editor") path |
+    throw (IO.userError "Missing editor command")
+  let content := Ini.encode (Ini.decode (layer.raw.getD ""))
+  let template := Editor.template ctx loc path content
+  if content.isEmpty then
+    removeFileIfPresent path layer.raw
+    replaceFile path none template none
+  else replaceFile path layer.raw template loc.permissions
+  let child ← IO.Process.spawn { cmd := cmd.program, args := cmd.args.toArray }
+  child.wait
 
 end Vnpm.Runtime

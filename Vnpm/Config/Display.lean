@@ -50,4 +50,9 @@ def Layers.publicJson (cfg : Layers) : Json :=
     let (src, _) ← cfg.find k
     return (k, (cfg.atSource src).asJson k)
 
+def sortKeys (keys : List String) : List String :=
+  let order := fun (s : String) => if s.startsWith "_" then "0" ++ s else
+    if s.startsWith "/" || s.startsWith "@" then "1" ++ s else "2" ++ s.toLower
+  keys.mergeSort fun a b => order a <= order b
+
 end Vnpm.Config

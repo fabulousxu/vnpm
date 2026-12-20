@@ -14,10 +14,11 @@ private def ensureUnchanged (path : System.FilePath) (expected : Option String) 
     | .error other => throw other
   unless actual == expected do throw (IO.userError s!"File changed since it was read: {path}")
 
-/-- A private staging file is created exclusively in the same directory. Make
-    the final mode visible only after all bytes have been written. -/
+/-- An exclusive staging file in the same directory. For private content set
+    restrictive permissions before writing. A new, empty-config editor template
+    uses the default creation mode and process umask. -/
 def replaceFile (path : System.FilePath) (expected : Option String) (content : String)
-    (mode : IO.FileRight) : IO Unit := do
+    (mode : Option IO.FileRight) : IO Unit := do
   ensureUnchanged path expected
   let dest ← if expected.isSome then IO.FS.realPath path else pure path
   let dir := dest.parent.getD "."
@@ -25,11 +26,11 @@ def replaceFile (path : System.FilePath) (expected : Option String) (content : S
   let stage := dir / s!".vnpm-{← IO.Process.getPID}-{← IO.monoNanosNow}"
   let handle ← IO.FS.Handle.mk stage .writeNew
   try
-    IO.setAccessRights stage { user := { read := true, write := true } }
+    if mode.isSome then IO.setAccessRights stage { user := { read := true, write := true } }
     handle.putStr content
     handle.flush
     ensureUnchanged path expected
-    IO.setAccessRights stage mode
+    if let some rights := mode then IO.setAccessRights stage rights
     IO.FS.rename stage dest
   catch err =>
     IO.FS.removeFile stage
