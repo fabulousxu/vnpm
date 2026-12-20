@@ -96,6 +96,7 @@
 - [x] P3 `pkg set`、`pkg delete` 与工作区逐文件保存。
 - [x] P3 SemVer 完整版本解析、清理、优先级比较和构建元数据比较。
 - [x] P3 SemVer 版本递增与预发布计数。
+- [x] P3 常用 SemVer 范围、预发布筛选和最小/最大满足项。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -259,3 +260,9 @@
 - [版本计划](Vnpm/Lifecycle/Version.lean) 在写入前运行 `preversion`，随后是 `version`，Git 步骤之后才有 `postversion`。[证明](Vnpm/Proofs/Lifecycle.lean) 覆盖忽略脚本、脚本来源、移除脚本步骤后的写入与 Git 顺序、包环境只依赖五个指定字段。
 - [POSIX 进程](Vnpm/Runtime/Script.lean) 继承标准流，生成命令、包和事件变量。`npm_execpath` 指向运行中的 vnpm，避免调用原版 npm。PATH 包含各级 bin 和约定的 node-gyp 路径，独立发行尚未提供 node-gyp。脚本及 Git 钩子可执行任意项目命令，请只在可信项目使用。
 - [75 组受控脚本](scripts/check_lifecycle.py) 覆盖顺序、日志去重、忽略、环境、退出与文件轨迹。另有 7,502 个 shell 参数和 192 组包环境对照。[Git 套件](scripts/check_git.py) 在前述 30 组上追加 8 组与钩子交叉的测试。待核对信号转发、脚本改写清单时的并发保护、CI 用户代理和 Windows shell。
+
+### P3 版本范围与候选选择
+
+- [语法](Vnpm/SemVer/RangeSyntax.lean) 和 [解析](Vnpm/SemVer/RangeParse.lean) 支持比较符、部分版本、通配符、脱字符、波浪号、连字符、合取与析取。[范围求值](Vnpm/SemVer/Range.lean) 逐分支检查预发布条件，按输入顺序保留同优先级的首个原拼写。
+- [证明](Vnpm/Proofs/Range.lean) 覆盖成功解析后分支非空、预发布匹配需在同一分支出现相同数字三元组、选择返回输入中的满足项、无结果当且仅当无满足项。所有匹配候选的预发布数字均满足前述常规条件时，最高/最低选择还支配全部匹配项。未假定一般情形的传递性。
+- [差分](scripts/check_semver.py) 对 1,366 组范围及候选列表比较规范化、匹配与两端选择，另有 6,500 组固定种子的语法组合。每组均覆盖严格/宽松与是否接受预发布。上游 `validRange(">=v0.0.0")` 返回 `>=0.0.0`，再次处理会得到 `*`。保留该回归，不宣称原始范围的格式化普遍幂等。尚未覆盖全部畸形输入和交集、子集等库接口。
