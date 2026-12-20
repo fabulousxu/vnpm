@@ -36,23 +36,41 @@ const fail = e => {
   return [e.code, e.message, edge && [edge.type, edge.name, edge.spec], e.pkgid]
 }
 const run = async d => {
-  const root = path.join(input.base, 'project')
+  const root = input.disk ? d.root : path.join(input.base, 'project')
+  const previousDirectory = process.cwd()
   const tmp = path.join(input.base, 'cache')
-  fs.mkdirSync(root)
+  if (input.disk) process.chdir(root)
+  else fs.mkdirSync(root)
   const write = (loc, name, data) => {
     const dir = path.resolve(root,loc)
     assert.ok(dir === root || dir.startsWith(root+'/'))
     fs.mkdirSync(dir,{recursive:true})
     fs.writeFileSync(path.join(dir,name), JSON.stringify(data))
   }
-  write('', 'package.json', d.pkg)
-  for (const [loc,pkg] of Object.entries(d.nodes || {})) write(loc, 'package.json', pkg)
-  if (d.lock) write('', 'package-lock.json', d.lock)
+  if (!input.disk) {
+    write('', 'package.json', d.pkg)
+    for (const [loc,pkg] of Object.entries(d.nodes || {})) write(loc, 'package.json', pkg)
+    if (d.lock) write('', 'package-lock.json', d.lock)
+  }
   const warnings = []
+  const placements = []
   const log = (level,code,message,detail) => {
+    if (d.observeCycle && level === 'silly' && code === 'placeDep') {
+      placements.push([message,detail])
+      if (placements.length === 400) {
+        const last = placements.slice(-100)
+        assert.deepEqual([...new Set(last.map(([,id]) => id))].sort(), ['x@1.0.0','x@2.0.0'])
+        assert.ok(last.every(([loc,id],i) => loc === 'ROOT' && (!i || id !== last[i-1][1])))
+        throw Object.assign(new Error('400 placements, last 100 alternate'), {code:'EOBSERVEDCYCLE'})
+      }
+    }
     if (level !== 'warn') return
     if (code === 'EBADENGINE') warnings.push([code,detail.package])
     else if (code === 'idealTree') warnings.push([code,message])
+    else if (code === 'workspaces') warnings.push([code,message])
+    else if (code === 'old lockfile' || code === 'ancient lockfile') {
+      warnings.push([code,message+(detail ? ' '+detail.message : '')])
+    }
     else if (code === 'ERESOLVE') warnings.push([code,detail.edge.name,detail.edge.spec])
     else throw new Error('unexpected warning '+JSON.stringify([code,message,detail]))
   }
@@ -90,7 +108,8 @@ const run = async d => {
   } finally {
     pacote.manifest = previous
     process.off('log',log)
-    fs.rmSync(root,{recursive:true})
+    if (input.disk) process.chdir(previousDirectory)
+    else fs.rmSync(root,{recursive:true})
   }
 }
 ;(async () => {

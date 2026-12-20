@@ -3,6 +3,7 @@ import Tests.Place
 import Tests.OverrideSet
 import Tests.Requirements
 import Tests.Ideal
+import Tests.IdealInput
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -100,6 +101,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["integrity"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.IntegrityProbe.check)).compress
+    return
+  if args == ["idealDisk"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.IdealInput.check)).compress
     return
   if args == ["actual"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.TreeProbe.actual)).compress

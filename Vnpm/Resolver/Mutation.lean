@@ -117,7 +117,8 @@ structure Change where
 def clone (t : Tree) (target : String) (dep : Node) : Node :=
   let loc := Location.dependency target dep.name
   let dst := dep.link.map fun _ => Config.Path.relative t.opts.root dep.realpath
-  let n := Node.create t.opts.root loc dep.pkg dst
+  let pkg := (dst.bind t.node?).map Node.pkg |>.getD dep.pkg
+  let n := Node.create t.opts.root loc pkg dst
   {n with resolved := if dep.isLink then n.resolved else dep.resolved
           error := dep.error, integrity := dep.integrity}
 

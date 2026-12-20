@@ -1,0 +1,103 @@
+import Vnpm.Resolver.Requests
+import Vnpm.Runtime.Actual
+
+namespace Vnpm.Runtime.IdealInput
+
+open Graph Resolver Config
+
+inductive Source where
+  | empty | actual | virtual
+  deriving Repr, DecidableEq
+
+structure Options where
+  graph : Graph.Options
+  lock : Lockfile.Options := {}
+  useLock : Bool := true
+  deriving Repr
+
+structure Seed where
+  tree : Tree
+  state : Lockfile.State
+  source : Source
+  loaded : Bool
+  suspect : Bool
+
+def considerLock (opts : Options) (change : Requests.Change) :=
+  opts.useLock && !opts.graph.global && !change.updateAll
+
+def source (opts : Options) (change : Requests.Change) (loaded : Bool) : Source :=
+  if opts.graph.global then
+    if !change.updateAll && !change.update.isEmpty then .actual else .empty
+  else if change.updateAll then .empty
+  else if loaded then (if opts.useLock then .virtual else .empty)
+  else .actual
+
+def reset (graph : Graph.Options) (opts : Lockfile.Options) : IO (Except Graph.Error Lockfile.State) := do
+  let path := System.FilePath.mk graph.root / opts.filename
+  let present ← if graph.global then pure false else do
+    match ← path.metadata.toBaseIO with
+    | .ok stat => pure (stat.type == .file)
+    | .error (.noFileOrDirectory ..) => pure false
+    | .error err => return .error ⟨"", err.toString⟩
+  let version := opts.requested.getD Lockfile.defaultVersion
+  let data := Json.obj [("lockfileVersion", .num version), ("requires", .bool true)]
+  return Lockfile.load opts {data, loaded := present}
+
+def Seed.configure (seed : Seed) (s : Settings) : Settings :=
+  {s with loaded := seed.loaded, suspect := seed.suspect}
+
+def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
+    IO (Except Graph.Error Tree) := do
+  let localPkgs ← linkManifests opts state
+  return do
+    let records ← Virtual.records opts pkg state.packages localPkgs
+    let records := records.map fun n => if n.isRoot then Node.create opts.root "" pkg else n
+    let tree ← Tree.build opts records state.packages
+    let tree ← Overrides.applyRoot tree
+    let old := Lockfile.numericVersion (state.originalVersion.getD .null) < 2
+    Flags.calculate (if old then Virtual.assignBundles tree else tree)
+
+/-- buildIdealTree supplies an explicit root to both loaders. A root
+    without package.json can still be used for explicit additions. -/
+def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Seed) := do
+  let graph := opts.graph
+  let ctx : Package.Spec.Context := ⟨graph.root, graph.home⟩
+  if let .error e := Requests.validate ctx change then return .error e
+  let .ok real ← (IO.FS.realPath graph.root).toBaseIO |
+    return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{graph.root}'"⟩
+  let graph := {graph with root := real.toString}
+  let (pkg, err) ← if graph.global then pure (Json.obj [("dependencies", .obj [])], none)
+    else Actual.readManifest graph.root
+  if let some e := err then
+    if e.code == "EJSONPARSE" then return .error e
+  let graph ← match ← graphMembers graph pkg with
+    | .error e => return .error e
+    | .ok options => pure options
+  let load := considerLock opts change
+  let data ← if load then loadLock graph.root graph.home opts.lock else reset graph opts.lock
+  let state ← match data with
+    | .error e => return .error e
+    | .ok state => pure state
+  let origin := source opts change state.loaded
+  let records ← match origin with
+    | .empty => pure (Tree.build graph [Node.create graph.root "" pkg])
+    | .virtual => virtual graph pkg state
+    | .actual => do
+      let actual ← if load then loadActual graph opts.lock else Actual.scanTree graph .null
+      pure <| do
+        let t ← actual
+        let rows := t.all.map fun n =>
+          if n.isRoot && !graph.global then Node.create graph.root "" pkg else n
+        Tree.build graph rows state.packages
+  let tree ← match records with
+    | .error e => return .error e
+    | .ok tree => pure tree
+  if let .error e ← Extension.check graph.root graph.extension then return .error e
+  let loaded := state.loaded || (origin == .actual && tree.all.any (·.parent == some ""))
+  let state := if loaded && !state.loaded then
+      let version := Json.num (opts.lock.requested.getD Lockfile.defaultVersion)
+      {state with loaded, version, originalVersion := some version}
+    else state
+  return .ok ⟨tree, state, origin, loaded, load⟩
+
+end Vnpm.Runtime.IdealInput

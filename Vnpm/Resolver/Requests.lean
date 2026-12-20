@@ -13,10 +13,26 @@ structure Change where
   saveType : Option Dependencies.SaveType := none
   saveBundle : Bool := false
   targets : List String := [""]
+  workspaces : List String := []
+  includeRoot : Bool := false
   deriving Repr
 
 def Change.mutates (c : Change) :=
   !c.add.isEmpty || !c.remove.isEmpty || c.updateAll || !c.update.isEmpty
+
+def Change.select (c : Change) (tree : Tree) : Change × List (String × String) := Id.run do
+  if c.workspaces.isEmpty then return (c, [])
+  let mut targets := []
+  let mut notes := []
+  for name in c.workspaces do
+    let some (_, path) := tree.opts.workspaces.find? (·.1 == name) | do
+      notes := ("workspaces", name ++ " in filter set, but not in workspaces") :: notes
+      continue
+    let loc := Config.Path.relative tree.opts.root path
+    if tree.nodes.contains loc then targets := loc :: targets
+    else notes := ("workspaces", name ++ " in filter set, but no workspace folder present") :: notes
+  targets := targets.reverse ++ (if c.includeRoot then [""] else [])
+  return ({c with targets}, notes.reverse)
 
 def checkName (ctx : Spec.Context) (raw : String) (update : Bool) : Except Graph.Error Unit := do
   let arg ← (Spec.parse ctx raw).mapError fun e => ⟨e.code, e.message⟩
@@ -72,8 +88,9 @@ def edit (tree : Tree) (target : Node) (change : Change) (specs : List (String �
     Except Graph.Error (Tree × List String) := do
   let pkg := Dependencies.remove target.pkg change.remove
   let result := Dependencies.add pkg specs change.saveType change.saveBundle
+  -- Existing link nodes retain the manifest snapshot they were created with.
   let nodes := tree.all.map fun n =>
-    if n.target == target.location then {n with pkg := result.pkg} else n
+    if n.location == target.location then {n with pkg := result.pkg} else n
   let next ← Tree.build tree.opts nodes (.obj tree.lock.toList)
   return (next, result.warnings)
 
