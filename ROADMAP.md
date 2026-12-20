@@ -35,7 +35,7 @@
 | P1 命令行 | `bin/`、`lib/cli/`、`lib/npm.js`、`cmd-list.js`、`base-cmd.js`。先识别名称和版本开关，再做 argv、帮助、嵌套命令、显示及退出 | 对照 `test/bin/`、`test/lib/{cli,npm.js,load-all-commands.js}`。证明解析结果属于目录、精确拼写优先、歧义不会随意选中 |
 | P2 配置与工作区 | `workspaces/config`、`get-workspaces.js`、`config.js`。保留来源、类型、显式与隐式选择、全局模式、环境导出和敏感值脱敏 | 覆盖七层来源冲突、非法位置、缺失文件、workspace 拒绝路径。证明有效值由最高优先级的有效来源决定 |
 | P3 包与版本 | `package.json`、package spec、SemVer 与范围、tag、alias、目录、tarball、Git、URL、`libnpmversion`。先纯解析，延后有副作用的步骤 | 用固定版本的依赖库作参考。证明规范化幂等、排序性质及选择的版本满足适用约束。覆盖预发布、非法输入和保留未知字段 |
-| P4 锁文件与已安装图 | Arborist `node/edge/link/inventory/shrinkwrap`、`load-actual`、`load-virtual`。处理 v1/v2/v3、隐藏锁、shrinkwrap、链接、重复版本与环 | 重放 `test/arborist/load-*.js`、`test/shrinkwrap.js` 和图查询 fixtures。证明规范化往返及已解析边的目标存在，显式保留缺失边 |
+| P4 锁文件与已安装图 | Arborist `node/edge/link/inventory/shrinkwrap`、`load-actual`、`load-virtual`。处理 v1 到 v4、隐藏锁、忽略根 shrinkwrap 的规则、链接、重复版本与环 | 重放 `test/arborist/load-*.js`、`test/shrinkwrap.js` 和图查询 fixtures。证明规范化往返及已解析边的目标存在，显式保留缺失边 |
 | P5 注册表和缓存 | 读取元数据、候选筛选、离线缓存、下载和校验。先离线与模拟注册表，再做认证、代理、重试、镜像和外部来源 | 对照 `mock-registry`、`libnpmsearch`、`libnpmdiff`。证明离线计划不发网络请求，校验失败的内容不能进入可安装状态 |
 | P6 目标图 | `build-ideal-tree`、`can-place-dep`、`place-dep`、overrides、peer、optional、平台、去重、工作区与安装策略 | 从本地小图到 Arborist 冲突语料。比较实际位置、被忽略边和 ERESOLVE。证明终止及成功结果满足当前模式下的强制约束，明确失败类型 |
 | P7 安装与清理 | `install.js`、`ci.js`、`validate-lockfile.js`、`diff`、`reify`。先只输出计划，再在临时目录执行，加入补丁、扩展、链接、回滚和重建 | 从无脚本本地包开始。证明 ci 校验失败不产生清理动作，ci 不保存清单及锁，限定条件下执行计划可达目标。对照安装树、错误和重复执行 |
@@ -105,7 +105,8 @@
 - [x] P3 默认模板的逐行交互、校验和确认写入。
 - [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
 - [x] P3/P8 `init <spec>` 的初始化器名称、参数转换与无效请求。
-- [ ] P4 锁文件和已安装图，优先验证锁来源、格式转换与依赖边解析。
+- [x] P4 根锁文件的来源、版本、格式、常见冲突与错误。
+- [ ] P4 旧版锁转换、隐藏锁时效、写回和依赖图。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -312,3 +313,9 @@
 
 - [创建请求](Vnpm/Package/Init/Create.lean) 支持普通包名、作用域、指定版本与托管 Git。拒绝本地 tarball 等不支持的来源。有效请求仍等待 P8 的本地或注册表执行器，当前命令明确报告未实现，未运行任何第三方初始化器。
 - [证明](Vnpm/Proofs/Create.lean) 检查无作用域包的名称变换，计划保留额外参数和三态隐私选项。[216 个参数组合](scripts/check_create.py) 在隔离上游副本的 `libnpmexec` 入口截获调用，核对命令数组和选项。另有 36 组无效请求通过真实 CLI 比较诊断及无写入。
+
+### P4 锁文件来源与格式
+
+- [读取](Vnpm/Runtime/Lockfile.lean) 按固定提交的 `Shrinkwrap.load` 选择 `package-lock.json`，不采用根 `npm-shrinkwrap.json`。记录附加 Yarn 文件是否非空。保留[格式和原始版本](Vnpm/Lockfile/Load.lean)，区分缺失、空、读取异常、解析失败和致命的未来版本错误。默认输出 v3，保留 v2 到 v4，v1 单独标记转换。隐藏锁的目录时效检查、Yarn 内容解析与补丁及扩展的 v4 写入另行验证。
+- [定理](Vnpm/Proofs/Lockfile.lean) 证明固定输出版本时锁头规范化幂等，四个目标键内容正确，其他键查找不变。未来格式拒绝优先于指定输出版本，隐藏锁始终选择 v3，虚拟加载的存在性检查恰在从磁盘读到有效数据时放行。
+- [334 组差分](scripts/check_lock.py) 包含 274 个合成场景和固定提交中无需递归转换的 60 份 Arborist 锁文件。逐字比较 `Shrinkwrap.load` 的内存数据序列化、原始及目标版本、附加元数据、文件名、缩进换行与错误，并比较读取前后的目录快照。[冲突处理](Vnpm/Lockfile/Conflict.lean) 处理常见的两方和三方标记。复杂数组变更、异常类型、文件权限和字符串数值转换仍有边界。

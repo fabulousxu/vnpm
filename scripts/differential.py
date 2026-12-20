@@ -15,6 +15,7 @@ from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
 from check_prompt import check_prompt
 from check_create import check_create, unsupported_initializers
+from check_lock import check_lock
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
@@ -95,6 +96,7 @@ def main():
         check_license_data(npm)
         check_licenses(npm, env, BIN / "dataProbe")
         check_create(npm, env, BIN / "dataProbe")
+        check_lock(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]

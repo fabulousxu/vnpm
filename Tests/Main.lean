@@ -1,3 +1,4 @@
+import Tests.Lockfile
 import Lean
 import Vnpm
 import Tests.Argv
@@ -93,6 +94,7 @@ def main : IO Unit := do
   Tests.Pkg.run
   Tests.Normalize.run
   Tests.Init.run
+  Tests.Lockfile.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

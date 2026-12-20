@@ -78,3 +78,9 @@ node . test --ignore-scripts -- --jobs=6
 - `test/fixtures/mock-npm.js` 配合 `tmock.js`、`mock-logs.js`、`mock-globals` 和 `mock-registry` 注入 JS 对象。此类白盒用例不能仅靠替换可执行文件迁移。保留原测试，在 vnpm 增加相同断言的模型测试或进程测试，追踪上游文件和用例名。
 - `test/schemas/`、各包 `tap-snapshots/` 及 Arborist 的 fixture 是独立证据。保留原快照、目录结构、链接与失败场景。比较时只允许逐项记录的非确定性字段归一化，例如临时根路径。
 - 将上游原测、Lean 测试、双实现差分、内核证明分栏报告。外部条件不足和上游原有失败都保留可复现记录。迁移进度见 [ROADMAP](../ROADMAP.md)。
+
+## Arborist 锁格式补充
+
+固定提交的 `workspaces/arborist/lib/shrinkwrap.js` 是锁文件实现类。其 `#filenameSet` 在普通模式列出 `package-lock.json` 与 `yarn.lock`，隐藏模式仅读 `node_modules/.package-lock.json`。`workspaces/arborist/test/shrinkwrap.js` 明确测试忽略根 `npm-shrinkwrap.json`。默认格式为 3，最高支持 4。补丁和清单扩展状态可使写回升级到 4，超过 4 抛出 `ELOCKFILEVERSION`。虚拟树入口 `lib/arborist/load-virtual.js` 在没有显式根和可用锁时报告 `ENOLOCK`。
+
+[归档脚本](../scripts/lock_fixtures.py) 从相同 Git 对象按文件名提取清单和锁数据。94 份 `package-lock.json` 中 34 份含旧式依赖表且没有 `packages`，其余包含空依赖、冲突标记和故意破损的输入。
