@@ -1,0 +1,24 @@
+import Vnpm.Runtime.Fetch
+
+namespace Tests.FetchProbe
+
+open Vnpm Config Vnpm.Runtime.HttpClient Registry.Http
+
+def check (raw : String) : IO Lean.Json := do
+  let .ok obj := Json.parse raw | throw (IO.userError "invalid request")
+  let flag := fun key => obj.get key == .bool true
+  let bindings : Bindings := [("cache", .text (obj.text "cache")), ("fetch-retries", .number 0),
+    ("offline", .flag (flag "offline")), ("prefer-offline", .flag (flag "preferOffline")),
+    ("prefer-online", .flag (flag "preferOnline"))]
+  let cfg := Layers.set {} .cli {bindings}
+  let defs := [("user-agent", "vnpm-test"), ("npm-auth-type", "web"), ("npm-command", "fetch-test"),
+    ("accept", "*/*"), ("accept-encoding", "gzip,deflate"), ("connection", "keep-alive")]
+  let client : Client := ⟨cfg, "fetch-test", ⟨"24", "linux", "x64"⟩, defs⟩
+  let req : Request := {url := obj.text "url", headers := Registry.ResponseCache.headersOf obj "headers"}
+  match ← client.fetch req with
+  | .error e => return Lean.toJson ["error", e.code]
+  | .ok r =>
+    if r.status >= 400 then return Lean.toJson ["error", "E" ++ toString r.status]
+    return Lean.toJson [toString r.status, Binary.base64 r.body]
+
+end Tests.FetchProbe

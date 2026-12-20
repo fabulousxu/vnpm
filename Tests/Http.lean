@@ -1,8 +1,10 @@
 import Vnpm.Runtime.Http
+import Vnpm.Registry.ResponseCache
 
 namespace Tests.Http
 
 open Vnpm Vnpm.Registry.Http
+open Vnpm.Registry.ResponseCache
 
 def run : IO Unit := do
   -- make-fetch-happen/lib/cache/index.js and npm-registry-fetch getCacheMode.
@@ -38,5 +40,20 @@ def run : IO Unit := do
       (parseResponse url "HTTP/1.1 wrong\r\n\r\n".toUTF8).isNone do
     throw (IO.userError "binary response framing")
   IO.println "HTTP offline dispatch, request validation and binary response checks passed."
+  -- make-fetch-happen/lib/cache/entry.js: vary, max-age and revalidation.
+  let req : Request := {url, headers := [("accept", "application/json"), ("authorization", "private")]}
+  let res := {resp with cached := false, headers := [("cache-control", "max-age=10, stale-if-error=2"),
+      ("etag", "v1"), ("vary", "authorization")]}
+  unless !(storable req res) && !((metadata req res 2000).render.contains "private") do
+    throw (IO.userError "sensitive vary header in cache")
+  let res := {res with headers := res.headers.take 2}
+  let e : Cache.Entry :=
+    {key := Cache.requestKey url, integrity := "test", time := 2001,
+     metadata := some (metadata req res 2000)}
+  unless storable req res && compatible req e && !(compatible {req with url := "https://elsewhere.invalid/"} e) &&
+      fresh e 11999 && !(fresh e 12000) && reuseOnError 503 e 13999 && !(reuseOnError 503 e 14000) &&
+      !(reuseOnError 404 e 2010) && !fresh e 1999 && compact [e, e] == [e] do
+    throw (IO.userError "HTTP freshness or variant selection")
+  IO.println "HTTP metadata, cache identity and error fallback checks passed."
 
 end Tests.Http

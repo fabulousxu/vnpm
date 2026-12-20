@@ -1,0 +1,91 @@
+import Vnpm.Registry.ResponseCache
+import Vnpm.Runtime.Http
+import Vnpm.Runtime.Cache
+import Vnpm.Runtime.Write
+
+namespace Vnpm.Runtime.HttpClient
+
+open Config Registry.Http Registry.ResponseCache System
+
+def Client.preferOnline (cl : Client) : Client :=
+  let cli := cl.cfg.atSource .cli
+  let cfg := cl.cfg.set .cli {cli with bindings := ("prefer-online", .flag true) :: cli.bindings}
+  {cl with cfg}
+
+def Client.cachePath (cl : Client) := FilePath.mk (cl.cfg.string "cache") / "_cacache"
+
+/-- Like make-fetch-happen, compact older responses per negotiated variant,
+    keeping different media types at the same URL in the shared bucket. -/
+def lookup (root : FilePath) (req : Request) : IO (Option Cache.Entry) := do
+  let key := Cache.requestKey req.url
+  let parts := Cache.bucket (← digest .sha256 key.toUTF8)
+  let some path ← DiskCache.pathFor root parts | return none
+  let raw ← IO.FS.readFile path
+  let rows ← DiskCache.readIndex path
+  let kept := compact rows
+  if rows.length != kept.length then
+    let mut encoded := #[]
+    for row in kept do
+      let payload := row.encode.render
+      let checksum := Binary.hex (← digest .sha1 payload.toUTF8)
+      encoded := encoded.push (checksum ++ "\t" ++ payload)
+    replaceFile path (some raw) ("\n" ++ String.intercalate "\n" encoded.toList) none
+  return kept.reverse.find? (compatible req)
+
+structure Stored where
+  entry : Cache.Entry
+  info : Json
+  response : Response
+  isFresh : Bool
+
+private def invalidate (root : FilePath) (entry : Cache.Entry) (badDigest : Bool) : IO Unit := do
+  if badDigest then
+    if let [hash] := Integrity.parse entry.integrity then
+      if let some parts := Cache.content hash then
+        if let some path ← DiskCache.pathFor root parts then IO.FS.removeFile path
+  let parts := Cache.bucket (← digest .sha256 entry.key.toUTF8)
+  if let some path ← DiskCache.pathFor root parts then IO.FS.removeFile path
+
+def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored)) := do
+  let some entry ← lookup root req | return .ok none
+  let verified ← match ← DiskCache.read root entry.integrity with
+    | .ok data => pure data
+    | .error e =>
+      if e.code == "ENOENT" || e.code == "EINTEGRITY" then invalidate root entry (e.code == "EINTEGRITY")
+      return .error ⟨e.code, e.message⟩
+  let info := entry.metadata.getD .null
+  let headers := headersOf info "resHeaders" ++ [("content-length", toString verified.data.size)]
+  let response : Response :=
+    {url := req.url, status := 200, reason := "OK", headers,
+     body := verified.data, cached := true}
+  return .ok (some ⟨entry, info, response, fresh entry (← DiskCache.clock)⟩)
+
+def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
+  if !req.cache then return ← cl.get req
+  let root := cl.cachePath
+  let prior ← match ← cached root req with
+    | .ok saved => pure saved
+    | .error e => return .error e
+  let conditional := validators ((prior.map (·.response.headers)).getD [])
+  let next := {req with headers := req.headers ++ conditional}
+  let response ← cl.get next (prior.map (·.response)) (prior.any (·.isFresh))
+  match response with
+  | .error failure =>
+    if let some prev := prior then
+      if ["ETIMEDOUT", "ECONNREFUSED", "ENOTFOUND", "ECONNRESET"].contains failure.code &&
+          !(directives prev.response.headers).contains "must-revalidate" then return .ok prev.response
+    return .error failure
+  | .ok r =>
+    if r.cached then return .ok r
+    let time ← DiskCache.clock
+    if r.status == 304 || prior.any (fun p => reuseOnError r.status p.entry time) then
+      let some prev := prior | return .error ⟨"EINVALIDRESPONSE", "Unexpected 304 response"⟩
+      let info := metadata req r (← DiskCache.clock) prev.info
+      DiskCache.insert root {prev.entry with time := ← DiskCache.clock, metadata := some info}
+      return .ok prev.response
+    if storable req r then
+      let info := metadata req r (← DiskCache.clock)
+      let _ ← DiskCache.put root (Cache.requestKey req.url) r.body (some info)
+    return .ok r
+
+end Vnpm.Runtime.HttpClient

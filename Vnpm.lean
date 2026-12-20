@@ -65,3 +65,5 @@ import Vnpm.Proofs.Cache
 import Vnpm.Proofs.CacheSearch
 import Vnpm.Proofs.CacheVerify
 import Vnpm.Proofs.Http
+import Vnpm.Proofs.ResponseCache
+import Vnpm.Runtime.Fetch
