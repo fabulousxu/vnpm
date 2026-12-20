@@ -1,3 +1,5 @@
+import Vnpm.Runtime.Files
+import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
 import Vnpm.Config.Input
 import Vnpm.CLI.Argv
@@ -6,11 +8,6 @@ import Vnpm.CLI.Result
 namespace Vnpm.Runtime
 
 open Vnpm.Config
-
-def isFile (path : String) : IO Bool := do
-  match ← (System.FilePath.mk path).metadata.toBaseIO with
-  | .ok info => return info.type == .file
-  | .error _ => return false
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO Layer := do
@@ -94,7 +91,17 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
     | some (.text dir) => some dir
     | _ => none
   let files ← if explicitPath.isSome then pure [] else markers ctx.cwd
-  let localDir := localBase ctx.cwd explicitPath files
+  let nearest := localBase ctx.cwd explicitPath files
+  let mut warnings := warnings
+  let mut localDir := nearest
+  match ← workspaceParent cfg nearest files with
+  | .error why => return .error why
+  | .ok none => pure ()
+  | .ok (some root) =>
+    let rc := Path.absolute nearest ".npmrc"
+    if ← isFile rc then warnings := warnings ++ [s!"config ignoring workspace config at {rc}"]
+    cfg := cfg.set .defaults (Workspaces.implicitLayer (cfg.atSource .defaults) nearest)
+    localDir := root
   let project := Path.absolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
     if let some error := conflict? cfg .project project then return .error error

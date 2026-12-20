@@ -11,3 +11,4 @@ import Vnpm.Proofs.Suggest
 import Vnpm.Proofs.HelpSearch
 import Vnpm.Proofs.Help
 import Vnpm.Proofs.Completion
+import Vnpm.Proofs.Workspaces

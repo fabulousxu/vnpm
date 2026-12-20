@@ -8,6 +8,7 @@ import Tests.Suggest
 import Tests.HelpSearch
 import Tests.Help
 import Tests.Completion
+import Tests.Workspaces
 
 open Vnpm.CLI
 
@@ -67,3 +68,4 @@ def main : IO Unit := do
   Tests.HelpSearch.run
   Tests.Help.run
   Tests.Completion.run
+  Tests.Workspaces.run

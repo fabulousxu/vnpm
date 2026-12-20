@@ -81,7 +81,8 @@
 - [x] P1 Markdown 帮助搜索、上下文和排序。
 - [x] P1 手册页查找与常见查看器路径。
 - [x] P1 补全协议、静态候选、配置、脚本与手册补全。
-- [ ] P2 继续隐式 workspace、配置类型和配置命令。
+- [x] P2 从子包探测 workspace 根并选择项目配置。
+- [ ] P2 继续工作区筛选、配置类型和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -139,3 +140,9 @@
 - [补全协议](Vnpm/Commands/Completion.lean) 按光标位置解析部分单词，区分名称、命令专属选项、别名和值的位置。支持静态子命令、配置键、帮助主题、shell 配置文件和项目脚本。动态包名、网络、安装图候选分属后续阶段。
 - [补全证明](Vnpm/Proofs/Completion.lean) 保证过滤后恰好保留匹配当前前缀的候选，命令候选来自正式目录或已知拼写。没有给出完整 nopt 等价性证明。
 - [差分](scripts/check_completion.py) 比较 88 个进程场景，包括空补全、光标位于单词中间、Fish 描述、`--`、`trust` 专用选项和 `stage` 空定义错误。检查 [npm shell 资源](resources/completion.sh) 与固定提交逐字节一致，许可见 [npm-LICENSE](docs/npm-LICENSE)。另在不加载用户配置的 Bash 中执行 vnpm 输出的回调，PATH 仅含名为 npm 的临时 vnpm 链接。未改写系统命令和真实 shell 配置。尚未复验 zsh、Windows 和断管错误。
+
+### P2 工作区根探测
+
+- [模式和成员](Vnpm/Config/Workspaces.lean) 及[目录读取](Vnpm/Runtime/Workspaces.lean) 处理数组和 `packages` 对象、正反模式、重复路径与包名冲突。按最近父级查找，切换到根目录加载项目配置，隐式成员保留在默认层。显式 workspace 取值仍然有更高优先级。
+- [工作区定理](Vnpm/Proofs/Workspaces.lean) 证明成员校验成功时名字无重复，排序输出来自候选且满足过滤条件，成员路径匹配是提升到根的充要条件，显式前缀关闭探测。
+- [51 组进程对照](scripts/check_workspaces.py) 检查嵌套工作区、命令行覆盖、子包配置告警、坏清单、同名冲突和补全。暂未覆盖所有 minimatch 语法、区域排序或符号链接行为。目录遍历忽略 `node_modules`，不递归进入目录链接，达到 512 层深度限制明确报错。

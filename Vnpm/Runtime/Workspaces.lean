@@ -1,0 +1,68 @@
+import Vnpm.Runtime.Manifest
+import Vnpm.Config.Workspaces
+
+namespace Vnpm.Runtime
+
+open Config Workspaces
+
+private def walkDirs (path : System.FilePath) (relative : String) (states : List Glob.Pattern) :
+    Nat → IO (List String)
+  | 0 => throw <| IO.userError s!"workspace search depth exceeded at {path}"
+  | depth + 1 => do
+    let mut matchesFound := []
+    for entry in ← path.readDir do
+      if entry.fileName == "node_modules" then continue
+      let next := Glob.stepPath states entry.fileName
+      if next.isEmpty || !(← entry.path.isDir) then continue
+      let name := if relative.isEmpty then entry.fileName else relative ++ "/" ++ entry.fileName
+      if Glob.acceptsPath next then matchesFound := name :: matchesFound
+      -- A symlink may itself be a workspace. Never recurse through it via **.
+      if next.any (!·.isEmpty) && (← entry.path.symlinkMetadata).type == .dir then
+        let subdirs ← walkDirs entry.path name next depth
+        matchesFound := subdirs ++ matchesFound
+    return matchesFound
+
+inductive WorkspaceError where
+  | config (message : String)
+  | duplicate (message : String)
+  | invalidManifest (path message : String)
+  | io (message : String)
+  deriving Repr, BEq
+
+/-- Enumerate all selected manifests, not just the one containing the cwd.
+    A sibling with a conflicting name must also make discovery fail. -/
+def workspaceMap (root : String) (pkg : Json) : IO (Except WorkspaceError (List Member)) := do
+  let rules ← match patterns pkg with
+    | .error message => return .error (.config message)
+    | .ok rules => pure rules
+  if rules.positive.isEmpty then return .ok []
+  let dirs ← match ← (walkDirs root "" (rules.positive.map Glob.pathParts) 512).toBaseIO with
+    | .ok dirs => pure dirs
+    | .error err => return .error (.io err.toString)
+  let mut found := []
+  for name in rules.order dirs do
+    let path := Path.absolute root name
+    if !(← isFile (Path.absolute path "package.json")) then continue
+    match ← readPackage path with
+    | .ok content => found := member path content :: found
+    | .error err => return .error (.invalidManifest path err)
+  return (validate found.reverse).mapError WorkspaceError.duplicate
+
+def workspaceParent (cfg : Layers) (localDir : String) (files : List Marker) :
+    IO (Except String (Option String)) := do
+  if !enabled cfg then return .ok none
+  for marker in (files.dropWhile (·.path != localDir)).tail do
+    if !marker.packageFile then continue
+    let .ok pkg ← readPackage marker.path | continue
+    let declaration := pkg.get "workspaces"
+    if [.null, .bool false, .str "", .num 0].contains declaration then continue
+    match ← workspaceMap marker.path pkg with
+    | .error (.invalidManifest ..) =>
+      -- An invalid child manifest triggers a second upstream error before config is available.
+      return .error "call config.load() before reading values"
+    | .error (.config msg) | .error (.duplicate msg) | .error (.io msg) => return .error msg
+    | .ok members =>
+      if let some root := promote localDir marker.path members then return .ok (some root)
+  return .ok none
+
+end Vnpm.Runtime

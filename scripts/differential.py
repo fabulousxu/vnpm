@@ -10,6 +10,7 @@ from check_argv import check_argv
 from check_completion import check_completion
 from check_data import check_json, check_suggest
 from check_help import check_search, check_manual
+from check_workspaces import discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -86,6 +87,7 @@ def main():
                 raise SystemExit(f"{args}: npm={expected!r}, vnpm={actual!r}")
         print(f"{len(version_args)} early-exit and argument error cases match.")
         check_cases("prefix / root", path_cases(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
