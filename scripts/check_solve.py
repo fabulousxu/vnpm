@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import base64
 from itertools import product
 import json
 from pathlib import Path
@@ -16,6 +17,7 @@ from check_data import json_equal
 from check_fetch import normalize_cache
 from check_ideal import ORACLE, package
 from check_package_extensions import tree_cases
+from check_patched_dependencies import tree_patches
 from mock_registry import Registry, Reply
 from test_ports import guard
 
@@ -78,6 +80,15 @@ def pair(npm, binary, isolated_env, i, d):
                 (directory / "package.json").write_text(json.dumps(info))
             if "lock" in inp:
                 (root / "project/package-lock.json").write_text(json.dumps(inp["lock"]))
+            for path, data in inp.get("patches", {}).items():
+                file = root / "project" / path
+                if not file.resolve().is_relative_to(root/"project"):
+                    raise AssertionError("unexpected fixture path")
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(data)
+            if inp.get("patchSymlink"):
+                (root / "outside.patch").write_bytes(b"fixture outside the project")
+                (root / "project/linked.patch").symlink_to("../outside.patch")
             if "tarball" in inp:
                 (root / "project/p.tgz").write_bytes(package_bytes(inp["tarball"]))
             if label == "npm":
@@ -177,7 +188,7 @@ def check_invalid_edges(npm, binary, isolated_env):
 
 
 def check_solve(npm, binary, isolated_env):
-    inputs = [*cases(), *tree_cases()]
+    inputs = [*cases(), *tree_cases(), *tree_patches()]
 
     def compare(item):
         i, d = item
@@ -189,3 +200,17 @@ def check_solve(npm, binary, isolated_env):
         list(pool.map(compare, enumerate(inputs)))
     print(f"Ideal runtime: {len(inputs)} trees, warnings, errors, requests and files match.")
     check_invalid_edges(npm, binary, isolated_env)
+    check_patch_symlink(npm, binary, isolated_env)
+
+
+def check_patch_symlink(npm, binary, isolated_env):
+    d = example({"b": "1"}, patchSymlink=True)
+    d["pkg"]["patchedDependencies"] = {"b": "linked.patch"}
+    a, b = pair(npm, binary, isolated_env, "symlink", d)
+    digest = base64.b64encode(hashlib.sha512(b"fixture outside the project").digest()).decode()
+    expected = json.dumps({"path": "linked.patch", "integrity": "sha512-" + digest}, separators=(",", ":"))
+    if a[1:] != b[1:] or a[0][:2] != [None, []] or a[0][4]["node_modules/b"] != [expected, False]:
+        raise AssertionError((d, a, b))
+    if b[0] != [["EPATCHUNSAFE", "patch path escapes the project: linked.patch", None, None], [], None]:
+        raise AssertionError((d, b))
+    print("Patch symlink leaving the project: reference read and vnpm refusal checked separately.")

@@ -6,6 +6,7 @@ import Tests.Ideal
 import Tests.IdealInput
 import Tests.Solve
 import Tests.Extensions
+import Tests.Patches
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -150,6 +151,7 @@ def main : IO Unit := do
   Tests.IdealInput.run
   Tests.Solve.run
   Tests.Extensions.run
+  Tests.Patches.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

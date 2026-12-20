@@ -55,9 +55,11 @@ const run = async d => {
   }
   const warnings = []
   const transport = []
+  const dropped = []
   const result = (...parts) => input.real ? [parts,transport.join('')] : parts
   const placements = []
   const log = (level,code,message,detail) => {
+    if (input.real && level === 'notice' && code === 'patch') dropped.push(message)
     if (d.observeCycle && level === 'silly' && code === 'placeDep') {
       placements.push([message,detail])
       if (placements.length === 400) {
@@ -114,9 +116,15 @@ const run = async d => {
   try {
     const arb = new Arborist(options)
     const tree = await arb.buildIdealTree(d.requests)
-    if (input.real) return result(null,warnings,render(tree),tree.meta.packageExtensionsHash || null)
+    if (input.real) {
+      const patches = Object.fromEntries([...tree.inventory].map(([loc,n]) =>
+        [loc,[n.patched ? JSON.stringify(n.patched) : null, !!n.patchRemoved]]))
+      return result(null,warnings,render(tree),tree.meta.packageExtensionsHash || null,patches,
+        JSON.stringify(tree.package.patchedDependencies),dropped)
+    }
     return result(null,warnings,render(tree))
   } catch (e) {
+    if (input.real && dropped.length) return result(fail(e),warnings,null,dropped)
     return result(fail(e),warnings,null)
   } finally {
     pacote.manifest = previous

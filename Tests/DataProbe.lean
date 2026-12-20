@@ -6,6 +6,7 @@ import Tests.Ideal
 import Tests.IdealInput
 import Tests.Solve
 import Tests.Extensions
+import Tests.Patches
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -180,6 +181,7 @@ def main (args : List String) : IO Unit := do
     | ["overridePaths"] => pure Tests.OverrideSet.paths
     | ["optionalSets"] => pure Tests.Requirements.check
     | ["ideal"] => pure Tests.Ideal.check
+    | ["patchRules"] => pure Tests.Patches.probe
     | ["dependencyEdits"] => pure Tests.Dependencies.edits
     | ["savedRanges"] => pure Tests.Dependencies.ranges
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec

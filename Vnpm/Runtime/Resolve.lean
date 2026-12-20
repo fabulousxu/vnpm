@@ -1,6 +1,7 @@
 import Vnpm.Runtime.IdealInput
 import Vnpm.Resolver.Inflate
 import Vnpm.Resolver.Ideal
+import Vnpm.Runtime.Patches
 
 namespace Vnpm.Runtime.Resolve
 
@@ -11,9 +12,10 @@ abbrev Notes := List (String × String)
 structure Failure where
   rejection : Ideal.Rejection
   notes : Notes := []
+  dropped : List Resolver.Patches.Selector := []
 
 def failure (reason : Graph.Error) (notes : Notes := []) : Failure :=
-  ⟨{error := .graph reason}, notes⟩
+  ⟨{error := .graph reason}, notes, []⟩
 
 structure Solution where
   state : Lockfile.State
@@ -24,6 +26,7 @@ structure Solution where
   notes : Notes
   extensionHash : Option String
   after : Notes
+  patches : Resolver.Patches.Plan := {}
 
 /-- Preserve the initial inventory for ci and the request-adjusted
     metadata for saving. Only the verified result is an install target. -/
@@ -42,16 +45,25 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
   let p ← ExceptT.mk (pure (pending.mapError (fun e => failure e notes)))
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))
   let proposed ← (Ideal.run p.tree p.settings fetch limits prefetch).run
-  let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes))
+  let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes []))
   return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
-    ExtensionRules.notes table result.tree⟩
+    ExtensionRules.notes table result.tree, {}⟩
 
 def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits := {})
-    (prefetch : List Candidate.Request → IO Unit := fun _ => pure ()) :
+    (prefetch : List Candidate.Request → IO Unit := fun _ => pure ())
+    (allowUnusedPatches := false) :
     IO (Except Failure Solution) := do
   match ← IdealInput.read opts change with
   | .error e => return .error (failure e)
-  | .ok seed => (solve seed s fetch ctx change limits prefetch).run
+  | .ok seed =>
+    let proposed ← (solve seed s fetch ctx change limits prefetch).run
+    let .ok solution := proposed | return proposed
+    let t := solution.result.tree
+    let read := Runtime.Patches.reader t.opts.root
+    let drops ← IO.mkRef []
+    match ← (Resolver.Patches.resolve t read change.remove allowUnusedPatches drops.set).run with
+    | .error e => return .error ⟨⟨.graph e, solution.result.warnings⟩, solution.notes, ← drops.get⟩
+    | .ok patches => return .ok {solution with patches}
 
 end Vnpm.Runtime.Resolve
