@@ -1,6 +1,7 @@
 import Vnpm.Package.Init.Workspace
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Write
+import Vnpm.Runtime.Prompt
 
 namespace Vnpm.InitCommand
 
@@ -25,6 +26,8 @@ def baseData (data : Json) : Except String Json :=
 def initOne (cfg : Layers) (dir : String) : IO Result := do
   let path := System.FilePath.mk dir / "package.json"
   let fail := fun msg => failure cfg (commandError cfg "" msg)
+  let interactive := !(cfg.flag "yes" || cfg.flag "force")
+  if interactive then Script.standard Init.Prompt.introduction
   try
     let existing ← match ← path.symlinkMetadata.toBaseIO with
       | .error (.noFileOrDirectory ..) => pure none
@@ -41,15 +44,29 @@ def initOne (cfg : Layers) (dir : String) : IO Result := do
     let draft ← match Init.template cfg facts pkg with
       | .error msg => return fail msg
       | .ok draft => pure draft
+    let draft ← if interactive then do
+        let some completed ← Vnpm.Runtime.Prompt.collect pkg draft | return { exitCode := 1 }
+        pure completed
+      else pure draft
     let hasDts ← (System.FilePath.mk dir / Init.declarations (draft.text "main")).pathExists
     let pkg ← match Init.finish facts draft hasDts with
       | .error msg => return fail msg
       | .ok final => pure final
-    write path existing pkg
     let preview := match original with
       | .arr _ => original
       | _ => pkg
-    return { stdout := s!"Wrote to {path}:\n\n{preview.render "  "}\n\n\n" }
+    let message := s!"{path}:\n\n{preview.render "  "}\n\n\n"
+    if interactive then
+      Script.standard ("About to write to " ++ message)
+      let response ← Vnpm.Runtime.Prompt.ask Init.Prompt.confirm
+      match Init.Prompt.save? pkg response with
+      | none =>
+        if response.isNone then return { exitCode := 1 }
+        Script.standard "Aborted.\n"
+      | some approved => write path existing approved
+      return {}
+    write path existing pkg
+    return { stdout := "Wrote to " ++ message }
   catch e => return fail e.toString
 
 private def register (cfg : Layers) (root : String) (original : Json) (dir : String) : IO Result := do
@@ -104,8 +121,6 @@ def workspaces (loaded : Loaded) : IO Result := do
 def run (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config
   if !args.isEmpty then return .failure "vnpm: external initializers are not implemented"
-  if !(cfg.flag "yes" || cfg.flag "force") then
-    return .failure "vnpm: interactive init is not implemented"
   if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
   if Workspaces.requested cfg then return ← workspaces loaded
   initOne cfg loaded.ctx.cwd

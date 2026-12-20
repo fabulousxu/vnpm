@@ -33,5 +33,16 @@ def run : IO Unit := do
   unless registered.get "workspaces" == .arr [.str "lib/child"] &&
       registered.text "name" == pkg.text "name" do throw (IO.userError "workspace append")
   IO.println "Workspace template ordering and policy preflight passed."
+  let valid := ["MIT", "UNLICENSED", "SEE LICENCE IN NOTICE", "(MIT OR ISC) AND Apache-2.0",
+    "GPL-2.0-only WITH Classpath-exception-2.0"]
+  let invalid := ["foo", "(MIT", "MIT OR", "MIT WITH Unknown", "LicenseRef-Local"]
+  unless valid.all License.valid && invalid.all (!License.valid ·) do
+    throw (IO.userError "interactive SPDX validation")
+  let q : Init.Prompt.Question := ⟨"name", "package name:", "app"⟩
+  unless (q.validate "").toOption == some "app" && (q.validate "BAD").toOption.isNone &&
+      (Init.Prompt.save? pkg none).isNone && (Init.Prompt.save? pkg (some "no")).isNone &&
+      (Init.Prompt.save? pkg (some "Yes")).isSome do
+    throw (IO.userError "interactive input and consent")
+  IO.println "Interactive init validation, EOF and explicit answers passed."
 
 end Tests.Init

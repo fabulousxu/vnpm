@@ -102,6 +102,7 @@
 - [x] P3/P4 共享同步和文件清单规范化步骤。
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 非交互 `init -y` 和 `init --force`。
+- [x] P3 默认模板的逐行交互、校验和确认写入。
 - [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -298,3 +299,9 @@
 
 - [工作区计划](Vnpm/Package/Init/Workspace.lean) 先检查严格模式下的[项目脚本配置冲突](Vnpm/Lifecycle/Policy.lean)，再按输入顺序运行模板。传入 `--no-workspaces-update` 时可以创建嵌套目录、先初始化根、复用已有 glob 或添加相对路径。跟上游一样，前面已写入的清单不会因后续成员失败而回滚。
 - [定理](Vnpm/Proofs/InitWorkspace.lean) 给出策略拒绝的充要条件、模板目录顺序与更新模式约束、已有路径覆盖条件、成功追加后保留原工作区列表为前缀。[50 组差分](scripts/check_init.py) 包括缺根、成员错误、重复路径、模式冲突和严格模式拒绝后的文件快照。P7 实现同步安装前，需更新依赖树的模板计划在写入前报告未支持。
+
+### P3 交互初始化
+
+- [模板问答](Vnpm/Package/Init/Prompt.lean) 按原清单挑选提示项，提供默认值、错误重问、预览和确认。仅确认后按 `@npmcli/package-json` 的顺序写入。用[固定清单](Vnpm/Package/LicenseData.lean) 校验 [SPDX 表达式](Vnpm/Package/License.lean)，另支持 npm 的非 SPDX 特殊值。仅验证输入语法。
+- [证明](Vnpm/Proofs/Prompt.lean) 包括回答成功的名称、版本、许可证条件，执行保存计划当且仅当收到以 y 开头的确认值并返回重排后的清单。空行采用默认 yes，EOF 不产生写入。表达式扫描若成功则剩余步数足够关闭当前深度的括号。
+- [35 组管道交互](scripts/check_prompt.py) 在每个提示后写一行，核对完整输出、输入中断、拒绝、重试及磁盘内容。[3,179 组许可证对照](scripts/license_data.py) 覆盖当前及已弃用标识符、例外、无效表达式。未覆盖 TTY 行编辑、信号、中间粘贴多行、自定义 JS 模板和外部初始化器。
