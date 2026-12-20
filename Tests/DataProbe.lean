@@ -49,6 +49,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["lockSave"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.LockProbe.save)).compress
+    return
   if args == ["lock"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.LockProbe.run)).compress
     return

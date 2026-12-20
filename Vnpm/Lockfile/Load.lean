@@ -54,7 +54,7 @@ def parse (raw : String) : Input :=
       | _ => none
     { data := .obj (entries data), loaded := !raw.isEmpty, layout := formatted }
 
-private def numericVersion : Json → Lean.JsonNumber
+def numericVersion : Json → Lean.JsonNumber
   | .num v => v
   | .str text =>
     match Json.parse text with

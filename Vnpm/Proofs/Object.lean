@@ -37,4 +37,16 @@ theorem set_existing {d : Json} {key : String} {value : Json} (shape : Json.obj 
   unfold get? at found
   rw [set, put_existing found, shape]
 
+theorem get_erase_other {key other : String} (h : other ≠ key) (d : Json) :
+    (d.erase key).get? other = d.get? other := by
+  change (d.fields.filter (·.1 != key)).lookup other = d.fields.lookup other
+  induction d.fields with
+  | nil => rfl
+  | cons pair rest ih =>
+    rcases pair with ⟨k, v⟩
+    by_cases hk : k = key
+    · subst k
+      simp [List.lookup_cons, beq_eq_false_iff_ne.mpr h, ih]
+    · simp [List.lookup_cons, hk, ih]
+
 end Vnpm.Json

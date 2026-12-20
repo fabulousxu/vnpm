@@ -40,3 +40,4 @@ import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile
 import Vnpm.Proofs.Legacy
 import Vnpm.Proofs.Hidden
+import Vnpm.Proofs.LockSave

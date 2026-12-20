@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Lockfile
+import Vnpm.Runtime.SaveLock
 
 namespace Tests.Lockfile
 
@@ -48,5 +49,16 @@ def run : IO Unit := do
       late.data == .obj [] && incomplete.loadingError.isSome do
     throw (IO.userError "hidden lock timestamp tolerance or missing package")
   IO.println "Hidden lock freshness and inventory checks passed."
+  let changed := "{\"lockfileVersion\":2,\"packages\":{\"\":{\"packageExtensionsHash\":\"x\"}}}"
+  let .ok ordinary := load {} (parse changed) | throw (IO.userError "extension header")
+  let .ok hidden := load { hidden := true } (parse changed) | throw (IO.userError "internal lock")
+  unless outputVersion ordinary == .num 4 && outputVersion hidden == .num 3 &&
+      (commit ordinary).get? "dependencies" == none &&
+      ((commit hidden).get "packages").fields.isEmpty &&
+      !(stringify ordinary .compact).endsWith "\n" do
+    throw (IO.userError "manifest extension version or serialization")
+  let .ok roundtrip := load {} (parse (stringify ordinary)) | throw (IO.userError "read saved lock")
+  unless stringify roundtrip == stringify ordinary do throw (IO.userError "lock roundtrip")
+  IO.println "Lockfile serialization, extensions and roundtrip passed."
 
 end Tests.Lockfile
