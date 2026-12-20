@@ -33,12 +33,13 @@ def restart (enabled : Bool) (cl : Client) (req : Request) (r : Response) : Sess
     (fun cfg => pure (some cfg)))
   if let some cfg := next then throw cfg
 
-def once (cl : Client) (allow : Bool) (work : Client → Bool → Session Unit) : Run Unit := do
+def once {α : Type} (cl : Client) (allow : Bool) (work : Client → Bool → Session α) : Run α := do
   match ← (work cl allow).run with
-  | .ok _ => return
+  | .ok answer => return answer
   | .error cfg =>
-    let .ok _ ← (work {cl with cfg} false).run |
+    let .ok answer ← (work {cl with cfg} false).run |
       throw (commandError cl.cfg "EOTP" "Too many authentication challenges")
+    return answer
 
 def otpRead (cl : Client) (req : Request) (privateRead := false) : Run Response := do
   let send := fun (c : Client) => if privateRead then c.direct req else c.fetch req

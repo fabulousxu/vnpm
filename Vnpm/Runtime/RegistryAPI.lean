@@ -8,6 +8,7 @@ open Config CLI HttpClient Registry.Http
 structure Output where
   text : String := ""
   errors : String := ""
+  queued : Json.Fields := []
 
 abbrev Run := ExceptT CLI.Result (StateT Output IO)
 
@@ -15,10 +16,17 @@ def emit (s : String) : Run Unit := modify fun o => {o with text := o.text ++ s 
 
 def log (s : String) : Run Unit := modify fun o => {o with errors := o.errors ++ s}
 
+def queue (fields : Json.Fields) : Run Unit :=
+  modify fun o => {o with queued := o.queued ++ fields}
+
 def run (work : Run CLI.Result) : IO CLI.Result := do
   let (answer,out) ← work.run.run {}
-  let r := match answer with | .ok r | .error r => r
-  return {r with stdout := out.text ++ r.stdout, stderr := out.errors ++ r.stderr}
+  let r : CLI.Result := match answer with | .ok r | .error r => r
+  let stdout := if out.queued.isEmpty || (r.exitCode != 0 && r.stdout.isEmpty) then r.stdout else
+    match Json.parse r.stdout with
+    | .ok (.obj fields) => (Json.object (out.queued ++ fields)).render "  " ++ "\n"
+    | _ => r.stdout ++ (Json.object out.queued).render "  " ++ "\n"
+  return {r with stdout := out.text ++ stdout, stderr := out.errors ++ r.stderr}
 
 def take {α} (answer : Except CLI.Result α) : Run α :=
   match answer with

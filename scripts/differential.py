@@ -79,6 +79,7 @@ from check_access import check_access
 from check_owner import check_owner
 from check_trust import check_trust
 from check_mfa import check_mfa
+from check_login import check_login
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -405,6 +406,7 @@ def main():
         check_owner(npm, local_bin, isolated_env)
         check_trust(npm, local_bin, isolated_env)
         check_mfa(npm, local_bin, isolated_env)
+        check_login(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

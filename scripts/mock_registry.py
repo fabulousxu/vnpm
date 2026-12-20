@@ -102,7 +102,7 @@ class Observation:
         return self.code, self.stdout, self.stderr, self.files, self.requests
 
 
-def run_cli(server, base, case, cmd, isolated_env, offline=False):
+def run_cli(server, base, case, cmd, isolated_env, offline=False, *, stdin=None):
     import shlex
     import subprocess
     import time
@@ -115,7 +115,7 @@ def run_cli(server, base, case, cmd, isolated_env, offline=False):
     args = [v.replace("{URL}", server.url) for v in args]
     server.requests.clear()
     start = time.time_ns() // 1_000_000
-    result = subprocess.run([*cmd, *args], cwd=cwd, env=env, capture_output=True, timeout=40)
+    result = subprocess.run([*cmd, *args], cwd=cwd, env=env, stdin=stdin, capture_output=True, timeout=40)
     end = time.time_ns() // 1_000_000
     return Observation(result.returncode, result.stdout, result.stderr, snapshot(base),
                        list(server.requests), start, end)

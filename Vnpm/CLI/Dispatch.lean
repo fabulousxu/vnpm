@@ -17,6 +17,7 @@ import Vnpm.Commands.Unpublish
 import Vnpm.Commands.Stage
 import Vnpm.Runtime.Identity
 import Vnpm.Commands.Logout
+import Vnpm.Commands.Login
 import Vnpm.Commands.Membership
 import Vnpm.Commands.Access
 import Vnpm.Commands.Owner
@@ -75,6 +76,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List Str
   | "stage list" | "stage view" | "stage approve" | "stage reject" | "stage download" => StageCommand.run loaded doc args
   | "whoami" => WhoamiCommand.run loaded
   | "logout" => LogoutCommand.run loaded
+  | "login" => LoginCommand.run loaded
   | "org" | "team" => MembershipCommand.run loaded doc args
   | "access" => AccessCommand.run loaded doc args
   | "owner" => OwnerCommand.run loaded doc args

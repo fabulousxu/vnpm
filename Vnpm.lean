@@ -162,6 +162,7 @@ import Vnpm.Proofs.Access
 import Vnpm.Proofs.Owner
 import Vnpm.Proofs.Trust
 import Vnpm.Proofs.Mfa
+import Vnpm.Proofs.Login
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

@@ -24,7 +24,7 @@ def account_case(cmd,files=None,**kw):
     return viewer_case(cmd,files or {},**kw)
 
 
-def run(program,case,root,isolated_env,server,steps,*,tty=True,stdout_tty=True,check_restore=False,cache_log=None):
+def run(program,case,root,isolated_env,server,steps,*,tty=True,stdout_tty=True,check_restore=False,cache_log=None,decode_requests=None):
     def expand(x):
         return x.replace("{URL}",server.url).replace("{AUTH_SCOPE}",server.url[5:]) if isinstance(x,str) else x
     case=replace(case,files={k:expand(v) for k,v in case.files.items()},env={k:expand(v) for k,v in case.env.items()})
@@ -89,7 +89,10 @@ def run(program,case,root,isolated_env,server,steps,*,tty=True,stdout_tty=True,c
             from reference import BIN
             raw=BIN.parent/"account-terminal-raw"/cache_log/("vnpm" if check_restore else "npm")
             files=normalize_cache(files,raw,start,time.time_ns()//1_000_000,pacote=True)
-        return (code,bytes(outputs[0]),bytes(outputs[1]),files,list(server.requests)),bytes(outputs[2])
+        requests=list(server.requests)
+        if decode_requests:
+            requests=decode_requests(requests,start,time.time_ns()//1_000_000,"vnpm" if check_restore else "npm")
+        return (code,bytes(outputs[0]),bytes(outputs[1]),files,requests),bytes(outputs[2])
     finally:
         os.close(master)
         os.close(slave)
