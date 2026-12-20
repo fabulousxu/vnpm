@@ -1,3 +1,4 @@
+import Tests.CreateProbe
 import Vnpm.Package.License
 import Vnpm.Package.Normalize
 import Tests.SpecProbe
@@ -60,6 +61,7 @@ def main (args : List String) : IO Unit := do
     | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions
     | ["semverInc"] => pure Tests.SemVerProbe.increments
     | ["semverRange"] => pure Tests.SemVerProbe.ranges
+    | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)
     | ["normalize"] => pure fun text => Id.run do
       let .ok d := Vnpm.Json.parse text | return .null

@@ -14,6 +14,7 @@ from check_pkg import edit_cases, fix_cases, get_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
 from check_prompt import check_prompt
+from check_create import check_create, unsupported_initializers
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
@@ -93,6 +94,7 @@ def main():
         check_normalize(npm, env, BIN / "dataProbe")
         check_license_data(npm)
         check_licenses(npm, env, BIN / "dataProbe")
+        check_create(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
@@ -140,6 +142,7 @@ def main():
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)
         check_prompt(npm, local_bin, isolated_env)
+        check_cases("Unsupported initializers", unsupported_initializers(), npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)

@@ -36,3 +36,4 @@ import Vnpm.Proofs.Normalize
 import Vnpm.Proofs.Init
 import Vnpm.Proofs.InitWorkspace
 import Vnpm.Proofs.Prompt
+import Vnpm.Proofs.Create

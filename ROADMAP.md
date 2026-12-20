@@ -104,6 +104,8 @@
 - [x] P3 非交互 `init -y` 和 `init --force`。
 - [x] P3 默认模板的逐行交互、校验和确认写入。
 - [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
+- [x] P3/P8 `init <spec>` 的初始化器名称、参数转换与无效请求。
+- [ ] P4 锁文件和已安装图，优先验证锁来源、格式转换与依赖边解析。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -305,3 +307,8 @@
 - [模板问答](Vnpm/Package/Init/Prompt.lean) 按原清单挑选提示项，提供默认值、错误重问、预览和确认。仅确认后按 `@npmcli/package-json` 的顺序写入。用[固定清单](Vnpm/Package/LicenseData.lean) 校验 [SPDX 表达式](Vnpm/Package/License.lean)，另支持 npm 的非 SPDX 特殊值。仅验证输入语法。
 - [证明](Vnpm/Proofs/Prompt.lean) 包括回答成功的名称、版本、许可证条件，执行保存计划当且仅当收到以 y 开头的确认值并返回重排后的清单。空行采用默认 yes，EOF 不产生写入。表达式扫描若成功则剩余步数足够关闭当前深度的括号。
 - [35 组管道交互](scripts/check_prompt.py) 在每个提示后写一行，核对完整输出、输入中断、拒绝、重试及磁盘内容。[3,179 组许可证对照](scripts/license_data.py) 覆盖当前及已弃用标识符、例外、无效表达式。未覆盖 TTY 行编辑、信号、中间粘贴多行、自定义 JS 模板和外部初始化器。
+
+### P3/P8 初始化器参数
+
+- [创建请求](Vnpm/Package/Init/Create.lean) 支持普通包名、作用域、指定版本与托管 Git。拒绝本地 tarball 等不支持的来源。有效请求仍等待 P8 的本地或注册表执行器，当前命令明确报告未实现，未运行任何第三方初始化器。
+- [证明](Vnpm/Proofs/Create.lean) 检查无作用域包的名称变换，计划保留额外参数和三态隐私选项。[216 个参数组合](scripts/check_create.py) 在隔离上游副本的 `libnpmexec` 入口截获调用，核对命令数组和选项。另有 36 组无效请求通过真实 CLI 比较诊断及无写入。

@@ -44,5 +44,16 @@ def run : IO Unit := do
       (Init.Prompt.save? pkg (some "Yes")).isSome do
     throw (IO.userError "interactive input and consent")
   IO.println "Interactive init validation, EOF and explicit answers passed."
+  -- test/lib/commands/init.js 'npm init @scope@spec', 'npm init git spec', 'npm init tgz'.
+  let ctx : Spec.Context := ⟨"/project", "/home/test"⟩
+  for (name, expected) in [("tool", "create-tool@*"), ("@scope@next", "@scope/create@next"),
+      ("@org/tool@2", "@org/create-tool@2"), ("org/tool", "org/create-tool")] do
+    let .ok plan := Create.plan ctx name ["dir", "--flag"] (some false) |
+      throw (IO.userError "initializer plan")
+    unless plan.argv == [expected, "dir", "--flag"] && plan.initPrivate == some false do
+      throw (IO.userError "initializer args or explicit privacy")
+  let .error err := Create.translate ctx "local.tgz" | throw (IO.userError "unsupported initializer")
+  unless err.code == "EUNSUPPORTED" do throw (IO.userError "initializer error")
+  IO.println "Initializer specifications and argv passed."
 
 end Tests.Init

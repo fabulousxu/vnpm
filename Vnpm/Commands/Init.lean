@@ -1,4 +1,5 @@
 import Vnpm.Package.Init.Workspace
+import Vnpm.Package.Init.Create
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Write
 import Vnpm.Runtime.Prompt
@@ -120,7 +121,12 @@ def workspaces (loaded : Loaded) : IO Result := do
 
 def run (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config
-  if !args.isEmpty then return .failure "vnpm: external initializers are not implemented"
+  if let name :: rest := args then
+    let privacy := (cfg.find "init-private").bind fun (src, value) =>
+      if src == .defaults then none else some (value == .flag true)
+    match Init.Create.plan ⟨loaded.ctx.cwd, loaded.ctx.home⟩ name rest privacy with
+    | .error err => return commandError cfg err.code err.message
+    | .ok _ => return .failure "vnpm: external initializers are not implemented"
   if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
   if Workspaces.requested cfg then return ← workspaces loaded
   initOne cfg loaded.ctx.cwd
