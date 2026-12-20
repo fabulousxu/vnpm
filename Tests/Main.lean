@@ -1,3 +1,4 @@
+import Tests.Writer
 import Tests.Extension
 import Tests.Packlist
 import Tests.DiffFiles
@@ -129,6 +130,7 @@ def main : IO Unit := do
   Tests.Diff.run
   Tests.DiffFiles.run
   Tests.Packlist.run
+  Tests.Writer.run
   Tests.Extension.run
   Tests.Archive.run
   Tests.SemVer.run

@@ -1,6 +1,7 @@
 """Compare vnpm with a temporary export of the pinned npm commit, offline."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ from binary_data import check_binary_data
 from check_diff import check_patches
 from check_diff_files import check_diff_files, check_utf8
 from check_packlist import check_packlist
+from check_writer import check_writer
 from check_extension import cases as extension_cases
 from check_argv import check_argv
 from config_data import check_defaults
@@ -111,11 +113,14 @@ def run_version(base, argv):
 
 def main():
     subprocess.run(["lake", "build", "vnpm", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)
         npm = base / "npm"
         export_reference(npm)
         env = isolated_env(base)
+        writer_dir = base / "packaging"
+        writer_dir.mkdir()
+        writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_json(npm, env, BIN / "dataProbe")
@@ -225,6 +230,7 @@ def main():
         check_utf8(npm, env, BIN / "dataProbe")
         check_diff_files(npm, env, BIN / "dataProbe")
         check_packlist(npm, env, BIN / "dataProbe")
+        writer.result()
         check_cases("Project extensions", extension_cases(), npm, local_bin, isolated_env)
         check_proxy_rules(npm, env, BIN / "dataProbe")
         check_proxy_cli(npm, local_bin, isolated_env)

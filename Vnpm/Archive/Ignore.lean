@@ -5,7 +5,22 @@ namespace Vnpm.Archive.Ignore
 
 structure Rule where
   includeFile : Bool
-  patterns : List FilePattern.Pattern
+  patterns : List (FilePattern.Pattern × String)
+
+/-- Every full match contains each run of literal tokens. Use the longest
+    such run to avoid repeatedly splitting long paths on deep walks. Never
+    apply this rejection to a partial match. -/
+def literal (p : FilePattern.Pattern) : String := Id.run do
+  let mut longest := ""
+  for part in p.parts do
+    let mut word := ""
+    for token in part.tokens do
+      match token with
+      | .literal c =>
+        word := word.push c
+        if word.length > longest.length then longest := word
+      | _ => word := ""
+  return longest
 
 def rule (input : String) : Option Rule := do
   let text := SemVer.trim input
@@ -13,7 +28,7 @@ def rule (input : String) : Option Rule := do
   let bangs := (text.takeWhile (· == '!')).toString.length
   let pat := (text.drop bangs).toString
   guard (!pat.isEmpty)
-  return ⟨bangs % 2 == 1, FilePattern.compile pat true true true⟩
+  return ⟨bangs % 2 == 1, (FilePattern.compile pat true true true).map fun p => (p, literal p)⟩
 
 def parse (text : String) : List Rule := (text.splitOn "\n").filterMap rule
 
@@ -32,7 +47,8 @@ def strict : List Rule := [
   ].filterMap rule
 
 def Rule.applies (r : Rule) (path : String) (directory : Bool) (base : Option String) : Bool :=
-  r.patterns.any fun p =>
+  r.patterns.any fun (p, required) =>
+    if !(directory && r.includeFile) && !required.isEmpty && !path.contains required then false else
     let target := if p.anchored then "/" ++ path else path
     p.test target || (directory &&
       (p.test (target ++ "/") || (r.includeFile && p.test target true) ||
@@ -47,7 +63,7 @@ structure Frame where
     contain an exception cannot un-ignore unrelated files beneath it. -/
 def allows (frames : List Frame) (path : String) (directory := false) : Bool := Id.run do
   let mut included := true
-  let mut relative := path
+  let mut relative := path.toLower
   for frame in frames do
     if !included && !frame.exact then return false
     let base := if relative.contains '/' then (relative.splitOn "/").getLast? else none

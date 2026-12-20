@@ -144,6 +144,7 @@
 - [x] P5 diff 归档文件过滤和解码。
 - [x] P5 / P9 目录文件清单、忽略规则和补丁排除。
 - [x] P4 / P8 实际树扫描的项目扩展发现与冲突。
+- [x] P5 / P9 目录 tar 写入、回读证明及 gzip 对照。
 - [ ] P5 其他源及 diff、doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -568,3 +569,9 @@
 
 - [选择](Vnpm/Graph/Extension.lean)和[实际树扫描](Vnpm/Runtime/Extension.lean)按来源和选项顺序处理 `ignore-extension`、`ignore-scripts`、`extension-file`。两个默认文件同时存在时报 `ENPMEXTENSIONDUP`，空文件报缺少导出。隐藏锁快速路径和只读虚拟树沿用独立流程。
 - [证明](Vnpm/Proofs/Extension.lean)约束显式选择的规范化路径、后缀、默认文件互斥，以及 CLI 层最后设置 `--ignore-scripts` 时禁用。后续显式 `--no-ignore-extension` 可覆盖此前的隐式禁用。[76 个 CLI 对照](scripts/check_extension.py)比较错误、配置顺序和显式禁用。这里仅保证词法路径边界，不通过符号链接加载模块。**暂未执行扩展**。遇到启用的非空模块会明确报 `ENOTSUP`，另有单测覆盖。P8 尚需实现受控加载和变换。
+
+### P5 / P9 可复现目录归档
+
+- [tar 写入](Vnpm/Archive/Writer.lean)按 `package/` 前缀、固定日期、可移植权限、512 字节块和 PAX 元数据编码。交付前由 Lean 读回，[证明](Vnpm/Proofs/Writer.lean)覆盖成功输出的大小界限以及路径、字节、模式、类型和顺序重建。[清单处理](Vnpm/Archive/Pack.lean)去掉根 `patchedDependencies` 并保留缩进与换行，复现 pacote 过滤器匹配 bin 时去掉首段的行为。[证明](Vnpm/Proofs/Pack.lean)约束成员、权限和移除字段后其余字段来源。
+- [运行时](Vnpm/Runtime/Pack.lean)依赖 Linux `/usr/bin/stat` 查询权限，固定的 Node 内置 zlib 程序做 9 级 gzip 压缩，系统 gzip 做解压校验。未继承 `NODE_OPTIONS`，尚未形式化压缩器及系统调用。目录遍历、文件读取和编码仍假定没有并发路径替换，暂不处理硬链接去重与完整 Unicode 截断。
+- [66 个归档对照](scripts/check_writer.py)包含长路径、中文和非 BMP 字符、权限、换行、补丁、二进制、分批取模式和 245 层目录。与隔离的 pacote 逐字节比较完整 tgz 并检查源目录未改变。深目录独立分组，归档检查使用单独环境并行运行，结果纳入默认差分。针对深目录，忽略规则在完整匹配前先检查必要字面量，部分路径不做此优化。
