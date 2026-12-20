@@ -1,5 +1,5 @@
 import Vnpm.Registry.Stage
-import Vnpm.Runtime.RegistryAPI
+import Vnpm.Runtime.StageDownload
 import Vnpm.CLI.KeyValues
 
 namespace Vnpm.StageCommand
@@ -65,6 +65,7 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Resu
   | "view" =>
     let data ← read cl (endpoint cl (path id))
     if cfg.flag "json" then emit (data.render "  ") else item cfg data
+  | "download" => Staged.download loaded cl (endpoint cl (path id ++ "/tarball")) id
   | "approve" => decideStage cl id .approve
   | "reject" => decideStage cl id .reject
   | _ => throw (usageError cfg doc doc.parent)

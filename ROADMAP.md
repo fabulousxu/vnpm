@@ -219,7 +219,8 @@
 - [x] P9 发布命令来源配置、签名和验签调用，真实在线服务未验证。
 - [x] P9 unpublish 的版本校验、分发标签和修订号删除。
 - [x] P9 stage 的查询、批准与拒绝。
-- [ ] P9 stage download。
+- [x] P9 stage download 和完整暂存包流程。
+- [ ] P10 身份查询、认证与配置写入、组织和权限、令牌、可信发布、审计。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1097,3 +1098,9 @@
 
 - [命令](Vnpm/Commands/Stage.lean)接入 stage list、view、approve、reject。按 100 条分页，保持返回顺序和额外属性，区分空页、总数已达到和未知总数。列表仅接受包名，详情和变更都检查完整 UUID。批准与拒绝使用无请求体的 POST 和 DELETE，拒绝重定向。显式 OTP 和非交互挑战已覆盖，交互重试随账户阶段处理。
 - [10 条定理](Vnpm/Proofs/Stage.lean)约束 UUID 形状与路径、变更目标和动作、预演无写、分页停止和继续时的进展。[740 个 CLI 对照](scripts/check_stage.py)检查参数、路径、分页、认证头和 JSON/文本显示。另测 16 个差异，npm 的 approve 和 reject 在 dry-run 或 offline 仍提交写请求，vnpm 预演不发出批准或拒绝、离线报 ENOTCACHED。
+
+### P9 暂存包下载和跨命令流程
+
+- [归档核对](Vnpm/Archive/StageDownload.lean)要求精确的 `package/package.json`，拒绝歧义。[下载](Vnpm/Runtime/StageDownload.lean)报告实际压缩字节的摘要，文件名包含 UUID，当前目录单分量写入，拒绝写符号链接。沿用 pack 的有界解压和稳定父目录假设。与上游一样，`stage download --dry-run` 仍会保存本地文件。
+- [7 条定理](Vnpm/Proofs/StageDownload.lean)涵盖唯一清单、原始字节与检查结果、摘要参数、文件名和路径。[270 个 CLI 对照](scripts/check_stage_download.py)包含 gzip 失败、缺包名、缺版本、目录冲突、权限和失败时的 JSON 合并，另测 12 个目标与清单拒绝差异。
+- [联调](scripts/check_stage_cycle.py)让两种实现独立和交替操作同一个临时项目以及有状态模拟注册表。两种包名、四种运行次序、每次 16 步，共 128 步，覆盖预演、暂存、查询、下载、批准、改标签、弃用和撤销、删除版本、重新暂存和拒绝。核对每一步请求、退出码、双流和文件，复算附件摘要。将已验证时间和校验和的原始 pacote 缓存条目存入 `.lake/build/stage-cycle-raw`，只归一这些字段。
