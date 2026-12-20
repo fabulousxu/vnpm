@@ -1,3 +1,4 @@
+import Vnpm.Commands.Run
 import Vnpm.Commands.Doctor
 import Vnpm.Commands.Install
 import Vnpm.Commands.Link
@@ -47,6 +48,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   match doc.path with
   | "install" | "ci" | "update" | "uninstall" | "prune" | "dedupe" | "find-dupes" =>
     InstallCommand.run loaded doc args
+  | "run" | "start" | "stop" | "test" | "restart" => RunCommand.run loaded doc args
   | "rebuild" => RebuildCommand.run loaded doc args
   | "link" => LinkCommand.run loaded doc args
   | "patch" => PatchCommand.run loaded doc args

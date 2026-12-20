@@ -96,6 +96,7 @@ from check_view import cases as view_cases, local_cases as local_view_cases, che
 from check_registry_cli import check_registry_cases
 from check_outdated import cases as outdated_cases
 from check_search import cases as search_cases, local_cases as local_search_cases, check_patterns
+from check_run import check_run
 from check_workspace_update import check_workspace_update
 from check_version import change_cases, list_cases
 from check_git_source import check_git_source
@@ -328,6 +329,7 @@ def main():
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)
         check_workspace_update(npm, local_bin, isolated_env)
+        check_run(npm, local_bin, isolated_env)
         check_prompt(npm, local_bin, isolated_env)
         check_cases("Unsupported initializers", unsupported_initializers(), npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)

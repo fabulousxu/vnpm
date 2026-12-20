@@ -184,7 +184,8 @@
 - [x] P7 从归档接入捆绑子包、重算差异与重建 bin。
 - [x] P7 验证物理安装计划的目标状态（互不重叠的替换单元）。
 - [x] P3/P7 version 与模板 init 默认工作区同步。
-- [ ] P8 run、test、start、stop、restart 与脚本列表。
+- [x] P8 run、test、start、stop、restart 与脚本列表。
+- [ ] P2/P8 devEngines 约束与命令前检查。
 - [ ] P8 POSIX 退出信号与转发。
 - [ ] P8 安装脚本授权、install-scripts、依赖与根生命周期。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -845,3 +846,9 @@
 
 - [version](Vnpm/Commands/Version.lean)按选择顺序逐包修改，全部成功后才触发更新。[init](Vnpm/Commands/Init.lean)按模板路径注册，随后从规范化清单读取有名称的成员。两者在写入前检查严格模式下的脚本策略冲突。[更新计划](Vnpm/Install/WorkspaceUpdate.lean)只将名称传入 update，后续[安装](Vnpm/Runtime/WorkspaceUpdate.lean)仍会补齐其他成员链接。默认不改依赖范围，显式 save 生效，可写根锁与隐藏锁。--dry-run 仅预演后续安装，前面的版本或模板写入仍发生。与原版一致，安装失败不会撤销已经完成的逐包写入。
 - [定理](Vnpm/Proofs/WorkspaceUpdate.lean)给出严格策略拒绝、禁用同步和空成员跳过的充要条件，并验证更新名单、无额外增删、全树比较和显式保存来源。[模板证明](Vnpm/Proofs/InitWorkspace.lean)约束待同步目录、根标志和授权前提。[差分](scripts/check_workspace_update.py)对照 246 个临时项目、36 个回环注册表用例与 24 个连续操作步骤。覆盖隐式选择、作用域、预发布、已有锁、依赖交叉、版本钩子、错误、linked 与重复 ci。项目内安装脚本及策略内容的处理接入 P8，外部初始化器还需 exec。
+
+### P8 显式脚本与生命周期命令
+
+- [脚本命令](Vnpm/Commands/Run.lean)支持 run、run-script、test、start、stop、restart，脚本列表的分组、JSON 缓冲、parseable 和工作区分隔。缺少 start 时即便存在 server.js 仍报告缺失。默认 restart 先尝试 stop 再运行 start，用 POSIX 函数将内建脚本中的 npm 指向当前可执行文件。普通脚本内容交给所选 shell。显式请求可以执行包中指定的任意命令，调用者须信任该项目。
+- [事件计划](Vnpm/Lifecycle/Run.lean)与[定理](Vnpm/Proofs/Run.lean)覆盖主事件及其参数、忽略自动钩子时仅保留主事件、请求缺失与 if-present、附加钩子的来源和空参数。[执行器](Vnpm/Runtime/Script.lean)为每个子进程设置包变量、当前事件、命令名、node-gyp 和逐层 bin 搜索路径。在工作区内先输出错误再继续，最后一个失败决定退出码。证明未涵盖 shell 执行、子进程结果或脚本副作用。
+- [501 个离线对照](scripts/check_run.py)覆盖原始流、退出码、文件、运行顺序、参数引用、空脚本、脚本缺失提示、预设 env 和 restart、跨工作区失败后继续。使用自建脚本和临时可执行文件，禁用外部 TCP。env 的测试替身只打印选定环境项，npm_execpath 按各自的实际入口验证。脚本列表转换稀疏数字键时最多分配 1048576 项。信号、项目引擎检查和非 POSIX shell 单独跟踪。

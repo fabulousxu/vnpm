@@ -44,40 +44,62 @@ def environment (loaded : Loaded) (state : Session) : IO (Except Result Environm
   state.base.set (some env)
   return .ok env
 
-private def spawn (cfg : Layers) (inv : Invocation) (env : Environment) :
-    IO (Except Result UInt32) := do
-  let shell := cfg.string "script-shell" "sh"
-  if shell.contains '\x00' || inv.command.contains '\x00' ||
+inductive Failure where
+  | internal (error : Result)
+  | missing (dir shell : String)
+  | status (dir shell command : String) (code : UInt32)
+
+def Failure.result (cfg : Layers) : Failure → Result
+  | .internal r => r
+  | .missing dir shell => ScriptLog.missing cfg dir shell
+  | .status dir shell cmd code => ScriptLog.failure cfg dir shell cmd code
+
+def shellName (cfg : Layers) :=
+  let shell := cfg.string "script-shell"
+  if shell.isEmpty then "sh" else shell
+
+def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
+    (restart := false) : IO (Except Failure Unit) := do
+  let shell := shellName cfg
+  -- The built-in restart delegates to this executable. Never depend on a
+  -- system npm. The public lifecycle script and notice retain their spelling.
+  let command := if restart then "npm() { \"$npm_execpath\" \"$@\"; }; " ++ inv.command else inv.command
+  if shell.contains '\x00' || command.contains '\x00' ||
       env.any (fun (k,v) => k.contains '\x00' || k.contains '=' || v.contains '\x00') then
-    return .error (commandError cfg "" "Invalid script or environment variable")
+    return .error (.internal (commandError cfg "" "Invalid script or environment variable"))
   let args : IO.Process.SpawnArgs := {
-    cmd := shell, args := #["-c", inv.command],
+    cmd := shell, args := #["-c", command],
     cwd := some inv.dir, inheritEnv := false, env := (env.map fun (k,v) => (k, some v)).toArray }
   match ← (IO.Process.spawn args).toBaseIO with
-  | .error (.noFileOrDirectory ..) => return .error (ScriptLog.missing cfg inv.dir shell)
-  | .error err => return .error (commandError cfg "" err.toString)
-  | .ok child => return .ok (← child.wait)
+  | .error (.noFileOrDirectory ..) => return .error (.missing inv.dir shell)
+  | .error err => return .error (.internal (commandError cfg "" err.toString))
+  | .ok child =>
+    let code ← child.wait
+    if code == 0 then return .ok ()
+    return .error (.status inv.dir shell inv.command code)
 
 /-- Lifecycle commands inherit the terminal. Flush notices before starting
     the process so child diagnostics and CLI messages retain their order. -/
-def run (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
+def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
     (event : String) (cmd : Json) (args : List String := []) (extra : Environment := [])
-    (shellOut := false) : IO (Except Result Unit) := do
+    (restart := false) (nodeGyp := "") (bins : List String := []) : IO (Except Failure Unit) := do
   let cfg := loaded.config
   let label := pkg.text "_id"
   announce state cfg (if label.isEmpty then event else label ++ " " ++ event)
-  let .str script := cmd | return .error (commandError cfg "" "cmd.trim is not a function")
+  let .str script := cmd | return .error (.internal (commandError cfg "" "cmd.trim is not a function"))
   let display := script.trimAscii.toString ++ " " ++ String.intercalate " " args
   announce state cfg display.trimAscii.toString
   let env ← match ← environment loaded state with
     | .ok env => pure env
-    | .error err => return .error err
-  let inv : Invocation := { dir, pkg, event, script, args, extra }
-  match ← spawn cfg inv (inv.env loaded.ctx.appRoot env) with
-  | .error err => return .error err
-  | .ok status =>
-    if status == 0 then return .ok ()
-    if shellOut then return .error { exitCode := status }
-    return .error (ScriptLog.failure cfg dir (cfg.string "script-shell" "sh") inv.command status)
+    | .error err => return .error (.internal err)
+  let inv : Invocation := { dir, pkg, event, script, args, extra, bins }
+  let env := inv.env loaded.ctx.appRoot env
+  let env := if nodeGyp.isEmpty then env else env.set "npm_config_node_gyp" nodeGyp
+  spawn cfg inv env restart
+
+def run (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
+    (event : String) (cmd : Json) (args : List String := []) (extra : Environment := []) :
+    IO (Except Result Unit) := do
+  return (← invoke loaded state dir pkg event cmd args extra).mapError (Failure.result loaded.config)
 
 end Vnpm.Runtime.Script
