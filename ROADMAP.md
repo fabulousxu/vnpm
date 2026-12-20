@@ -214,7 +214,8 @@
 - [x] P9 发布前的目录清单、自动修正诊断和元数据文件读取。
 - [x] P9 publish 与 stage publish 的版本策略、授权、发布配置和本地目录提交。
 - [x] P9 发布脚本、工作区和归档来源、最终附件检查。
-- [ ] P9 来源证明、unpublish 与其余 stage 子命令。
+- [x] P9 来源声明、摘要与包名约束、附件数据。
+- [ ] P9 Sigstore 接口与来源自动配置、unpublish 与其余 stage 子命令。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1063,3 +1064,9 @@
 - [发布命令](Vnpm/Commands/Publish.lean)依次执行 prepublishOnly、打包的三步脚本、提交、publish、postpublish。显式目录之外不运行这些发布钩子。预演仍执行目录脚本，除非指定 ignore-scripts。工作区按顺序处理并跳过明确私有的成员。JSON 缓冲与脚本会话共享，前台脚本结束后先输出已成功的包，即使随后还要报告脚本错误。
 - [归档清单](Vnpm/Archive/Publication.lean)只从包内已校验的条目读取 README、作者、声明、手册和可执行入口，不落盘解包。注册表清单两次请求完整格式。可以复用匹配可信摘要的本地缓存。直接 URL 的本地测量值不作为对外声明，仍逐次检查。[运行时](Vnpm/Runtime/Publication.lean)上传前再查一次实际包内的清单。[6 条定理](Vnpm/Proofs/Publication.lean)覆盖条目与数据来源、清单解码、重复清单拒绝、成功时唯一可发布的清单以及私有或含项目策略的包不进入附件构造。归档解压、摘要测量和文件读取仍是外部边界。
 - [1,005 个对照](scripts/check_publish_sources.py)覆盖脚本改写与失败、工作区、显式包、授权、归档、直链和注册表缓存。另有 14 个单列差异。每种命令均拒绝脚本在包里留下的 private、packageExtensions、重复清单和 3 种跨请求字节变化。另 1 种短暂变化在重新获取并验证后上传原内容，原版上传变化的内容。这里没有禁止正常生命周期脚本改变最终发布版本。
+
+### P9 SLSA 声明和主体核对
+
+- [构造与核对](Vnpm/Registry/Provenance.lean)使用 P3 的包 URL 和压缩包 SHA-512 十六进制值构造主体。根据 CI 环境生成 GitHub Actions 的 SLSA v1 或 GitLab v0.2 声明。[生成器](scripts/provenance_data.py)固定 53 个平台显示名和 GitLab 的 76 个参数及顺序。参数按清单逐键读取，签名和 npm 身份令牌不在其中。环境字段本身由 CI 提供，未检查任意字段值中是否包含秘密。
+- 外部材料要求 DSSE payload 解析后只有一个主体，名称、摘要必须都相等。这只核对主体，后续必须对同一材料执行签名与日志验证。[11 条定理](Vnpm/Proofs/Provenance.lean)检查包 URL 和摘要来自所传入的发布对象与测量、单一主体、环境字段来源、CI=false、成功核对的必要条件、UTF-16 附件长度及其他附件不变。
+- [280 组原版数据对照](scripts/check_provenance.py)在禁止对外 TCP 的独立进程中截取签名前的请求字节，抵达验签调用即停止。包含上游发布 fixtures、无主体、多主体、错名、错摘要和解析失败。此处没有将外部验签计为 Lean 证明。

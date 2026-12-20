@@ -129,3 +129,7 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 标签回归的隔离目录另一次在 20 秒等候期内未等到 vnpm 退出。维持原先测试，连续运行 30 轮 12 组信号用例，得到 351 次匹配、2 次原版收到 SIGTERM 后退出 -15、7 次 vnpm 超时。Linux 进程状态显示，超时时父进程在 waitid，子 shell 在管道的 read(0)。一次性独立诊断构建在转发后记录 kill 的返回值，1200 次短时诊断中 37 次超时，37 次均返回成功。这只能确认内核接受了信号，不能证明 shell 已处理。生产实现未加入诊断代码。
 
 [信号测试](../scripts/check_signals.py)保留 shell 程序、READY 检查、超时、信号、输出、返回状态和文件快照断言。在同一 20 秒就绪限时内额外要求子进程确实在测试管道的读取中阻塞，依赖 Linux /proc 的任务、文件描述符和 wchan 可见性。不满足条件报错。同时增加第二组 12 项，受控 Python 脚本安装退出处理器并发出 READY，父进程仍在收到 READY 后立即发信号。两组连续 30 轮共 720 次匹配。另保留全部 70 个子进程信号和退出码对照。
+
+### 发布入口回归中的打包超时
+
+同一[往返套件](../scripts/check_pack_cycle.py)再次遇到原版重新打包超过 40 秒，参数为 `pack ../build/p-1.0.0.tgz --pack-destination=../stage --ignore-scripts --json`。保持同一断言、超时和每轮四组并行度另跑 16 轮，1280 步均通过。诊断进程在单次原版 pack 超过 5 秒时记录等待点与文件描述符，这 16 轮均未触发。根因尚未确认。
