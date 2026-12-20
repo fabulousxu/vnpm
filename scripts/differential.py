@@ -4,12 +4,14 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
 
 from check_argv import check_argv
-from check_cli import check_cases, path_cases
+from check_cli import check_cases, path_cases, usage_cases
+from help_data import check_data, metadata
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +122,12 @@ def main():
                 raise SystemExit(f"{args}: npm={expected!r}, vnpm={actual!r}")
         print(f"{len(version_args)} early-exit and argument error cases match.")
         check_cases("prefix / root", path_cases(), npm, BIN / "vnpm", isolated_env)
+        check_data(npm, env)
+        # Identical installation root keeps absolute paths in the help footer byte-comparable.
+        local_bin = npm / "bin/vnpm"
+        shutil.copy2(BIN / "vnpm", local_bin)
+        docs = metadata(npm, env)["docs"]
+        check_cases("Usage", usage_cases(docs), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

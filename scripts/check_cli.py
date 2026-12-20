@@ -143,3 +143,22 @@ def path_cases():
         Case("root", "home", dirs=("home/node_modules",), files={"home/.npmrc": "global=true\n"}),
     ]
     return cases
+
+
+def usage_cases(docs):
+    # test/lib/cli/entry.js "print usage if no params provided", test/lib/base-cmd.js,
+    # test/lib/load-all-commands.js and test/lib/commands/{stage,trust}.js.
+    commands = [[parent, name] if parent else [name] for parent, name, *_ in docs]
+    if len(commands) != 79:
+        raise SystemExit("expected 68 commands and 11 subcommands")
+    cases = [Case([*command, "--help"]) for command in commands]
+    for args in [
+        "", ["", "root"], "-h", "-l", "-l --viewer=browser", "--json", "--version=false",
+        "--unknown", "help", "help 7", "help --long", "help --viewer browser",
+        "i -h", "installTest --usage", "root --bad --help", "root -w foo -h",
+        "root -w foo --no-workspaces --help", "stage", "trust --json", "stage unknown",
+        "trust github --help --bad", "tru list -h", "stage bad -h --json", "trust --silent",
+        "install --usage --json", "prefix -h --force",
+    ]:
+        cases.append(Case(args))
+    return cases

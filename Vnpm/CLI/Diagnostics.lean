@@ -87,10 +87,14 @@ def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Opti
   return (messages, if sections.isEmpty then none else
     some (commandError cfg "EUNKNOWNCONFIG" (String.intercalate "\n\n" sections)))
 
-def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
+def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
   let explicit := !(cfg.values "workspace").isEmpty
   if cfg.get "workspaces" == some (.flag false) && explicit then
     return some (commandError cfg "" "Cannot use --no-workspaces and --workspace at the same time")
+  return none
+
+def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
+  let explicit := !(cfg.values "workspace").isEmpty
   let implicitWs := (cfg.read .defaults "workspace").isSome
   if (cfg.flag "workspaces" || explicit) && !(implicitWs && ignoreImplicit) then
     if cfg.isGlobal then return some (commandError cfg "" "Workspaces not supported for global packages")

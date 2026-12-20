@@ -2,6 +2,7 @@ import Lean
 import Vnpm
 import Tests.Argv
 import Tests.Config
+import Tests.Usage
 
 open Vnpm.CLI
 
@@ -55,3 +56,4 @@ def main : IO Unit := do
   IO.println "Command resolution tests passed (68 commands, 56 aliases and edge cases)."
   Tests.Argv.run
   Tests.Config.run
+  Tests.Usage.run

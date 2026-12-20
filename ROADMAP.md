@@ -76,7 +76,8 @@
 - [x] P1 首步完成顶层名称解析和单独的 `-v`、`--version`。
 - [x] P1 解析 argv 的选项、短写、取值边界、位置参数与提前退出。配置域校验和错误输出继续在 P2 完善。
 - [x] P2 首步接入配置来源与本地/全局 `prefix`、`root`，验证 cwd、父目录、环境和 `--prefix` 的影响。
-- [ ] P1/P2 继续无命令、未知命令、帮助、隐式 workspace 和配置命令。
+- [x] P1 无命令和 `help` 概览、68 个命令与 11 个子命令的快速帮助、子命令用法错误。
+- [ ] P1/P2 继续未知命令、主题搜索、补全、隐式 workspace 和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -101,3 +102,9 @@
 - [目录选择证明](Vnpm/Proofs/Paths.lean) 覆盖显式前缀、最近标记和查找失败的回退值。文件类型、父目录枚举、Node 可执行文件路径以及文件读写属于未证明的运行环境。当前用 PATH 查找 Node 路径以推断默认前缀，找不到时取 vnpm 可执行文件路径。
 - [命令差分](scripts/check_cli.py) 的 67 个 `prefix`、`root` 场景覆盖 POSIX 路径、环境、配置文件和错误。独立重建相同路径的临时项目，对照退出状态、输出流、文件内容、权限与链接。以 `logs-max=0` 隔离非确定性日志，尚未验证默认日志行为。
 - [本地测试](Tests/Config.lean) 覆盖上游 `workspaces/config/test/env-replace.js` 的插值样例。尚未涵盖所有 INI、类型验证、认证、平台和 workspace 行为。公理审计已扩展至导入的 `Vnpm` 命名空间定理。
+
+### P1 概览与快速帮助
+
+- [帮助数据生成器](scripts/help_data.py) 从隔离副本提取命令和选项定义，记录在 [HelpData](Vnpm/CLI/HelpData.lean)，上游许可见 [npm-LICENSE](docs/npm-LICENSE)。[Usage](Vnpm/CLI/Usage.lean) 在运行时组合参数、互斥选项、别名、子命令和说明。
+- [分派证明](Vnpm/Proofs/Usage.lean) 的 `lookupDoc_sound` 保证命令名和父级名称均匹配，`route_help_no_run` 保证传入帮助标志后分派不会选择执行分支。对照上游现有两层目录，未扩展到任意层级。
+- [105 组进程差分](scripts/check_cli.py) 包含全部 79 条命令路径、短写、长列表、无参数、缺失及错误子命令。临时复制 vnpm 到隔离副本的同一安装根，直接比较含绝对路径的页脚。当前验证非 TTY 输出，终端列数的获取和主题浏览仍待接入。
