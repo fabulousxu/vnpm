@@ -123,7 +123,8 @@
 - [x] P4 `explain` / `why` 已安装依赖反查。
 - [x] P4 本地选择器解析和求值。
 - [x] P4 `query` 本地查询输出与预期结果数。
-- [ ] P4 `sbom`。
+- [x] P4 `sbom` 两种格式和依赖错误。
+- [ ] P5 注册表读取、候选筛选、缓存和完整性校验。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -432,3 +433,9 @@
 
 - [query](Vnpm/Commands/Query.lean) 使用强制实际扫描或指定锁文件，解析工作区作用域，比较预期结果数量。以[目标位置](Vnpm/Graph/Query/Response.lean) 去重，同一物理包优先输出普通安装位置。[定理](Vnpm/Proofs/QueryResponse.lean) 检查同目标替换、首次记录的索引、排序优先级和布尔预期的成功条件。
 - [192 个 CLI 对照](scripts/check_query_cli.py) 覆盖循环、全局、链接存储、锁文件、错误、逐次警告和工作区。保留上游在填入 `from` 之前读取 `deduped` 的行为。树的构建和入边顺序继承 P4 限制。涉及远程数据的 `:outdated`、`:vuln` 遇到候选时暂报缺少注册表元数据，后续接入 P5、P10。
+
+### P4 软件物料清单
+
+- [sbom](Vnpm/Commands/Sbom.lean) 按工作区及 omit 选择清单，生成 [CycloneDX 1.5](Vnpm/Graph/Sbom/CycloneDX.lean) 与 [SPDX 2.3](Vnpm/Graph/Sbom/Spdx.lean)。[证明](Vnpm/Proofs/Sbom.lean) 包括通过校验的节点无已识别依赖错误、必需缺失项及已解析的无效边会被检测、发出的依赖边目标已选中。
+- [104 组 CLI 对照](scripts/check_sbom.py) 包含 73 份成功文档和 31 个错误场景。原始输出保留在 `.lake/build/sbom-raw/`，只在检查唯一的 UUID v4 及进程生存期内的 UTC 毫秒时间后替换两项，其余字节、退出码、文件状态都比较。运行时依赖系统时间、系统随机源和已加载的包元数据。摘要转码只用于展示，未经内容校验。未验证所有 SPDX 自定义许可、畸形清单异步错误以及外部 schema 合规性。
+- P4 六个命令均有可执行路径。仍需跨阶段验证复杂覆盖、扩展、注册表查询、链接安装策略和异步注册顺序。

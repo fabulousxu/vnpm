@@ -31,6 +31,7 @@ from check_semver import check_coerce, check_increment, check_ranges, check_vers
 from check_relations import check_relations
 from check_selectors import check_selectors
 from check_query_cli import cases as query_cli_cases
+from check_sbom import check_sbom
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
@@ -171,6 +172,7 @@ def main():
         check_cases("Installed listings", listing_cases(), npm, local_bin, isolated_env)
         check_cases("Explanations", list(explain_cases()), npm, local_bin, isolated_env)
         check_cases("Query", list(query_cli_cases()), npm, local_bin, isolated_env)
+        check_sbom(npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)

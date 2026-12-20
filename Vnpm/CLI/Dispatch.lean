@@ -1,3 +1,4 @@
+import Vnpm.Commands.Sbom
 import Vnpm.Commands.Query
 import Vnpm.Commands.Explain
 import Vnpm.Commands.Fund
@@ -37,6 +38,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "init" => InitCommand.run loaded args
   | "explain" => ExplainCommand.run loaded doc args
   | "query" => QueryCommand.run loaded doc args
+  | "sbom" => SbomCommand.run loaded doc
   | "fund" => Fund.run loaded args
   | "ls" | "ll" => ListCommand.run loaded doc args
   | "pkg" => Pkg.run loaded doc args
