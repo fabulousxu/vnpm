@@ -34,5 +34,19 @@ def run : IO Unit := do
     let .error _ := Package.Update.plan sample (.set true false) changes |
       throw (IO.userError "partial change from invalid batch")
   IO.println "Package update plan, validation, no-op and formatting tests passed."
+  -- test/lib/commands/pkg.js "fix".
+  let .ok name := Package.Fix.fixName (.str "foo ") | throw (IO.userError "fix name")
+  let .ok ver := Package.Fix.fixVersion (.str "v1.1.1") | throw (IO.userError "fix version")
+  unless name == "foo" && ver == "1.1.1" && !Package.Fix.validName "node_modules" &&
+      Package.Fix.validName "@team/ok" && !Package.Fix.validName "@bad/" do
+    throw (IO.userError "package name or version policy")
+  let .ok input := Json.parse "{\"scripts\":{\"x\":\"./node_modules/.bin/x run\",\"y\":123},\"custom\":5}" |
+    throw (IO.userError "bad script fixture")
+  let updated := Package.Fix.normalize input name ver
+  unless updated.get "scripts" == Json.obj [("x", .str "x run")] && updated.get "custom" == Json.num 5 &&
+      Package.Hosted.normalize "org/package" == "github:org/package" &&
+      Package.Hosted.normalize "org/package" true == "git+https://github.com/org/package.git" do
+    throw (IO.userError "package fix")
+  IO.println "Package repair, script and hosted repository tests passed."
 
 end Tests.Pkg

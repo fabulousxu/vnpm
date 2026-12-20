@@ -8,7 +8,7 @@ def scripts (pkg : Json) : List (String × String) :=
     value.string?.map (name, ·)
 
 def unixPath (s : String) : String :=
-  String.intercalate "/" (Config.Path.components (s.replace "\\" "/"))
+  String.intercalate "/" (Config.Path.components ((s.replace "\\" "/").replace ":" "/"))
 
 private def binFields (pkg : Json) : Json.Fields :=
   match pkg.get "bin" with

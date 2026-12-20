@@ -116,3 +116,42 @@ def edit_cases():
     # Per-workspace save order: the first manifest is persisted before the second fails.
     cases.append(Case("pkg set test.nested=bad -w aa -w @scope/b", files=workspaces()))
     return cases
+
+
+def fix_cases():
+    # test/lib/commands/pkg.js "fix" plus the package-json fixSteps.
+    cases = [Case("pkg fix"), Case("pkg fix --workspaces", files=workspaces()),
+             Case("pkg fix -w aa --include-workspace-root", files=workspaces())]
+    for fields in [
+            {}, {"name": "foo ", "version": "v1.1.1"}, {"name": "@org/name"},
+            {"name": "fs", "version": "1.0.0"}, {"name": "path", "version": "bad"},
+            {"name": ".bad"}, {"name": "invalid name"}, {"name": "node_modules"},
+            {"name": "favicon.ico"}, {"name": "Test-App"}, {"name": "a+b"}, {"name": "@org/"},
+            {"name": 42}, {"version": 1}, {"version": "bad"}, {"version": "v01.2.3-rc.01+test"},
+            {"name": "ok", "scripts": {"hello": "./node_modules/.bin/foo hi", "bad": 5}},
+            {"scripts": {"x": "node_modules/.bin/eslint .", "y": ".\\node_modules\\.bin\\test"}},
+            {"scripts": False}, {"bundleDependencies": True, "dependencies": {"a": "1", "b": "2"}},
+            {"bundleDependencies": False}, {"bundleDependencies": {"a": 1}}, {"bundleDependencies": "bad"},
+            {"name": "foo", "bin": "./foo.js"}, {"name": "foo ", "bin": "./foo"},
+            {"name": "@org/a", "bin": "./bin/x.js"}, {"bin": "foo.js"}, {"bin": ["a", "b/c"]},
+            {"bin": {"../bin": "../../p", "bad": 4, "a": "../", "b": "C:\\abc\\foo"}},
+            {"dependencies": ["foo@1", "bar@^2", "baz >=1", "ab", False]},
+            {"devDependencies": "one@2,two@3"}, {"dependencies": {"foo": None, "bar": 3}},
+            {"dependencies": {"something": "user/repo", "abc": "github:npm/cli#v1"}},
+            {"optionalDependencies": ["foo@2", "bar@3"]}, {"dependencies": False},
+            {"name": "keep", "_id": "keep-me", "custom": {"x": "y"}, "peerDependencies": {"x": 4}},
+            {"repositories": ["org/repo"]}, {"repository": {"type": "git", "url": "org/repo"}}]:
+        cases.append(Case("pkg fix", files=project(fields)))
+    for url in ["user/repo", "github:user/repo", "bitbucket:user/repo", "gitlab:user/repo",
+                "gitlab:group/org/project", "gist:abc", "https://github.com/org/repo",
+                "https://github.com/org/repo.git#v1", "git://github.com/nodejs/node.git",
+                "git@github.com:user/repo.git", "ssh://git@github.com/org/repo.git",
+                "git+https://example.test/u/p.git", "file:./repo", "https://example.test"]:
+        cases.append(Case("pkg fix", files=project({"repository": url})))
+    cases += [
+        Case("pkg fix --json", files=project({"name": "bad name"})),
+        Case("pkg fix --silent", files=project({"name": "fs", "bin": "missing"})),
+        Case("pkg fix", files=project({"name": "foo", "bin": "bin/foo"}) | {"project/bin/foo": "test"}),
+        Case("pkg fix", files={"project/package.json": "{\n  \"name\": \"foo \"\n}\n"}),
+    ]
+    return cases

@@ -1,4 +1,5 @@
 import Vnpm.Config.Input
+import Vnpm.Data.Json
 
 namespace Vnpm.Runtime
 
@@ -12,6 +13,28 @@ def nodeVersion (ctx : Config.Context) : IO (Except String String) := do
       env := #[("NODE_DISABLE_COMPILE_CACHE", some "1")] }
     if output.exitCode != 0 then return .error ("node --version: " ++ output.stderr.trimAscii.toString)
     return .ok output.stdout.trimAscii.toString
+  catch e => return .error e.toString
+
+structure NodeInfo where
+  versions : Json
+  builtins : List String
+
+/-- Only runtime metadata crosses this boundary. The program is constant,
+    never includes package data, and runs without the project environment. -/
+def nodeInfo (ctx : Config.Context) : IO (Except String NodeInfo) := do
+  if ctx.nodeExe == (← IO.appPath).toString then return .error "Node executable not found"
+  let script := "JSON.stringify({versions:process.versions,builtins:require('node:module').builtinModules})"
+  try
+    let output ← IO.Process.output {
+      cmd := ctx.nodeExe, args := #["--no-global-search-paths", "--print", script], inheritEnv := false
+      env := #[("NODE_DISABLE_COMPILE_CACHE", some "1")] }
+    if output.exitCode != 0 then return .error output.stderr.trimAscii.toString
+    let .ok data := Json.parse output.stdout | return .error "Invalid Node runtime metadata"
+    let versions := data.get "versions"
+    let builtins := (data.get "builtins").items.filterMap Json.string?
+    if (versions.text "node").isEmpty || builtins.isEmpty then
+      return .error "Incomplete Node runtime metadata"
+    return .ok ⟨versions, builtins⟩
   catch e => return .error e.toString
 
 end Vnpm.Runtime

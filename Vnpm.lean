@@ -22,3 +22,4 @@ import Vnpm.Proofs.Query
 import Vnpm.Proofs.Document
 import Vnpm.Proofs.Update
 import Vnpm.Proofs.SemVer
+import Vnpm.Proofs.Fix

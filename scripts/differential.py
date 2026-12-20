@@ -10,7 +10,7 @@ from check_argv import check_argv
 from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
-from check_pkg import edit_cases, get_cases
+from check_pkg import edit_cases, fix_cases, get_cases
 from check_semver import check_versions
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
@@ -115,6 +115,7 @@ def main():
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
+        check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

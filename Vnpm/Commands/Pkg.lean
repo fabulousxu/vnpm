@@ -3,6 +3,8 @@ import Vnpm.Package.Query
 import Vnpm.Runtime.PackageFile
 import Vnpm.Package.Update
 import Vnpm.Runtime.Write
+import Vnpm.Package.Fix
+import Vnpm.Runtime.Node
 
 namespace Vnpm.Pkg
 
@@ -70,6 +72,47 @@ def edit (cfg : Layers) (doc : CommandDoc) (items : List Target) (op : Update.Op
         return commandError cfg "" err.toString
   return {}
 
+private def fixOne (cfg : Layers) (builtins : List String) (dir : String)
+    (file : Document) : IO Result := do
+  if !Update.truthy file.content then return commandError cfg "" "Can not normalize without content"
+  let data := Fix.fixBin file.content
+  let label := "package-json " ++ Fix.ident file.content ++ " "
+  let mut messages := ""
+  for (_, v) in (data.get "bin").fields do
+    if let .str path := v then
+      if !(← (System.FilePath.mk (Path.absolute dir path)).pathExists) then
+        messages := messages ++ logLines cfg "warn" (label ++ s!"No bin file found at {path}")
+  let fail := fun (msg : String) (warnings : String) =>
+    let err := commandError cfg "" msg
+    { err with stderr := warnings ++ err.stderr }
+  let name ← match Fix.fixName (data.get "name") with
+    | .error why => return fail why messages
+    | .ok value => pure value
+  if builtins.contains name then
+    messages := messages ++ logLines cfg "warn" (label ++
+      s!"Package name \"{name}\" conflicts with a Node.js built-in module name")
+  let version ← match Fix.fixVersion (data.get "version") with
+    | .error why => return fail why messages
+    | .ok value => pure value
+  if let some contents := file.write? (Fix.normalize data name version) then
+    if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
+      return fail err.toString messages
+  return { stderr := messages }
+
+def fix (loaded : Loaded) (items : List Target) : IO Result := do
+  let cfg := loaded.config
+  let facts ← match ← nodeInfo loaded.ctx with
+    | .error err => return commandError cfg "" err
+    | .ok facts => pure facts
+  let mut out := ""
+  for item in items do
+    let result ← match ← readDocument cfg item.path with
+      | .error err => pure err
+      | .ok file => fixOne cfg facts.builtins item.path file
+    out := out ++ result.stderr
+    if result.exitCode != 0 then return { result with stderr := out }
+  return { stderr := out }
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if cfg.isGlobal then
@@ -81,7 +124,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | "get" :: keys => get cfg items keys
   | "set" :: changes => edit cfg doc items (.set (cfg.flag "json") (cfg.flag "force")) changes
   | "delete" :: keys => edit cfg doc items .delete keys
-  | "fix" :: _ => return .failure "vnpm: pkg fix is not implemented"
+  | "fix" :: _ => fix loaded items
   | _ => return usageError cfg doc
 
 end Vnpm.Pkg
