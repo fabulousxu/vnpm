@@ -1,0 +1,22 @@
+name = "vnpm"
+version = "0.1.0"
+defaultTargets = ["Vnpm", "vnpm"]
+testDriver = "vnpmTests"
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Vnpm"
+
+[[lean_exe]]
+name = "vnpm"
+root = "Main"
+
+[[lean_exe]]
+name = "vnpmTests"
+root = "Tests.Main"
+
+[[lean_exe]]
+name = "resolveProbe"
+root = "Tests.ResolveProbe"

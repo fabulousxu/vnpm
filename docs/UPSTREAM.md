@@ -1,6 +1,6 @@
 # npm 源码与测试地图
 
-本页的相对路径均以只读参考仓库 `~/projects/npm-src` 为根。基线为 `npm@12.2.3`，提交 `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`（本次检出的 `latest`）。版本取自根 `package.json`。分支会移动，复现时按提交取文件。本文记录静态分析，测试入口清单不代表运行结果。
+本页的上游路径均以只读参考仓库 `~/projects/npm-src` 为根。基线为 `npm@12.2.3`，提交 `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`（本次检出的 `latest`）。版本取自根 `package.json`。分支会移动，复现时按提交取文件。实测范围见下方基线记录。
 
 ## 仓库边界
 
@@ -57,6 +57,18 @@
 根 TAP 设置 `LC_ALL=sk`、600 秒超时，预载 `scripts/disable-agent-for-tests.js` 以支持 HTTP 拦截。参考 CI 覆盖 Linux、macOS、Windows 和多个 Node 版本，具体排除项见工作流。不要把本机一次运行外推到整个矩阵。
 
 **盘点口径**。按该提交的 `git ls-tree -r --name-only` 统计，根 `test/` 下有 148 个文件，其中 `test/lib/commands/` 下有 77 个。根 `tap-snapshots/` 有 40 个文件。Arborist 的 `test/` 有 4,696 个文件，其中 4,636 个位于 `test/fixtures/`。这些数包含数据和辅助文件，不能当作断言数或覆盖率。
+
+### 原版根 CLI 实测基线
+
+在 Linux x86_64、Node 24.21.0、TAP 16.3.10 下，将已有的根与 docs 开发依赖复制到一次性目录，把绝对链接重定向至该副本并检查所有链接的目标，再以固定提交的 `git archive` 恢复受跟踪文件。使用独立 HOME、临时目录、prefix、缓存和配置，开启 npm 离线模式。在副本根运行了以下命令。
+
+```sh
+node . test --ignore-scripts -- --jobs=6
+```
+
+退出码为 0，TAP 顶层计划为 `1..129`，129 个测试文件均通过。上游按平台跳过 8 个子测试（7 项 Windows 启动器场景和 1 项环境变量大小写场景）。原版根 TAP 统计范围内的语句、分支、函数和行覆盖率均为 100%。此次没有运行 lint、16 个 workspace 独立套件或发布包冒烟。vnpm 的证据单列在 [ROADMAP](../ROADMAP.md)。
+
+复现时需确认 Node 父进程能读取子进程 stdout。本次受限环境中抽跑 5 个文件时 TAP 报 `SKIP no tests found`，该次结果无效。改在能传递子进程输出的环境中运行上述完整套件后通过。只运行单个文件还可能触发全局 100% 覆盖率门槛，定位后应补跑完整套件。
 
 ## 如何复用
 

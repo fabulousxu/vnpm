@@ -1,0 +1,40 @@
+import Lean
+import Vnpm
+
+open Vnpm.CLI
+
+-- Audit transitive dependencies of the claims made in the roadmap.
+open Lean in
+run_cmd do
+  let allowed := [``propext, ``Classical.choice, ``Quot.sound]
+  for decl in [``select_exact, ``select_sound, ``resolve_mem] do
+    for dependency in ← collectAxioms decl do
+      unless allowed.contains dependency do
+        throwError "{decl} depends on unexpected axiom {dependency}"
+
+private def checkResolution (raw : String) (expected : Option String) : IO Unit := do
+  let actual := resolve? raw
+  unless actual == expected do
+    throw <| IO.userError s!"{repr raw}: expected {repr expected}, got {repr actual}"
+
+def main : IO Unit := do
+  let keys := spellings.map Spelling.key
+  unless catalog.length == 68 && keys.length == 124 && keys.eraseDups == keys do
+    throw <| IO.userError "expected 68 commands and 56 aliases with distinct spellings"
+  for e in spellings do
+    checkResolution e.key (some e.target)
+
+  -- npm test/lib/npm.js, 'aliases and typos' (name lookup only).
+  for raw in ["thisisnotacommand", "", "birthday"] do
+    checkResolution raw none
+  for (raw, name) in [("it", "install-test"), ("installTe", "install-test"),
+      ("access", "access"), ("auth", "owner")] do
+    checkResolution raw (some name)
+
+  -- Exact matches outrank abbreviations. "is" prefixes multiple aliases for install.
+  for (raw, name) in [("i", "install"), ("install", "install"), ("install-cl", "ci"),
+      ("installCi", "install-ci-test"), ("runS", "run"), ("v", "view")] do
+    checkResolution raw (some name)
+  for raw in ["install-", "installC", "is", "do", "ve", "Install", "--version", "安装"] do
+    checkResolution raw none
+  IO.println "Command resolution tests passed (68 commands, 56 aliases and edge cases)."
