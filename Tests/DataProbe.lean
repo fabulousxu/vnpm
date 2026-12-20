@@ -1,3 +1,4 @@
+import Tests.SelectorProbe
 import Tests.RelationProbe
 import Vnpm.Graph.Funding
 import Tests.TreeProbe
@@ -79,6 +80,7 @@ def main (args : List String) : IO Unit := do
     | ["semverInc"] => pure Tests.SemVerProbe.increments
     | ["semverRange"] => pure Tests.SemVerProbe.ranges
     | ["semverRelations"] => pure Tests.RelationProbe.relations
+    | ["selectors"] => pure Tests.SelectorProbe.select
     | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)
     | ["normalize"] => pure fun text => Id.run do

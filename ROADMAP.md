@@ -121,6 +121,7 @@
 - [x] P4 `ls`、`ll` 列表与过滤。
 - [x] P4 `fund` 本地信息与打开网址。
 - [x] P4 `explain` / `why` 已安装依赖反查。
+- [x] P4 本地选择器解析和求值。
 - [ ] P4 `query`、`sbom`。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -420,3 +421,8 @@
 
 - [版本范围关系](Vnpm/SemVer/Relations.lean) 实现 `intersects`、`subset`、`gtr` 和 `ltr`。[定理](Vnpm/Proofs/Relations.lean) 刻画成功交集所需的两组比较器，证明越界与满足互斥、较强边界的判定不对称。
 - [3,600 组对照](scripts/check_relations.py) 逐组检查包含和排除预发布版本两种模式。固定版本的 `intersects("*", "1.0.0-rc.0")` 与反向调用结果不同。未声明这些判定等价于数学集合运算。子句相等以已解析比较器列表判断，上游有解析缓存对象同一性特例。
+
+### P4 本地依赖图选择器
+
+- [解析器](Vnpm/Graph/Query/Parser.lean)、[清单属性与语义版本](Vnpm/Graph/Query/Match.lean) 和[图求值](Vnpm/Graph/Query/Evaluate.lean) 支持依赖类别、直接依赖、后代、兄弟、递归谓词、缺失项与路径等本地查询。[定理](Vnpm/Proofs/Selector.lean) 证明直接依赖选择的充要条件、兄弟选择排除左侧节点以及属性匹配的见证。
+- [1,015 组对照](scripts/check_selectors.py) 将上游 `query-selector-all.js` 的 158 条本地选择器与 45 个补充输入分别应用到五组树和作用域，逐项比对有序位置、缺失项及错误。23 条注册表查询在 P5/P9 单独处理。未覆盖全部 CSS 转义、glob、深层嵌套及上游的所有模拟树。

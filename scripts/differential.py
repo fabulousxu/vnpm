@@ -29,6 +29,7 @@ from check_fund import funding_cases, check_sources
 from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_relations import check_relations
+from check_selectors import check_selectors
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
@@ -116,6 +117,7 @@ def main():
         check_tree(npm, env, BIN / "dataProbe")
         check_flags(npm, env, BIN / "dataProbe")
         check_overrides(npm, env, BIN / "dataProbe")
+        check_selectors(npm, env, BIN / "dataProbe")
         check_virtual(npm, env, BIN / "dataProbe")
         check_actual(npm, env, BIN / "dataProbe")
         check_installed(npm, env, BIN / "dataProbe")

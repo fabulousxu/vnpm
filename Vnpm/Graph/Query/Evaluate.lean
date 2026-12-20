@@ -1,0 +1,185 @@
+import Vnpm.Graph.Query.Match
+import Vnpm.Graph.Explain
+import Vnpm.Graph.Flags
+
+namespace Vnpm.Graph.Query
+
+structure Context where
+  tree : Tree
+  missing : List String
+  links : Map (List String)
+  children : Map (List String)
+  virtual : Bool
+
+def addChild (m : Map (List String)) (parent child : String) :=
+  m.alter parent (fun xs => some (child :: xs.getD []))
+
+/-- Missing edges are selectable synthetic nodes. Their private keys contain
+    a NUL so they cannot collide with a real path or leak into the inventory. -/
+def context (tree : Tree) (virtual := false) : Context := Id.run do
+  let mut nodes := tree.nodes
+  let mut flags := tree.flags
+  let mut incoming := tree.incoming
+  let mut missing := #[]
+  let mut links := {}
+  let mut children := {}
+  for n in tree.all do
+    if let some target := n.link then
+      links := addChild links target n.location
+      children := addChild children n.location target
+    if n.isTop then
+      if let some parent := n.resolveParent then children := addChild children parent n.location
+    for edge in tree.edgesOut n.location do
+      if let some dest := edge.dest then children := addChild children n.location dest
+      if edge.problem != some .missing then continue
+      let loc := "\x00" ++ toString missing.size
+      let pkg := Package.Normalize.common (.obj [("name", .str edge.name), ("version", .str edge.spec)]) true
+      let node : Node := { location := loc, name := edge.name, path := "", realpath := "", pkg }
+      nodes := nodes.insert loc node
+      incoming := incoming.insert loc [edge]
+      flags := flags.insert loc {extraneous := true, dev := true, peer := true, optional := true, devOptional := true}
+      missing := missing.push loc
+  return {tree := {tree with nodes, flags, incoming}, missing := missing.toList, links, children, virtual}
+
+def synthetic (loc : String) := loc.startsWith "\x00"
+
+def parents (ctx : Context) (n : Node) : List String := Id.run do
+  let fromEdges := (ctx.tree.edgesIn n.location).map (·.src)
+  if n.isTop && !n.inStore then
+    if let some parent := n.resolveParent then
+      if (ctx.links[n.location]?.getD []).any (fun link =>
+          (ctx.tree.node? link).any (·.parent == some parent)) then return parent :: fromEdges
+  return fromEdges
+
+def hasParent (ctx : Context) (prev : Locations) (loc : String) : Bool :=
+  (ctx.tree.node? loc).any fun n => (parents ctx n).any prev.contains
+
+def closure (ctx : Context) (seeds : List String) (next : String → List String) :
+    Except Error Locations :=
+  Walk.reachableFrom next (seeds.foldl Walk.Queue.push {}) ctx.tree.nodes.size
+
+def combine (ctx : Context) (op : String) (prev next : List String) : Except Error (List String) := do
+  if op.isEmpty || op == "+" then return next
+  let target := fun loc => (ctx.tree.node? loc).map Node.target
+  if op == "~" then
+    let origins := prev.flatMap fun loc => (ctx.tree.edgesIn loc).filterMap fun e => target e.src
+    let ps := Std.HashSet.ofList origins
+    let excluded := Std.HashSet.ofList prev
+    return next.filter (fun loc => !excluded.contains loc && hasParent ctx ps loc)
+  let ps := Std.HashSet.ofList (prev.filterMap target)
+  if op == ">" then return next.filter (hasParent ctx ps)
+  let seeds := ctx.tree.order.filter (hasParent ctx ps)
+  let reachable ← closure ctx seeds (fun loc => ctx.children[loc]?.getD [])
+  return next.filter fun loc => reachable.contains loc || (synthetic loc &&
+    (hasParent ctx ps loc || (ctx.tree.edgesIn loc).any (fun e => reachable.contains e.src)))
+
+def filterNodes (ctx : Context) (items : List String) (keep : Node → Bool) :=
+  items.filter fun loc => (ctx.tree.node? loc).any keep
+
+def hasFlag (kind : String) (f : Flags) : Bool :=
+  match kind with
+  | "dev" => f.dev
+  | "optional" => f.optional
+  | "peer" => f.peer
+  | _ => false
+
+/-- The class of a transitive dependency also reflects the kinds of all
+    incoming paths. A shared production node can simultaneously be .dev. -/
+def byKind (ctx : Context) (items : List String) (kind : String) : Except Error (List String) := do
+  let t := ctx.tree
+  match kind with
+  | "prod" => return items.filter (fun loc => !(t.flagsAt loc).dev)
+  | "workspace" => return filterNodes ctx items (·.workspace)
+  | "bundled" => return items.filter (fun loc => (Bundle.bundler t loc).isSome)
+  | "dev" | "optional" | "peer" =>
+    let seeds := t.order.filter fun loc =>
+      hasFlag kind (t.flagsAt loc) || (t.edgesIn loc).any (fun e => e.kind.label == kind)
+    let set ← closure ctx seeds (fun loc => (t.edgesOut loc).filterMap (·.dest))
+    return items.filter fun loc => set.contains loc || hasFlag kind (t.flagsAt loc)
+  | _ => throw ⟨"EQUERYNODEPTYPE", "`." ++ kind ++ "` is not a supported dependency type."⟩
+
+def byType (ctx : Context) (items : List String) (kind : String) : Except Error (List String) := do
+  if kind.isEmpty then return items
+  let mut results := #[]
+  for loc in items do
+    for edge in ctx.tree.edgesIn loc do
+      match Package.Spec.parse ⟨ctx.tree.opts.root, ctx.tree.opts.home⟩ (edge.name ++ "@" ++ edge.spec) with
+      | .error e => throw ⟨e.code, e.message⟩
+      | .ok spec =>
+        if (kind == "registry" && spec.registry) || spec.type == kind then
+          if let some dest := edge.dest then results := results.push dest
+  return results.toList
+
+def byPseudo (ctx : Context) (scope : Option String) (items : List String) (name value : String) :
+    Except Error (List String) := do
+  let t := ctx.tree
+  match name with
+  | "empty" => return items.filter (fun loc => (t.edgesOut loc).isEmpty)
+  | "extraneous" => return items.filter (fun loc => (t.flagsAt loc).extraneous)
+  | "invalid" => return items.filter (fun loc => (t.edgesIn loc).any (fun e => e.problem == some .invalid))
+  | "link" => return filterNodes ctx items (fun n => n.isLink || (n.isTop && !n.isRoot && !synthetic n.location))
+  | "missing" => return ctx.missing
+  | "overridden" => return filterNodes ctx items (Listing.overridden t)
+  | "path" =>
+    if value.isEmpty then return items
+    let pattern := Config.Path.absolute t.opts.root value
+    return filterNodes ctx items (fun n => Glob.path pattern n.realpath)
+  | "private" => return filterNodes ctx items (fun n => Package.Update.truthy (n.pkg.get "private"))
+  | "root" => return items.filter (fun loc => scope.isSome && loc.isEmpty)
+  | "scope" => return items.filter (fun loc => some loc == scope)
+  | "type" => byType ctx items value
+  | "deduped" => return filterNodes ctx items (fun n => (t.edgesIn n.target).length > 1)
+  | "outdated" | "vuln" =>
+    if items.isEmpty then return []
+    throw ⟨"", "Registry metadata is required for :" ++ name⟩
+  | _ => throw ⟨"EQUERYNOPSEUDO", "`:" ++ name ++ "` is not a supported pseudo selector."⟩
+
+abbrev Eval := Option String → List String → Groups → Except Error (List String)
+
+def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
+    (selector : Selector) (recurse : Eval) : Except Error (List String) := do
+  match selector with
+  | .all => return items
+  | .id name => return filterNodes ctx items (fun n => n.name == name || n.packageName == name)
+  | .dep kind => byKind ctx items kind
+  | .attribute matcher => return filterNodes ctx items (fun n => matcher.test n.pkg)
+  | .version test =>
+    if test.expression.isEmpty then return items
+    let some r := SemVer.Range.parse test.expression |
+      throw ⟨"EQUERYINVALIDSEMVER", "`" ++ test.expression ++ "` is not a valid semver version or range"⟩
+    items.filterM fun loc => do
+      let some n := ctx.tree.node? loc | return false
+      test.test r n.pkg
+  | .pseudo name value => byPseudo ctx scope items name value
+  | .nested name groups =>
+    if name == "has" then
+      items.filterM fun loc => do return !(← recurse (some loc) [loc] groups).isEmpty
+    else
+      let inner ← recurse none items groups
+      if name == "is" then return inner
+      let excluded := Std.HashSet.ofList inner
+      return items.filter (!excluded.contains ·)
+
+def evaluate (ctx : Context) : Nat → Eval
+  | 0 => fun _ _ _ => .error ⟨"", "selector evaluation depth exceeded"⟩
+  | fuel + 1 => fun scope initial groups => do
+    let mut results := #[]
+    let mut seen : Locations := {}
+    for group in groups do
+      let mut current := initial
+      for (op, atom) in group do
+        let candidates := if op.isEmpty then current else ctx.tree.order
+        let next ← evaluateOne ctx scope candidates atom (evaluate ctx fuel)
+        current ← combine ctx op current next
+      for loc in current do
+        if !seen.contains loc then
+          results := results.push loc
+          seen := seen.insert loc
+    return results.toList
+
+def select (ctx : Context) (scope query : String) : Except Error (List String) := do
+  let groups ← parse query
+  let items ← evaluate ctx (query.length + 1) (some scope) ctx.tree.order groups
+  return Collate.sortBy items (fun loc => if synthetic loc then "undefined" else loc)
+
+end Vnpm.Graph.Query
