@@ -33,6 +33,7 @@ from check_selectors import check_selectors
 from check_query_cli import cases as query_cli_cases
 from check_query_updates import cases as query_update_cases
 from check_sbom import check_sbom
+from check_archive import check_archive, check_archive_rejections
 from check_registry_manifest import cases as registry_funding_cases, check_manifests
 from check_pick import check_pick, check_platform
 from check_integrity import check_integrity
@@ -136,6 +137,8 @@ def main():
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")
         check_manifests(npm, env, BIN / "dataProbe")
+        check_archive(npm, env, BIN / "dataProbe")
+        check_archive_rejections(npm, env, BIN / "dataProbe")
         check_integrity(npm, env, BIN / "dataProbe")
         check_cache(npm, env, BIN / "dataProbe")
         check_virtual(npm, env, BIN / "dataProbe")

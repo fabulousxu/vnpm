@@ -136,6 +136,7 @@
 - [x] P5 outdated、工作区与发布时间限制。
 - [x] P5 注册表清单和 fund 的注册表回退。
 - [x] P5 query 的 `:outdated` 版本查询。
+- [x] P5 内存 tar 解析和 gzip 读取。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -517,3 +518,8 @@
 
 - [查询求值器](Vnpm/Graph/Query/Evaluate.lean)按需请求元数据，同一层按包名复用，嵌套查询单独缓存。根、私有和缺失占位节点不发请求。失败时保留注册表通知和警告顺序。[版本筛选](Vnpm/Graph/Query/Outdated.lean)支持 `any`、`major`、`minor`、`patch`、`in-range` 和 `out-of-range`。在 `queryContext` 保留版本和每条入边的候选信息。
 - [证明](Vnpm/Proofs/QueryUpdates.lean)约束所有新版本的严格顺序、按入边划分的完备性和互斥性，以及生效截止时间下的已知发布时间上界。[190 个 CLI 差分](scripts/check_query_updates.py)包括空列表、错误、同名节点、嵌套、工作区、虚拟树和离线。工作区样本两边限制线程池和并发连接以固定原版顺序。多包并发错误顺序和复杂链接的登记次序仍待扩展。
+
+### P5 归档读取
+
+- [内存 tar 读取器](Vnpm/Archive/Tar.lean)检查 512 字节头、校验和、长度、块填充、PAX 记录与 GNU 长路径，剥离首层后只保留目录和常规文件。路径禁止空段、父目录、绝对路径、冒号、反斜线和 NUL，忽略链接。未向文件系统解包。[证明](Vnpm/Proofs/Archive.lean)检查已接受头的长度与校验、填充界限、首层移除以及路径分量约束。文件系统竞态和解压缩器仍在证明边界外。
+- [gzip](Vnpm/Runtime/Archive.lean)只通过管道调用固定路径，清空环境，输入和解压输出各限 512 MiB。[41 个对照与 14 个拒绝测试](scripts/check_archive.py)覆盖 USTAR、GNU、PAX、中文名、二进制文件、截断、越界与清单规范化。额外测试解压输出超限、无效 PAX 和边界。尚未覆盖稀疏文件、其他压缩格式与所有 tar 容错规则。

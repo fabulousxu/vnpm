@@ -1,3 +1,4 @@
+import Tests.ArchiveProbe
 import Vnpm.Data.Pattern
 import Vnpm.Data.Display
 import Tests.FetchProbe
@@ -60,6 +61,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["archive"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.check)).compress
+    return
   if args == ["fetch"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.FetchProbe.check)).compress
     return

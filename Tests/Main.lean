@@ -1,3 +1,4 @@
+import Tests.Archive
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -121,6 +122,7 @@ def main : IO Unit := do
   Tests.View.run
   Tests.Search.run
   Tests.Outdated.run
+  Tests.Archive.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

@@ -4,7 +4,7 @@
 
 ## 本地验证
 
-使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。内容摘要后端使用 `/usr/bin/openssl`，HTTP 客户端使用 curl。在仓库根执行以下命令。
+使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。内容摘要后端使用 `/usr/bin/openssl`，HTTP 客户端使用 curl，gzip 归档读取使用 `/usr/bin/gzip`。在仓库根执行以下命令。
 
 ```sh
 lake build
