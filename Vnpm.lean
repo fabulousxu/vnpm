@@ -151,6 +151,7 @@ import Vnpm.Proofs.ReleaseCheck
 import Vnpm.Proofs.Publication
 import Vnpm.Proofs.Provenance
 import Vnpm.Proofs.Sigstore
+import Vnpm.Proofs.Attestation
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

@@ -3,7 +3,7 @@ import Vnpm.Registry.DistTag
 import Vnpm.Runtime.PackCommand
 import Vnpm.Runtime.PublishManifest
 import Vnpm.Runtime.Publication
-import Vnpm.Runtime.Oidc
+import Vnpm.Runtime.Attestation
 
 namespace Vnpm.PublishCommand
 
@@ -95,7 +95,7 @@ def options (c : Context) (cfg : Layers) (base : String) : Publish.Options :=
       else ((cfg.get "access").map Value.json).getD .null, stage := c.stage}
 
 def submit (c : Context) (cl : HttpClient.Client) (opts : Publish.Options) (pkg : Json)
-    (bytes : Publish.Payload) (grant : Option Oidc.Grant) : Run (Option Json) := do
+    (bytes : Publish.Payload) : Run (Option Json) := do
   let cfg := cl.cfg
   if cfg.flag "dry-run" then return none
   unwrap cfg (Publish.publishable pkg)
@@ -105,9 +105,7 @@ def submit (c : Context) (cl : HttpClient.Client) (opts : Publish.Options) (pkg 
       name ++ "\" conflicts with a Node.js built-in module name"))
   let release ← unwrap cfg (Publish.prepare c.pack.source pkg opts)
   let doc ← packing (Runtime.Publication.body cfg release opts bytes)
-  if cfg.flag "provenance" || !(cfg.string "provenance-file").isEmpty ||
-      (grant.isSome && (cfg.find "provenance").any (·.1 == .defaults)) then
-    throw (commandError cfg "ENOTSUP" "A trusted provenance provider is required before publishing")
+  let some doc ← Runtime.Attestation.certify c.pack.loaded cl opts release bytes doc | return none
   let some op := Publish.request c.stage (cfg.flag "dry-run") release doc | return none
   let ep : Endpoint := {base := opts.registry, path := op.path, id := release.spec.format}
   let some res ← write cl ep op.change | return none
@@ -127,7 +125,7 @@ def authorize (c : Context) (pkg : Json) (settings : Layers) (workspace : Bool)
   let opts := options c settings base
   let client := {c.pack.cl with cfg := settings}
   let grant ← HttpClient.exchangeFor c.pack.loaded client resolved.request
-  let cl := client.withToken grant
+  let cl ← Runtime.Attestation.automatic c.pack.loaded (client.withToken grant) resolved.request grant
   let registry := redact base
   if workspace && Package.Update.truthy (pkg.get "private") then
     let e := Publish.privatePackage true
@@ -144,7 +142,7 @@ def authorize (c : Context) (pkg : Json) (settings : Layers) (workspace : Bool)
   let verb := if c.stage then "Staging" else "Publishing"
   let text := verb ++ " to " ++ registry ++ " with tag " ++ tag ++ " and " ++ access ++ " access"
   notices c [("",some (text ++ if dry then " (dry-run)" else ""))]
-  submit c cl opts pkg bytes grant
+  submit c cl opts pkg bytes
 
 /-- Foreground child input flushes queued JSON after the process exits,
     including the case where that process failed. Queue it in the same

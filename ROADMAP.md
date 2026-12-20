@@ -216,7 +216,8 @@
 - [x] P9 发布脚本、工作区和归档来源、最终附件检查。
 - [x] P9 来源声明、摘要与包名约束、附件数据。
 - [x] P9 Sigstore 接口和固定信任根的离线互操作。
-- [ ] P9 发布命令来源配置与签名调用、unpublish 与其余 stage 子命令。
+- [x] P9 发布命令来源配置、签名和验签调用，真实在线服务未验证。
+- [ ] P9 unpublish 与其余 stage 子命令。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1077,3 +1078,9 @@
 - 在仓库根运行 `python3 scripts/sigstore_runtime.py`，在可执行文件上一级安装根的 `lib/vnpm-sigstore` 生成 Sigstore 5.0.0 所需的 49 个独立依赖（含自身和许可证）。从同一固定 Git 对象提取，不启动 npm 或包脚本，不覆盖异版安装。未安装不影响普通命令。签名和验签都需要这一依赖。库使用的传输与密码实现属于信任边界。
 - [运行接口](Vnpm/Runtime/Sigstore.lean)信任安装根和 Node 可执行文件，不加载项目模块。每次调用先核对运行文件树摘要，禁用全局查找和环境继承。身份令牌只经标准输入交给服务适配器，诊断只取错误代码。签名结果必须是请求的类型和精确字节。验签使用库的正常 TUF 信任策略。[4 条定理](Vnpm/Proofs/Sigstore.lean)检查协议的拒绝路径、签名请求字段和返回字节对应。没有形式化宣称签名、证书、透明日志或摘要算法可信。
 - [离线互操作](scripts/check_sigstore.py)禁用外部 TCP，仅在独立探针中用固定库自带的可信根和原始验证器。3 份上游 SLSA 材料验证通过，追加单字节的 3 份均报 TLOG_BODY_ERROR。libnpmpublish 的 valid-bundle 与 invalid-signature-bundle 在此根下先报 TIMESTAMP_ERROR，不记为验签成功。另测运行库缺失或混入文件时拒绝调用。没有请求真实签名服务或在线更新信任元数据。发布路径不使用该探针。
+
+### P9 发布来源证明接线
+
+- [选择策略](Vnpm/Registry/Attestation.lean)和[运行入口](Vnpm/Runtime/Attestation.lean)同时用于 `publish` 与 `stage publish`。预演不索取签名，离线不调用签名服务。CI 交换成功后只把未验签的身份声明用作追加公开性查询的提示。显式文件优先，普通发布不加载签名库。GitHub 签名身份请求单独使用 sigstore audience 和 CI 授权，不携带注册表认证、不跟随重定向。
+- [10 条定理](Vnpm/Proofs/Attestation.lean)覆盖选择、预演、离线、公开仓库声明、签名身份请求和验签结果。提供文件时先核对包名和制品摘要，同一材料交给验签库，拒绝时不构造附件。文件检查假设读取时无并发路径替换，拒绝符号链接和项目配置指向项目外的文件。
+- [798 个命令行对照](scripts/check_publish_provenance.py)同时检查上传请求、可见性、错误、预演和 CI 凭据路径。另测 12 个文件拒绝差异和 10 个身份、运行库缺失与离线拒绝。外部 TCP 被禁止，未向真实服务索取身份、签名、发布或更新 TUF。真实在线成功路径仍待受控集成验证。

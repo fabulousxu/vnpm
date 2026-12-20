@@ -120,6 +120,6 @@ theorem destination {stage dry : Bool} {r : Release} {doc : Json} {op : Request}
     op.path = (if stage then "/-/stage/package/" else "") ++ r.spec.request.escapedName?.getD "undefined" ∧
     op.change.method = (if stage then .post else .put) := by
   cases dry <;> cases stage <;> simp [request] at ok
-  all_goals subst op; simp [Submit.json]
+  all_goals subst op; simp [Submit.json,requestPath]
 
 end Vnpm.Registry.Publish

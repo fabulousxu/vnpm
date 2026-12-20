@@ -112,10 +112,11 @@ structure Request where
   path : String
   change : Submit.Change
 
+def requestPath (stage : Bool) (r : Release) : String :=
+  (if stage then "/-/stage/package/" else "") ++ r.spec.request.escapedName?.getD "undefined"
+
 def request (stage dry : Bool) (r : Release) (doc : Json) : Option Request :=
   if dry then none else
-    let name := r.spec.request.escapedName?.getD "undefined"
-    if stage then some ⟨"/-/stage/package/" ++ name,Submit.json .post doc⟩
-    else some ⟨name,Submit.json .put doc⟩
+    some ⟨requestPath stage r,Submit.json (if stage then .post else .put) doc⟩
 
 end Vnpm.Registry.Publish

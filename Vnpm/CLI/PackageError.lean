@@ -12,7 +12,7 @@ private def report (cfg : Layers) (code summary detail : String) (messages : Lis
     stdout := if cfg.flag "json" then jsonError code summary detail else ""
     stderr := String.join lines ++ exitLog cfg }
 
-private def missingAt (cfg : Layers) (path syscall lead : String) : Result :=
+def missingAt (cfg : Layers) (path syscall lead : String) : Result :=
   let msg := lead ++ "ENOENT: no such file or directory, " ++ syscall ++ " '" ++ path ++ "'"
   let detail := "This is related to npm not being able to find a file."
   report cfg "ENOENT" msg detail [("syscall",syscall), ("path",path), ("errno","-2"),
@@ -30,8 +30,8 @@ def openError (cfg : Layers) (path code reason : String) (errno : Nat) (wrapped 
   report cfg code msg "" [("syscall","open"), ("path",path), ("errno","-" ++ toString errno),
     ("",msg)] (256 - errno).toUInt32
 
-def directory (cfg : Layers) (wrapped := true) : Result :=
-  let lead := if wrapped then "Could not read package.json: Error: " else ""
+def directory (cfg : Layers) (wrapped := true) (customLead : Option String := none) : Result :=
+  let lead := customLead.getD (if wrapped then "Could not read package.json: Error: " else "")
   let msg := lead ++ "EISDIR: illegal operation on a directory, read"
   report cfg "EISDIR" msg "" [("syscall","read"), ("errno","-21"), ("",msg)] 235
 

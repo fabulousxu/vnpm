@@ -52,6 +52,7 @@ import Tests.ReleaseCheck
 import Tests.Publication
 import Tests.Provenance
 import Tests.Sigstore
+import Tests.Attestation
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -267,6 +268,7 @@ def main : IO Unit := do
   Tests.Publication.run
   Tests.Provenance.run
   Tests.Sigstore.run
+  Tests.Attestation.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
