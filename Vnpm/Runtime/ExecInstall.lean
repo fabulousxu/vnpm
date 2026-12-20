@@ -44,7 +44,7 @@ private def install (c : Context) (doc : CommandDoc) (target : Loaded) (add : Li
   let ctx := {base with
     scripts := c.session, userConfig := some c.cfg
     linkRoots := Install.GlobalLayout.directories c.ctx add
-    access := { grants := c.policy, preflight := true, oneOff := true, report := false }}
+    access := Lifecycle.Reify.cacheAccess c.policy}
   let done ← ExceptT.mk (Reify.reify ctx)
   Script.diagnostic done.messages
   if let some e ← Reify.onChanges ctx done then throw e

@@ -74,6 +74,7 @@ from check_exec_tty import check_ci_info, check_exec_tty
 from check_exec_sources import check_exec_sources
 from check_exec_lock import check_exec_lock
 from check_exec_command import check_exec_command
+from check_external_init import check_external_init
 from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
 from check_hidden import check_hidden
@@ -371,6 +372,7 @@ def main():
         check_script_commands(npm, local_bin, isolated_env)
         check_prompt(npm, local_bin, isolated_env)
         check_cases("Unsupported initializers", unsupported_initializers(), npm, local_bin, isolated_env)
+        check_external_init(npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)

@@ -199,7 +199,8 @@
 - [x] P8 npx 参数改写、exec 的 bin 选择与命令编码。
 - [x] P8 exec、vnpx 本地入口、缓存与命令执行。
 - [x] P8 exec 的注册表与归档来源、终端交互、缓存竞争和跨实现复用。
-- [ ] P8 外部初始化器和扩展执行。
+- [x] P3/P8 init 与 create 的本地及模拟注册表初始化器和工作区登记。
+- [ ] P8 项目扩展执行。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -956,3 +957,9 @@
 - P7 的 [bin 规范化](Vnpm/Install/BinLinks.lean)原先把队列中的旧清单写回，导致同时含 bin 和 binding.gyp 的包在项目锁与隐藏锁丢失 hasInstallScript。现仅用队列定位，更新树中的当前清单。[3 条定理](Vnpm/Proofs/BinLinks.lean)证明任意队列都保留 bin 以外字段及节点存在性，另有 24 个本地安装对照。
 - [交互判定](Vnpm/Exec/Interaction.lean)覆盖固定版 ci-info 的通用和供应商环境变量及显式 `CI=false`。[4 条定理](Vnpm/Proofs/Interaction.lean)覆盖标志、优先级、禁用交互的充要条件与免询问。[差分](scripts/check_exec_tty.py)匹配 506 组环境与 114 个伪终端用例，标准输入接真实 PTY，输出流分别保留，未模拟终端编辑器。
 - [并发验证](scripts/check_exec_lock.py)独立启动两个进程，在同一缓存中轮换 npm 与 vnpm。8 组过期锁接管、正常竞争与再次运行结果一致，含心跳、单次安装、完整输出和缓存快照。另有 3 个丢锁和 6 个缓存符号链接拒绝断言。显式请求经链接指向另一个目录时，原版可改写外部脚本权限，vnpm 拒绝此操作，另测 3 个差异。原版 libnpmexec TAP 结果见[上游地图](docs/UPSTREAM.md)。
+
+### P8 外部初始化器
+
+- [请求转换](Vnpm/Package/Init/External.lean)沿用 P3 的 create 包名语义，分别处理作用域、显式隐私参数和转发的参数。固定版 init 直接把扁平配置传给 libnpmexec，额外包取自 `packages`。字符串数组不会给安装钩子授予布尔许可，显式执行的初始化器仍能运行。
+- [执行](Vnpm/Runtime/ExternalInit.lean)复用工具解析、安装锁和脚本环境，工作区按路径依次创建。在初始化器实际生成清单后注册成员，失败时保留此前的写入。与内置模板不同，这条路径不会自动安装根依赖。
+- [5 条定理](Vnpm/Proofs/ExternalInit.lean)覆盖调用参数、拒绝输入、目录顺序、空列表和无隐式授权。[差分](scripts/check_external_init.py)匹配 495 个离线 CLI 场景与 108 个本地模拟注册表场景，包含未安装的工具、脚本失败、信号、部分成功和工作区写入。测试只运行自编写的程序。自定义 init-module 模板另行处理。

@@ -33,7 +33,7 @@ def location (loaded : Loaded) (member : Option Target) (init := false) : RunAt 
   let root := paths.localPrefix
   let cwd := (member.map (·.path)).getD loaded.ctx.cwd
   let pkgPath := if init then loaded.ctx.cwd else (member.map (·.path)).getD root
-  let binRoot := if init then root else if member.isSome then pkgPath
+  let binRoot := if !init && member.isSome then pkgPath
     else Path.parent (paths.modules loaded.config.isGlobal)
   let globalBin := if !init && root != paths.globalPrefix then
     some (Path.absolute paths.globalPrefix "bin") else none

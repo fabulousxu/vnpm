@@ -1,4 +1,5 @@
 import Vnpm.Runtime.WorkspaceUpdate
+import Vnpm.Runtime.ExternalInit
 import Vnpm.Package.Init.Workspace
 import Vnpm.Package.Init.Create
 import Vnpm.Runtime.PackageFacts
@@ -89,6 +90,16 @@ private def register (cfg : Layers) (root : String) (original : Json) (dir : Str
 private def afterOutput (output : String) (result : Result) : Result :=
   { result with stdout := output ++ result.stdout }
 
+private def workspaceRoot (loaded : Loaded) : IO (Except Result Json) := do
+  let cfg := loaded.config
+  match ← readDocument cfg loaded.paths.localPrefix with
+  | .error err =>
+    let warn := if err.exitCode == 254 then
+        logLines cfg "warn" "init Missing package.json. Try with `--include-workspace-root`."
+      else ""
+    return .error {err with stderr := warn ++ err.stderr}
+  | .ok doc => return .ok doc.content
+
 def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   let cfg := loaded.config
   let root := loaded.paths.localPrefix
@@ -105,13 +116,9 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     let result ← initOne cfg loaded.ctx.cwd
     if result.exitCode != 0 then return result
     output := result.stdout
-  let pkg ← match ← readDocument cfg root with
-    | .error err =>
-      let warn := if err.exitCode == 254 then
-          logLines cfg "warn" "init Missing package.json. Try with `--include-workspace-root`."
-        else ""
-      return afterOutput output { err with stderr := warn ++ err.stderr }
-    | .ok doc => pure doc.content
+  let pkg ← match ← workspaceRoot loaded with
+    | .error err => return afterOutput output err
+    | .ok pkg => pure pkg
   for dir in dirs do
     try
       IO.FS.createDirAll dir
@@ -125,14 +132,34 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   Script.standard output
   WorkspaceUpdate.run loaded doc (← WorkspaceUpdate.names dirs) policy
 
+/-- The initializer may itself create or edit package.json, so invoke it
+    before checking registration. Unlike templates, never reify the root. -/
+def external (loaded : Loaded) (doc : CommandDoc) (name : String) (rest : List String) : IO Result := do
+  let cfg := loaded.config
+  let root := loaded.paths.localPrefix
+  let s ← ExternalInit.session loaded doc name rest
+  match Init.External.scope cfg root with
+  | .current => s.invoke loaded.ctx.cwd
+  | .members includeRoot dirs =>
+    if includeRoot then
+      let outcome ← s.invoke loaded.ctx.cwd
+      if outcome.exitCode != 0 then return outcome
+    let pkg ← match ← workspaceRoot loaded with
+      | .error err => return err
+      | .ok pkg => pure pkg
+    for dir in dirs do
+      try
+        IO.FS.createDirAll dir
+        let outcome ← s.invoke dir
+        if outcome.exitCode != 0 then return outcome
+        let registered ← register cfg root pkg dir
+        if registered.exitCode != 0 then return registered
+      catch e => return commandError cfg "" e.toString
+    return {}
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
-  if let name :: rest := args then
-    let privacy := (cfg.find "init-private").bind fun (src, value) =>
-      if src == .defaults then none else some (value == .flag true)
-    match Init.Create.plan ⟨loaded.ctx.cwd, loaded.ctx.home⟩ name rest privacy with
-    | .error err => return commandError cfg err.code err.message
-    | .ok _ => return .failure "vnpm: external initializers are not implemented"
+  if let name :: rest := args then return ← external loaded doc name rest
   if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
   if Workspaces.requested cfg then return ← workspaces loaded doc
   initOne cfg loaded.ctx.cwd

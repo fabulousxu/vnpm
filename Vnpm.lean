@@ -109,6 +109,7 @@ import Vnpm.Proofs.ExecCache
 import Vnpm.Proofs.Interaction
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
+import Vnpm.Proofs.ExternalInit
 import Vnpm.Proofs.Lockfile
 import Vnpm.Proofs.Legacy
 import Vnpm.Proofs.Hidden

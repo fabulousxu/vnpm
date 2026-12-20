@@ -27,6 +27,9 @@ def regular (cmd : String) : Bool :=
 def explicit (cmd : String) (policy : AllowScripts.Resolution) : Access :=
   {grants := policy, preflight := ["install","ci","update"].contains cmd}
 
+def cacheAccess (policy : AllowScripts.Resolution) : Access :=
+  {grants := policy, preflight := true, oneOff := true, report := false}
+
 def strict (cfg : Layers) : Bool :=
   cfg.flag "strict-allow-scripts" && !cfg.flag "ignore-scripts" &&
     !cfg.flag "dangerously-allow-all-scripts"
