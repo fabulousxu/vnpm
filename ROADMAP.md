@@ -218,7 +218,8 @@
 - [x] P9 Sigstore 接口和固定信任根的离线互操作。
 - [x] P9 发布命令来源配置、签名和验签调用，真实在线服务未验证。
 - [x] P9 unpublish 的版本校验、分发标签和修订号删除。
-- [ ] P9 stage 的查询、批准、拒绝和下载。
+- [x] P9 stage 的查询、批准与拒绝。
+- [ ] P9 stage download。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1091,3 +1092,8 @@
 - [命令](Vnpm/Commands/Unpublish.lean)支持显式版本、强制整包删除、本地包、工作区、同名 publishConfig 和预演。先读版本列表，真正写入前再取完整文档。只删一个版本时保留其他版本，移除指向它的分发标签，必要时按宽松 SemVer 重算 latest，再以新查得的修订号删除 tarball。PUT 成功、后续失败时注册表可能已部分变更。
 - [策略](Vnpm/Registry/Unpublish.lean)及[14 条定理](Vnpm/Proofs/Unpublish.lean)包含整包删除需要 force、预演、最后版本保护、目标消失时不扩大删除范围、其他版本不变、去除旧附件和修订记录、正常标识符下选出的最大值、归档候选路径与删除前确认。仅接受包自身两种常规命名方式与选择的注册表路径，不根据 CDN 地址更换主机。
 - [命令回归](scripts/check_unpublish.py)含 894 个逐项对照和 38 个独立差异检查。npm 在缺修订号、二次读取为空或只剩目标版本、确认结果仍含目标等情形可能扩大删除范围。vnpm 拒绝这些操作以及无关 tarball、重定向写和离线联网。作用域注册表带子路径时只加一次前缀，npm 在 6 个用例中重复拼接。账户关联的命令补全随 P10 接入。
+
+### P9 暂存包查询和决策
+
+- [命令](Vnpm/Commands/Stage.lean)接入 stage list、view、approve、reject。按 100 条分页，保持返回顺序和额外属性，区分空页、总数已达到和未知总数。列表仅接受包名，详情和变更都检查完整 UUID。批准与拒绝使用无请求体的 POST 和 DELETE，拒绝重定向。显式 OTP 和非交互挑战已覆盖，交互重试随账户阶段处理。
+- [10 条定理](Vnpm/Proofs/Stage.lean)约束 UUID 形状与路径、变更目标和动作、预演无写、分页停止和继续时的进展。[740 个 CLI 对照](scripts/check_stage.py)检查参数、路径、分页、认证头和 JSON/文本显示。另测 16 个差异，npm 的 approve 和 reject 在 dry-run 或 offline 仍提交写请求，vnpm 预演不发出批准或拒绝、离线报 ENOTCACHED。

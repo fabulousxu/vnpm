@@ -14,6 +14,7 @@ import Vnpm.Commands.Deprecate
 import Vnpm.Commands.DistTag
 import Vnpm.Commands.Publish
 import Vnpm.Commands.Unpublish
+import Vnpm.Commands.Stage
 import Vnpm.Runtime.PackCommand
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -65,6 +66,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "deprecate" | "undeprecate" => DeprecateCommand.run loaded doc args
   | "dist-tag" => DistTagCommand.run loaded doc args
   | "pack" => PackCommand.run loaded args
+  | "stage list" | "stage view" | "stage approve" | "stage reject" => StageCommand.run loaded doc args
   | "unpublish" => UnpublishCommand.run loaded doc args
   | "publish" | "stage publish" => PublishCommand.run loaded doc args
   | "exec" => ExecCommand.run loaded doc args

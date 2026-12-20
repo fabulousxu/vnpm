@@ -63,10 +63,10 @@ def fetch (cl : Client) (endpoint : Endpoint) : Run Response := do
 def read (cl : Client) (endpoint : Endpoint) : Run Json := do
   take (jsonBody cl.cfg (← fetch cl endpoint))
 
-def write (cl : Client) (endpoint : Endpoint) (action : Registry.Submit.Change) :
-    Run (Option Response) := do
+def write (cl : Client) (endpoint : Endpoint) (action : Registry.Submit.Change)
+    (direct := false) : Run (Option Response) := do
   let req := endpoint.request
-  let out ← cl.submit endpoint.base req action
+  let out ← if direct then cl.submitDirect endpoint.base req action else cl.submit endpoint.base req action
   let result ← match out with
     | .ok none => return none
     | .ok (some r) => pure (.ok r)
