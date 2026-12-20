@@ -16,7 +16,7 @@ from test_ports import guard
 INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
                  "install_global", "link", "install_linked", "install_bundles", "workspace_update", "dependency_scripts",
                  "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init", "module_install",
-                 "pack_registry", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access", "owner", "trust", "mfa", "login", "web_mfa", "token", "profile", "two_factor", "audit_bulk", "audit_cli"}
+                 "pack_registry", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access", "owner", "trust", "mfa", "login", "web_mfa", "token", "profile", "two_factor", "audit_bulk", "quick_audit", "audit_cli"}
 
 
 def pair(title, item, npm, binary, isolated_env):
@@ -25,7 +25,7 @@ def pair(title, item, npm, binary, isolated_env):
         reply = route
         route = lambda *_: reply
     results = []
-    with Registry(route, accept_order=title in {"module_install", "diff_cli", "audit_cli"}) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+    with Registry(route, accept_order=title in {"module_install", "diff_cli", "quick_audit", "audit_cli"}) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
         def expand(value):
             if not isinstance(value, str):
@@ -39,11 +39,16 @@ def pair(title, item, npm, binary, isolated_env):
             if title in INSTALL_CASES:
                 cmd = guard([server.server.server_port], cmd)
             r = run_cli(server, root, case, cmd, isolated_env,
-                        stdin=subprocess.DEVNULL if title in {"login", "web_mfa", "token", "profile", "two_factor", "audit_bulk", "audit_cli"} else None)
+                        stdin=subprocess.DEVNULL if title in {"login", "web_mfa", "token", "profile", "two_factor", "audit_bulk", "quick_audit", "audit_cli"} else None)
             if any("/_cacache/index-v5/" in k for k in r.files):
                 r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
                                           pacote=title in INSTALL_CASES | {"tarball", "diff_cli", "bundles"},
-                                          audit=title == "audit_cli")
+                                          audit=title in {"quick_audit", "audit_cli"})
+            if title in {"quick_audit"}:
+                from check_install_cli import TIME, checked_time
+                if TIME.search(r.stdout):
+                    dest = BIN.parent / f"{title}-raw" / f"{i}-{label}" / "stdout"
+                    r.stdout = checked_time(r.stdout, r.end-r.start, dest)
             results.append(r.result())
             shutil.rmtree(root)
     return results

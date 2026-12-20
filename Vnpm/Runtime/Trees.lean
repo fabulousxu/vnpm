@@ -24,8 +24,11 @@ def graphError (cfg : Layers) (command root : String) (e : Graph.Error) : Result
     return {err with stdout := if cfg.flag "json" then jsonError code msg detail else ""}
   if code == "ENOENT" then
     let detail := "This is related to npm not being able to find a file."
-    let lines := ["syscall lstat", "path " ++ root, "errno -2",
-      "enoent " ++ e.message, "enoent " ++ detail, "enoent"]
+    let color := cfg.string "color" == "always"
+    let key := paint color "94" "39"
+    let lines := [key "syscall" ++ " lstat", key "path" ++ " " ++ root,
+      key "errno" ++ " " ++ paint color "33" "39" "-2",
+      key "enoent" ++ " " ++ e.message, key "enoent" ++ " " ++ detail, key "enoent"]
     let err := commandError cfg code (String.intercalate "\n" lines)
     return {err with exitCode := 254, stdout := if cfg.flag "json" then jsonError code e.message detail else ""}
   return commandError cfg code e.message

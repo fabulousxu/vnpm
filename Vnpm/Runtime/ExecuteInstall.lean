@@ -33,7 +33,7 @@ def reify (ctx : Context) : IO Outcome := do
     let result ← match ← BundlePlan.complete s with
       | .error err => return .error err
       | .ok r => pure r
-    let s := {s with plan := result.plan}
+    let s ← quick {s with plan := result.plan} result.inventory.tree
     match snapshot with
     | none => return Reify.finish s result.inventory.tree
     | some snap => return ← Reify.lockOnly s snap result.inventory.tree

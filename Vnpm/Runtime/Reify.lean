@@ -3,6 +3,7 @@ import Vnpm.Runtime.BuildScripts
 import Vnpm.Lifecycle.Reify
 import Vnpm.CLI.InstallScriptsLog
 import Vnpm.Install.Output
+import Vnpm.Runtime.InstallAudit
 import Vnpm.Runtime.Manifests
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Install.Diagnostics
@@ -27,6 +28,8 @@ structure Context where
   access : Lifecycle.Reify.Access := {}
   userConfig : Option Layers := none
   observed : Option Tree := none
+  hasPackage : Bool := false
+  checked : InstallAudit.Check := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
@@ -63,8 +66,9 @@ def context (loaded : Loaded) (doc : CommandDoc) (change : Requests.Change)
   let session ← Manifests.start client
   let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
   let settings := {s with save}
+  let hasPackage ← isFile (Path.absolute loaded.paths.localPrefix "package.json")
   return .ok {loaded, doc, change, config, settings, session, scripts := ← Script.session cmd
-              dry := Install.Command.dry cfg cmd, start, invalidRemoval}
+              dry := Install.Command.dry cfg cmd, start, invalidRemoval, hasPackage}
 
 def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Except Result Context) := do
   let start ← IO.monoMsNow
@@ -231,6 +235,13 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   | .error e => return .error (attach (← diagnostic ctx e) p.messages)
   | .ok plan => return .ok ⟨p, actual, plan⟩
 
+def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
+  let c := s.ctx
+  if !QuickAudit.enabled c.display c.cmd c.hasPackage c.dry c.access.oneOff then return s
+  let (answer,notices) ← InstallAudit.run c.loaded.ctx.nodeExe c.session.client tree
+    c.change.workspaces (c.cmd == "audit")
+  return {s with ctx.checked := answer,messages := s.messages ++ notices}
+
 def pruneTargets (s : Scheduled) (tree : Tree) : Except Graph.Error (List Node) := do
   if s.ctx.cmd != "prune" || s.ctx.cfg.get "workspaces" != some (.flag false) then return []
   let keep ← Selection.withoutWorkspaces tree
@@ -259,6 +270,7 @@ structure Completed where
   plan : Install.Diff.Plan
   summary : Install.Output.Summary
   messages : String
+  checked : InstallAudit.Check
 
 abbrev Outcome := Except Result Completed
 
@@ -267,7 +279,7 @@ def finish (s : Scheduled) (tree : Tree) : Outcome := do
   let fail := fun (e : Graph.Error) => attach (commandError cfg e.code e.message) s.messages
   let tree ← (projected s tree).mapError fail
   let summary ← (Install.Output.summarize s.plan tree (cfg.flag "fund")).mapError fail
-  return ⟨tree,s.plan,summary,s.messages⟩
+  return ⟨tree,s.plan,summary,s.messages,s.ctx.checked⟩
 
 def report (ctx : Context) (completed : Completed) : IO Result := do
   if !ctx.access.report then return {stderr := completed.messages}
@@ -276,9 +288,13 @@ def report (ctx : Context) (completed : Completed) : IO Result := do
   let members := String.join (t.all.map (InstallScriptsLog.workspace cfg))
   let pending ← Review.collect t (ctx.access.options cfg)
   let elapsed := (← IO.monoMsNow) - ctx.start
-  let stdout := if cfg.flag "json" && cfg.string "loglevel" != "silent" && !pending.isEmpty then
-      (completed.summary.json.set "unreviewedScripts" (.arr (pending.map InstallScriptsLog.entry))).render "  " ++ "\n"
-    else Install.Output.display cfg completed.plan completed.summary elapsed ctx.dry
-  return {stdout, stderr := completed.messages ++ members ++ InstallScriptsLog.message cfg pending}
+  if let some (.error r) := completed.checked then return attach r completed.messages
+  let audit := (completed.checked.bind Except.toOption).map (QuickAudit.inventory t)
+  let summary := QuickAudit.count completed.summary t audit
+  let output := QuickAudit.output cfg (ctx.cmd == "audit") audit (pending.map InstallScriptsLog.entry)
+    completed.plan summary elapsed ctx.dry
+  match output with
+  | .error err => return attach err (completed.messages ++ members)
+  | .ok r => return {r with stderr := completed.messages ++ members ++ InstallScriptsLog.message cfg pending}
 
 end Vnpm.Runtime.Reify

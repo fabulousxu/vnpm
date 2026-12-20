@@ -40,8 +40,7 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Resu
   let cfg := loaded.config
   let fix := args.head? == some "fix"
   let signatures := args.head? == some "signatures"
-  if cfg.isGlobal && cfg.flag "audit" && (cfg.find "audit").any (·.1 != .defaults) then
-    log (Install.Command.warning cfg "config" "includes both --global and --audit, which is currently unsupported.")
+  log (Install.QuickAudit.warning cfg)
   if fix && !cfg.flag "package-lock" then
     throw (usageError cfg doc "" "fix cannot be used without a package-lock")
   if cfg.isGlobal then

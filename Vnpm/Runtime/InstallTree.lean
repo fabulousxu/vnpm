@@ -74,9 +74,11 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
 /-- Unpack bundlers before fetching other nodes. The new inventory may
     shadow one of the previously hoisted packages. -/
 def prepareTree (s : Scheduled) (tx : Transaction.Session) :
-    ExceptT Result IO (Staged × BundlePlan.Report) := do
+    ExceptT Result IO (Scheduled × Staged × BundlePlan.Report) := do
   let sources := (RegistrySource.queue s.tree s.plan).filter BundlePayload.declared
-  if sources.isEmpty then return (← prepareFiles s tx,⟨{tree := s.tree},s.plan⟩)
+  if sources.isEmpty then
+    let s ← quick s s.tree
+    return (s,← prepareFiles s tx,⟨{tree := s.tree},s.plan⟩)
   let staged ← prepareNodes s tx sources
   let report ← match ← BundlePlan.expanded s tx sources staged.packages with
     | .error e => throw (attach (← diagnostic s.ctx e) staged.notes)
@@ -84,7 +86,8 @@ def prepareTree (s : Scheduled) (tx : Transaction.Session) :
   let plan := BundlePayload.actions report.inventory report.plan
   let rest := (RegistrySource.queue report.inventory.tree plan).filter fun n =>
     !staged.packages.contains n.location && !staged.failed.contains n.location
-  return (← prepareNodes s tx rest staged,report)
+  let s ← quick s report.inventory.tree
+  return (s,← prepareNodes s tx rest staged,report)
 
 def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List Materialize.Task)
     (staged : Staged) : IO Unit := do
@@ -169,7 +172,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
     if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then
       return .error (attach conflict s.messages)
     return ← Transaction.withSession snap.root (reject := rejected) fun tx => do
-      let (staged,expanded) ← match ← (prepareTree s tx).run with
+      let (s,staged,expanded) ← match ← (prepareTree s tx).run with
         | .error e => return .error (attach e s.messages)
         | .ok data => pure data
       let inventory := expanded.inventory

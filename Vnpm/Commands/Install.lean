@@ -33,6 +33,7 @@ def checkSelf (ctx : Reify.Context) (args : List String) : IO (Except Result Uni
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String)
     (outer : Option Script.Session := none) : IO Result := do
   let cfg := loaded.config
+  Script.diagnostic (Install.QuickAudit.warning cfg)
   if let some err := Install.Command.validate cfg doc args then return err
   match ← Reify.prepare loaded doc args with
   | .error err => return err
