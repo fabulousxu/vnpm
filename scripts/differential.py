@@ -34,6 +34,7 @@ from check_query_cli import cases as query_cli_cases
 from check_sbom import check_sbom
 from check_pick import check_pick, check_platform
 from check_integrity import check_integrity
+from check_cache import check_cache
 from check_version import change_cases, list_cases
 from check_git import check_git
 from check_env import check_env
@@ -125,6 +126,7 @@ def main():
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")
         check_integrity(npm, env, BIN / "dataProbe")
+        check_cache(npm, env, BIN / "dataProbe")
         check_virtual(npm, env, BIN / "dataProbe")
         check_actual(npm, env, BIN / "dataProbe")
         check_installed(npm, env, BIN / "dataProbe")

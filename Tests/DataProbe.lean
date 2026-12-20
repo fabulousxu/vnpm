@@ -1,3 +1,4 @@
+import Tests.CacheProbe
 import Tests.IntegrityProbe
 import Tests.PickProbe
 import Tests.SelectorProbe
@@ -56,6 +57,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["cache"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.CacheProbe.check)).compress
+    return
   if args == ["integrity"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.IntegrityProbe.check)).compress
     return

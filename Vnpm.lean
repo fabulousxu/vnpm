@@ -61,3 +61,4 @@ import Vnpm.Proofs.QueryResponse
 import Vnpm.Proofs.Sbom
 import Vnpm.Proofs.Pick
 import Vnpm.Proofs.Integrity
+import Vnpm.Proofs.Cache
