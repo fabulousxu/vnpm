@@ -31,7 +31,9 @@ def install_fixtures(npm, env):
 
 def check_search(npm, env, binary, isolated_env):
     install_fixtures(npm, env)
-    cases = [Case(args) for args in [
+    # Equal-ranked documents (npm-exec and npm-extra-useless) are inserted
+    # by read completion order. Control scheduling, never reorder the output.
+    cases = [Case(args, env={"UV_THREADPOOL_SIZE": "1"}) for args in [
         "help-search exec", "help-search run script", "help-search --long exec",
         "help-search --long --color=always help-search", "help-search", "help-search --json",
         "help-search asdfasdf", "help-search exec --json", "help-search EXEC",
@@ -39,6 +41,11 @@ def check_search(npm, env, binary, isolated_env):
         "help-search --color=always -l run", "help-search --silent exec", "help-search --workspaces",
         "help exec", "help 7 exec", "help nonexistent", "help run script", "help 1 run script -l",
     ]]
+    # Also exercise normal worker concurrency on queries with distinct ranks.
+    cases.extend(Case(args) for args in [
+        "help-search 'another line'", "help-search -l 'multiple lines' 'of exec'",
+        "help-search 'scripted run' 'a thing'", "help-search --json references",
+    ])
     check_cases("Help search (upstream fixtures)", cases, npm, binary, isolated_env)
 
 

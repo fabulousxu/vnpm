@@ -128,7 +128,7 @@
 ### P1 文档搜索
 
 - [帮助搜索](Vnpm/Commands/HelpSearch.lean) 从两级 Markdown 目录读取帮助，去掉页头，保留命中行前后文并按关键词数、命中数和上下文长度排序。[证明](Vnpm/Proofs/HelpSearch.lean) 保证最多十项，每一项都来自输入文档且正文含至少一个查询词。尚未证明排名最优或 Unicode 大小写完全匹配。
-- [搜索差分](scripts/check_help.py) 默认使用固定提交的 9 个原测样本，检查 20 组进程结果。另用 `python3 scripts/upstream.py check-docs` 在完整的 87 篇生成文档上检查 9 组查询。Node 并行读取会使完全同分的顺序变化，重复执行 `help-search npm-extension` 可观察。完整语料测试对两个进程都设置 `UV_THREADPOOL_SIZE=1`，保留原始字节比较。vnpm 对同分项稳定保留读取顺序，当前用文件路径排序来读取。
+- [搜索差分](scripts/check_help.py) 默认使用固定提交的 9 个原测样本，检查原有 20 组进程结果，另加 4 组默认并发下无同分的查询。另用 `python3 scripts/upstream.py check-docs` 在完整的 87 篇生成文档上检查 9 组查询。Node 并行读取会使完全同分的顺序变化，重复执行 `help-search npm-extension` 可观察。原测样本中的 `help-search exec` 也出现过 `exec` 与 `extra-useless` 互换。两套语料的同分测试均对两个进程都设置 `UV_THREADPOOL_SIZE=1`，保留原始字节比较。vnpm 对同分项稳定保留读取顺序，当前用文件路径排序来读取。
 
 ### P1 手册页选择
 
