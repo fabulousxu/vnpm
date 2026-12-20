@@ -1,29 +1,29 @@
-import Vnpm.CLI.Diagnostics
-import Vnpm.Config.Redact
+import Vnpm.CLI.ScriptLog
 
 namespace Vnpm.CLI.PackageError
 
 open Config
 
-private def report (cfg : Layers) (code summary detail : String) (messages : List String)
+private def report (cfg : Layers) (code summary detail : String) (messages : List (String × String))
     (status : UInt32) : Result :=
-  let lines := ("code " ++ code) :: messages
+  let lines := (("code",code) :: messages).map fun (key,value) =>
+    ScriptLog.line cfg "error" key value (key == "errno")
   { exitCode := status
     stdout := if cfg.flag "json" then jsonError code summary detail else ""
-    stderr := String.join (lines.map (logLines cfg "error")) ++ exitLog cfg }
+    stderr := String.join lines ++ exitLog cfg }
 
 def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
   let lead := if wrapped then "Could not read package.json: Error: " else ""
   let msg := lead ++ "ENOENT: no such file or directory, open '" ++
       path ++ "'"
   let detail := "This is related to npm not being able to find a file."
-  report cfg "ENOENT" msg detail ["syscall open", "path " ++ path, "errno -2",
-    "enoent " ++ msg, "enoent " ++ detail, "enoent"] 254
+  report cfg "ENOENT" msg detail [("syscall","open"), ("path",path), ("errno","-2"),
+    ("enoent",msg), ("enoent",detail), ("enoent","")] 254
 
 def directory (cfg : Layers) (wrapped := true) : Result :=
   let lead := if wrapped then "Could not read package.json: Error: " else ""
   let msg := lead ++ "EISDIR: illegal operation on a directory, read"
-  report cfg "EISDIR" msg "" ["syscall read", "errno -21", msg] 235
+  report cfg "EISDIR" msg "" [("syscall","read"), ("errno","-21"), ("",msg)] 235
 
 def malformed (cfg : Layers) (reason : String) (wrapped := true) : Result :=
   let lead := if wrapped then "Invalid package.json: JSONParseError: " else ""
@@ -31,6 +31,6 @@ def malformed (cfg : Layers) (reason : String) (wrapped := true) : Result :=
   let one := "Failed to parse JSON data."
   let two := "Note: package.json must be actual JSON, not just JavaScript."
   report cfg "EJSONPARSE" msg (one ++ "\n" ++ two)
-    (["JSON.parse " ++ msg, "JSON.parse " ++ one, "JSON.parse " ++ two]) 1
+    [("JSON.parse",msg), ("JSON.parse",one), ("JSON.parse",two)] 1
 
 end Vnpm.CLI.PackageError

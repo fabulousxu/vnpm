@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Linked
+import Vnpm.Runtime.RootScripts
 
 namespace Vnpm.Runtime.Reify
 
@@ -20,6 +21,9 @@ def execute (ctx : Context) : IO Result := do
   match ← Reify.resolve ctx with
   | .error err => return err
   | .ok p =>
+    let (p,snapshot) ← match ← RootScripts.afterCleanup p snapshot with
+      | .error err => return err
+      | .ok prepared => pure prepared
     if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
       return ← Linked.execute p snapshot
     match ← Reify.schedule p with

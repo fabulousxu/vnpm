@@ -32,7 +32,8 @@ def explicit (pkg : Json) (registry : Bool) : Json.Fields :=
 
 def considerGyp (pkg : Json) : Bool :=
   let scripts := pkg.get "scripts"
-  !truthy (scripts.get "preinstall") && !truthy (scripts.get "install") && pkg.get "gypfile" != .bool false
+  !truthy (scripts.get "preinstall") && !truthy (scripts.get "install") &&
+    !(pkg.get "gypfile" matches .bool false)
 
 /-- Missing and unreadable disk manifests are distinct. Arborist suppresses
     binding.gyp on a missing or differently versioned package. -/

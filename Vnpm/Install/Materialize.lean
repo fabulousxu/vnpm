@@ -50,8 +50,4 @@ def cleanStore (cfg : Layers) (change : Resolver.Requests.Change) :=
 def hasHooks (pkg : Json) (events : List String) : Bool :=
   events.any (fun key => Package.Update.truthy ((pkg.get "scripts").get key))
 
-def rootHooks (cmd : String) (c : Resolver.Requests.Change) (pkg : Json) : Bool :=
-  (cmd == "ci" || (cmd == "install" && c.add.isEmpty)) &&
-    hasHooks pkg ["preinstall","install","postinstall","prepublish","preprepare","prepare","postprepare"]
-
 end Vnpm.Install.Materialize

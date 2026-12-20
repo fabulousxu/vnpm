@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Posix
+import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Node
 import Vnpm.Lifecycle.Shell
 import Vnpm.CLI.ScriptLog
@@ -6,6 +7,16 @@ import Vnpm.CLI.ScriptLog
 namespace Vnpm.Runtime.Script
 
 open Lifecycle CLI Config
+
+def load (cfg : Layers) (dir : String) : IO (Except Result Json) := do
+  let pkg ← match ← readDocument cfg dir with
+    | .error e => return .error e
+    | .ok doc => pure doc.content
+  if !Package.Update.truthy pkg then return .error (commandError cfg "" "Can not normalize without content")
+  match pkg with
+  | .arr _ | .obj _ => return .ok (← normalizedPackage dir pkg)
+  | _ => return .error (commandError cfg ""
+      ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString pkg))
 
 def diagnostic (text : String) : IO Unit := do
   if text.isEmpty then return
@@ -21,11 +32,12 @@ def standard (text : String) : IO Unit := do
 
 structure Session where
   command : String
+  pending : IO.Ref String
   seen : IO.Ref (List String)
   base : IO.Ref (Option (Environment × Nat))
 
 def session (command : String) : IO Session := do
-  return ⟨command, ← IO.mkRef [], ← IO.mkRef none⟩
+  return ⟨command, ← IO.mkRef "", ← IO.mkRef [], ← IO.mkRef none⟩
 
 private def announce (state : Session) (cfg : Layers) (line : String) : IO Unit := do
   unless ["verbose", "silly"].contains (cfg.string "loglevel") do
@@ -99,7 +111,11 @@ def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
   let inv : Invocation := { dir, pkg, event, script, args, extra, bins }
   let env := inv.env loaded.ctx.appRoot env
   let env := if nodeGyp.isEmpty then env else env.set "npm_config_node_gyp" nodeGyp
-  spawn cfg inv env restart
+  let result ← spawn cfg inv env restart
+  -- input.end flushes pending JSON output at the end of the first
+  -- foreground script (including a failed one) in install-test.
+  standard (← state.pending.swap "")
+  return result
 
 def run (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
     (event : String) (cmd : Json) (args : List String := []) (extra : Environment := []) :

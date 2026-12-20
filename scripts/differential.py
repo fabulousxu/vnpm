@@ -32,6 +32,7 @@ from check_install_links import check_links
 from check_extract import check_extract
 from check_bin_links import check_bin_links
 from check_rebuild_scripts import check_rebuild_scripts
+from check_root_lifecycle import check_root_lifecycle
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
@@ -265,6 +266,7 @@ def main():
         check_bin_links(npm, local_bin, isolated_env)
         check_rebuild(npm, local_bin, isolated_env)
         check_rebuild_scripts(npm, local_bin, isolated_env)
+        check_root_lifecycle(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)

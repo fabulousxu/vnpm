@@ -30,13 +30,20 @@ def checkSelf (ctx : Reify.Context) (args : List String) : IO (Except Result Uni
   ctx.session.journal.modify fun j => {j with notices := j.notices ++ notices ++ warning}
   return .ok ()
 
-def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
+def run (loaded : Loaded) (doc : CommandDoc) (args : List String)
+    (outer : Option Script.Session := none) : IO Result := do
   let cfg := loaded.config
   if let some err := Install.Command.validate cfg doc args then return err
   match ← Reify.prepare loaded doc args with
   | .error err => return err
   | .ok ctx =>
+    let ctx := {ctx with scripts := outer.getD ctx.scripts}
     if let .error err ← checkSelf ctx args then return err
-    Reify.execute ctx
+    if let .error err ← RootScripts.run ctx .beforeResolve then return err
+    let result ← Reify.execute ctx
+    if result.exitCode != 0 || (RootScripts.events ctx .afterInstall).isEmpty then return result
+    Script.diagnostic result.stderr
+    if let .error err ← RootScripts.run ctx .afterInstall then return err
+    return {result with stderr := ""}
 
 end Vnpm.InstallCommand

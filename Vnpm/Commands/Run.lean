@@ -8,23 +8,13 @@ namespace Vnpm.RunCommand
 
 open Config CLI Vnpm.Runtime
 
-private def load (cfg : Layers) (dir : String) : IO (Except Result Json) := do
-  let pkg ← match ← readDocument cfg dir with
-    | .error e => return .error e
-    | .ok doc => pure doc.content
-  if !Package.Update.truthy pkg then return .error (commandError cfg "" "Can not normalize without content")
-  match pkg with
-  | .arr _ | .obj _ => return .ok (← normalizedPackage dir pkg)
-  | _ => return .error (commandError cfg ""
-      ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString pkg))
-
 private def badScripts := "Cannot convert undefined or null to object"
 
 def list (loaded : Loaded) (items : List Target) : IO Result := do
   let cfg := loaded.config
   let mut data := #[]
   for item in items do
-    let pkg ← match ← load cfg item.path with
+    let pkg ← match ← Script.load cfg item.path with
       | .ok pkg => pure pkg
       | .error e => return e
     let scripts := pkg.get "scripts" (.obj [])
@@ -84,10 +74,14 @@ private def one (loaded : Loaded) (session : Script.Session) (item : Target)
     if step.script.isEmpty then continue
     let r ← Script.invoke loaded session item.path pkg step.event (.str step.script) step.args
       (restart := step.restart) (nodeGyp := cfg.string "node-gyp")
-    if let .error err := r then return failure cfg item pkg name last err
+    if let .error err := r then
+      if item.workspace.isNone && ["install-test","install-ci-test"].contains session.command then
+        return err.result cfg
+      return failure cfg item pkg name last err
   return {}
 
-def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
+def run (loaded : Loaded) (doc : CommandDoc) (args : List String)
+    (outer : Option Script.Session := none) : IO Result := do
   -- test, start, stop and restart enter run through a nested npm.exec().
   if doc.path != "run" then
     let review ← Runtime.DevEngines.before loaded
@@ -98,10 +92,12 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
     | .ok targets => pure targets
   let args := if doc.path == "run" then args else doc.path :: args
   let name :: rest := args | return ← list loaded items
-  let session ← Script.session doc.path
+  let session ← match outer with
+    | some state => pure state
+    | none => Script.session doc.path
   let mut exitCode := 0
   for item in items do
-    let pkg ← match ← load loaded.config item.path with
+    let pkg ← match ← Script.load loaded.config item.path with
       | .ok pkg => pure pkg
       | .error err => return err
     let last := items.getLast?.any (·.path == item.path)

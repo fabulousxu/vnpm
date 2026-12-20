@@ -118,9 +118,6 @@ def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List
 def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Error Unit := do
   let cfg := s.ctx.cfg
   let scripts := !(cfg.flag "ignore-scripts")
-  if let some root := s.tree.node? "" then
-    if scripts && Materialize.rootHooks s.ctx.cmd s.ctx.change root.pkg then
-      throw ⟨"ENOTSUP", "vnpm does not yet execute root install hooks"⟩
   for task in todo do
     let some node := task.edit.desired? | continue
     if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then

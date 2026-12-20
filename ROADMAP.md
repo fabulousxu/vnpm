@@ -190,7 +190,7 @@
 - [x] P8 安装脚本来源与授权匹配、install-scripts、approve-scripts、deny-scripts。
 - [x] P7/P8 rebuild 的依赖与链接脚本、严格审核、前台和后台执行。
 - [ ] P7/P8 接入安装、更新、ci、链接存储等路径的依赖脚本与严格审核。
-- [ ] P8 项目根生命周期、install-test、install-ci-test。
+- [x] P8 项目根生命周期、install-test、install-ci-test。
 - [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
 - [x] P3 `version` 只读列表和 `--versions`。
@@ -883,3 +883,10 @@
 - [授权证明](Vnpm/Proofs/Build.lean)追溯每个已安排的事件及其清单来源，证明在未绕过策略的情况下，未获明确授权的非工作区脚本不会进入执行计划。验证忽略脚本产生空队列，以及 bin 不受脚本授权影响。未证明脚本内容本身、终端行为、并发顺序或任意外部副作用。
 - [运行时](Vnpm/Runtime/BuildScripts.lean)按阶段等待所有已启动的进程。前台串行运行。后台按 Node 可用并行度减一且至少一个的规则调度，失败后停止分配并等待已启动的任务。多个并发失败时诊断及完成顺序可能随调度变化。[Linux 接口](native/process.c)使用独立管道与 poll 排空输出，区分信号、主动退出和 exec 失败。输出在内存缓冲，受可用内存限制。node-gyp 仍依赖本机或包提供的可执行文件。
 - [408 个新增 CLI 对照](scripts/check_rebuild_scripts.py)覆盖无授权、明确拒绝、工作区、版本未知、根包、全量绕过、过滤、隐藏锁、前后台错误、信号、环境、模拟 node-gyp、并发同步和 bin 时间点。另保留原有 rebuild 对照。[本地测试](Tests/Process.lean)检查双管道共 327674 字节输出及状态标签。
+
+### P8 项目根脚本与组合测试命令
+
+- [事件选择](Vnpm/Lifecycle/Install.lean)对本地、无新增参数的 install 在解析前运行 preinstall。ci 先验证锁，非预览时清理根和各工作区的 node_modules，再运行 preinstall。有实际前置脚本时，清理先单独提交，脚本失败不会恢复旧目录。没有前置脚本时，vnpm 保留 P7 的暂存校验。清理后仍检查此前记录的清单和项目锁，外部改动可能触发拒绝写入。
+- [运行时](Vnpm/Runtime/RootScripts.lean)在安装成功后按 install、postinstall、prepublish、preprepare、prepare、postprepare 顺序重新读取当前清单。脚本产生的外部副作用无法回滚。**即便传入 --dry-run 或 --package-lock-only，原版和 vnpm 仍会执行项目根自动脚本。需要禁用时使用 --ignore-scripts。**
+- [install-test 与 install-ci-test](Vnpm/Commands/InstallTest.lean)仅将参数传给安装步骤。成功后显式调用 test，沿用外层命令名和已输出的通知。--ignore-scripts 跳过自动钩子，仍运行显式 test。缺少 test 时将 JSON 错误并入安装摘要，实际执行时在首个测试脚本结束后刷新摘要。
+- [7 条定理](Vnpm/Proofs/RootLifecycle.lean)约束禁用脚本、指定依赖、前后置条件、显式命令、默认 node-gyp 和非零状态中止测试。[319 个对照](scripts/check_root_lifecycle.py)检查命令行输出、退出与信号、清单、锁、模块目录和事件记录，含工作区、动态生成依赖和模拟 node-gyp。使用本机受控脚本，不涵盖任意脚本、并发修改或系统工具链。

@@ -1,4 +1,5 @@
 import Vnpm.Install.Command
+import Vnpm.Runtime.Script
 import Vnpm.Install.Output
 import Vnpm.Runtime.Manifests
 import Vnpm.Runtime.ExtensionHash
@@ -16,6 +17,7 @@ structure Context where
   config : IdealInput.Options
   settings : Settings
   session : Manifests.Session
+  scripts : Script.Session
   dry : Bool
   start : Nat
   invalidRemoval : Option String := none
@@ -55,7 +57,8 @@ def context (loaded : Loaded) (doc : CommandDoc) (change : Requests.Change)
   let session ← Manifests.start client
   let s := Install.settings cfg cmd client.platform (← hostLibc client.platform.os)
   let settings := {s with save}
-  return .ok ⟨loaded, doc, change, config, settings, session, Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
+  return .ok ⟨loaded, doc, change, config, settings, session, ← Script.session cmd,
+              Install.Command.dry cfg cmd, start, invalidRemoval, []⟩
 
 def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Except Result Context) := do
   let start ← IO.monoMsNow
