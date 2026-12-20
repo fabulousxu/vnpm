@@ -128,6 +128,7 @@
 - [x] P5 二进制内容 SSRI 校验和匹配证明。
 - [x] P5 cacache 索引、内容寻址与互读。
 - [x] P5 cache ls 和 cache npx ls/info。
+- [x] P5 cache clean、verify 和 npx rm。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -462,9 +463,14 @@
 ### P5 内容寻址缓存
 
 - [索引规则](Vnpm/Cache/Index.lean)和[磁盘操作](Vnpm/Runtime/Cache.lean)支持 `index-v5`、`content-v2`、缓存目录标记、按摘要校验、暂存后重命名、加锁追加和删除记录。证明摘要不符的索引行无效、同键末行优先、删除生效、顺序重放与逆序查询一致，以及内容路径来自正确长度的摘要。
-- [137 次操作](scripts/check_cache.py)比较原版 cacache 和 Lean 的返回、交叉读取及完整文件树，包含空内容、二进制、重写、无效行、篡改和缺失内容。另测通过符号链接逃逸时拒写。假设缓存父目录可信，路径检查后无并发替换。尚未证明多进程一致性和崩溃恢复，未覆盖垃圾回收、压缩和 Windows。
+- [137 次操作](scripts/check_cache.py)比较原版 cacache 和 Lean 的返回、交叉读取及完整文件树，包含空内容、二进制、重写、无效行、篡改和缺失内容。另测通过符号链接逃逸时拒写。假设缓存父目录可信，路径检查后无并发替换。尚未证明多进程一致性和崩溃恢复，Windows 尚未验证。
 
 ### P5 缓存检索
 
 - [命令](Vnpm/Commands/Cache.lean)实现 `cache ls` 的版本范围、公开仓库文件名匹配和私有仓库元数据解析，以及 `cache npx ls/info` 的键缩写、锁文件检查和链接展示。证明[筛选](Vnpm/Proofs/CacheSearch.lean)只返回索引中已有且命中条件的键，完整键优先，缩写不会指向缓存外的名称。
 - [81 个 CLI 对照](scripts/check_cache_cli.py)使用原版 cacache 建立固定时间的缓存、缺失或畸形数据和 npx 虚拟树。按上游行为保留点号通配和常见正则语法错误。旧式包名中的分组、量词和非 ASCII 排序仍有差异，未覆盖所有畸形 `_npx` 字段。
+
+### P5 缓存清理与校验
+
+- [缓存维护](Vnpm/Runtime/CacheVerify.lean)支持 `cache clean/clear/rm`、`cache npx rm` 和 `cache verify/check`。遍历时拒绝内容路径的符号链接，重算摘要，清理无引用和损坏内容，压缩仍活动的桶，清空临时目录并记录最后校验时间。[证明](Vnpm/Proofs/CacheVerify.lean)刻画保留及损坏条件和文件、字节、索引的计数守恒。
+- [58 个场景及一次连续校验](scripts/check_cache_verify.py)检查拒绝整库删除、强制删除、缩写、演练模式、共享内容、重复行、损坏和孤儿数据。原始动态值存于 `.lake/build/cache-raw/`，验证耗时、时间戳和删除行校验和后再比较。保留上游指定键清理会删除共享内容的行为，后续校验记录缺失。假设单写者、缓存目录上级可信、标准摘要与目录布局。尚未覆盖并发修改、硬链接权限保留和任意深度的畸形目录。

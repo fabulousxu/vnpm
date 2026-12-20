@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Cache
 import Vnpm.Cache.Search
+import Vnpm.Cache.Verify
 
 namespace Tests.Cache
 
@@ -33,5 +34,11 @@ def run : IO Unit := do
   unless Search.matching q [pkg, v1, v2, custom] [custom, "absent"] == [pkg, v1, custom] do
     throw (IO.userError "cache key selection")
   IO.println "Cache listing, archive filtering and npx abbreviations passed."
+  let stats := Stats.add {} (classify false "x" "x") 11
+  let stats := ((stats.add (classify true "x" "y") 3).add (classify true "y" "y") 2).record false
+  unless stats == ⟨1, 2, 2, 14, 1, 1, 0⟩ &&
+      [0, 1, 10, 100, 1210, 2010, 10000].map seconds == ["0", "0.001", "0.01", "0.1", "1.21", "2.01", "10"] do
+    throw (IO.userError "cache verification accounting")
+  IO.println "Cache content verification, missing entries and byte accounting passed."
 
 end Tests.Cache

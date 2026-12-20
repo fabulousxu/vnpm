@@ -1,5 +1,5 @@
 import Vnpm.Cache.Search
-import Vnpm.Runtime.Cache
+import Vnpm.Runtime.CacheVerify
 import Vnpm.Runtime.Trees
 import Vnpm.Runtime.PackageFacts
 
@@ -74,6 +74,11 @@ def npx (loaded : Loaded) (doc : CommandDoc) (action : String) (requested : List
   let cfg := loaded.config
   if action == "info" && requested.isEmpty then return usageError cfg doc
   let root := FilePath.mk (cfg.string "cache") / "_npx"
+  if action == "rm" && requested.isEmpty then
+    unless cfg.flag "force" do return usageError cfg doc "" "Please use --force to remove entire npx cache"
+    unless cfg.flag "dry-run" do
+      DiskCache.removeTree root
+      return {}
   unless ← DiskCache.directory root [] do return .output "npx cache does not exist"
   let names ← listNames root
   let keys := (Json.object (names.map (·, Json.null))).fields.map Prod.fst
@@ -84,6 +89,10 @@ def npx (loaded : Loaded) (doc : CommandDoc) (action : String) (requested : List
   let mut out := ""
   for key in selected do
     let path := root / key
+    if action == "rm" then
+      out := out ++ s!"Removing npx key at {path}\n"
+      unless cfg.flag "dry-run" do DiskCache.removeNpx root key
+      continue
     let pkg ← if (← DiskCache.type? path) == some .dir then do
         let _ ← DiskCache.type? (path / "package.json")
         pure ((← readDocument cfg path.toString).toOption.map (·.content))
@@ -99,9 +108,45 @@ def npx (loaded : Loaded) (doc : CommandDoc) (action : String) (requested : List
     else out := out ++ (← npxInfo loaded path key pkg)
   return {stdout := out}
 
+def cleanMessage : String :=
+  "As of npm@5, the npm cache self-heals from corruption issues by treating integrity mismatches as cache misses.\n" ++
+  "As a result, data extracted from the cache is guaranteed to be valid.\n" ++
+  "If you want to make sure everything is consistent, use `npm cache verify` instead.\n" ++
+  "Deleting the cache can only make npm go slower, and is not likely to correct any problems you may be encountering!\n\n" ++
+  "On the other hand, if you're debugging an issue with the installer, or race conditions that depend on the timing " ++
+  "of writing to an empty cache, you can use `npm install --cache /tmp/empty-cache` to use a temporary cache " ++
+  "instead of removing the actual one.\n\n" ++
+  "If you're sure you want to delete the entire cache, rerun this command with --force."
+
+def clean (cfg : Layers) (keys : List String) : IO Result := do
+  let root := cachePath cfg
+  if keys.isEmpty then
+    unless cfg.flag "force" do return commandError cfg "" cleanMessage
+    DiskCache.removeTree root
+    return {}
+  let mut out := ""
+  for key in keys do
+    unless ← DiskCache.removeKey root key do
+      let label := paint (cfg.string "color" == "always") "94" "39" "cache"
+      return {stdout := out, stderr := logLines cfg "warn" (label ++ " Not Found: " ++ key)}
+    out := out ++ "Deleted: " ++ key ++ "\n"
+  return {stdout := out}
+
+def verifyCache (loaded : Loaded) : IO Result := do
+  let root := cachePath loaded.config
+  let home := loaded.ctx.home
+  let path := if root.toString.startsWith home then "~" ++ (root.toString.drop home.length).toString
+    else root.toString
+  let start ← DiskCache.clock
+  let stats ← DiskCache.verifyAll root
+  return .output (stats.report path ((← DiskCache.clock) - start).toNat)
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   match args with
   | "ls" :: rest => listing loaded doc rest
+  | "clean" :: keys | "rm" :: keys | "clear" :: keys => clean loaded.config keys
+  | "verify" :: _ | "check" :: _ => verifyCache loaded
+  | "npx" :: ("rm" :: keys) => npx loaded doc "rm" keys
   | "npx" :: ("ls" :: keys) => npx loaded doc "ls" keys
   | "npx" :: ("info" :: keys) => npx loaded doc "info" keys
   | ["add"] => return usageError loaded.config doc "" "First argument to `add` is required"
