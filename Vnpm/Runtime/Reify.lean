@@ -142,12 +142,20 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     | .ok paths => roots := paths
   return .ok ⟨ctx, sol, roots, messages⟩
 
+def bootstrap (p : Prepared) : Except Graph.Error Tree := do
+  let t := p.tree
+  -- ci will clear the root's and all members' node_modules. Compute the
+  -- post-cleanup diff without touching the working tree first.
+  Tree.build t.opts (t.all.filter (fun n => n.isRoot || (n.workspace && !n.isLink)))
+
 def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   let ctx := p.ctx
   let cfg := ctx.cfg
   let ideal := p.tree
   if cfg.flag "package-lock-only" then return .ok ⟨p, ideal, {}⟩
-  let actual ← match ← loadActual ctx.config.graph ctx.config.lock with
+  let scanned ← if p.cleanup.isEmpty then loadActual ctx.config.graph ctx.config.lock (forDiff := true)
+    else pure (bootstrap p)
+  let actual ← match scanned with
     | .error e => return .error (attach (← diagnostic ctx e) p.messages)
     | .ok t => pure t
   let opts : Install.Diff.Options := {
@@ -159,17 +167,25 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   | .error e => return .error (attach (← diagnostic ctx e) p.messages)
   | .ok plan => return .ok ⟨p, actual, plan⟩
 
+def pruneTargets (s : Scheduled) (tree : Tree) : Except Graph.Error (List Node) := do
+  if s.ctx.cmd != "prune" || s.ctx.cfg.get "workspaces" != some (.flag false) then return []
+  let keep ← Selection.withoutWorkspaces tree
+  return tree.all.filter (fun n => n.parent.isSome && !keep.contains n.location)
+
 def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
   let inactive := s.solution.result.inert.union s.plan.ignored
+  let retainedFlags := tree.flags
   let mut tree ← Mutation.remove tree inactive
-  if s.ctx.cmd == "prune" && s.ctx.cfg.get "workspaces" == some (.flag false) then
-    let keep ← Selection.withoutWorkspaces tree
-    let drop := tree.all.filter (fun n => n.parent.isSome && !keep.contains n.location)
-    tree ← Mutation.remove tree (.ofList (drop.map (·.location)))
+  tree := {tree with flags := retainedFlags}
+  let drop ← pruneTargets s tree
+  if !drop.isEmpty then
+    let next ← Mutation.remove tree (.ofList (drop.map (·.location)))
+    tree := {next with flags := retainedFlags}
   if let some included := s.plan.selected then
     let retained := s.actual.all.filter (fun n => !included.contains n.location)
     let work := tree.all.filter (fun n => included.contains n.location)
     tree ← Mutation.reconnect tree (work ++ retained)
+    tree ← Flags.calculate tree
   return tree
 
 def finish (s : Scheduled) (tree : Tree) : IO Result := do

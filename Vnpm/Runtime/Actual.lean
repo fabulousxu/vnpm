@@ -122,12 +122,35 @@ def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error T
 
 end Actual
 
-def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false) :
+namespace Actual
+
+/-- Simultaneously requested children are attached when their metadata
+    completes. A failed lstat needs no manifest read. An additional parent
+    lookup delays scoped packages and a readlink delays successful links.
+    Model the single-libuv-worker order for disk-based diff traversal only.
+    Hidden lockfile traversal already has its own order. -/
+def scanRank (n : Node) : Nat :=
+  if n.isRoot then 0
+  else if n.error.any (fun e => e.code == "ENOENT" && e.message.contains "lstat") then 1
+  else if n.error.any (·.code == "ENOENT") then 2
+  else (if n.isLink then 5 else 3) + (if n.name.startsWith "@" then 1 else 0)
+
+def forDiff (tree : Tree) : Tree :=
+  let ordered := tree.all.mergeSort (fun a b => scanRank a <= scanRank b)
+  {tree with order := ordered.map (·.location)}
+
+end Actual
+
+def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false)
+    (forDiff := false) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
   let opts := {opts with root := path.toString}
-  if opts.global then return ← Actual.scanTree opts .null
+  let scan : Json → IO (Except Graph.Error Tree) := fun data => do
+    let tree ← Actual.scanTree opts data
+    return if forDiff then tree.map Actual.forDiff else tree
+  if opts.global then return ← scan .null
   if Cached.allowed opts force then
     match ← loadLock opts.root opts.home {hidden := true} with
     | .error e => return .error e
@@ -140,6 +163,6 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
         | .ok options => return Cached.build options state root (← linkManifests options state)
   match ← loadLock opts.root opts.home lockOptions with
   | .error e => return .error e
-  | .ok state => Actual.scanTree opts state.packages
+  | .ok state => scan state.packages
 
 end Vnpm.Runtime

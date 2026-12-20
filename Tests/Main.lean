@@ -13,6 +13,7 @@ import Tests.InstallDiff
 import Tests.LockTree
 import Tests.Transaction
 import Tests.InstallSave
+import Tests.Materialize
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -164,6 +165,7 @@ def main : IO Unit := do
   Tests.LockTree.run
   Tests.Transaction.run
   Tests.InstallSave.run
+  Tests.Materialize.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

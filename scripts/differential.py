@@ -27,6 +27,7 @@ from check_install_diff import check_install_diff, check_install_output
 from check_lock_tree import check_lock_tree
 from check_install_cli import check_install_cli
 from check_reify import check_reify
+from check_install_links import check_links
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_packlist import check_packlist
@@ -228,6 +229,7 @@ def main():
         shutil.copy2(BIN / "vnpm", local_bin)
         check_install_cli(npm, local_bin, isolated_env)
         check_reify(npm, local_bin, isolated_env)
+        check_links(npm, local_bin, isolated_env)
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]

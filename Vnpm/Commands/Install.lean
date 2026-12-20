@@ -1,4 +1,4 @@
-import Vnpm.Runtime.SaveInstall
+import Vnpm.Runtime.InstallTree
 
 namespace Vnpm.InstallCommand
 
@@ -7,8 +7,8 @@ open CLI Vnpm.Runtime
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if let some err := Install.Command.validate cfg doc args then return err
-  if !Install.Command.dry cfg doc.path && !cfg.flag "package-lock-only" then
-    return commandError cfg "ENOTSUP" "vnpm currently supports --dry-run and --package-lock-only"
+  if cfg.isGlobal && !Install.Command.dry cfg doc.path then
+    return commandError cfg "ENOTSUP" "vnpm does not yet perform global installations"
   if !cfg.isGlobal && cfg.string "install-strategy" == "linked" then
     return commandError cfg "ENOTSUP" "vnpm does not yet support the linked install strategy"
   match ← Reify.prepare loaded doc args with
@@ -26,6 +26,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
       | .ok s =>
         match snapshot with
         | none => Reify.finish s p.tree
-        | some snap => Reify.lockOnly s snap
+        | some snap =>
+          if cfg.flag "package-lock-only" then Reify.lockOnly s snap else Reify.installTree s snap
 
 end Vnpm.InstallCommand
