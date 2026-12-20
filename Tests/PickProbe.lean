@@ -1,0 +1,27 @@
+import Vnpm.Registry.Pick
+
+namespace Tests.PickProbe
+
+open Vnpm Registry Package
+
+def platform (raw : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse raw | return .null
+  let pkg := d.get "pkg"
+  let force := d.get "force" == .bool true
+  let env : Platform.Environment := ⟨d.text "os", d.text "cpu", d.text "libc"⟩
+  return Lean.toJson [Platform.engineOk pkg (d.text "npm") (d.text "node") force,
+    Platform.platformOk pkg env force]
+
+def check (raw : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse raw | return .null
+  let o := d.get "opts"
+  let opts : Pick.Options := {
+    defaultTag := (o.get "defaultTag").string?.getD "latest"
+    node := o.text "nodeVersion", npm := o.text "npmVersion", before := ReleaseTime.millis (o.text "before")
+    includeStaged := o.get "includeStaged" == .bool true, avoid := o.text "avoid"
+    avoidStrict := o.get "avoidStrict" == .bool true }
+  match Pick.pick (d.get "doc") (d.text "wanted") opts with
+  | .ok m => return .arr #[.str "ok", .str m.render]
+  | .error e => return .arr #[.str e.code, .str e.message, Lean.toJson e.kind]
+
+end Tests.PickProbe

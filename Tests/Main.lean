@@ -1,3 +1,4 @@
+import Tests.Pick
 import Tests.Sbom
 import Tests.Selector
 import Tests.Explain
@@ -107,6 +108,7 @@ def main : IO Unit := do
   Tests.Explain.run
   Tests.Selector.run
   Tests.Sbom.run
+  Tests.Pick.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

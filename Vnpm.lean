@@ -59,3 +59,4 @@ import Vnpm.Proofs.Relations
 import Vnpm.Proofs.Selector
 import Vnpm.Proofs.QueryResponse
 import Vnpm.Proofs.Sbom
+import Vnpm.Proofs.Pick
