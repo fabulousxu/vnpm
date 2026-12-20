@@ -23,6 +23,16 @@ def resolveHome (cwd home value : String) : String :=
   if value.startsWith "~/" && !home.isEmpty then absolute home (value.drop 2).toString
   else absolute cwd value
 
+private def relativeParts : List String → List String → List String
+  | [], ys => ys
+  | xs, [] => List.replicate xs.length ".."
+  | x :: xs, y :: ys =>
+    if x == y then relativeParts xs ys
+    else List.replicate (xs.length + 1) ".." ++ (y :: ys)
+
+def relative (base target : String) : String :=
+  String.intercalate "/" (relativeParts (components base) (components target))
+
 def parent (path : String) : String := absolute path ".."
 
 /-- The directories examined for local projects, nearest first. -/

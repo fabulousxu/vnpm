@@ -1,0 +1,56 @@
+import Vnpm.Config.Workspaces
+
+namespace Vnpm.Workspaces
+
+open Config
+
+structure Selection where
+  root : String
+  cwd : String
+  filters : List String
+  includeRoot : Bool := false
+  deriving Repr
+
+def requested (cfg : Layers) (ignoreImplicit := false) : Bool :=
+  let implicitWs := (cfg.read .defaults "workspace").any (· != .emptyList)
+  (cfg.flag "workspaces" || !(cfg.values "workspace").isEmpty) && !(implicitWs && ignoreImplicit)
+
+def selection (cfg : Layers) (root cwd : String) (arborist := false) : Selection :=
+  ⟨root, cwd, (cfg.values "workspace").map Value.render, !arborist && cfg.flag "include-workspace-root"⟩
+
+def Selection.relativeFrom (s : Selection) : String :=
+  if (Path.relative s.root s.cwd).startsWith ".." then s.root else s.cwd
+
+def Selection.accepts (s : Selection) (filter : String) (m : Member) : Bool :=
+  let rel := Path.relative s.relativeFrom m.path
+  let rel := if filter.startsWith "./" then "./" ++ rel else rel
+  let parent := Path.relative s.root (Path.absolute s.cwd filter)
+  let byParent := fun pattern =>
+    let glob := pattern ++ "/*"
+    glob.startsWith "./" == rel.startsWith "./" && Glob.path glob rel
+  filter == m.name || Path.absolute s.relativeFrom filter == m.path ||
+    (!parent.isEmpty && byParent parent) || byParent filter
+
+/-- Filter order determines output order. Repeated selections preserve the
+    first position. Members have already passed the unique-name check. -/
+def Selection.matching (s : Selection) (members : List Member) : List Member :=
+  if s.filters.isEmpty then members else
+    (s.filters.flatMap (fun f => members.filter (s.accepts f))).eraseDups
+
+def Selection.apply (s : Selection) (name : String) (members : List Member) : List Member :=
+  let chosen := s.matching members
+  if s.includeRoot then
+    let head := (chosen.find? (·.name == name)).getD ⟨name, s.root⟩
+    head :: chosen.filter (·.name != name)
+  else chosen
+
+def Selection.error (s : Selection) : String :=
+  if s.filters.isEmpty then "No workspaces found!"
+  else "No workspaces found:\n " ++ String.join (s.filters.map (" --workspace=" ++ ·))
+
+def Selection.select (s : Selection) (name : String) (members : List Member) :
+    Except String (List Member) :=
+  let result := s.apply name members
+  if result.isEmpty then .error s.error else .ok result
+
+end Vnpm.Workspaces

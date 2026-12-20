@@ -48,7 +48,7 @@ def Patterns.order (p : Patterns) (paths : List String) : List String :=
 structure Member where
   name : String
   path : String
-  deriving Repr, BEq
+  deriving Repr, DecidableEq
 
 def folderName (path : String) : String :=
   let words := (Path.components path).reverse

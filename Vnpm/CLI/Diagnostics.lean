@@ -129,9 +129,7 @@ def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
   return none
 
 def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
-  let explicit := !(cfg.values "workspace").isEmpty
-  let implicitWs := (cfg.read .defaults "workspace").any (· != .emptyList)
-  if (cfg.flag "workspaces" || explicit) && !(implicitWs && ignoreImplicit) then
+  if Workspaces.requested cfg ignoreImplicit then
     if cfg.isGlobal then return some (commandError cfg "" "Workspaces not supported for global packages")
     if !supported then
       return some (commandError cfg "ENOWORKSPACES" "This command does not support workspaces.")

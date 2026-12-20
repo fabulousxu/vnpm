@@ -12,7 +12,7 @@ from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_data import check_json, check_suggest
 from check_help import check_search, check_manual
-from check_workspaces import discovery_cases
+from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -69,6 +69,7 @@ def main():
         check_argv(npm, env, BIN / "argvProbe")
         check_json(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
+        check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):

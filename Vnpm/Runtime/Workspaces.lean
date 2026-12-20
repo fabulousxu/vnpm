@@ -1,3 +1,4 @@
+import Vnpm.Config.WorkspaceSelection
 import Vnpm.Runtime.Manifest
 import Vnpm.Config.Workspaces
 
@@ -27,6 +28,7 @@ inductive WorkspaceError where
   | duplicate (message : String)
   | invalidManifest (path message : String)
   | io (message : String)
+  | noneFound (message : String)
   deriving Repr, BEq
 
 /-- Enumerate all selected manifests, not just the one containing the cwd.
@@ -60,9 +62,16 @@ def workspaceParent (cfg : Layers) (localDir : String) (files : List Marker) :
     | .error (.invalidManifest ..) =>
       -- An invalid child manifest triggers a second upstream error before config is available.
       return .error "call config.load() before reading values"
-    | .error (.config msg) | .error (.duplicate msg) | .error (.io msg) => return .error msg
+    | .error (.config msg) | .error (.duplicate msg) | .error (.io msg)
+    | .error (.noneFound msg) => return .error msg
     | .ok members =>
       if let some root := promote localDir marker.path members then return .ok (some root)
   return .ok none
+
+def selectMembers (request : Selection) (pkg : Json) :
+    IO (Except WorkspaceError (List Member)) := do
+  match ← workspaceMap request.root pkg with
+  | .error err => return .error err
+  | .ok all => return (request.select (pkg.text "name") all).mapError .noneFound
 
 end Vnpm.Runtime

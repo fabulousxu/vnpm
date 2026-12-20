@@ -28,6 +28,14 @@ def run : IO Unit := do
   unless explicitConfig.values "workspace" == [.text "../b"] &&
       explicitConfig.read .defaults "workspace" == some (.text "/proj/a") do
     throw <| IO.userError "explicit selection should not erase implicit workspace"
+  -- test/lib/utils/get-workspaces.js "filter by package directory", "include workspace root".
+  let request := selection explicitConfig "/proj" "/proj/a"
+  unless request.matching members == [⟨"bar", "/proj/b"⟩] do throw (IO.userError "relative path")
+  let ordered := { request with filters := ["bar", "foo", "bar", "missing"], includeRoot := true }
+  unless (ordered.select "root" members).toOption == some (⟨"root", "/proj"⟩ :: members.reverse) do
+    throw (IO.userError "ordered workspace filters")
+  let miss := { request with filters := ["missing"] }
+  unless (miss.select "root" members).toOption.isNone do throw (IO.userError "missing workspace")
   IO.println "Workspace pattern, discovery, name and override tests passed."
 
 end Tests.Workspaces

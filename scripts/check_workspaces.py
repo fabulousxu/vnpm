@@ -51,3 +51,69 @@ def discovery_cases():
     comp = candidate(["npm", "run", "one"])
     cases.append(Case(comp.args, one, files=base, env=comp.env))
     return cases
+
+
+def check_selection(npm, env, binary):
+    # test/lib/utils/get-workspaces.js, including the six named package directories,
+    # parent path variants, inclusion of the root and the two empty-result errors.
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from check_data import check_values
+
+    with TemporaryDirectory(dir=npm.parent) as temp:
+        base = Path(temp)
+
+        def package(path, name, **fields):
+            path.mkdir(parents=True, exist_ok=True)
+            content = dict(name=name, version="1.0.0", **fields)
+            (path / "package.json").write_text(json.dumps(content))
+
+        root = base / "root"
+        package(root, "x", workspaces=["packages/*", "nested/lib/*"])
+        for letter in ["a", "b", "c", "d", "e", "noscripts"]:
+            package(root / "packages" / letter, letter)
+        package(root / "nested/lib/pkg", "@example/child")
+        package(base / "empty", "empty")
+        package(base / "invalid", "bad", workspaces=True)
+        package(base / "duplicate", "dup", workspaces=["*"])
+        for letter in ["d1", "d2"]:
+            package(base / "duplicate" / letter, "same")
+        cases = []
+
+        def add(path, cwd, filters):
+            for include in (True, False):
+                cases.append(json.dumps(dict(root=str(path), cwd=str(cwd), filters=filters, include=include)))
+
+        for filters in [[], ["a", "b"], ["b", "a"], ["a", "b", "a"], ["packages/c"],
+                        ["./packages/c"], [str(root / "packages/c")], ["packages"],
+                        ["./packages/"], [str(root / "packages")], ["missing"], ["missing", "another"],
+                        ["missing", "d"], ["@example/child"], ["nested/lib"], ["nested/*"],
+                        ["packages/*"], ["./packages/**"], ["*"], ["packages", "c", "noscripts"],
+                        ["packages/a", "b", "packages"], ["./packages/a/"], ["."], ["x"]]:
+            add(root, root, filters)
+        for cwd in [base, root / "packages/a", root / "packages"]:
+            for filters in [["a"], ["packages"], ["../b"], ["."], [".."], ["./a"],
+                            ["../packages"], [str(root / "packages")], ["@example/child"]]:
+                add(root, cwd, filters)
+        for folder in ["empty", "invalid", "duplicate"]:
+            add(base / folder, base / folder, [])
+        check_values(npm, env, binary, "workspaces", cases, r"""
+          const getWorkspaces = require('./lib/utils/get-workspaces.js')
+          const {relative} = require('node:path')
+          ;(async () => {
+            const results = []
+            for (const input of inputs) {
+              const {root, cwd, include, filters} = JSON.parse(input)
+              process.chdir(cwd)
+              const relativeFrom = relative(root, cwd).startsWith('..') ? root : cwd
+              try {
+                results.push([...(await getWorkspaces(filters, {
+                  path: root, includeWorkspaceRoot: include, relativeFrom,
+                }))])
+              } catch (err) {
+                results.push([err.code || '', err.message])
+              }
+            }
+            console.log(JSON.stringify(results))
+          })()
+        """)
