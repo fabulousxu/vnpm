@@ -32,7 +32,7 @@ structure ProjectTree where
   selected : List String
 
 def projectTree (loaded : Loaded) (command : String) (forcePeers := false)
-    (forceScan := false) : IO (Except Result ProjectTree) := do
+    (forceScan := false) (allowVirtual := true) : IO (Except Result ProjectTree) := do
   let cfg := loaded.config
   let opts := graphOptions loaded
   let opts := if forcePeers then {opts with legacyPeerDeps := false} else opts
@@ -40,7 +40,7 @@ def projectTree (loaded : Loaded) (command : String) (forcePeers := false)
     | .error err => return .error err
     | .ok values => pure values
   let lockOptions : Lockfile.Options := {requested := (cfg.string "lockfile-version").toNat?}
-  let input ← if cfg.flag "package-lock-only" then loadVirtual opts lockOptions
+  let input ← if allowVirtual && cfg.flag "package-lock-only" then loadVirtual opts lockOptions
     else loadActual opts lockOptions forceScan
   match input with
   | .error e => return .error (graphError cfg command opts.root e)

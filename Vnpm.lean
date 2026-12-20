@@ -53,3 +53,4 @@ import Vnpm.Proofs.Actual
 import Vnpm.Proofs.Cached
 import Vnpm.Proofs.Ancestors
 import Vnpm.Proofs.Listing
+import Vnpm.Proofs.Funding

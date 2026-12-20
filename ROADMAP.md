@@ -119,7 +119,8 @@
 - [x] P4 隐藏锁快速路径与强制扫描。
 - [x] P4 中间祖先目录补查。
 - [x] P4 `ls`、`ll` 列表与过滤。
-- [ ] P4 `explain`、`query`、`fund`、`sbom`。
+- [x] P4 `fund` 本地信息与打开网址。
+- [ ] P4 `explain`、`query`、`sbom`。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -403,3 +404,8 @@
 ### P2 浏览器选项回归
 
 - `fund` 联调发现固定版本的 nopt 会把 `--no-browser --offline` 中的后一个词当成 browser 的操作数，再按布尔值转换。修复[命令行配置转换](Vnpm/Config/Validation.lean)，增加 14 组配置读取对照及[非命令行来源和显式布尔值保持定理](Vnpm/Proofs/Validation.lean)。涉及打开地址的测试使用隔离 PATH 和替身，不能仅靠参数顺序隔离外部进程。
+
+### P4 资助信息
+
+- [fund](Vnpm/Commands/Fund.lean) 从[实际依赖图](Vnpm/Graph/Funding.lean) 汇总资助方，按包名及版本去重，将无资助中间层的后代提升，文本合并相同网址。支持目录、最高已安装版本、工作区、`--which` 和 URL 输出。加入[来源策略](Vnpm/Registry/SourcePolicy.lean)，[证明](Vnpm/Proofs/Funding.lean)涉及去重、局部计数更新、选中项属于候选且满足协议检查，以及非根来源的许可条件。
+- [342 组来源与 121 个 CLI 对照](scripts/check_fund.py) 包括无效数组、共享包、链接、受控浏览器参数和失败。浏览器只传递一个编码后参数，未支持任意 shell 命令字符串。URL 依赖现有解析子集，未证明完整 WHATWG 兼容。注册表回退、归档读取和缓存等待 P5，当前无本地来源时返回无资助信息或策略错误。

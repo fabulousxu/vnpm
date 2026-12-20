@@ -1,3 +1,4 @@
+import Tests.Funding
 import Tests.Listing
 import Tests.Graph
 import Tests.Lockfile
@@ -99,6 +100,7 @@ def main : IO Unit := do
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run
+  Tests.Funding.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

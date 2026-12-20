@@ -1,3 +1,4 @@
+import Vnpm.Graph.Funding
 import Tests.TreeProbe
 import Tests.GraphProbe
 import Tests.LockProbe
@@ -83,6 +84,9 @@ def main (args : List String) : IO Unit := do
       return Lean.toJson [(Vnpm.Package.Normalize.common d true).render,
         (Vnpm.Package.Normalize.withBins d).render]
     | ["packageName"] => pure Tests.SpecProbe.name
+    | ["funding"] => pure fun text => Id.run do
+      let .ok j := Vnpm.Json.parse text | return .null
+      return .arr #[.str (Vnpm.Graph.Funding.normalize j).render, .bool (Vnpm.Graph.Funding.valid j)]
     | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["depValid"] => pure Tests.GraphProbe.valid
     | ["tree"] => pure Tests.TreeProbe.check
