@@ -206,7 +206,8 @@
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
 - [x] P9 注册表写请求、预演、来源限制和重定向。
-- [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
+- [x] P9 deprecate 与 undeprecate、预演和版本范围。
+- [ ] P9 publish、unpublish、stage 与 dist-tag。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1009,3 +1010,8 @@
 - [写入调度](Vnpm/Registry/Submit.lean)为 PUT、POST、DELETE 和 PATCH 单独检查预演、离线、来源与路径前缀。没有许可就不调用底层传输。跟随重定向时仍须位于同一注册表目录并维持凭据及证书作用域。303 和 POST 的 301、302 改用 GET。POST 不自动重试。成功或重定向后只移除当前写入 URL 的响应索引，保留其他键共享的内容。
 - [客户端](Vnpm/Runtime/Submit.lean)延用 P5 的 curl、代理和证书接口。请求头走标准输入，二进制体通过 [Linux memfd](native/payload.c)封存，子进程打开 /proc 中的只读描述符路径，结束后关闭。依赖同一用户进程的 procfs 权限、内核文件封印和 curl 的字节传输，这些均为 I/O 信任边界。未将身份材料写入命令行或项目临时目录。
 - [12 条定理](Vnpm/Proofs/Submit.lean)包含实际 Client.submit 预演与离线不发送、路径限制、POST 重试、缓存失效和跳转授权。[106 组回环序列](scripts/check_submit.py)对照 npm-registry-fetch 的请求、重试次数、重定向、缓存读回、字节（含大于 1 MiB 的二进制体）和响应。另验证 12 个预演、离线和跨作用域阻断结果。测试进程树由 Landlock 限定临时服务端口。
+
+### P9 弃用与撤销
+
+- [命令](Vnpm/Commands/Deprecate.lean)按包作用域读取带 write=true 的完整元数据，使用[选择和变换函数](Vnpm/Registry/Deprecate.lean)分别做宽松范围校验、包含预发行版本的严格匹配。撤销写入空串。遇到无匹配、预演或版本对象错误时不提交修改。写请求和通知共用[注册表命令接口](Vnpm/Runtime/RegistryAPI.lean)。
+- [10 条定理](Vnpm/Proofs/Deprecate.lean)覆盖版本键和顺序、匹配列表、对象仅改 deprecated 字段、空值错误、顶层字段保留和 PUT 的触发条件与请求体。[536 个回环场景](scripts/check_deprecate.py)逐字比对读写、通知、冲突、权限、非交互 OTP、作用域镜像和异常元数据。另验证 6 个离线差异，npm 在空缓存下仍发 GET 并在非预演时 PUT，vnpm 按 P5 离线策略返回 ENOTCACHED，未发请求。

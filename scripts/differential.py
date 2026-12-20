@@ -63,6 +63,7 @@ from check_override_sets import check_override_sets, cli_cases as override_cases
 from check_pack import check_pack
 from check_pack_registry import check_pack_registry
 from check_pack_cycle import check_pack_cycle
+from check_deprecate import check_deprecate
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
@@ -362,6 +363,7 @@ def main():
         check_pack(npm, local_bin, isolated_env)
         check_pack_registry(npm, env, local_bin, isolated_env)
         check_pack_cycle(npm, local_bin, isolated_env)
+        check_deprecate(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")
         check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)
