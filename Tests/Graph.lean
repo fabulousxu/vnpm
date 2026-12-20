@@ -1,3 +1,4 @@
+import Vnpm.Graph.Tree
 import Vnpm.Graph.Validity
 import Vnpm.Graph.Dependency
 
@@ -43,5 +44,21 @@ def run : IO Unit := do
       (localDep.validate install {linked with workspace := true}).valid do
     throw (IO.userError "installLinks and workspace exceptions")
   IO.println "Dependency alternatives, invalid targets and peer placement passed."
+
+  -- workspaces/arborist/test/node.js and link.js: resolve at the nearest parent.
+  let child := "node_modules/a"
+  let sub := "node_modules/a/node_modules/b"
+  let make := Node.create "/p"
+  let deps := Json.obj [("dependencies", .obj [("b", .str "1"), ("a", .str "*"), ("m", .str "*")])]
+  let records := [make "" deps, make child deps, make "node_modules/b" (.obj [("version", .str "1.1.0")]),
+      make sub (.obj [("version", .str "2.1.0")])]
+  let .ok tree := Tree.build {root := "/p", home := "/home"} records |
+    throw (IO.userError "tree construction")
+  let edges := tree.edgesOut child
+  unless edges.map (·.dest) == [some sub, some child, none] &&
+      edges.map (·.problem) == [some .invalid, none, some .missing] &&
+      (tree.edgesIn child).map (·.src) == ["", child] do
+    throw (IO.userError "invalid nearer version, loop or missing edge")
+  IO.println "Graph parent search, cycles, missing edges and reverse links passed."
 
 end Tests.Graph

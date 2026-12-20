@@ -43,3 +43,4 @@ import Vnpm.Proofs.Hidden
 import Vnpm.Proofs.LockSave
 import Vnpm.Proofs.Dependency
 import Vnpm.Proofs.Validity
+import Vnpm.Proofs.Tree

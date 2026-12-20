@@ -1,0 +1,187 @@
+import Vnpm.Graph.Validity
+import Vnpm.Graph.Location
+import Vnpm.Config.Workspaces
+import Vnpm.Lockfile.Load
+import Std.Data.HashMap
+
+namespace Vnpm.Graph
+
+open Config
+
+abbrev Map (α : Type) := Std.HashMap String α
+abbrev Error := Lockfile.Error
+
+structure Options where
+  root : String
+  home : String
+  installLinks : Bool := false
+  legacyPeerDeps : Bool := false
+  global : Bool := false
+  workspaces : List (String × String) := []
+  deriving Repr
+
+structure Node where
+  location : String
+  name : String
+  path : String
+  realpath : String
+  pkg : Json
+  link : Option String := none
+  resolved : String := ""
+  integrity : String := ""
+  inStore : Bool := false
+  error : Option Error := none
+  parent : Option String := none
+  fsParent : Option String := none
+  globalTop : Bool := false
+  search : List String := []
+  workspace : Bool := false
+  deps : List Dependency := []
+  deriving Repr
+
+namespace Node
+
+def isRoot (n : Node) := n.location.isEmpty
+def isLink (n : Node) := n.link.isSome
+def target (n : Node) := n.link.getD n.location
+def isTop (n : Node) := n.parent.isNone || n.globalTop
+def resolveParent (n : Node) := n.parent <|> n.fsParent
+def version (n : Node) := n.pkg.text "version"
+def packageName (n : Node) := n.pkg.text "name"
+
+def pkgid (n : Node) : String :=
+  let display := if n.isRoot && !n.packageName.isEmpty then n.packageName else n.name
+  let alias := if !n.isRoot && !n.packageName.isEmpty && n.name != n.packageName then
+      "npm:" ++ n.packageName ++ "@"
+    else ""
+  display ++ "@" ++ alias ++ n.version
+
+def candidate (n : Node) : Candidate :=
+  { name := n.name, version := n.version, realpath := n.realpath, resolved := n.resolved
+    isLink := n.isLink, workspace := n.workspace, saved := ((n.pkg.get "_requested").get "saveSpec").string? }
+
+def origin (n : Node) (opts : Options) (lock : Map Json) : Origin :=
+  { ctx := ⟨n.realpath, opts.home⟩, installLinks := opts.installLinks, resolved := n.resolved
+    locked := lock[n.location]?.getD .null }
+
+def create (root location : String) (pkg : Json) (target : Option String := none) : Node :=
+  let path := Path.absolute root location
+  let realpath := target.map (Path.absolute root) |>.getD path
+  let resolved := if target.isSome then "file:" ++ Path.relative (Path.parent path) realpath else ""
+  { location, name := Workspaces.folderName path, path, realpath, pkg, link := target, resolved }
+
+/-- An ancestor can enclose a package without installing it directly.
+    Only a direct node_modules slot produces a parent/child relation. -/
+def place (n : Node) (opts : Options) (nodes : Map Node) : Node :=
+  let ancestors := if n.isRoot then [] else
+    (Path.ancestors n.path).tail.filterMap fun path => do
+      let loc := Path.relative opts.root path
+      let ancestor ← nodes[loc]?
+      guard (!ancestor.isLink)
+      return loc
+  let nearest := ancestors.head?
+  let parent := nearest.filter (fun loc => Location.dependency loc n.name == n.location)
+  { n with parent, fsParent := if parent.isSome then none else nearest
+           globalTop := opts.global && parent == some "", search := n.location :: ancestors }
+
+def declare (n : Node) (opts : Options) : Except Error Node := do
+  if n.isLink then return { n with deps := [] }
+  let scope : Scope := {
+    top := n.isTop, globalTop := n.globalTop, inStore := n.inStore
+    legacyPeerDeps := opts.legacyPeerDeps, workspaces := if n.isRoot then opts.workspaces else [] }
+  match Dependency.collect n.pkg scope with
+  | .error msg => throw ⟨"", msg⟩
+  | .ok deps => return { n with deps }
+
+end Node
+
+structure Edge extends Dependency where
+  src : String
+  dest : Option String
+  problem : Option Problem
+  errors : List (String × Package.Spec.Error) := []
+  deriving Repr, BEq
+
+structure Index where
+  opts : Options
+  order : List String
+  nodes : Map Node
+  slots : Std.HashMap (String × String) String
+  lock : Map Json := {}
+
+namespace Index
+
+def build (opts : Options) (records : List Node) (locked : Json := .null) : Except Error Index := do
+  let raw := Std.HashMap.ofList (records.map fun n => (n.location, n))
+  let mut nodes : Map Node := {}
+  let mut slots := ∅
+  for record in records do
+    let n ← (record.place opts raw).declare opts
+    nodes := nodes.insert n.location n
+    if let some parent := n.parent then
+      slots := Std.HashMap.insert slots (parent, n.name.toLower) n.location
+  let mut members : Std.HashSet String := {}
+  for (name, _) in opts.workspaces do
+    if let some slot := slots[("", name.toLower)]? then
+      if let some child := nodes[slot]? then
+        if name.toLower == child.packageName.toLower then
+          members := (members.insert slot).insert child.target
+  nodes := nodes.map fun loc n => { n with workspace := !n.isRoot && members.contains loc }
+  return { opts, nodes, slots, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
+
+def candidates (idx : Index) (src : Node) (d : Dependency) :=
+  src.search.filterMap fun parent => idx.slots[(parent, d.key)]?
+
+def resolve (idx : Index) (src : Node) (d : Dependency) : Option (String × Node) :=
+  Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src d)
+
+def bind (idx : Index) (src : Node) (d : Dependency) : Edge :=
+  match idx.resolve src d with
+  | none => { d with src := src.location, dest := none, problem := d.problem src.isTop false none }
+  | some (loc, child) =>
+    let v := d.validate (src.origin idx.opts idx.lock) child.candidate
+    let localChild := child.parent == some src.location
+    { d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some v)
+             errors := v.errors }
+
+end Index
+
+structure Flags where
+  extraneous : Bool := false
+  dev : Bool := false
+  optional : Bool := false
+  devOptional : Bool := false
+  peer : Bool := false
+  deriving DecidableEq, Repr, Inhabited
+
+structure Tree extends Index where
+  outgoing : Map (List Edge)
+  incoming : Map (List Edge)
+  flags : Map Flags := {}
+
+namespace Tree
+
+def reverseEdges (idx : Index) (outgoing : Map (List Edge)) : Map (List Edge) := Id.run do
+  let mut incoming : Map (List Edge) := {}
+  for loc in idx.order do
+    for edge in outgoing[loc]?.getD [] do
+      if let some dest := edge.dest then
+        incoming := incoming.alter dest (fun xs => some (edge :: xs.getD []))
+  return incoming.map fun _ edges => edges.reverse
+
+def connect (idx : Index) : Tree :=
+  let outgoing := idx.nodes.map fun _ n => n.deps.map (idx.bind n)
+  { idx with outgoing, incoming := reverseEdges idx outgoing }
+
+def build (opts : Options) (records : List Node) (locked : Json := .null) : Except Error Tree :=
+  connect <$> Index.build opts records locked
+
+def node? (t : Tree) (loc : String) := t.nodes[loc]?
+def edgesOut (t : Tree) (loc : String) := t.outgoing[loc]?.getD []
+def edgesIn (t : Tree) (loc : String) := t.incoming[loc]?.getD []
+def flagsAt (t : Tree) (loc : String) := t.flags[loc]?.getD {}
+def all (t : Tree) := t.order.filterMap t.node?
+
+end Tree
+
+end Vnpm.Graph

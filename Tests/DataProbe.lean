@@ -1,3 +1,4 @@
+import Tests.TreeProbe
 import Tests.GraphProbe
 import Tests.LockProbe
 import Tests.CreateProbe
@@ -78,6 +79,7 @@ def main (args : List String) : IO Unit := do
     | ["packageName"] => pure Tests.SpecProbe.name
     | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["depValid"] => pure Tests.GraphProbe.valid
+    | ["tree"] => pure Tests.TreeProbe.check
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

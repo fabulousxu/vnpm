@@ -87,3 +87,70 @@ def check_validity(npm, env, binary):
           return [result, req.errors.map(e => [e.requested,e.code || '',e.message])]
         })))
     """)
+
+
+RENDER = """
+    const render = (root, flags = false) => [...root.inventory.values()].map(n => [
+      n.location, n.name, n.packageName || '', n.version, n.pkgid, n.parent?.location,
+      n.fsParent?.location, n.target.location, n.resolved || '', n.integrity || '', !!n.isWorkspace,
+      [...n.edgesOut.values()].map(e =>
+        [e.name, e.type, e.spec, e.accept, e.to?.location, e.error]),
+      [...n.edgesIn].map(e => e.from.location + '|' + e.name).sort(),
+      flags ? [n.extraneous, n.dev, n.optional, n.devOptional, n.peer] : [],
+    ])
+"""
+
+
+def layouts():
+    for nested, shared, back, req, legacy in product(
+            [None, "0.9.0", "1.2.0"], [None, "1.1.0", "2.2.0"], [False, True],
+            ["dependencies", "peerDependencies", "optionalDependencies", "devDependencies"],
+            [False, True]):
+        nodes = {"": {"name": "app", "dependencies": {"a": "*", "@s/c": "*", "a2": "npm:a@^1"}},
+                 "node_modules/a": {"name": "a", "version": "1.2.0", req: {"b": "^1"}},
+                 "node_modules/@s/c": {"name": "@s/c", "version": "1.0.0", req: {"b": "^2"}},
+                 "node_modules/a2": {"name": "a", "version": "1.0.1", "integrity": "sha512-abc",
+                                     "resolved": "https://example.org/a-1.0.1.tgz"}}
+        for loc, version in [("node_modules/b", shared), ("node_modules/a/node_modules/b", nested)]:
+            if version:
+                nodes[loc] = dict(name="b", version=version, dependencies={"a": "*"} if back else {})
+        yield dict(nodes=nodes, legacy=legacy)
+    for base, workspace, link, install, version in product(
+            ["packages/x", "../external", "other/x"], [False, True], [False, True],
+            [False, True], ["0.9.0", "1.2.3"]):
+        nodes = {"": {"name": "app", "dependencies": {"a": "*", "x": "file:" + base}},
+                 "node_modules/a": {"name": "a", "version": "1.1.0", "dependencies": {"x": "^1"}},
+                 base: {"name": "x", "version": version, "devDependencies": {"a": "*", "x": "*"}}}
+        ws = {"x": "/p/" + base} if workspace else {}
+        yield dict(nodes=nodes, ws=ws, links={"node_modules/x": base} if link else {}, install=install)
+    for name, spec, dep, local in product(["a", "A"], ["1", "2", "bad tag", "*"],
+                                           ["peerDependencies", "dependencies"], [True, False]):
+        nodes = {"": {"dependencies": {"p": "1", name: spec}},
+                 "node_modules/p": {"version": "1.0.0", dep: {name: spec},
+                                    "peerDependenciesMeta": {name: {"optional": True}}},
+                 "node_modules/a": {"version": "1.1.0"}}
+        if local:
+            nodes["node_modules/p/node_modules/a"] = {"version": "2.0.0"}
+        yield dict(nodes=nodes)
+
+
+def check_tree(npm, env, binary):
+    inputs = list(map(json.dumps, layouts()))
+    check_values(npm, env, binary, "tree", inputs, RENDER + """
+        const {Node, Link} = require('@npmcli/arborist')
+        console.log(JSON.stringify(inputs.map(text => {
+          const {nodes,ws,links,legacy,install} = JSON.parse(text)
+          const opts = {legacyPeerDeps:legacy, installLinks:install}
+          const root = new Node({...opts, path:'/p',pkg:nodes['']})
+          if (ws) root.workspaces = new Map(Object.entries(ws))
+          for (const [loc,pkg] of Object.entries(nodes)) {
+            if (loc) new Node({...opts, root,path:'/p/'+loc,pkg,
+              integrity:pkg.integrity, resolved:pkg.resolved})
+          }
+          for (const [loc,dest] of Object.entries(links || {})) {
+            const target = root.inventory.get(dest)
+            new Link({...opts,path:'/p/'+loc, target, pkg:target.package})
+          }
+          return render(root)
+        })))
+    """)

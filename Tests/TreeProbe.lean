@@ -1,0 +1,43 @@
+import Vnpm.Graph.Tree
+import Tests.GraphProbe
+
+namespace Tests.TreeProbe
+
+open Vnpm Vnpm.Graph
+
+def error (e : Graph.Error) : Lean.Json := Lean.toJson [e.code, e.message]
+
+def render (tree : Tree) (withFlags := false) : Lean.Json :=
+  Lean.toJson <| tree.all.map fun n =>
+    let outgoing := (tree.edgesOut n.location).map fun e =>
+      Lean.Json.arr #[.str e.name, .str e.kind.label, .str e.spec, Lean.toJson e.accept,
+        Lean.toJson e.dest, Lean.toJson (e.problem.map Problem.label)]
+    let incoming := (tree.edgesIn n.location).map fun e => e.src ++ "|" ++ e.name
+    let f := tree.flagsAt n.location
+    let flags := if withFlags then [f.extraneous, f.dev, f.optional, f.devOptional, f.peer] else []
+    Lean.Json.arr #[.str n.location, .str n.name, .str n.packageName, .str n.version, .str n.pkgid,
+      Lean.toJson n.parent, Lean.toJson n.fsParent, .str n.target, .str n.resolved, .str n.integrity,
+      .bool n.workspace, Lean.toJson outgoing, Lean.toJson (incoming.mergeSort (· ≤ ·)), Lean.toJson flags]
+
+def assemble (d : Json) : Except Graph.Error Tree := do
+  let opts : Graph.Options := {
+    root := "/p", home := "/home", legacyPeerDeps := GraphProbe.flag d "legacy"
+    installLinks := GraphProbe.flag d "install"
+    workspaces := (d.get "ws").fields.map fun (name, path) => (name, path.string?.getD "") }
+  let mut nodes := #[]
+  for (loc, pkg) in (d.get "nodes").fields do
+    let n := Node.create opts.root loc (Package.Normalize.common pkg true)
+    nodes := nodes.push { n with resolved := pkg.text "resolved", integrity := pkg.text "integrity" }
+  for (loc, target) in (d.get "links").fields do
+    let some dst := target.string? | throw ⟨"", "invalid test link"⟩
+    let pkg := (d.get "nodes").get dst
+    nodes := nodes.push (Node.create opts.root loc (Package.Normalize.common pkg true) (some dst))
+  Tree.build opts nodes.toList
+
+def check (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  match assemble d with
+  | .error e => return error e
+  | .ok tree => return render tree
+
+end Tests.TreeProbe
