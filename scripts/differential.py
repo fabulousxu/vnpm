@@ -82,6 +82,7 @@ from check_mfa import check_mfa
 from check_login import check_login
 from check_web_mfa import check_web_mfa
 from check_token import check_token, token_data
+from check_profile import check_profile
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
@@ -412,6 +413,7 @@ def main():
         check_login(npm, local_bin, isolated_env)
         check_web_mfa(npm, local_bin, isolated_env)
         check_token(npm, local_bin, isolated_env)
+        check_profile(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

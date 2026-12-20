@@ -18,6 +18,7 @@ def askUser (cfg : Layers) (username : String) : Run String := do
   throw (commandError cfg "" "Username required")
 
 def password (cfg : Layers) (message := "npm password: ") (prior := "") : Run String := do
+  let message := message.trimAscii.toString ++ " "
   let hint := if prior.isEmpty then "" else "(<default hidden>) "
   repeat
     let answer ← prompt cfg (message ++ hint) true
