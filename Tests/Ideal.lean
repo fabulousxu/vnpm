@@ -1,0 +1,120 @@
+import Vnpm.Resolver.Ideal
+import Vnpm.Registry.Manifest
+import Tests.TreeProbe
+
+namespace Tests.Ideal
+
+open Vnpm Vnpm.Graph Vnpm.Resolver
+
+def settings (d : Json) : Settings :=
+  let opts := d.get "options"
+  let flag := GraphProbe.flag opts
+  let placement : Place.Options := {
+    force := flag "force", strict := flag "strictPeerDeps", legacy := flag "legacyPeerDeps",
+    strategy := match opts.text "installStrategy" with
+      | "shallow" => .shallow
+      | "nested" => .nested
+      | _ => .hoisted }
+  { placement, preferDedupe := flag "preferDedupe", follow := flag "follow"
+    save := opts.get "save" != .bool false, prune := opts.get "prune" != .bool false
+    omitted := (opts.get "omit").items.filterMap Json.string?, engineStrict := flag "engineStrict"
+    host := ⟨"linux", "x64", "glibc"⟩, node := "v24.3.0", npm := "12.2.3"
+    target := ⟨opts.text "os" "linux", opts.text "cpu" "x64", opts.text "libc" "glibc"⟩ }
+
+def initial (d : Json) : Except Graph.Error Tree := do
+  let options := d.get "options"
+  let cfg := Json.obj [("nodes", (d.get "nodes").set "" (d.get "pkg")),
+    ("legacy", options.get "legacyPeerDeps"), ("install", options.get "installLinks"),
+    ("ws", d.get "ws"), ("links", d.get "links")]
+  TreeProbe.assemble cfg (d.text "root")
+
+def fetch (d : Json) (s : Settings) (q : Candidate.Request) : Id (Except Graph.Error Json) := Id.run do
+  let some (target, _) := q.spec.registryTarget? | do
+    let some path := q.spec.fetch? | return .error ⟨"", "not a file"⟩
+    let loc := Config.Path.relative (d.text "root") path
+    let doc := ((d.get "nodes").get loc (.obj []))
+    return .ok (if q.link then doc else doc.set "_resolved" (.str ("file:" ++ path)))
+  let name := target.name.getD ""
+  let some doc := (d.get "registry").get? name | return .error ⟨"E404", "missing " ++ name⟩
+  let opts : Registry.Pick.Options := {node := s.node, npm := s.npm}
+  return (Registry.Manifest.select target doc opts).mapError fun e => ⟨e.code, e.message⟩
+
+def render (r : Resolver.Ideal.Result) : Lean.Json :=
+  let t := r.tree
+  Lean.Json.mkObj <| t.all.map fun n =>
+    let f := t.flagsAt n.location
+    let edges := (t.edgesOut n.location).map fun e =>
+      Lean.Json.arr #[.str e.kind.label, .str e.name, .str e.spec, .str e.rawSpec, Lean.toJson e.dest,
+        Lean.toJson (e.problem.map Problem.label), .bool (r.checked.scope.conflicts.contains (idOf e))]
+    let flags := [f.extraneous,f.dev,f.optional,f.devOptional,f.peer,n.workspace,n.overridden]
+    (n.location, Lean.Json.arr #[.str n.name, .str n.packageName, .str n.version, Lean.toJson n.link,
+      .str n.resolved, .str n.integrity, Lean.toJson (n.error.toList.map (·.code)),
+      .bool (r.inert.contains n.location), Lean.toJson flags, Lean.toJson edges])
+
+def peerWarnings (warnings : List Place.Conflict) :=
+  warnings.map fun c => ["ERESOLVE", c.edge.name, c.edge.spec]
+
+def failed (problem : Resolver.Ideal.Rejection) : Lean.Json :=
+  let e := problem.error
+  let error := e.reason
+  let edge := match e with
+    | .peer c => some c.edge
+    | .placement c => some c.edge
+    | _ => none
+  let pkg := match e with
+    | .package f => if ["EBADENGINE","EBADPLATFORM"].contains error.code then
+      f.node.map (fun (n : Node) => n.pkg.text "_id") else none
+    | _ => none
+  let warnings := match e with
+    | .package f => f.warnings.map (fun (n : Node) => ["EBADENGINE", n.pkg.text "_id"])
+    | _ => []
+  let detail := edge.map fun d => [d.kind.label, d.name, d.spec]
+  Lean.Json.arr #[.arr #[.str error.code, .str error.message, Lean.toJson detail, Lean.toJson pkg],
+    Lean.toJson (peerWarnings problem.warnings ++ warnings), .null]
+
+def check (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  let s := settings d
+  let .ok t := initial d | return .null
+  match (Resolver.Ideal.run t s (fetch d s) ⟨400, 64⟩).run with
+  | .error e => return failed e
+  | .ok result =>
+    let peers := peerWarnings result.warnings
+    let engines := result.engineWarnings.map fun n => ["EBADENGINE", n.pkg.text "_id"]
+    return Lean.Json.arr #[.null, Lean.toJson (peers ++ engines), render result]
+
+end Tests.Ideal
+
+namespace Tests.Ideal
+
+open Vnpm Vnpm.Graph Vnpm.Resolver
+
+def run : IO Unit := do
+  let base := Json.obj [("root", .str "/project")]
+  let pkg := Json.obj [("name", .str "app"), ("dependencies", .obj [("a", .str "1")])]
+  let d := base.set "pkg" pkg
+  let .ok tree := initial d | throw (IO.userError "ideal root")
+  let s := settings d
+  let fetcher : Candidate.Fetch Id := fun q => Id.run do
+    let some name := q.spec.request.name | return .error ⟨"", "missing package name"⟩
+    let doc := Json.obj [("name", .str name), ("version", .str "1.0.0")]
+    let other := if name == "a" then "b" else "a"
+    return .ok (doc.set "peerDependencies" (.obj [(other, .str "1")]))
+  let .ok placed := (Resolver.Ideal.run tree s fetcher).run |
+    throw (IO.userError "peer cycle did not converge")
+  unless placed.tree.nodes.size == 3 && placed.checked.exceptions.isEmpty &&
+      placed.tree.all.all (fun n => (placed.tree.edgesOut n.location).all (·.problem.isNone)) do
+    throw (IO.userError "expected two reachable installed peers")
+  for limit in [Resolver.Ideal.Limits.mk 0 32, ⟨50, 1⟩] do
+    let .error e := (Resolver.Ideal.run tree s fetcher limit).run |
+      throw (IO.userError "unexpected success at resolution limit")
+    unless e.error.reason.code == "ERESOLVELIMIT" do throw (IO.userError "limit diagnosis")
+  let .error failed := (Resolver.Ideal.run tree s (fetch d s)).run |
+    throw (IO.userError "accepted missing required manifest")
+  unless failed.error.reason.code == "E404" do throw (IO.userError "manifest error lost")
+  let .ok again := (Resolver.Ideal.run placed.tree {s with loaded := true} (fetch d s)).run |
+    throw (IO.userError "reloading solved tree required unnecessary manifest")
+  unless !again.changed && render again == render placed do throw (IO.userError "ideal tree not stable")
+  IO.println "Ideal peer cycle, finite limits, required failure and stable reload passed."
+
+end Tests.Ideal

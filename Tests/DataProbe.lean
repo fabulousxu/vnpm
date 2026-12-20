@@ -2,6 +2,7 @@ import Tests.Placement
 import Tests.Place
 import Tests.OverrideSet
 import Tests.Requirements
+import Tests.Ideal
 import Vnpm.CLI.Display
 import Tests.GitSource
 import Tests.Doctor
@@ -165,6 +166,7 @@ def main (args : List String) : IO Unit := do
     | ["overrideSet"] => pure Tests.OverrideSet.check
     | ["overridePaths"] => pure Tests.OverrideSet.paths
     | ["optionalSets"] => pure Tests.Requirements.check
+    | ["ideal"] => pure Tests.Ideal.check
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

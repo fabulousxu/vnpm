@@ -2,6 +2,7 @@ import Tests.Placement
 import Tests.Place
 import Tests.OverrideSet
 import Tests.Requirements
+import Tests.Ideal
 import Tests.GitSource
 import Tests.Bundles
 import Tests.Doctor
@@ -141,6 +142,7 @@ def main : IO Unit := do
   Tests.Place.run
   Tests.OverrideSet.run
   Tests.Requirements.run
+  Tests.Ideal.run
   Tests.GitSource.run
   Tests.DiffFiles.run
   Tests.Packlist.run

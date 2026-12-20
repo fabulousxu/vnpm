@@ -1,0 +1,167 @@
+import Vnpm.Resolver.Verify
+import Vnpm.Resolver.Peers
+
+namespace Vnpm.Resolver.Ideal
+
+open Graph
+
+inductive Error where
+  | graph (reason : Graph.Error)
+  | peer (detail : Candidate.Conflict)
+  | placement (detail : Place.Conflict)
+  | package (failure : Failure)
+  | invalid (request : Verify.Request)
+  deriving Repr
+
+def Error.reason : Error → Graph.Error
+  | .graph e => e
+  | .peer _ => ⟨"ERESOLVE", "unable to resolve dependency tree"⟩
+  | .placement _ => ⟨"ERESOLVE", "could not resolve"⟩
+  | .package f => f.error
+  | .invalid r => ⟨"EINVALIDTREE", "Unresolved dependency " ++ r.dependency.name ++ " from " ++ r.owner.location⟩
+
+structure Work where
+  tree : Tree
+  pending : List String := []
+  seen : Locations := {}
+  links : List String := []
+  conflicts : List EdgeId := []
+  warnings : List Place.Conflict := []
+  failures : List String := []
+  changed : Bool := false
+  groups : Map Candidate.Group := {}
+
+/-- Diagnostics accumulated before an error must reach the caller even
+    though no verified tree was produced. -/
+structure Rejection where
+  error : Error
+  warnings : List Place.Conflict := []
+
+def Work.reject (w : Work) (error : Error) : Rejection := ⟨error, w.warnings⟩
+
+structure Result where
+  checked : Verify.Checked
+  warnings : List Place.Conflict
+  engineWarnings : List Node
+  changed : Bool
+
+def Result.tree (r : Result) := r.checked.scope.tree
+def Result.inert (r : Result) := r.checked.scope.inert
+
+def Work.enqueue (w : Work) (loc : String) (force := false) : Work :=
+  let seen := if force then w.seen.erase loc else w.seen
+  let pending := if seen.contains loc || w.pending.contains loc then w.pending else loc :: w.pending
+  {w with pending, seen}
+
+def Work.resolveLinks (w : Work) (follow : Bool) : Work := Id.run do
+  let mut next := {w with links := []}
+  for loc in w.links do
+    let some link := w.tree.node? loc | continue
+    let some target := link.link.bind w.tree.node? | continue
+    if follow || target.search.contains "" then
+      next := next.enqueue target.location
+  return next
+
+def Work.next? (w : Work) (follow : Bool) : Option (Node × Work) := do
+  let usable := fun (work : Work) => (work.pending.filter (!work.seen.contains ·)).filterMap work.tree.node?
+  let first := usable w
+  let w := if first.isEmpty then w.resolveLinks follow else w
+  let nodes := if first.isEmpty then usable w else first
+  let n :: rest := nodes.mergeSort (before w.tree) | none
+  return (n, {w with pending := rest.map (·.location), seen := w.seen.insert n.location})
+
+def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
+  let reached ← Walk.reachable t [""]
+  let mut work : Work := {
+    tree := t, pending := [""], conflicts := settings.placement.conflicts, changed := settings.requested }
+  for n in t.all do
+    if !reached.contains n.location then continue
+    let retry := (t.edgesOut n.location).any fun e =>
+      (!settings.ignoreOptionalPeer e && (e.dest.isNone || e.problem.isSome)) ||
+      settings.requestedEdge e || settings.placement.updateNames.contains e.name ||
+      (e.dest.bind t.node?).any settings.vulnerable
+    if retry then work := work.enqueue n.location
+  return work
+
+def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run do
+  let some n := p.installed? | return w
+  let some live := w.tree.node? n.location | return w
+  let failures := if live.error.isSome then w.failures ++ [n.location] else w.failures
+  let mut w := {w with changed := true, failures}
+  let replace := p.selected.any (·.decision.self == .replace)
+  for e in w.tree.edgesIn n.location do
+    if idOf e == idOf p.edge || e.problem.isNone || w.conflicts.contains (idOf e) then continue
+    w := w.enqueue e.src (replace || s.save || s.requested)
+  w := w.enqueue live.location true
+  for n in p.needEvaluation do w := w.enqueue n.location true
+  return w
+
+def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except Error Work := do
+  let some edge := edge? w.tree task.edge.src task.edge.name | return w
+  let opts := {s.placement with conflicts := w.conflicts, legacy := w.tree.opts.legacyPeerDeps}
+  let policy : Policy := {
+    explicitRequest := s.requestedEdge edge, preferDedupe := s.preferDedupe, vulnerable := s.vulnerable }
+  let ctx : Context := {tree := w.tree, proposed := task.group.tree, entry := edge, policy}
+  let result ← (Place.run ctx task.dep opts).mapError fun
+    | .graph e => Error.graph e
+    | .peer c => Error.placement c
+  let next := {w with tree := result.tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
+  return result.placements.foldl (fun acc p => acc.track s p) next
+
+def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (fetch : Candidate.Fetch m)
+    (w : Work) (n : Node) (peerLimit : Nat) : ExceptT Rejection m Work := do
+  let s := env.settings
+  let env := {env with tree := w.tree}
+  let mut groups := w.groups
+  let mut tasks := []
+  for e in problems w.tree s (.ofList w.failures) w.conflicts n.location do
+    let group := groups[n.location]?
+    let proposed ← (Candidate.propose env fetch n e group peerLimit).run
+    let task ← ExceptT.mk (pure (proposed.mapError fun
+      | .graph e => w.reject (.graph e)
+      | .conflict detail => w.reject (.peer detail)))
+    groups := groups.insert n.location task.group
+    tasks := task :: tasks
+  let mut next := {w with groups}
+  for task in Collate.sortBy tasks.reverse (·.edge.name) do
+    next ← ExceptT.mk (pure ((next.commit s task).mapError next.reject))
+  let links := (next.tree.edgesOut n.location).filterMap fun e => do
+    let child ← e.dest.bind next.tree.node?
+    guard child.isLink
+    return child.location
+  return {next with links := (next.links ++ links).eraseDups}
+
+def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
+  let tree ← Flags.calculate w.tree
+  if !s.prune || !s.loaded || (!w.changed && !s.suspect) then return tree
+  let unused := tree.all.filter fun n => n.parent.isSome && (tree.flagsAt n.location).extraneous
+  if unused.isEmpty then return tree
+  let pruned ← Mutation.remove tree (.ofList (unused.map (·.location)))
+  Flags.calculate pruned
+
+def finish (w : Work) (s : Settings) : Except Error Result := do
+  let tree ← (finishTree w s).mapError Error.graph
+  let report ← (checkPackages tree s w.failures).mapError Error.package
+  let verified ← (Verify.check ⟨tree, s, report.inert, w.conflicts⟩).mapError Error.invalid
+  return ⟨verified, w.warnings, report.engineWarnings, w.changed⟩
+
+structure Limits where
+  steps : Nat := 100000
+  peerDepth : Nat := 256
+
+/-- All successful exits pass through finish, including already-solved
+    lockfiles. Resource exhaustion is distinct from a peer conflict. -/
+def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Candidate.Fetch m)
+    (limits : Limits := {}) : ExceptT Rejection m Result := do
+  let reject := fun e => Rejection.mk (.graph e) []
+  let t ← ExceptT.mk (pure ((Overrides.applyProject tree true).mapError reject))
+  let env ← ExceptT.mk (pure ((Candidate.Environment.create t s).mapError reject))
+  let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
+  for _ in [:limits.steps] do
+    let some (n, w) := work.next? s.follow | break
+    work ← step env fetch w n limits.peerDepth
+  if (work.next? s.follow).isSome then
+    throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))
+  ExceptT.mk (pure ((finish work s).mapError work.reject))
+
+end Vnpm.Resolver.Ideal

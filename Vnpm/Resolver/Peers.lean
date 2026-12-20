@@ -1,0 +1,137 @@
+import Vnpm.Resolver.Candidate
+
+namespace Vnpm.Resolver.Candidate
+
+open Graph
+
+variable {m : Type → Type} [Monad m]
+
+def checked {α : Type} (r : Except Graph.Error α) : ExceptT Error m α :=
+  ExceptT.mk (pure (r.mapError Error.graph))
+
+def need (opt : Option α) (message : String) : ExceptT Error m α :=
+  match opt with
+  | some value => pure value
+  | none => throw (.graph ⟨"", message⟩)
+
+def obtainNode (env : Environment) (fetch : Fetch m) (g : Group) (src : Node) (e : Edge) :
+    ExceptT Error m Node := do
+  let q ← checked (request env g src e)
+  if !q.link then
+    if let some member := workspace? env e then
+      return Node.create g.source.realpath (Location.dependency "" e.name) member.pkg
+        (some (Config.Path.relative g.source.realpath member.realpath))
+  return fetched g e q (← fetch q)
+
+structure Demand where
+  src : Node
+  edge : Edge
+  required : Bool
+  other : Option (Node × Edge) := none
+
+def Group.atName (g : Group) (name : String) : ExceptT Error m Node :=
+  need (child? g.tree "" name) ("lost virtual package " ++ name)
+
+/-- Parent constraints take precedence. A second fetch can refine the
+    peer's version only when it still satisfies the parent. -/
+def choose (env : Environment) (fetch : Fetch m) (g : Group) (d : Demand) :
+    ExceptT Error m Group := do
+  let first ← obtainNode env fetch g d.src d.edge
+  let g' ← checked (g.insert env first d.required)
+  let some (peerNode, peerEdge) := d.other | return g'
+  let current ← need (edge? g'.tree peerNode.location peerEdge.name) "missing secondary peer request"
+  if current.problem.isNone then return g'
+  let second ← obtainNode env fetch g' peerNode peerEdge
+  if selectSecond g' d.edge second then return ← checked (g.insert env second d.required)
+  return g'
+
+def outstanding (g : Group) (node : Node) :=
+  Collate.sortBy ((g.tree.edgesOut node.location).filter fun e =>
+    e.kind.isPeer && (e.problem.isSome || e.dest.isNone)) (·.name)
+
+def sameNode (g : Group) (n : Node) :=
+  (g.tree.node? n.location).any (fun current => current.pkg == n.pkg && current.name == n.name)
+
+def reject (g : Group) (e : Edge) (parent : Option Edge) (current : Node) : Error :=
+  .conflict ⟨e, parent, current, g.source⟩
+
+/-- Build one virtual peer group. If a peer is already present and
+    incompatible, try its own independent group before allowing a replacement.
+    The depth limit is an explicit error, including in force mode. -/
+def expand (env : Environment) (fetch : Fetch m) (group : Group) (d : Demand) :
+    Nat → ExceptT Error m Group
+  | 0 => throw (.graph ⟨"ERESOLVELIMIT", "Peer group exceeded the resolution depth limit"⟩)
+  | fuel + 1 => do
+    let mut g ← choose env fetch group d
+    if env.tree.opts.global && d.src.isRoot then return g
+    let node ← g.atName d.edge.name
+    for decl in outstanding g node do
+      if !sameNode g node then break
+      let e ← need (edge? g.tree node.location decl.name) "missing virtual peer"
+      if e.problem.isNone && e.dest.isSome then continue
+      let parent := edge? g.tree "" e.name
+      let required := candidateRequired (g.required.contains node.location) e.kind
+      let child : Demand := {src := node, edge := e, required}
+      if e.dest.isNone then
+        if let some owner := parent then
+          let root ← need (g.tree.node? "") "missing virtual root"
+          let both : Demand := {src := root, edge := owner, required, other := some (node, e)}
+          g ← expand env fetch g both fuel
+          if !sameNode g node then break
+          let updated ← need (edge? g.tree node.location e.name) "lost peer edge"
+          if updated.problem.isNone then continue
+          let dep ← g.atName e.name
+          if tolerates env g || !g.required.contains dep.location || dep.error.isSome then
+            g := {g with conflicts := idOf updated :: g.conflicts}
+            continue
+          throw (reject g updated parent dep)
+        if optionalAbsent env g e then continue
+        g ← expand env fetch g child fuel
+      else
+        let current ← need (e.dest.bind g.tree.node?) "missing virtual destination"
+        let trial ← expand env fetch (← checked (start env node)) child fuel
+        let replacement ← trial.atName e.name
+        if ← checked (canReplace g.tree current replacement) then
+          g ← expand env fetch g child fuel
+          continue
+        if tolerates env g || !g.required.contains node.location || current.error.isSome then continue
+        throw (reject g e parent current)
+    return g
+
+def hoistable (t : Tree) (src : Node) (e : Edge) : Option Node := Id.run do
+  let base := src.resolveParent.getD src.location
+  let mut queue := t.all.filter (·.parent == some base)
+  for _ in [:t.nodes.size] do
+    let n :: rest := queue | return none
+    if n.name == e.name && !(Bundle.bundler t n.location).any (!·.isEmpty) && satisfies t n e then
+      return some n
+    queue := rest ++ t.all.filter (·.parent == some n.location)
+  return none
+
+def shortcut (env : Environment) (src : Node) (e : Edge) : Option Node := do
+  guard (e.kind == .peerOptional && !env.settings.requestedEdge e)
+  guard (!env.settings.placement.updateNames.contains e.name)
+  guard (!(e.dest.bind env.tree.node?).any env.settings.vulnerable)
+  hoistable env.tree src e
+
+def reusable (env : Environment) (g : Group) (e : Edge) : Option Node := do
+  let virtualEdge ← edge? g.tree "" e.name
+  guard virtualEdge.problem.isNone
+  let n ← virtualEdge.dest.bind g.tree.node?
+  guard (satisfies env.tree n e)
+  return n
+
+def propose (env : Environment) (fetch : Fetch m) (src : Node) (e : Edge)
+    (reuse : Option Group) (limit : Nat) : ExceptT Error m Proposal := do
+  if let some g := reuse then
+    if let some dep := reusable env g e then return ⟨e, g, dep⟩
+  if let some dep := shortcut env src e then
+    return ⟨e, {source := src, tree := env.tree}, dep⟩
+  let base ← match reuse with
+    | some g => if e.kind.isPeer then pure g else checked (start env src)
+    | none => checked (start env src)
+  let demand : Demand := {src, edge := e, required := e.kind != .peerOptional}
+  let g ← expand env fetch base demand limit
+  return ⟨e, g, ← g.atName e.name⟩
+
+end Vnpm.Resolver.Candidate
