@@ -1,3 +1,4 @@
+import Vnpm.Commands.Query
 import Vnpm.Graph.Query.Evaluate
 
 namespace Tests.Selector
@@ -21,6 +22,18 @@ def run : IO Unit := do
   unless synthetic loc && !tree.nodes.contains loc do throw (IO.userError "missing node identity")
   let .error err := select ctx "" ".no-such-kind" | throw (IO.userError "unknown dependency type")
   unless err.code == "EQUERYNODEPTYPE" do throw (IO.userError "incorrect selector error")
+  -- test/lib/commands/query.js: store ranking, duplicate target and expectations.
+  let target := "node_modules/.store/a/node_modules/a"
+  let canonical := Node.create "/p" target pkg
+  let top := Node.create "/p" a pkg (some target)
+  let internal := Node.create "/p" "node_modules/.store/b/node_modules/a" pkg (some target)
+  let result := [internal, canonical, top, canonical].foldl Response.add {}
+  unless result.rows.toList.map (·.location) == [a] &&
+      QueryCommand.expectResults true 0 == some "Expected results, got 0" &&
+      (QueryCommand.expectResults false 0).isNone do
+    throw (IO.userError "query physical deduplication or result count")
+  let .ok _ 2 := selectWithWarnings ctx "" ":has(:semver())" 0 |
+    throw (IO.userError "per-node deprecated selector warnings")
   IO.println "Local graph selectors, cycles, attributes and missing nodes passed."
 
 end Tests.Selector

@@ -57,3 +57,4 @@ import Vnpm.Proofs.Funding
 import Vnpm.Proofs.Explain
 import Vnpm.Proofs.Relations
 import Vnpm.Proofs.Selector
+import Vnpm.Proofs.QueryResponse

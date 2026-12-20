@@ -122,7 +122,8 @@
 - [x] P4 `fund` 本地信息与打开网址。
 - [x] P4 `explain` / `why` 已安装依赖反查。
 - [x] P4 本地选择器解析和求值。
-- [ ] P4 `query`、`sbom`。
+- [x] P4 `query` 本地查询输出与预期结果数。
+- [ ] P4 `sbom`。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -426,3 +427,8 @@
 
 - [解析器](Vnpm/Graph/Query/Parser.lean)、[清单属性与语义版本](Vnpm/Graph/Query/Match.lean) 和[图求值](Vnpm/Graph/Query/Evaluate.lean) 支持依赖类别、直接依赖、后代、兄弟、递归谓词、缺失项与路径等本地查询。[定理](Vnpm/Proofs/Selector.lean) 证明直接依赖选择的充要条件、兄弟选择排除左侧节点以及属性匹配的见证。
 - [1,015 组对照](scripts/check_selectors.py) 将上游 `query-selector-all.js` 的 158 条本地选择器与 45 个补充输入分别应用到五组树和作用域，逐项比对有序位置、缺失项及错误。23 条注册表查询在 P5/P9 单独处理。未覆盖全部 CSS 转义、glob、深层嵌套及上游的所有模拟树。
+
+### P4 查询输出
+
+- [query](Vnpm/Commands/Query.lean) 使用强制实际扫描或指定锁文件，解析工作区作用域，比较预期结果数量。以[目标位置](Vnpm/Graph/Query/Response.lean) 去重，同一物理包优先输出普通安装位置。[定理](Vnpm/Proofs/QueryResponse.lean) 检查同目标替换、首次记录的索引、排序优先级和布尔预期的成功条件。
+- [192 个 CLI 对照](scripts/check_query_cli.py) 覆盖循环、全局、链接存储、锁文件、错误、逐次警告和工作区。保留上游在填入 `from` 之前读取 `deduped` 的行为。树的构建和入边顺序继承 P4 限制。涉及远程数据的 `:outdated`、`:vuln` 遇到候选时暂报缺少注册表元数据，后续接入 P5、P10。

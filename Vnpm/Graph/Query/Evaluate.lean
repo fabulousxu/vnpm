@@ -134,23 +134,32 @@ def byPseudo (ctx : Context) (scope : Option String) (items : List String) (name
     throw ⟨"", "Registry metadata is required for :" ++ name⟩
   | _ => throw ⟨"EQUERYNOPSEUDO", "`:" ++ name ++ "` is not a supported pseudo selector."⟩
 
-abbrev Eval := Option String → List String → Groups → Except Error (List String)
+/-- The warning counter is preserved even when a later selector fails. -/
+abbrev EvalM := EStateM Error Nat
+
+def checked {α : Type} : Except Error α → EvalM α
+  | .ok x => pure x
+  | .error e => throw e
+
+abbrev Eval := Option String → List String → Groups → EvalM (List String)
 
 def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
-    (selector : Selector) (recurse : Eval) : Except Error (List String) := do
+    (selector : Selector) (recurse : Eval) : EvalM (List String) := do
   match selector with
   | .all => return items
   | .id name => return filterNodes ctx items (fun n => n.name == name || n.packageName == name)
-  | .dep kind => byKind ctx items kind
+  | .dep kind => checked (byKind ctx items kind)
   | .attribute matcher => return filterNodes ctx items (fun n => matcher.test n.pkg)
   | .version test =>
-    if test.expression.isEmpty then return items
+    if test.expression.isEmpty then
+      modify (· + 1)
+      return items
     let some r := SemVer.Range.parse test.expression |
       throw ⟨"EQUERYINVALIDSEMVER", "`" ++ test.expression ++ "` is not a valid semver version or range"⟩
     items.filterM fun loc => do
       let some n := ctx.tree.node? loc | return false
-      test.test r n.pkg
-  | .pseudo name value => byPseudo ctx scope items name value
+      checked (test.test r n.pkg)
+  | .pseudo name value => checked (byPseudo ctx scope items name value)
   | .nested name groups =>
     if name == "has" then
       items.filterM fun loc => do return !(← recurse (some loc) [loc] groups).isEmpty
@@ -161,7 +170,7 @@ def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
       return items.filter (!excluded.contains ·)
 
 def evaluate (ctx : Context) : Nat → Eval
-  | 0 => fun _ _ _ => .error ⟨"", "selector evaluation depth exceeded"⟩
+  | 0 => fun _ _ _ => throw ⟨"", "selector evaluation depth exceeded"⟩
   | fuel + 1 => fun scope initial groups => do
     let mut results := #[]
     let mut seen : Locations := {}
@@ -170,16 +179,21 @@ def evaluate (ctx : Context) : Nat → Eval
       for (op, atom) in group do
         let candidates := if op.isEmpty then current else ctx.tree.order
         let next ← evaluateOne ctx scope candidates atom (evaluate ctx fuel)
-        current ← combine ctx op current next
+        current ← checked (combine ctx op current next)
       for loc in current do
         if !seen.contains loc then
           results := results.push loc
           seen := seen.insert loc
     return results.toList
 
-def select (ctx : Context) (scope query : String) : Except Error (List String) := do
-  let groups ← parse query
+def selectWithWarnings (ctx : Context) (scope query : String) : EvalM (List String) := do
+  let groups ← checked (parse query)
   let items ← evaluate ctx (query.length + 1) (some scope) ctx.tree.order groups
   return Collate.sortBy items (fun loc => if synthetic loc then "undefined" else loc)
+
+def select (ctx : Context) (scope query : String) : Except Error (List String) :=
+  match selectWithWarnings ctx scope query 0 with
+  | .ok items _ => .ok items
+  | .error e _ => .error e
 
 end Vnpm.Graph.Query
