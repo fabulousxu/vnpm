@@ -11,6 +11,7 @@ import Tests.Yarn
 import Tests.Ci
 import Tests.InstallDiff
 import Tests.LockTree
+import Tests.Transaction
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -160,6 +161,7 @@ def main : IO Unit := do
   Tests.Ci.run
   Tests.InstallDiff.run
   Tests.LockTree.run
+  Tests.Transaction.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

@@ -1,0 +1,153 @@
+import Vnpm.Install.Transaction
+import Vnpm.Runtime.Stamp
+import Vnpm.Runtime.Pack
+
+namespace Vnpm.Runtime.Transaction
+
+open Install.Transaction System
+
+def kind (path : FilePath) : IO (Option IO.FS.FileType) := do
+  match ← path.symlinkMetadata.toBaseIO with
+  | .ok stat => return some stat.type
+  | .error (.noFileOrDirectory ..) => return none
+  | .error e => throw e
+
+def requireRoot (root : FilePath) : IO Unit := do
+  unless root.isAbsolute && root.toString != "/" && (← IO.FS.realPath root) == root &&
+      (← kind root) == some .dir do throw (IO.userError s!"Unsafe install root: {root}")
+
+def parts (rel : String) : IO (List String) := do
+  let path := rel.splitOn "/"
+  unless Vnpm.Archive.safePath path do throw (IO.userError s!"Unsafe project path: {rel}")
+  return path
+
+/-- Missing parents allow a read to report absence. Links and non-directories
+    are rejected even when their apparent destination is inside the project. -/
+def parents (root : FilePath) (rel : String) : IO Bool := do
+  let mut p := root
+  for name in (← parts rel).dropLast do
+    p := p / name
+    match ← kind p with
+    | none => return false
+    | some .dir => pure ()
+    | _ => throw (IO.userError s!"Unsafe project directory: {p}")
+  return true
+
+def read? (root : FilePath) (rel : String) : IO (Option String) := do
+  if !(← parents root rel) then return none
+  let file := root / rel
+  match ← kind file with
+  | some .file => return some (← IO.FS.readFile file)
+  | none => return none
+  | _ => throw (IO.userError s!"Expected regular project file: {file}")
+
+structure Write where
+  rel : String
+  expected : Option String
+  content : String
+  deriving Repr
+
+def Write.check (w : Write) (root : FilePath) : IO Unit := do
+  unless (← read? root w.rel) == w.expected do
+    throw (IO.userError s!"File changed since it was read: {root / w.rel}")
+
+structure Session where
+  root : FilePath
+  staging : String
+  journal : IO.Ref (Array Action)
+  before : Action → IO Unit
+
+def Session.fresh (s : Session) : IO String := do return s.staging ++ "/" ++ (← uuid)
+
+def observe (path : FilePath) : IO (Slot IO.FS.FileType) := do
+  match ← kind path with
+  | none => return .empty
+  | some .dir => return .directory
+  | some t => return .item t
+
+/-- Guard each action with the same endpoint transition used by the proof.
+    Under single-writer semantics rename cannot overwrite a new occupant.
+    The operating system additionally rejects removal of nonempty parents. -/
+def perform (root : FilePath) (a : Action) : IO Unit := do
+  let mut endpoints : Store IO.FS.FileType := fun _ => .empty
+  for rel in a.paths do
+    unless ← parents root rel do throw (IO.userError s!"Missing parent: {rel}")
+    endpoints := put endpoints rel (← observe (root / rel))
+  if (step endpoints a).isNone then throw (IO.userError s!"Install target changed: {repr a}")
+  match a with
+  | .mkdir rel => IO.FS.createDir (root / rel)
+  | .rmdir rel => IO.FS.removeDir (root / rel)
+  | .move src dst => IO.FS.rename (root / src) (root / dst)
+
+def Session.apply (s : Session) (a : Action) : IO Unit := do
+  s.before a
+  perform s.root a
+  s.journal.modify (·.push a)
+
+def Session.ensure (s : Session) (rel : String) : IO Unit := do
+  let mut path := ""
+  for name in ← parts rel do
+    path := if path.isEmpty then name else path ++ "/" ++ name
+    match ← kind (s.root / path) with
+    | some .dir => pure ()
+    | none => s.apply (.mkdir path)
+    | _ => throw (IO.userError s!"Unsafe install directory: {s.root / path}")
+
+/-- Retire the last path component, including a symlink itself. -/
+def Session.retire (s : Session) (rel : String) : IO Unit := do
+  if (← parents s.root rel) && (← kind (s.root / rel)).isSome then
+    s.apply (.move rel (← s.fresh))
+
+def Session.publish (s : Session) (staged rel : String) : IO Unit := do
+  unless staged.startsWith (s.staging ++ "/") do throw (IO.userError "Invalid staging location")
+  let dir := String.intercalate "/" (← parts rel).dropLast
+  if !dir.isEmpty then s.ensure dir
+  s.retire rel
+  s.apply (.move staged rel)
+
+def Session.write (s : Session) (writes : List Write) : IO Unit := do
+  let mut staged := #[]
+  for w in writes do
+    w.check s.root
+    if w.expected == some w.content then continue
+    let name ← s.fresh
+    let dest := s.root / name
+    let handle ← IO.FS.Handle.mk dest .writeNew
+    handle.putStr w.content
+    handle.flush
+    if w.expected.isSome then
+      let some mode := (← Pack.modes s.root [w.rel])[0]? | throw (IO.userError "Missing file mode")
+      IO.Prim.setAccessRights dest (mode % 512).toUInt32
+    staged := staged.push (w, name)
+  for (w, name) in staged do
+    w.check s.root
+    s.publish name w.rel
+
+def Session.rollback (s : Session) : IO Unit := do
+  for a in undo (← s.journal.get).toList do perform s.root a
+
+/-- Rename and backup within one filesystem. This does not offer crash
+    recovery or isolation from concurrent directory substitutions. If a
+    rollback fails, preserve all remaining backups for manual recovery. -/
+def withSession (root : FilePath) (f : Session → IO α)
+    (before : Action → IO Unit := fun _ => pure ()) : IO α := do
+  requireRoot root
+  let name := ".vnpm-" ++ (← uuid)
+  let dir := root / name
+  let s := Session.mk root name (← IO.mkRef #[]) before
+  IO.FS.createDir dir
+  let value ← try
+    IO.setAccessRights dir {user := {read := true, write := true, execution := true}}
+    f s
+  catch cause =>
+    try
+      s.rollback
+      IO.FS.removeDirAll dir
+    catch recovery =>
+      throw (IO.userError s!"{cause}\nRollback failed: {recovery}\nBackups retained in {dir}")
+    throw cause
+  try IO.FS.removeDirAll dir
+  catch err => throw (IO.userError s!"Install committed, cleanup failed in {dir}: {err}")
+  return value
+
+end Vnpm.Runtime.Transaction
