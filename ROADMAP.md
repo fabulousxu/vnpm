@@ -108,3 +108,8 @@
 - [帮助数据生成器](scripts/help_data.py) 从隔离副本提取命令和选项定义，记录在 [HelpData](Vnpm/CLI/HelpData.lean)，上游许可见 [npm-LICENSE](docs/npm-LICENSE)。[Usage](Vnpm/CLI/Usage.lean) 在运行时组合参数、互斥选项、别名、子命令和说明。
 - [分派证明](Vnpm/Proofs/Usage.lean) 的 `lookupDoc_sound` 保证命令名和父级名称均匹配，`route_help_no_run` 保证传入帮助标志后分派不会选择执行分支。对照上游现有两层目录，未扩展到任意层级。
 - [105 组进程差分](scripts/check_cli.py) 包含全部 79 条命令路径、短写、长列表、无参数、缺失及错误子命令。临时复制 vnpm 到隔离副本的同一安装根，直接比较含绝对路径的页脚。当前验证非 TTY 输出，终端列数的获取和主题浏览仍待接入。
+
+### P1/P3 有序 JSON
+
+- [有序 JSON](Vnpm/Data/Json.lean) 供诊断和包清单共用。保留字段顺序、重复键的最后值、数字索引顺序和可选 BOM。[字段更新定理](Vnpm/Proofs/Json.lean) 证明 `put` 后查找目标键得到新值，其他键的查找不变。该函数已用于组装 [JSON 错误](Vnpm/CLI/Diagnostics.lean)。
+- [数据差分](scripts/check_data.py) 在隔离环境对照 Node 的 JSON.parse / JSON.stringify，152 组包含全部 ASCII 字符、嵌套、重复键、控制字符和非法输入。对象与数组最大嵌套默认 1024。数值沿用 Lean 十进制模型，超大数、浮点舍入、孤立代理项和 JS 的完整等价性尚未覆盖。

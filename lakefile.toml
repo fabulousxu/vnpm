@@ -27,3 +27,7 @@ name = "Tests"
 [[lean_exe]]
 name = "argvProbe"
 root = "Tests.ArgvProbe"
+
+[[lean_exe]]
+name = "dataProbe"
+root = "Tests.DataProbe"

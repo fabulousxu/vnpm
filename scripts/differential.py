@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 
 from check_argv import check_argv
+from check_data import check_json
 from check_cli import check_cases, path_cases, usage_cases
 from help_data import check_data, metadata
 
@@ -94,7 +95,7 @@ def run_version(base, argv):
 
 
 def main():
-    subprocess.run(["lake", "build", "vnpm", "resolveProbe", "argvProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp:
         base = Path(tmp)
         npm = base / "npm"
@@ -102,6 +103,7 @@ def main():
         env = isolated_env(base)
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
+        check_json(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):

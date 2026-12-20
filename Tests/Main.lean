@@ -3,6 +3,7 @@ import Vnpm
 import Tests.Argv
 import Tests.Config
 import Tests.Usage
+import Tests.Json
 
 open Vnpm.CLI
 
@@ -57,3 +58,4 @@ def main : IO Unit := do
   Tests.Argv.run
   Tests.Config.run
   Tests.Usage.run
+  Tests.Json.run

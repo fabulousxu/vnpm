@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Config
+import Vnpm.Data.Json
 
 namespace Vnpm.CLI
 
@@ -14,10 +15,10 @@ def logLines (cfg : Layers) (level text : String) : String := Id.run do
     lead ++ (if s.isEmpty then "" else " " ++ s) ++ "\n")
 
 def jsonError (code summary : String) (detail : String := "") : String :=
-  let quote := fun s => (Lean.Json.str s).compress
-  let codeLine := if code.isEmpty then "" else "    \"code\": " ++ quote code ++ ",\n"
-  "{\n  \"error\": {\n" ++ codeLine ++ "    \"summary\": " ++ quote summary.trimAscii.toString ++
-    ",\n    \"detail\": " ++ quote detail ++ "\n  }\n}\n"
+  let fields : Json.Fields := if code.isEmpty then [] else [("code", .str code)]
+  let fields := Json.put "summary" (.str summary.trimAscii.toString) fields
+  let fields := Json.put "detail" (.str detail) fields
+  (Json.obj [("error", .obj fields)]).render "  " ++ "\n"
 
 def commandError (cfg : Layers) (code summary : String) : Result :=
   let codeLine := if code.isEmpty then "" else logLines cfg "error" ("code " ++ code)
