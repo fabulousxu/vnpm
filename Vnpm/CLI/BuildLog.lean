@@ -14,12 +14,14 @@ def strictError (cfg : Layers) (rows : List String) (help : String) :=
     " package(s) have install scripts not covered by allowScripts:"
   commandError cfg "ESTRICTALLOWSCRIPTS" (String.intercalate "\n" (heading :: rows ++ [help]))
 
-def strict (cfg : Layers) (xs : List Entry) : Option Result := Id.run do
+def strict (cfg : Layers) (xs : List Entry) (oneOff := false) : Option Result := Id.run do
   if xs.isEmpty then return none
   let rows := xs.map fun e =>
     let name := if e.node.packageName.isEmpty then e.node.name else e.node.packageName
     "  " ++ label name e.node.version ++ " (" ++ describe e.scripts ++ ")"
-  let help := if cfg.isGlobal then
+  let help := if oneOff then
+    "Pass --allow-scripts=<pkg> for one-off approval, or bypass this check with --dangerously-allow-all-scripts."
+    else if cfg.isGlobal then
     "Allow them with `--allow-scripts`, persist them with `" ++ suggest xs ++
       "`, or bypass this check with `--dangerously-allow-all-scripts`."
     else "Approve them with `npm install-scripts approve`, deny them with " ++

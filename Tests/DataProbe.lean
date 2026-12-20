@@ -39,6 +39,8 @@ import Tests.TreeProbe
 import Tests.GraphProbe
 import Tests.LockProbe
 import Tests.CreateProbe
+import Tests.Npx
+import Tests.ExecCommand
 import Vnpm.Package.License
 import Vnpm.Package.Normalize
 import Tests.SpecProbe
@@ -94,6 +96,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["npx"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Npx.probe)).compress
+    return
   if args == ["isolated"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Isolated.probe)).compress
     return
@@ -175,6 +180,7 @@ def main (args : List String) : IO Unit := do
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
+    | ["execCommand"] => pure Tests.ExecCommand.probe
     | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)
     | ["normalize"] => pure fun text => Id.run do

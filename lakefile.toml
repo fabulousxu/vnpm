@@ -1,6 +1,6 @@
 name = "vnpm"
 version = "0.1.0"
-defaultTargets = ["Vnpm", "vnpm"]
+defaultTargets = ["Vnpm", "vnpm", "vnpx"]
 testDriver = "vnpmTests"
 moreLinkArgs = ["-iwithsysroot", "/include/clang", "-idirafter", "/usr/include", "-idirafter", "/usr/include/x86_64-linux-gnu", "-idirafter", "/usr/include/aarch64-linux-gnu"]
 
@@ -9,16 +9,25 @@ name = "posixProcess"
 path = "native/process.c"
 text = true
 
+[[input_file]]
+name = "cacheLock"
+path = "native/cache-lock.c"
+text = true
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess"]
+moreLinkObjs = ["posixProcess", "cacheLock"]
 
 [[lean_exe]]
 name = "vnpm"
 root = "Main"
+
+[[lean_exe]]
+name = "vnpx"
+root = "Vnpx"
 
 [[lean_exe]]
 name = "vnpmTests"

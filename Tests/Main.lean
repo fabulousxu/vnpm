@@ -86,6 +86,9 @@ import Tests.LinkScripts
 import Tests.Implicit
 import Tests.Prepare
 import Tests.Browse
+import Tests.Npx
+import Tests.ExecCommand
+import Tests.ExecCache
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -175,6 +178,9 @@ def main : IO Unit := do
   Tests.Implicit.run
   Tests.Prepare.run
   Tests.Browse.run
+  Tests.Npx.run
+  Tests.ExecCommand.run
+  Tests.ExecCache.run
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run

@@ -194,7 +194,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
         | .ok job => pure job
       let env := s.ctx.loaded.ctx
       let roots := Install.GlobalLayout.directories ⟨env.cwd,env.home⟩ s.ctx.change.add
-      let linking := s.ctx.cmd == "link" && !s.tree.opts.global
+      let linking := (s.ctx.cmd == "link" || s.ctx.access.oneOff) && !s.tree.opts.global
       let publish := fun (scope : Runtime.GlobalLayout.Scope) => do
         snap.check
         clean tx s.cleanup

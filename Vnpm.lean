@@ -103,6 +103,9 @@ import Vnpm.Proofs.LinkScripts
 import Vnpm.Proofs.Implicit
 import Vnpm.Proofs.Prepare
 import Vnpm.Proofs.Browse
+import Vnpm.Proofs.Npx
+import Vnpm.Proofs.ExecCommand
+import Vnpm.Proofs.ExecCache
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile

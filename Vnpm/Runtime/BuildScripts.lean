@@ -7,9 +7,10 @@ namespace Vnpm.Runtime.BuildScripts
 
 open CLI Config Graph Lifecycle Lifecycle.Build
 
-def preflight (cfg : Layers) (tree : Tree) (opts : Lifecycle.Review.Options) : IO (Option Result) := do
+def preflight (cfg : Layers) (tree : Tree) (opts : Lifecycle.Review.Options)
+    (oneOff := false) : IO (Option Result) := do
   if !cfg.flag "strict-allow-scripts" then return none
-  return BuildLog.strict cfg (← Review.collect tree opts)
+  return BuildLog.strict cfg (← Review.collect tree opts) oneOff
 
 def hydrate (n : Node) (path : String) (ancient : Bool) : IO Node := do
   let mut scripts := n.pkg.get "scripts"

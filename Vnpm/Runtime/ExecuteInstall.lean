@@ -6,7 +6,7 @@ namespace Vnpm.Runtime.Reify
 
 open CLI
 
-private def reify (ctx : Context) : IO Outcome := do
+def reify (ctx : Context) : IO Outcome := do
   let cfg := ctx.cfg
   if cfg.isGlobal then
     if let .error e := Global.validate ctx.change then return .error (commandError cfg e.code e.message)

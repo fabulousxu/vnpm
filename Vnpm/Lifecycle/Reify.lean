@@ -11,6 +11,7 @@ structure Access where
   review : Option Json.Fields := none
   owners : List String := []
   preflight : Bool := false
+  oneOff : Bool := false
   report : Bool := true
 
 def Access.build (a : Access) (cfg : Layers) (payload : List String := []) : Build.Settings :=

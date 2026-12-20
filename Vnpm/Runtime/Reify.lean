@@ -169,7 +169,8 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     patchNotices cfg sol.patches.dropped
   if ctx.access.preflight then
     let opts := ctx.access.options cfg sol.result.inert
-    if let some e ← BuildScripts.preflight ctx.display sol.result.tree opts then
+    let oneOff := ctx.access.oneOff
+    if let some e ← BuildScripts.preflight ctx.display sol.result.tree opts oneOff then
       return .error (attach e messages)
   let mut roots := []
   if let some t := locked then

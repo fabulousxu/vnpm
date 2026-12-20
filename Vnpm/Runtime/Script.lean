@@ -62,7 +62,9 @@ def environment (loaded : Loaded) (state : Session) : IO (Except Result Environm
     | .error why => return .error (commandError cfg "" why)
     | .ok facts => pure facts
   let platform := { node := facts.versions.text "node", os := facts.platform, arch := facts.arch : Platform }
-  let npmBin := (← IO.appPath).toString
+  let path ← IO.appPath
+  let npmBin := if path.fileName == some "vnpx" then
+    (path.parent.getD "." / "vnpm").toString else path.toString
   let env := commandEnv loaded.ctx loaded.exportConfig cfg loaded.paths npmBin state.command platform
   state.base.set (some (env,facts.parallelism))
   return .ok env

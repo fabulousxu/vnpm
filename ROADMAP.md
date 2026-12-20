@@ -196,7 +196,9 @@
 - [x] P5/P7/P8 安装与 diff 所用的目录归档、prepare 环境和来源授权。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
 - [x] P8 explore、edit、交互退出与浅层安装包补全。
-- [ ] P8 exec、npx 与外部初始化器。
+- [x] P8 npx 参数改写、exec 的 bin 选择与命令编码。
+- [x] P8 exec、vnpx 本地入口、缓存与命令执行。
+- [ ] P8 注册表与归档来源、终端交互、缓存竞争、外部初始化器和扩展执行。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -933,3 +935,16 @@
 - [edit](Vnpm/Commands/Browse.lean)合并作用域包名并插入嵌套 node_modules。直接给编辑器传 argv 和命令环境，编辑完成后重读清单、审核策略并对目标目录执行 rebuild。非零退出与启动失败不会重建。按原版行为，编辑器因信号退出时仍会重建。目录下的符号链接可指向外部安装，运行编辑器前须信任项目和配置。
 - [命令补全](Vnpm/Runtime/Completion.lean)对 explore、edit 和 uninstall 逐级读取作用域包名，区分全局与本地候选。目录不可读时与原版一样不返回这组候选。[路径与执行证明](Vnpm/Proofs/Browse.lean)和[候选来源证明](Vnpm/Proofs/Completion.lean)新增 9 条定理。
 - [差分](scripts/check_browse.py)对照 647 个离线 CLI 用例，其中 120 个覆盖补全。另验证 6 个安全差异。原版允许给编辑器传空名称、模块根或含父目录的路径，vnpm 拒绝这些输入，也拒绝绝对路径。脚本测试只使用自编写的临时编辑器、命令和包。
+
+### P8 npx 参数和 exec 命令
+
+- [入口参数转换](Vnpm/CLI/Npx.lean)跟踪选项值、废弃参数、可选值和首次命令位置，独立处理 `-p`、`--shell`、`--no-install` 与组合简写。[6 条定理](Vnpm/Proofs/Npx.lean)覆盖位置参数、分隔符和选项值的边界。[差分](scripts/check_npx.py)在原版 npx 调到 npm 时截取 argv 与警告，匹配 4,076 组输入。
+- [命令构造](Vnpm/Exec/Command.lean)优先选择共用同一目标的第一个 bin，否则匹配无作用域包名。POSIX 单独引用命令名，PowerShell 整体编码，cmd 拒绝变量展开、双引号和控制字符。[8 条定理](Vnpm/Proofs/ExecCommand.lean)覆盖选中项来源、替换首参、单引号编码往返、版本和来源匹配。[差分](scripts/check_exec_command.py)在 run-script 边界检查 742 个成功和失败输入。这部分尚不覆盖子进程启动或 Windows 系统调用。
+
+### P8 本地 exec 和 vnpx
+
+- [vnpx](Vnpx.lean)改写参数后与 [vnpm](Main.lean)共用 Lean 入口。脚本的 npm_execpath 在两个程序同目录时都指向 vnpm。显式调用允许 `--ignore-scripts`，安装钩子另经审核，exec 不继承项目 package.json 的 allowScripts。子进程沿用 P8 的 Linux POSIX 执行边界。
+- [查找](Vnpm/Runtime/Exec.lean)从工作区与根包自己的 bin、沿途 .bin、全局 bin、项目树、包清单和全局安装树选择命令。子进程在当前目录或选中工作区运行，项目清单提供事件环境。命令行调用、包名替换和自定义 shell 分开处理，数值退出码与信号走不同错误路径。
+- [工具缓存](Vnpm/Runtime/ExecInstall.lean)以规范化目录或原始包请求排序，计算 SHA-512 前 16 个十六进制字符。写入 _npx 记录时保留原请求次序，命中时用磁盘清单重选 bin。仅工具安装覆盖 dry-run、package-lock-only、save 与全局位置，项目自身命令强制链接。外部目录的 bin 权限变更走 link 的显式目录授权与回滚路径。
+- [并发锁](Vnpm/Runtime/CacheLock.lean)在读取、确认、安装与更新记录期间连续持有，启动最终命令前释放。原版分两次锁定。锁目录通过 [Linux 描述符](native/cache-lock.c)检查设备、inode 和纳秒时间戳，每秒续期，超过 60 秒才视为失效。检测到锁更换时不运行命令。信任内核调用与缓存父目录，未证明并发原子性，检查与删除之间仍有竞争窗口。异常退出可能留锁。
+- [11 条定理](Vnpm/Proofs/ExecCache.lean)覆盖添加清单、命中时的 bin 来源、取消和询问条件、安装选项、锁时间和所有权判断。[差分](scripts/check_exec.py)用受限 PATH 和本地程序验证 718 个 exec 与 117 个 npx CLI 场景。对打包缓存保留原始索引，校验内容校验和及时间窗后只替换时间与相应校验和。非 ASCII 排序尚未对齐完整 ICU，CI 环境识别仅覆盖常用变量。注册表安装默认审计待 P10。

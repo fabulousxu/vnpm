@@ -68,6 +68,9 @@ from check_pkg import edit_cases, fix_cases, get_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
 from check_prompt import check_prompt
+from check_npx import check_npx
+from check_exec import check_exec
+from check_exec_command import check_exec_command
 from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
 from check_hidden import check_hidden
@@ -166,7 +169,7 @@ def run_version(base, argv):
 
 
 def main():
-    subprocess.run(["lake", "build", "vnpm", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "vnpx", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)
         npm = base / "npm"
@@ -193,6 +196,8 @@ def main():
         check_license_data(npm)
         check_licenses(npm, env, BIN / "dataProbe")
         check_create(npm, env, BIN / "dataProbe")
+        check_npx(npm, env, BIN / "dataProbe")
+        check_exec_command(npm, env, BIN / "dataProbe")
         check_lock(npm, env, BIN / "dataProbe")
         check_hidden(npm, env, BIN / "dataProbe")
         check_save(npm, env, BIN / "dataProbe")
@@ -265,6 +270,7 @@ def main():
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
+        shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")
         check_install_cli(npm, local_bin, isolated_env)
         check_reify(npm, local_bin, isolated_env)
         check_links(npm, local_bin, isolated_env)
@@ -351,6 +357,7 @@ def main():
         check_implicit_scripts(npm, local_bin, isolated_env)
         check_prepare(npm, local_bin, isolated_env)
         check_browse(npm, local_bin, isolated_env)
+        check_exec(npm, local_bin, isolated_env)
         check_run(npm, local_bin, isolated_env)
         check_dev_engines(npm, local_bin, isolated_env)
         check_signals(npm, local_bin, isolated_env)
