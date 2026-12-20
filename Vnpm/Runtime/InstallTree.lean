@@ -1,4 +1,4 @@
-import Vnpm.Install.Materialize
+import Vnpm.Install.Assign
 import Vnpm.Runtime.Unpack
 import Vnpm.Runtime.BundlePlan
 import Vnpm.Runtime.LinkBins
@@ -100,15 +100,16 @@ def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List
     match task.edit with
     | .change old _ | .remove old => Runtime.GlobalLayout.retire scope s.actual old
     | .add _ => pure ()
-    match task.edit.desired? with
-    | none => tx.retire task.location
-    | some node =>
-      let path ← if node.isLink then prepareLink tx s.tree node
-        else match staged.packages[task.location]? with
-        | some data => pure data.staged
-        | none => throw (IO.userError "Missing staged package")
-      tx.publish path task.location
-      Runtime.Retention.restore tx (saved[task.location]?.getD #[])
+    let path ← match task.edit.desired? with
+      | none => pure none
+      | some node =>
+        if node.isLink then some <$> prepareLink tx s.tree node
+        else pure (staged.packages[task.location]?.map (·.staged))
+    let job ← match task.assign path with
+      | .error e => throw (IO.userError e.message)
+      | .ok job => pure job
+    let _ ← tx.replace job
+    if path.isSome then Runtime.Retention.restore tx (saved[task.location]?.getD #[])
   for n in Install.Retention.roots s.tree staged.failed do
     if let some prior := s.actual.node? n.location then Runtime.GlobalLayout.retire scope s.actual prior
     tx.retire n.location

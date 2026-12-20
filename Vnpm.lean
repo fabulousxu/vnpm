@@ -36,6 +36,7 @@ import Vnpm.Proofs.GlobalLayout
 import Vnpm.Proofs.Link
 import Vnpm.Proofs.Isolated
 import Vnpm.Proofs.Linked
+import Vnpm.Proofs.Assign
 import Vnpm.Proofs.BundlePayload
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control

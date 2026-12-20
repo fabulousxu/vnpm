@@ -1,4 +1,4 @@
-import Vnpm.Install.Transaction
+import Vnpm.Install.Replacement
 import Vnpm.Runtime.Stamp
 import Vnpm.Runtime.Pack
 
@@ -93,17 +93,27 @@ def Session.ensure (s : Session) (rel : String) : IO Unit := do
     | none => s.apply (.mkdir path)
     | _ => throw (IO.userError s!"Unsafe install directory: {s.root / path}")
 
-/-- Retire the last path component, including a symlink itself. -/
-def Session.retire (s : Session) (rel : String) : IO Unit := do
-  if (← parents s.root rel) && (← kind (s.root / rel)).isSome then
-    s.apply (.move rel (← s.fresh))
+/-- Allocate a backup after observing the destination. Every move, even a
+    solitary removal, follows the same pure replacement plan. -/
+def Session.replace (s : Session) (p : Pending) : IO Replacement := do
+  let rel := p.dest
+  if let some staged := p.source then
+    unless staged.startsWith (s.staging ++ "/") do throw (IO.userError "Invalid staging location")
+    let dir := String.intercalate "/" (← parts rel).dropLast
+    if !dir.isEmpty then s.ensure dir
+  let mut backup := none
+  if ← parents s.root rel then
+    if (← kind (s.root / rel)).isSome then backup := some (← s.fresh)
+  let job := p.reserve backup
+  for action in job.actions do s.apply action
+  return job
 
-def Session.publish (s : Session) (staged rel : String) : IO Unit := do
-  unless staged.startsWith (s.staging ++ "/") do throw (IO.userError "Invalid staging location")
-  let dir := String.intercalate "/" (← parts rel).dropLast
-  if !dir.isEmpty then s.ensure dir
-  s.retire rel
-  s.apply (.move staged rel)
+/-- Retire the last path component, including a symlink itself. -/
+def Session.retire (s : Session) (rel : String) : IO Unit :=
+  discard <| s.replace ⟨rel,none⟩
+
+def Session.publish (s : Session) (staged rel : String) : IO Unit :=
+  discard <| s.replace ⟨rel,some staged⟩
 
 def Session.write (s : Session) (writes : List Write) : IO Unit := do
   let mut staged := #[]
