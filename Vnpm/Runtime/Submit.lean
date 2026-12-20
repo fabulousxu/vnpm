@@ -11,7 +11,7 @@ private def forgetResponse (cl : Client) (url : String) : IO Unit := do
 /-- Invalidating the precise request URL never removes a blob that
     another cache key may share. Credentials are attached once only. -/
 private def submitTo (cl : Client) (req : Request) (change : Submit.Change)
-    (scope : Address.URL) : IO Outcome := do
+    (follow : Bool) (scope : Address.URL) : IO Outcome := do
   let mut current := cl.prepare (Submit.annotate req change)
   let mut action := some change
   let cert := (Address.parse req.url).bind (Credentials.identity cl.cfg)
@@ -21,6 +21,7 @@ private def submitTo (cl : Client) (req : Request) (change : Submit.Change)
     | .ok res =>
       if Submit.invalidates res.status action then forgetResponse cl current.url
       unless Redirect.follows res.status do return .ok res
+      unless follow do return .error ⟨"EUNSAFEREDIRECT","Refusing a redirected registry mutation"⟩
       match Submit.next scope cl.cfg current res action hop with
       | .error err => return .error err
       | .ok (next,op) =>
@@ -30,6 +31,11 @@ private def submitTo (cl : Client) (req : Request) (change : Submit.Change)
 
 def Client.submit (cl : Client) (base : String) (req : Request) (change : Submit.Change) :
     IO Submit.Result :=
-  Submit.dispatch (cl.cfg.flag "dry-run") (cl.cfg.flag "offline") base req.url (submitTo cl req change)
+  Submit.dispatch (cl.cfg.flag "dry-run") (cl.cfg.flag "offline") base req.url (submitTo cl req change true)
+
+/-- Destructive commands tied to a single resource must not be redirected. -/
+def Client.submitDirect (cl : Client) (base : String) (req : Request) (change : Submit.Change) :
+    IO Submit.Result :=
+  Submit.dispatch (cl.cfg.flag "dry-run") (cl.cfg.flag "offline") base req.url (submitTo cl req change false)
 
 end Vnpm.Runtime.HttpClient
