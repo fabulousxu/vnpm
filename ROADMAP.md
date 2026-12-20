@@ -204,7 +204,7 @@
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P9 归档清单、摘要、路径分量和日志格式。
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
-- [ ] P9 pack 注册表来源、镜像、别名新鲜度、Git 与跨实现回读。
+- [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
 - [ ] P9 publish、unpublish、stage、dist-tag、deprecate 与 undeprecate。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -995,3 +995,10 @@
 - `--dry-run` 保留打包脚本和内容缓存效果，跳过目标文件。显式 `--ignore-scripts` 关闭脚本。postpack 失败前已写出的文件仍保留。多包输出延后，按通知调用参数去重。对上游 files 无法迭代或条目非字符串导致的异步失败保留退出状态和日志，并在内部记录 EINVALIDPACKLIST。
 - [写入](Vnpm/Runtime/PackOutput.lean)使用同目录排他暂存和重命名，假定目录和目标在检查后保持稳定。已有普通文件保留 rwx 位，硬链接的其他名称仍指向旧内容，所有者及扩展属性不保证保留。[8 条定理](Vnpm/Proofs/PackPlan.lean)检查工作区参数、预检标识、冲突节点的充要条件、脚本开关与写入条件。
 - [1,174 个离线 CLI 场景](scripts/check_pack.py)核对两个输出流、退出、权限、归档字节、脚本及缓存，索引只对时间和相关校验和按 P5 规则归一化。另测 12 项差异。上游写入符号链接目标，vnpm 对最终文件或父目录链接报 EPACKUNSAFE。npm 的打包树读取会忽略禁用扩展的选项，vnpm 按 P8 顺序遵循 `--ignore-extension`、`--ignore-scripts`，只对用户选中的本地目录启用项目代码。
+
+### P9 pack 来源与互操作
+
+- [来源选择](Vnpm/Archive/PackSource.lean)和[8 条定理](Vnpm/Proofs/PackSource.lean)检查别名取实际目标、发布时间例外对所有配置层的影响、注册表只能指向远程归档、不能切换本地文件以及声明摘要的传递。调用带验证的 P5 下载路径。只读本地 Git 继续使用对象存储，尚不运行 Git 依赖准备脚本。
+- [注册表差分](scripts/check_pack_registry.py)的 255 个固定条件用例核对请求头与顺序、缓存、输出和文件。另 36 个相对发布时间用例按各自起止时间减去七天，验证诊断中的本地截止秒后只替换该时间，原始流存于 .lake/build/pack_registry-raw。54 个本地 Git 场景中，上游退出时偶有 git-clone 临时目录残留，按 P5 单独检查完整增量并保存，逐轮报告，不计入全量相等。
+- 分开验证 10 个差异。注册表的 4 个非远程来源和 4 个无法识别的摘要在 vnpm 被拒绝，不再读取文件、查找其他包、写缓存或交付制品。2 次被 Landlock 阻止的连接，上游显示 EACCES 和 Node 调用栈，curl 后端按连接失败显示 ECONNREFUSED。两边均无后续请求。
+- [80 步往返](scripts/check_pack_cycle.py)在 npm、vnpm 和交替运行的两种顺序下，逐步比对打包、复制归档、安装、ci 和已安装目录打包，检查作用域、bin、捆绑及去除补丁元数据。

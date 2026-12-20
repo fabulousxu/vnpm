@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Diff
+import Vnpm.Archive.PackSource
 import Vnpm.Runtime.PackOutput
 import Vnpm.Runtime.Contents
 import Vnpm.CLI.TarLog
@@ -16,14 +17,8 @@ structure Context where
 def Context.cfg (c : Context) := c.loaded.config
 def Context.source (c : Context) : Package.Spec.Context := ⟨c.loaded.ctx.cwd, c.loaded.ctx.home⟩
 
-def Context.client (c : Context) (spec : Package.Spec.Result) : Client := Id.run do
-  let cfg := c.cl.cfg
-  -- Aliases are exempt only if the registry package itself is exempt.
-  let req := (spec.registryTarget?.map Prod.fst).getD spec.request
-  if spec.type == "directory" then return {c.cl with cfg := setFlag cfg "allow-directory" (.text "all")}
-  if Registry.ReleasePolicy.exempt (req.name.getD "") (Registry.ReleasePolicy.patterns cfg) then
-    return {c.cl with cfg := setFlag cfg "before" (.text "")}
-  return c.cl
+def Context.client (c : Context) (spec : Package.Spec.Result) : Client :=
+  {c.cl with cfg := Vnpm.Archive.PackSource.preferences c.cl.cfg spec}
 
 def take {α} (out : Except Result α) : Run α :=
   match out with
@@ -123,8 +118,9 @@ def archive (c : Context) (m : Manifest) : Run Vnpm.Archive.Tarball := do
   if path.isEmpty then throw (commandError cfg "" "Cannot read properties of undefined (reading 'indexOf')")
   let resolved ← DiffSource.parse cfg c.source path
   if !m.spec.registry then allow cfg resolved false
-  if m.spec.registry && resolved.type != "remote" then throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
-  let expected := (m.pkg.get "_integrity").string?
+  let expected ← match Vnpm.Archive.PackSource.check m.spec resolved m.pkg with
+    | .ok claim => pure claim
+    | .error e => throw (commandError cfg e.code e.message)
   let tar ← match resolved.source with
     | .path file => checked (← cl.fileTarball file expected)
     | .git _ => checked (← cl.gitTarball resolved c.loaded.ctx.nodeExe {globalIgnore := ← globalIgnore cfg})

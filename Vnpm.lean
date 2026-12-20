@@ -150,6 +150,7 @@ import Vnpm.Proofs.QueryUpdates
 import Vnpm.Proofs.Archive
 import Vnpm.Proofs.Contents
 import Vnpm.Proofs.PackPlan
+import Vnpm.Proofs.PackSource
 import Vnpm.Proofs.Download
 import Vnpm.Proofs.Credentials
 import Vnpm.Proofs.Proxy
