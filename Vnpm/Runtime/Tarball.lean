@@ -15,8 +15,8 @@ def retryWarning (cfg : Layers) (origin : String) (sri : Option String := none) 
   warnTar cfg "tarball" ("tarball data for " ++ origin ++ " (" ++ sri.getD "null" ++
     ") seems to be corrupted. Trying again.")
 
-def tarError (result : CLI.Result) (notice : String) : PackageError :=
-  {notice, result := {result with stderr := notice ++ result.stderr}}
+def tarError (result : CLI.Result) (notice : String) (code := "") (message := "") : PackageError :=
+  {code, message, notice, result := {result with stderr := notice ++ result.stderr}}
 
 def Client.prepareArchive (cl : Client) : IO Unit := do
   DiskCache.prepare cl.cachePath
@@ -32,7 +32,8 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) :
     | .error (.noFileOrDirectory ..) => notice := notice ++ retryWarning cfg file.save
     | .error e => return .error (tarError (commandError cfg "" e.toString) notice)
     | .ok stat =>
-      if stat.type == .dir then return .error (tarError (CLI.PackageError.directory cfg false) notice)
+      if stat.type == .dir then return .error (tarError (CLI.PackageError.directory cfg false) notice
+        "EISDIR" "EISDIR: illegal operation on a directory, read")
       if stat.type != .file || stat.byteSize.toNat > Archive.limit then
         return .error (tarError (commandError cfg "EFBIG" "Expected a bounded regular archive file") notice)
       let data ← IO.FS.readBinFile path
@@ -42,7 +43,8 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) :
         time := ← DiskCache.clock, size := some data.size}
       DiskCache.insert cl.cachePath entry
       return .ok ⟨.measured data h, file.fetch, file.save, notice⟩
-  return .error (tarError (CLI.PackageError.missing cfg file.fetch false) notice)
+  return .error (tarError (CLI.PackageError.missing cfg file.fetch false) notice
+    "ENOENT" ("ENOENT: no such file or directory, open '" ++ file.fetch ++ "'"))
 
 def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) : IO (Except PackageError Packument) := do
   match ← Archive.manifest t.payload.data with
@@ -54,7 +56,7 @@ def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) : IO (Exc
       | "invalid tar header" | "truncated tar entry" => "TAR_BAD_ARCHIVE: Unrecognized archive format"
       | _ => "TAR_BAD_ARCHIVE: " ++ reason
     let notice := t.notice ++ warnTar cl.cfg "tar" msg
-    return .error (tarError (commandError cl.cfg "TAR_BAD_ARCHIVE" msg) notice)
+    return .error (tarError (commandError cl.cfg "TAR_BAD_ARCHIVE" msg) notice "TAR_BAD_ARCHIVE" msg)
 
 def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument := false) :
     IO (Except PackageError Packument) := do
@@ -66,8 +68,8 @@ def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument :=
 
 open Registry
 
-def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
-    IO (Except PackageError Tarball) := do
+def Client.downloadWithCache (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
+    IO (Except PackageError (Tarball × Bool)) := do
   let cfg := cl.cfg
   let req := target.request
   let cacheAlgorithm := Download.algorithm target.expected
@@ -83,7 +85,10 @@ def Client.download (cl : Client) (target : Download.Target) (localIntegrity : O
       | .ok r => pure r
       | .error err =>
         let header := (response.toOption.map (RegistryError.notice cfg)).getD ""
-        let error := tarError err notice
+        let (code, message) := match response with
+          | .ok r => ((RegistryError.cause r).code, (RegistryError.cause r).message)
+          | .error e => (e.code, e.message)
+        let error := tarError err notice code message
         return .error {error with notice := notice ++ header, status := response.toOption.map (·.status)}
     if r.status != 200 then
       return .error (tarError (commandError cfg "EINVALIDRESPONSE" "Unexpected tarball response") notice)
@@ -94,7 +99,7 @@ def Client.download (cl : Client) (target : Download.Target) (localIntegrity : O
       notice := notice ++ retryWarning cfg target.origin target.expected
       if attempt == 0 then continue
       let err := Download.failure target.expected actual r.body.size cause
-      return .error (tarError (commandError cfg err.code err.message) notice)
+      return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
     | .ok payload =>
       let saved ← cl.save req r cacheAlgorithm
       notice := notice ++ RegistryError.notice cfg (← cl.forDisplay saved)
@@ -105,8 +110,13 @@ def Client.download (cl : Client) (target : Download.Target) (localIntegrity : O
           integrity := Download.indexIntegrity stored payload.hash
           time := ← DiskCache.clock, size := some payload.data.size}
         DiskCache.insert cl.cachePath entry
-      return .ok ⟨payload, req.url, target.origin, notice⟩
+      let cache := saved.cached || (saved.headers.lookup "x-local-cache").isSome
+      return .ok (⟨payload, req.url, target.origin, notice⟩, cache)
   return .error (tarError (commandError cfg "EINTEGRITY" "No valid tarball") notice)
+
+def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
+    IO (Except PackageError Tarball) := do
+  return (← cl.downloadWithCache target localIntegrity).map Prod.fst
 
 def Client.remoteTarball (cl : Client) (spec : Package.Spec.Result) (raw : String) :
     IO (Except PackageError Tarball) := do

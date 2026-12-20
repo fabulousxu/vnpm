@@ -8,6 +8,7 @@ import Vnpm.Proofs.Ideal
 import Vnpm.Proofs.Dependencies
 import Vnpm.Proofs.Requests
 import Vnpm.Proofs.IdealInput
+import Vnpm.Proofs.Manifests
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles

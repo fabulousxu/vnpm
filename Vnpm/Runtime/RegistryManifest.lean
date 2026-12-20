@@ -5,6 +5,13 @@ namespace Vnpm.Runtime.HttpClient
 
 open CLI
 
+def localCutoff (opts : Registry.Pick.Options) : IO Registry.Pick.Options := do
+  let some ms := opts.before | return opts
+  let .ok rules ← Std.Time.Database.defaultGetLocalZoneRules.toBaseIO | return opts
+  let time := Std.Time.Timestamp.ofMillisecondsSinceUnixEpoch (.ofInt ms)
+  let localTime := Std.Time.DateTime.ofTimestamp time rules
+  return {opts with beforeDisplay := some (Registry.ReleaseTime.format localTime)}
+
 def selectionFailure (cfg : Config.Layers) (e : Registry.Pick.Error) : Result :=
   if e.code == "ETARGET" then
     RegistryError.describe cfg e.code e.message
@@ -18,12 +25,13 @@ def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false
   let now ← DiskCache.clock
   let cfg := cl.cfg
   let response ← cl.packument target full
+  let opts ← localCutoff (Registry.ReleasePolicy.direct cfg now cl.platform.node)
   return do
     let packet ← response
-    let opts := Registry.ReleasePolicy.direct cfg now cl.platform.node
     let data ← (Registry.Manifest.select target packet.data opts).mapError fun e =>
       let err := selectionFailure cfg e
-      {result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice, message := e.message}
+      {code := e.code, result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice,
+       message := e.message}
     return {packet with data}
 
 end Vnpm.Runtime.HttpClient

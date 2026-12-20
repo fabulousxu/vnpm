@@ -53,6 +53,8 @@ const run = async d => {
     if (d.lock) write('', 'package-lock.json', d.lock)
   }
   const warnings = []
+  const transport = []
+  const result = (...parts) => input.real ? [parts,transport.join('')] : parts
   const placements = []
   const log = (level,code,message,detail) => {
     if (d.observeCycle && level === 'silly' && code === 'placeDep') {
@@ -65,6 +67,10 @@ const run = async d => {
       }
     }
     if (level !== 'warn') return
+    if (input.real && (code === 'tarball' || code === 'tar')) {
+      transport.push('npm warn '+code+' '+message+'\\n')
+      return
+    }
     if (code === 'EBADENGINE') warnings.push([code,detail.package])
     else if (code === 'idealTree') warnings.push([code,message])
     else if (code === 'workspaces') warnings.push([code,message])
@@ -78,6 +84,10 @@ const run = async d => {
   const options = {
     path:root, cache:tmp, offline:true, ignoreScripts:true, ignoreExtension:true,
     audit:false, nodeVersion:'v24.3.0', npmVersion:'12.2.3', ...d.options,
+  }
+  if (input.real) {
+    options.nodeVersion = process.version
+    if (options.before) options.before = new Date(options.before)
   }
   const manifest = async req => {
     if (req.type === 'alias') req = req.subSpec
@@ -98,13 +108,13 @@ const run = async d => {
     return pkg
   }
   const previous = pacote.manifest
-  pacote.manifest = manifest
+  if (!input.real) pacote.manifest = manifest
   try {
     const arb = new Arborist(options)
     const tree = await arb.buildIdealTree(d.requests)
-    return [null,warnings,render(tree)]
+    return result(null,warnings,render(tree))
   } catch (e) {
-    return [fail(e),warnings,null]
+    return result(fail(e),warnings,null)
   } finally {
     pacote.manifest = previous
     process.off('log',log)

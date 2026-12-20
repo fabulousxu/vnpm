@@ -16,6 +16,7 @@ structure Options where
   includeStaged : Bool := false
   avoid : String := ""
   avoidStrict : Bool := false
+  beforeDisplay : Option String := none
   deriving Repr
 
 structure Error where
@@ -145,7 +146,8 @@ def Catalog.finish (c : Catalog) (wanted : String) (result : Option Json) : Exce
   let denied := picked.any fun m => c.forbidden (m.text "version")
   if let some pkg := picked then
     if !denied then return pkg
-  let suffix := (c.options.before.map fun ms => " with a date before " ++ ReleaseTime.display ms).getD ""
+  let suffix := (c.options.before.map fun ms =>
+    " with a date before " ++ c.options.beforeDisplay.getD (ReleaseTime.display ms)).getD ""
   let name := c.name ++ "@" ++ wanted ++ suffix
   let kind := some (← c.spec wanted).type
   if denied then

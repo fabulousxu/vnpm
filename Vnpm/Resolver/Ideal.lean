@@ -30,6 +30,7 @@ structure Work where
   failures : List String := []
   changed : Bool := false
   groups : Map Candidate.Group := {}
+  preload : List Candidate.Request := []
 
 /-- Diagnostics accumulated before an error must reach the caller even
     though no verified tree was produced. -/
@@ -94,6 +95,12 @@ def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run 
     w := w.enqueue e.src (replace || s.save || s.requested)
   w := w.enqueue live.location true
   for n in p.needEvaluation do w := w.enqueue n.location true
+  let env : Candidate.Environment := {tree := w.tree, settings := s}
+  let group : Candidate.Group := {tree := w.tree, source := live}
+  let preload := (problems w.tree s (.ofList w.failures) w.conflicts live.location).filterMap fun e => do
+    let q ← (Candidate.request env group live e).toOption
+    return {q with link := false}
+  w := {w with preload := w.preload ++ preload}
   return w
 
 def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except Error Work := do
@@ -109,7 +116,8 @@ def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except E
   return result.placements.foldl (fun acc p => acc.track s p) next
 
 def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (fetch : Candidate.Fetch m)
-    (w : Work) (n : Node) (peerLimit : Nat) : ExceptT Rejection m Work := do
+    (w : Work) (n : Node) (peerLimit : Nat)
+    (prefetch : List Candidate.Request → m Unit) : ExceptT Rejection m Work := do
   let s := env.settings
   let env := {env with tree := w.tree}
   let mut groups := w.groups
@@ -129,7 +137,8 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (fetch : Ca
     let child ← e.dest.bind next.tree.node?
     guard child.isLink
     return child.location
-  return {next with links := (next.links ++ links).eraseDups}
+  if !next.preload.isEmpty then liftM (prefetch next.preload)
+  return {next with links := (next.links ++ links).eraseDups, preload := []}
 
 def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
   let tree ← Flags.calculate w.tree
@@ -152,14 +161,15 @@ structure Limits where
 /-- All successful exits pass through finish, including already-solved
     lockfiles. Resource exhaustion is distinct from a peer conflict. -/
 def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Candidate.Fetch m)
-    (limits : Limits := {}) : ExceptT Rejection m Result := do
+    (limits : Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ()) :
+    ExceptT Rejection m Result := do
   let reject := fun e => Rejection.mk (.graph e) []
   let t ← ExceptT.mk (pure ((Overrides.applyProject tree true).mapError reject))
   let env ← ExceptT.mk (pure ((Candidate.Environment.create t s).mapError reject))
   let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
   for _ in [:limits.steps] do
     let some (n, w) := work.next? s.follow | break
-    work ← step env fetch w n limits.peerDepth
+    work ← step env fetch w n limits.peerDepth prefetch
   if (work.next? s.follow).isSome then
     throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))
   ExceptT.mk (pure ((finish work s).mapError work.reject))

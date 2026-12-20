@@ -1,0 +1,48 @@
+import Tests.Ideal
+import Vnpm.Runtime.Manifests
+import Vnpm.Install.Options
+
+namespace Tests.Solve
+
+open Vnpm Vnpm.Runtime
+
+def probe (text : String) : IO Lean.Json := do
+  let .ok d := Json.parse text | throw (IO.userError "invalid runtime request")
+  let args := (d.get "args").items.filterMap Json.string?
+  let .ok argv := CLI.Argv.parse args | throw (IO.userError "invalid runtime arguments")
+  let ctx ← context
+  let .ok loaded ← load ctx argv | throw (IO.userError "cannot load runtime settings")
+  let cmd := d.text "command" "install"
+  let .ok client ← HttpClient.client loaded cmd | throw (IO.userError "cannot construct runtime client")
+  let session ← Manifests.start client
+  let config := Install.input loaded cmd
+  let change := Install.arguments loaded cmd argv.positional ((d.get "members").items.filterMap Json.string?)
+  let s := Install.settings loaded.config cmd client.platform "glibc"
+  let notes := fun (xs : Resolve.Notes) => xs.map fun (code, msg) => [code,msg]
+  let answer ← Resolve.run config s session.fetch ⟨ctx.cwd, ctx.home⟩ change ⟨400,64⟩ session.prefetch
+  let wrap := fun (x : Lean.Json) => do
+    return Lean.Json.arr #[x, .str (← session.journal.get).notices]
+  match answer with
+  | .error e =>
+    let diagnostic ← session.diagnostic? e.rejection.error.reason
+    wrap (Ideal.failed e.rejection (notes e.notes) (diagnostic.bind (·.packageId)))
+  | .ok solution =>
+    let result := solution.result
+    let engines := result.engineWarnings.map fun n => ["EBADENGINE", n.pkg.text "_id"]
+    let warnings := notes solution.notes ++ Ideal.peerWarnings result.warnings ++ engines
+    wrap (.arr #[.null, Lean.toJson warnings, Ideal.render result])
+
+def run : IO Unit := do
+  let cfg := Config.Layers.set {} .cli {bindings := [("allow-directory", .text "root")]}
+  let .ok spec := Package.Spec.parse ⟨"/app", "/home/u"⟩ "folder@file:./local" |
+    throw (IO.userError "directory spec")
+  let req : Resolver.Candidate.Request := {spec, owner := "", root := true, link := false}
+  let cached : Manifests.Journal := {manifests := (∅ : Graph.Map Json).insert (Manifests.cacheKey spec) (.obj [])}
+  let .reuse _ := Manifests.action cfg req cached | throw (IO.userError "expected permitted cached directory")
+  for link in [false, true] do
+    let .refuse denied := Manifests.action cfg {req with root := false, link} cached |
+      throw (IO.userError "policy bypass with cached directory")
+    unless denied.code == "EALLOWDIRECTORY" do throw (IO.userError "wrong policy code")
+  IO.println "Manifest cache use and denial on transitive edges passed."
+
+end Tests.Solve

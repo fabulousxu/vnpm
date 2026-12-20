@@ -36,6 +36,7 @@ structure Packument where
   deriving Repr
 
 structure PackageError where
+  code : String := ""
   exception : String := "Error"
   message : String := ""
   notice : String := ""
@@ -55,9 +56,10 @@ def Client.forDisplay (cl : Client) (r : Response) : IO Response := do
   cl.notices.modify (·.insert text)
   return r
 
-def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true) :
+def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true)
+    (respectCutoff := true) :
     IO (Except PackageError Packument) := do
-  let full := full || (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome
+  let full := full || (respectCutoff && (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome)
   let mut req := packumentRequest cl.cfg target full
   let mut result ← cl.fetch req
   if let .ok r := result then
@@ -70,15 +72,16 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
       let missing := result.toOption.bind fun r =>
         if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
       let notice := (result.toOption.map (RegistryError.notice cl.cfg)).getD ""
-      let (exception, message) := match result with
-        | .error err => (if err.code == "ENOTCACHED" then "Error" else "FetchError", err.message)
+      let (code, exception, message) := match result with
+        | .error err => (err.code, if err.code == "ENOTCACHED" then "Error" else "FetchError", err.message)
         | .ok r =>
           let cause := RegistryError.cause r
-          (cause.name, cause.message)
-      {result := e, missing, notice, exception, message, status := result.toOption.map (·.status)}
+          (cause.code, cause.name, cause.message)
+      {code, result := e, missing, notice, exception, message, status := result.toOption.map (·.status)}
     let notice := RegistryError.notice cl.cfg res
     let mut doc ← (jsonBody cl.cfg res).mapError fun e =>
-      {notice, exception := "FetchError", message := invalidJson res, result := {e with stderr := notice ++ e.stderr}}
+      {code := "FETCH_ERROR", notice, exception := "FetchError", message := invalidJson res,
+       result := {e with stderr := notice ++ e.stderr}}
     if let some length := (res.headers.lookup "content-length").bind String.toNat? then
       if doc == .null then
         let message := "Cannot set properties of null (setting '_contentLength')"

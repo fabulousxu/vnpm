@@ -10,6 +10,7 @@ structure Request where
   root : Bool
   link : Bool
   owner : String
+  full : Bool := true
   deriving Repr
 
 abbrev Fetch (m : Type → Type) := Request → m (Except Graph.Error Json)

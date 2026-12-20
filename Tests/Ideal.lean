@@ -67,7 +67,8 @@ def render (r : Resolver.Ideal.Result) : Lean.Json :=
 def peerWarnings (warnings : List Place.Conflict) :=
   warnings.map fun c => ["ERESOLVE", c.edge.name, c.edge.spec]
 
-def failed (problem : Resolver.Ideal.Rejection) (notes : List (List String) := []) : Lean.Json :=
+def failed (problem : Resolver.Ideal.Rejection) (notes : List (List String) := [])
+    (pkgId : Option String := none) : Lean.Json :=
   let e := problem.error
   let error := e.reason
   let edge := match e with
@@ -76,8 +77,8 @@ def failed (problem : Resolver.Ideal.Rejection) (notes : List (List String) := [
     | _ => none
   let pkg := match e with
     | .package f => if ["EBADENGINE","EBADPLATFORM"].contains error.code then
-      f.node.map (fun (n : Node) => n.pkg.text "_id") else none
-    | _ => none
+      f.node.map (fun (n : Node) => n.pkg.text "_id") else pkgId
+    | _ => pkgId
   let warnings := match e with
     | .package f => f.warnings.map (fun (n : Node) => ["EBADENGINE", n.pkg.text "_id"])
     | _ => []

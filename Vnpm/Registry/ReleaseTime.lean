@@ -24,12 +24,13 @@ def fromMillis (ms : Int) : DateTime :=
 
 def two (n : Int) : String := (("0" ++ toString n).takeEnd 2).toString
 
-/-- The en-US, UTC diagnostic format used by the isolated npm reference. -/
-def display (ms : Int) : String :=
-  let dt := fromMillis ms
+def format (dt : DateTime) : String :=
   let date := s!"{dt.month.val}/{dt.day.val}/{dt.year}"
   let hour := (dt.hour.val + 11) % 12 + 1
   let ampm := if dt.hour.val < 12 then "AM" else "PM"
   s!"{date}, {hour}:{two dt.minute.val}:{two dt.second.val} {ampm}"
+
+/-- The pure selection oracle defaults to the en-US, UTC diagnostic format. -/
+def display (ms : Int) : String := format (fromMillis ms)
 
 end Vnpm.Registry.ReleaseTime

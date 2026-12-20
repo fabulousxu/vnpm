@@ -39,7 +39,8 @@ def run {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (t : Tree)
     let id := wanted n
     let ctx := ⟨Config.Path.parent n.path, t.opts.home⟩
     let spec ← ExceptT.mk (pure ((Package.Spec.resolve ctx n.name id).mapError fun e => ⟨e.code, e.message⟩))
-    let result : Except Graph.Error Json ← liftM (fetch {spec, root := false, link := false, owner := n.location})
+    let result : Except Graph.Error Json ← liftM (fetch {
+      spec, root := false, link := false, owner := n.location, full := false})
     match result with
     | .ok pkg =>
       let pkg := pkg.set "_id" (.str (pkg.text "name" ++ "@" ++ pkg.text "version"))

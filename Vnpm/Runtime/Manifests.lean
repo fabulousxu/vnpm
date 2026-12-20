@@ -1,0 +1,163 @@
+import Vnpm.Runtime.Resolve
+import Vnpm.Runtime.RegistryManifest
+import Vnpm.Runtime.GitSource
+import Vnpm.Runtime.Tarball
+import Vnpm.Runtime.PackageFile
+import Vnpm.Runtime.Trees
+
+namespace Vnpm.Runtime.Manifests
+
+open CLI Config HttpClient Resolver
+
+structure Diagnostic where
+  error : Graph.Error
+  result : CLI.Result
+  packageId : Option String
+
+/-- Cache only successful reads. Display information stays separate so
+    optional failures can be pruned without printing a fatal error. -/
+structure Journal where
+  documents : Graph.Map Json := {}
+  manifests : Graph.Map Json := {}
+  failures : List Diagnostic := []
+  measured : Graph.Map String := {}
+  notices : String := ""
+
+structure Session where
+  client : Client
+  now : Int
+  journal : IO.Ref Journal
+
+def start (client : Client) : IO Session :=
+  return ⟨client, ← DiskCache.clock, ← IO.mkRef {}⟩
+
+def Session.failure (s : Session) (e : Graph.Error) (details : CLI.Result) (notice := "")
+    (packageId : Option String := none) :
+    IO (Except Graph.Error Json) := do
+  let err := if !notice.isEmpty && details.stderr.startsWith notice then
+      {details with stderr := (details.stderr.drop notice.length).toString}
+    else details
+  s.journal.modify fun j =>
+    {j with failures := ⟨e, err, packageId⟩ :: j.failures, notices := j.notices ++ notice}
+  return .error e
+
+def Session.exception (s : Session) (e : HttpClient.PackageError) : IO (Except Graph.Error Json) := do
+  let code := if !e.code.isEmpty then e.code else (e.status.map (fun n => "E" ++ toString n)).getD ""
+  s.failure ⟨code, e.message⟩ e.result e.notice (e.missing.map Prod.snd)
+
+def Session.diagnostic? (s : Session) (e : Graph.Error) : IO (Option Diagnostic) := do
+  return (← s.journal.get).failures.find? (·.error == e)
+
+def options (c : Client) (target : Package.Spec.Request) (now : Int) : Registry.Pick.Options :=
+  Registry.ReleasePolicy.options c.cfg (target.name.getD "") now c.platform.node
+
+def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal) :
+    IO (Except Graph.Error Json) := do
+  let c := s.client
+  let opts ← localCutoff (options c target s.now)
+  let full := full || opts.before.isSome
+  let req := packumentRequest c.cfg target full
+  let key := (if full then "full:" else "corgi:") ++ req.url
+  let doc ← match snapshot.documents[key]? with
+    | some doc => pure doc
+    | none =>
+      match ← c.packument target full (respectCutoff := false) with
+      | .error e => return ← s.exception e
+      | .ok packet =>
+        s.journal.modify fun j =>
+          {j with documents := j.documents.insert key packet.data, notices := j.notices ++ packet.notice}
+        pure packet.data
+  match Registry.Manifest.select target doc opts with
+  | .error e => s.failure ⟨e.code, e.message⟩ (selectionFailure c.cfg e)
+  | .ok pkg => return .ok pkg
+
+def Session.directory (s : Session) (dir : String) (link : Bool) : IO (Except Graph.Error Json) := do
+  let (pkg, err) ← Actual.readManifest dir
+  if link then return .ok pkg
+  if let some e := err then
+    let .error result ← readDocument s.client.cfg dir |
+      return ← s.failure e (commandError s.client.cfg e.code e.message)
+    return ← s.failure e result
+  return .ok (pkg.set "_resolved" (.str ("file:" ++ dir)))
+
+/-- A no-store response has no cache integrity event in pacote. Retain
+    the measured digest locally for the later install even in that case. -/
+def Session.remote (s : Session) (spec : Package.Spec.Result) (url : String) :
+    IO (Except HttpClient.PackageError Packument) := do
+  let c := s.client
+  c.prepareArchive
+  let target ← match Registry.Download.remote c.cfg spec url with
+    | .ok target => pure target
+    | .error e => return .error {
+        code := e.code, message := e.message, result := commandError c.cfg e.code e.message}
+  match ← c.downloadWithCache target with
+  | .error e => return .error e
+  | .ok (tar, cached) =>
+    s.journal.modify fun j => {j with measured := j.measured.insert tar.resolved tar.payload.hash.render}
+    return (← c.readArchive tar false).map fun p =>
+      if cached then p else {p with data := p.data.erase "_integrity"}
+
+def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) : IO (Except Graph.Error Json) := do
+  let spec := q.spec
+  let c := s.client
+  if let some (target, _) := spec.registryTarget? then return ← s.registry target q.full snapshot
+  let packet ← match spec.source with
+    | .path file =>
+      if !file.archive then return ← s.directory file.fetch q.link
+      c.fileManifest file
+    | .remote url => s.remote spec url
+    | .git _ => c.gitManifest spec q.root
+    | _ => return .error ⟨"EINVALIDSPEC", "Not a registry or external source"⟩
+  match packet with
+  | .error e => s.exception e
+  | .ok packet =>
+    s.journal.modify fun j => {j with notices := j.notices ++ packet.notice}
+    let data := if spec.type == "file" then
+        packet.data.set "_resolved" (.str ("file:" ++ packet.data.text "_resolved"))
+      else packet.data
+    return .ok data
+
+inductive Action where
+  | refuse (denial : Registry.SourcePolicy.Denial)
+  | reuse (manifest : Json)
+  | load
+
+def cacheKey (spec : Package.Spec.Result) : String :=
+  if spec.registry then spec.request.raw
+  else spec.type ++ ":" ++ spec.fetch?.getD spec.format ++ ":" ++ spec.format
+
+/-- Policy is checked even for links and cached entries. The root status
+    belongs to the requesting edge, not to the cached package. -/
+def action (cfg : Layers) (q : Candidate.Request) (j : Journal) : Action :=
+  match Registry.SourcePolicy.check cfg q.spec q.root with
+  | some reason => .refuse reason
+  | none =>
+    if q.link || !q.full then .load
+    else match j.manifests[cacheKey q.spec]? with
+      | some doc => .reuse doc
+      | none => .load
+
+def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := fun q => do
+  let cfg := s.client.cfg
+  match action cfg q snapshot with
+  | .refuse d => s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
+  | .reuse doc => return .ok doc
+  | .load =>
+    let answer ← s.read q snapshot
+    if let .ok pkg := answer then
+      if q.full && !q.link then
+        s.journal.modify fun j => {j with manifests := j.manifests.insert (cacheKey q.spec) pkg}
+    return answer
+
+def Session.fetch (s : Session) : Candidate.Fetch IO := fun q => do
+  s.fetchAt (← s.journal.get) q
+
+/-- Arborist schedules the new children's requests together. Read the
+    initial memory cache for the batch and keep successful results for
+    subsequent lookups. A failed prefetch must be retried when needed. -/
+def Session.prefetch (s : Session) (requests : List Candidate.Request) : IO Unit := do
+  let snapshot ← s.journal.get
+  for q in requests do
+    let _ ← s.fetchAt snapshot q
+
+end Vnpm.Runtime.Manifests

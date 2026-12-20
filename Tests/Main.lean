@@ -4,6 +4,7 @@ import Tests.OverrideSet
 import Tests.Requirements
 import Tests.Ideal
 import Tests.IdealInput
+import Tests.Solve
 import Tests.Dependencies
 import Tests.GitSource
 import Tests.Bundles
@@ -146,6 +147,7 @@ def main : IO Unit := do
   Tests.Requirements.run
   Tests.Ideal.run
   Tests.IdealInput.run
+  Tests.Solve.run
   Tests.Dependencies.run
   Tests.GitSource.run
   Tests.DiffFiles.run

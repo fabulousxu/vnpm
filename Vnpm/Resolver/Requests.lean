@@ -67,7 +67,7 @@ def resolveAdd {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m)
   let mut doc := Json.null
   if arg.request.name.isNone || arg.type == "tag" then
     let request := {spec := arg, root := target.isRoot || target.workspace, owner := target.location,
-                    link := false : Candidate.Request}
+                    link := false, full := false : Candidate.Request}
     doc ← ExceptT.mk (fetch request)
   ExceptT.mk (pure (resolvedSpec target arg doc))
 
