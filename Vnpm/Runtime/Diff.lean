@@ -1,4 +1,5 @@
 import Vnpm.Runtime.GitSource
+import Vnpm.Runtime.Prepare
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Tarball
@@ -77,25 +78,28 @@ def globalIgnore (cfg : Layers) : IO String := do
   | .error (.noFileOrDirectory ..) => return ""
   | .error e => throw e
 
-def directory (cl : Client) (node dir home : String) (doc : Package.Document) (pkg : Json) :
+structure Scripts where
+  loaded : Loaded
+  session : Script.Session
+  access : Lifecycle.Prepare.Policy
+
+def directory (cl : Client) (scripts : Scripts) (dir home : String) (doc : Package.Document) (pkg : Json) :
     Run (Array Vnpm.Archive.Entry) := do
   let cfg := cl.cfg
   let root := System.FilePath.mk dir
-  if !cfg.flag "ignore-scripts" && !((pkg.get "scripts").text "prepare").isEmpty then
-    throw (commandError cfg "ENOTSUP" "vnpm does not yet run directory prepare scripts")
   if let .error e ← Extension.check dir {} then throw (commandError cfg e.code e.message)
   let result ← Pack.directory root doc pkg {globalIgnore := ← globalIgnore cfg} home
   let data ← match result with
     | .error err => throw (commandError cfg "" err)
     | .ok data => pure data
   for (key, msg) in data.warnings do note (warnTar cfg key msg)
-  match ← Pack.tarball node data.entries with
+  match ← Pack.tarball scripts.loaded.ctx.nodeExe data.entries with
   | .error e => throw (commandError cfg "TAR_BAD_ARCHIVE" e)
   | .ok bytes =>
     let _ ← DiskCache.put cl.cachePath ("pacote:tarball:file:" ++ dir) bytes
     return data.entries
 
-def read (cl : Client) (ctx : Package.Spec.Context) (top node : String) (m : Manifest) :
+def read (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Scripts) (m : Manifest) :
     Run (Array Vnpm.Archive.Entry) := do
   let cfg := cl.cfg
   let path := m.pkg.text "_resolved"
@@ -108,13 +112,13 @@ def read (cl : Client) (ctx : Package.Spec.Context) (top node : String) (m : Man
       | .error err => throw (commandError cfg "" err)
       | .ok data => return data
     allow cfg resolved false
-    return ← directory cl node path ctx.home doc m.pkg
+    return ← directory cl scripts path ctx.home doc m.pkg
   if !m.spec.registry then allow cfg resolved false
   if m.spec.registry && resolved.type != "remote" then
     throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
   let tar ← match resolved.source with
     | .path file => checked (← cl.fileTarball file)
-    | .git _ => checked (← cl.gitTarball resolved node {globalIgnore := ← globalIgnore cfg})
+    | .git _ => checked (← cl.gitTarball resolved scripts.loaded.ctx.nodeExe {globalIgnore := ← globalIgnore cfg})
     | .remote url =>
       let digest ← if m.spec.registry then
           match Registry.Download.registry cfg m.spec.request m.pkg with
@@ -129,5 +133,51 @@ def read (cl : Client) (ctx : Package.Spec.Context) (top node : String) (m : Man
   match ← Archive.read tar.payload.data with
   | .error err => throw (commandError cfg "TAR_BAD_ARCHIVE" err)
   | .ok entries => return entries
+
+def sourceDir (top : String) (m : Manifest) : Option String := do
+  guard m.file.isSome
+  let path := m.pkg.text "_resolved"
+  guard (!path.isEmpty && !Diff.installedPath top path)
+  return path
+
+def prepare (scripts : Scripts) (top : String) (m : Manifest) : IO (Except Result Manifest) := do
+  let some path := sourceDir top m | return .ok m
+  let some doc := m.file | return .ok m
+  match ← Prepare.run scripts.loaded scripts.session scripts.access path doc m.pkg ("file:" ++ path) with
+  | .error err => return .error err
+  | .ok (fresh,pkg) => return .ok {m with file := some fresh, pkg := pkg.set "_resolved" (.str path)}
+
+/-- libnpmdiff fetches the two tarballs concurrently. Run distinct
+    background hooks together, then pack the fresh documents. Never
+    change the versions used to label the diff or run installed hooks. -/
+def pair (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Scripts)
+    (left right : Manifest) : Run (Array Vnpm.Archive.Entry × Array Vnpm.Archive.Entry) := do
+  let cfg := cl.cfg
+  for m in [left,right] do
+    if let some path := sourceDir top m then allow cfg (← parse cfg ctx path) false
+  let hook := fun (m : Manifest) => (sourceDir top m).bind fun path =>
+    Lifecycle.Prepare.command scripts.access path m.pkg
+  let (first,second) ← if !cfg.flag "foreground-scripts" && (hook left).isSome && (hook right).isSome &&
+      sourceDir top left != sourceDir top right then do
+      if let .error e ← Script.environment scripts.loaded scripts.session then throw e
+      let job ← IO.asTask (prio := .dedicated) (prepare scripts top left)
+      let b ← (prepare scripts top right).toBaseIO
+      let a ← IO.ofExcept job.get
+      pure (a,← IO.ofExcept b)
+    else do
+      let a ← prepare scripts top left
+      if let .error e := a then
+        if !cfg.flag "foreground-scripts" || e.errorCode != "SIGPIPE" || (hook right).isSome then throw e
+      pure (a,← prepare scripts top right)
+  let fetch := read cl ctx top scripts
+  match first,second with
+  | .ok a,.ok b => return (← fetch a,← fetch b)
+  | .error e,.ok m | .ok m,.error e =>
+    -- Node ignores SIGPIPE, so run-script keeps the process alive for
+    -- the signal grace period. A ready local peer finishes its cache write.
+    if cfg.flag "foreground-scripts" && e.errorCode == "SIGPIPE" && (sourceDir top m).isSome then
+      let _ ← fetch m
+    throw e
+  | .error e,.error _ => throw e
 
 end Vnpm.Runtime.DiffSource

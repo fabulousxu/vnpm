@@ -1,6 +1,7 @@
 import Vnpm.Runtime.Extract
 import Vnpm.Runtime.SaveInstall
 import Vnpm.Runtime.Diff
+import Vnpm.Runtime.Prepare
 import Vnpm.Runtime.InstallDownload
 
 namespace Vnpm.Runtime.Unpack
@@ -24,15 +25,19 @@ def checked (cfg : Layers) (claim : Option String) (payload : Payload) : Run Ins
   | .ok source => return source
   | .error e => fatal (commandError cfg e.code e.message)
 
-def directory (s : Reify.Scheduled) (path : String) (claim : Option String) : Run Tarball := do
+def directory (s : Reify.Scheduled) (path label : String) (claim : Option String) : Run Tarball := do
   let cfg := s.ctx.cfg
   let client := s.ctx.session.client
   let doc ← match ← readDocument cfg path with
     | .ok doc => pure doc
     | .error r => fatal r
   let pkg ← normalizedPackage path doc.content
-  if !cfg.flag "ignore-scripts" && !((pkg.get "scripts").text "prepare").isEmpty then
-    fatal (commandError cfg "ENOTSUP" "vnpm does not yet run directory prepare scripts")
+  let ctx := ⟨s.tree.opts.root,s.tree.opts.home⟩
+  let access := Lifecycle.Prepare.policy cfg ctx s.ctx.access.grants.entries
+  let (doc,pkg) ← match ← Prepare.run s.ctx.loaded s.ctx.scripts access path doc pkg label claim with
+    | .error r => throw {code := "EPREPARE",result := r}
+    | .ok pair => pure pair
+  client.prepareArchive
   if let .error e ← Extension.check path {} then fatal (commandError cfg e.code e.message)
   let opts : Packlist.Options := {globalIgnore := ← DiffSource.globalIgnore cfg}
   let data ← match ← Pack.directory path doc pkg opts s.tree.opts.home with
@@ -67,9 +72,7 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
   match spec.source with
   | .path file =>
     if file.archive then ExceptT.mk (client.fileTarball file claim (some spec.format) true)
-    else
-      client.prepareArchive
-      directory s file.fetch claim
+    else directory s file.fetch spec.format claim
   | .git _ =>
     if claim.isSome then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
     ExceptT.mk (client.gitTarball spec s.ctx.loaded.ctx.nodeExe {globalIgnore := ← DiffSource.globalIgnore cfg} direct)

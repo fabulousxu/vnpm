@@ -101,6 +101,7 @@ import Vnpm.Proofs.ScriptReify
 import Vnpm.Proofs.LinkedBuild
 import Vnpm.Proofs.LinkScripts
 import Vnpm.Proofs.Implicit
+import Vnpm.Proofs.Prepare
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile

@@ -55,7 +55,8 @@ def complete (s : Reify.Scheduled) : IO (Except Result Report) := do
         (s.solution.initial.edgesOut old.location).all (fun e =>
           !Bundle.explicit s.solution.initial e || e.dest.isSome))
   if nodes.isEmpty then return .ok ⟨{tree := s.tree},s.plan⟩
-  -- The project must remain untouched even on a failing dry-run.
+  -- Inspect archives outside the project even on a failing dry-run.
+  -- Approved directory prepare scripts still run in their source cwd.
   try
     s.ctx.session.client.prepareArchive
     IO.FS.withTempDir fun dir => do

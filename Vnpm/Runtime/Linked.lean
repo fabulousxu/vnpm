@@ -17,7 +17,8 @@ def finish (s : Reify.Scheduled) (p : Plan) (tree : Tree) : Reify.Outcome := do
     (fun out (c : Install.Diff.Change) => Install.Output.count out c.edit false) completed.summary
   return {completed with plan := p.report, summary}
 
-def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan) : IO Reify.Outcome := do
+def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan)
+    (logical : Tree) : IO Reify.Outcome := do
   let cfg := s.ctx.cfg
   let only := cfg.flag "package-lock-only"
   let todo ← match tasks l p.changes with
@@ -35,7 +36,7 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
       todo.any (fun t => t.item.path.startsWith "node_modules/")
     snap.check
     Reify.clean tx s.cleanup
-    let built ← if only then pure (Built.mk staged.failed l s.tree) else do
+    let built ← if only then pure (Built.mk staged.failed l logical) else do
       publish tx l todo staged
       match ← build s tx l p todo retained staged with
       | .error err => return .error (Reify.attach err s.messages)
@@ -75,9 +76,17 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
       | .error e => return ← fail e
       | .ok result => pure result
     let s : Reify.Scheduled := ⟨p,p.tree,sources⟩
+    -- A preview or lock-only pass still inspects the contents of
+    -- bundlers. Keep the projection and counts on the physical layout,
+    -- but write the expanded logical inventory to the project lock.
+    let logical ← if ctx.dry || only then do
+        match ← BundlePlan.complete s with
+        | .error e => return .error e
+        | .ok report => pure report.inventory.tree
+      else pure s.tree
     match snap with
-    | none => pure <| finish s changes s.tree
-    | some snap => install s snap l changes
+    | none => pure <| finish s changes logical
+    | some snap => install s snap l changes logical
   catch e => return .error (Reify.attach (commandError ctx.cfg "EINSTALL" e.toString) p.messages)
 
 end Vnpm.Runtime.Linked

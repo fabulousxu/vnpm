@@ -70,13 +70,17 @@ structure Builder where
   failed : IO.Ref Locations
   linkBins : List Node → IO Unit
 
+def terminated (cfg : Layers) (session : Script.Session) : IO (Option Result) := do
+  if let some signal := session.delayed then
+    if let some n ← signal.get then
+      return some (BuildLog.terminated cfg (Lifecycle.Process.signalName n))
+  return none
+
 def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) := do
   if error.isSome && b.optional then
     let loc := if b.isolated then h.item.target.location else h.item.node.location
     if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) loc then
-      if let some signal := b.session.delayed then
-        if let some n ← signal.get then
-          return some (BuildLog.terminated b.loaded.config (Lifecycle.Process.signalName n))
+      if let some failure ← terminated b.loaded.config b.session then return some failure
       b.failed.set failed
       return none
   return error

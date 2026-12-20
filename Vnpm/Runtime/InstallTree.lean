@@ -63,6 +63,8 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
       if e.code.isEmpty || e.code.startsWith "EPATCH" then throw (attach e.result state.notes)
       let some failed := Install.Retention.dropOnError s.tree state.failed node.location |
         throw (attach e.result state.notes)
+      if let some failure ← BuildScripts.terminated cfg s.ctx.scripts then
+        throw (attach failure state.notes)
       state := {state with failed, notes := state.notes ++ e.notice}
   return state
 

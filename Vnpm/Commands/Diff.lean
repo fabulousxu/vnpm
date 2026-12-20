@@ -16,7 +16,7 @@ def resolve (cl : Client) (plan : Diff.Plan) : Run (String × String) := do
     | .ok pkg => return (src, req.name.getD "undefined" ++ "@" ++ pkg.text "version")
 
 def one (loaded : Loaded) (cl : Client) (doc : CommandDoc) (dir : String)
-    (specs paths : List String) : Run String := do
+    (specs paths : List String) (session : Script.Session) (entries : Json.Fields) : Run String := do
   let cfg := cl.cfg
   let ctx : Package.Spec.Context := ⟨loaded.ctx.cwd, loaded.ctx.home⟩
   let top := if cfg.isGlobal then Path.parent (loaded.paths.modules true) else dir
@@ -35,8 +35,10 @@ def one (loaded : Loaded) (cl : Client) (doc : CommandDoc) (dir : String)
   let sourceCtx := {ctx with base := top}
   let left ← DiffSource.manifest cl (← DiffSource.parse cfg sourceCtx src)
   let right ← DiffSource.manifest cl (← DiffSource.parse cfg sourceCtx dst)
-  let a ← DiffSource.read cl sourceCtx top loaded.ctx.nodeExe left
-  let b ← DiffSource.read cl sourceCtx top loaded.ctx.nodeExe right
+  let base := ⟨loaded.paths.localPrefix,ctx.home⟩
+  let direct := Lifecycle.Prepare.explicitDirs ctx dir specs
+  let scripts : DiffSource.Scripts := ⟨loaded,session,Lifecycle.Prepare.policy cfg base entries direct⟩
+  let (a,b) ← DiffSource.pair cl sourceCtx top scripts left right
   let version := fun m : Manifest => m.pkg.text "version" "undefined"
   match Diff.compareFiles (Diff.options cfg) (version left) (version right) a b paths with
   | .error reason => throw (commandError cfg "EDIFF" reason)
@@ -52,11 +54,20 @@ def run (loaded : Loaded) (doc : CommandDoc) (paths : List String) : IO Result :
   let cl ← match ← HttpClient.client loaded "diff" with
     | .ok c => pure c
     | .error err => return commandError cfg err.code err.message
+  let session ← Script.session "diff"
+  -- diff is not a project install. Do not let install-only command line
+  -- grants lift an explicit refusal in the project manifest.
+  let localCfg := [Source.cli,.env].foldl (fun config src =>
+    let layer := config.atSource src
+    config.set src {layer with bindings := layer.bindings.filter (·.1 != "allow-scripts")}) cfg
+  let entries ← match ← Review.configure {loaded with config := localCfg} with
+    | .ok grants => pure grants.entries
+    | .error err => return err
   let mut stdout := ""
   let mut stderr := ""
   for target in members do
     let dir := if cfg.isGlobal then loaded.paths.base true else target.path
-    let (result, notices) ← (one loaded cl doc dir specs paths).run.run ""
+    let (result, notices) ← (one loaded cl doc dir specs paths session entries).run.run ""
     stderr := stderr ++ notices
     match result with
     | .ok patch => stdout := stdout ++ patch

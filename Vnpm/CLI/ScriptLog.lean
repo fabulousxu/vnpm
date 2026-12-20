@@ -43,14 +43,14 @@ def signalFailure (cfg : Layers) (dir shell script sig : String) (lines : List S
   let log := line cfg "error"
   let err := log "path" dir ++ log "" summary ++ log "signal" sig ++ log "command" command ++
     captured cfg lines ++ exitLog cfg
-  {exitCode := 1, stdout := out, stderr := err}
+  {exitCode := 1, stdout := out, stderr := err, errorCode := sig}
 
 def missing (cfg : Layers) (dir shell : String) : Result :=
   let summary := "spawn " ++ shell ++ " ENOENT"
   let detail := "This is related to npm not being able to find a file."
   let messages := ["code ENOENT", "syscall spawn " ++ shell, "path " ++ dir, "errno -2",
     "enoent " ++ summary, "enoent " ++ detail, "enoent"]
-  { exitCode := 254
+  { exitCode := 254, errorCode := "ENOENT"
     stdout := if cfg.flag "json" then jsonError "ENOENT" summary detail else ""
     stderr := String.join (messages.map (logLines cfg "error")) ++ exitLog cfg }
 
