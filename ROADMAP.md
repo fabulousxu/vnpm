@@ -109,6 +109,7 @@
 - [x] P4 旧版依赖表转换和位置查找。
 - [x] P4 隐藏锁时效、作用域目录、链接与缺失包检查。
 - [x] P4 原始锁数据写回、排序和升级条件。
+- [x] P4 依赖声明、优先级和工作区边。
 - [ ] P4 虚拟树与实际树、依赖边、标志和查询命令。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -339,3 +340,8 @@
 
 - [格式转换](Vnpm/Lockfile/Serialize.lean) 支持已加载且尚未挂接新树的锁。普通锁中补丁和清单扩展状态触发 v4 与告警，隐藏锁仍为 v3。[写入](Vnpm/Runtime/SaveLock.lean) 复查读取时内容后保存 npm 锁。按 `json-stringify-nice` 处理首选字段、非对象和对象、[英文 ASCII 顺序](Vnpm/Data/Collate.lean)、数字键与换行。
 - [证明](Vnpm/Proofs/LockSave.lean) 覆盖升级条件、写出的版本、隐藏锁排除根记录和旧表、普通锁 v1/v2 与现代格式的表投影。[181 组写回对照](scripts/check_lock_save.py) 含全部 94 份原始锁及格式选择、文件权限、警告和字段排序。每次从相同初始路径独立重建临时目录。只测读取后保存，未覆盖重新挂树生成旧表、Yarn 写回、隐藏锁写失败时的删除行为、所有 Unicode 排序和并发写入。
+
+### P4 依赖声明与优先级
+
+- [依赖声明](Vnpm/Graph/Dependency.lean) 按 Arborist 的 Node 构造及工作区注册顺序收集有效边。先校验清单，工作区优先，普通同名声明以后加载者为准。保留 `acceptDependencies`、可选 peer、顶层开发依赖及 `.store` 的语义。[定理](Vnpm/Proofs/Dependency.lean)证明组装后键唯一、替换顺序和工作区边不会被后续声明移除。
+- [1,080 组声明对照](scripts/check_graph.py) 比较上游 Node 的有序边和构造错误。普通键使用 ASCII 小写折叠，上游 CIMap 的 Unicode NFKD 与完整大小写仍待补齐。此步尚不负责把边指向安装位置。

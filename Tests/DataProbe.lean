@@ -1,3 +1,4 @@
+import Tests.GraphProbe
 import Tests.LockProbe
 import Tests.CreateProbe
 import Vnpm.Package.License
@@ -75,6 +76,7 @@ def main (args : List String) : IO Unit := do
       return Lean.toJson [(Vnpm.Package.Normalize.common d true).render,
         (Vnpm.Package.Normalize.withBins d).render]
     | ["packageName"] => pure Tests.SpecProbe.name
+    | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

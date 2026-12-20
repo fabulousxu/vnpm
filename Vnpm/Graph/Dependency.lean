@@ -1,0 +1,84 @@
+import Vnpm.Package.Normalize
+import Vnpm.Package.Spec
+
+namespace Vnpm.Graph
+
+inductive Kind where
+  | prod | dev | optional | peer | peerOptional | workspace
+  deriving DecidableEq, Repr, Inhabited
+
+def Kind.label : Kind → String
+  | .prod => "prod"
+  | .dev => "dev"
+  | .optional => "optional"
+  | .peer => "peer"
+  | .peerOptional => "peerOptional"
+  | .workspace => "workspace"
+
+def Kind.isPeer (k : Kind) := k == .peer || k == .peerOptional
+def Kind.isOptional (k : Kind) := k == .optional || k == .peerOptional
+
+structure Dependency where
+  name : String
+  spec : String
+  kind : Kind := .prod
+  accept : Option String := none
+  deriving DecidableEq, Repr, Inhabited
+
+structure Scope where
+  top : Bool := true
+  globalTop : Bool := false
+  inStore : Bool := false
+  legacyPeerDeps : Bool := false
+  workspaces : List (String × String) := []
+  deriving DecidableEq, Repr
+
+namespace Dependency
+
+open Package.Update
+
+def key (d : Dependency) := d.name.toLower
+
+def group (pkg : Json) (kind : Kind) (entries : Json.Fields) :
+    Except String (List Dependency) :=
+  entries.mapM fun (name, raw) => do
+    let .str spec := raw | throw "must provide string spec"
+    let accept ← match (pkg.get "acceptDependencies").get? name with
+      | none => pure none
+      | some (.str s) => pure (some (if s.isEmpty then "*" else s))
+      | _ => throw "accept field must be a string if provided"
+    return { name, spec, kind, accept }
+
+/-- Ordinary edges use insertion order. Replacing a name moves it to the end.
+    Once a workspace owns the name, later manifest entries cannot displace it. -/
+def attach (deps : List Dependency) (dep : Dependency) : List Dependency :=
+  if deps.any (fun d => d.key == dep.key && d.kind == .workspace) then deps
+  else deps.filter (·.key != dep.key) ++ [dep]
+
+def assemble (declared : List Dependency) := declared.foldl attach []
+
+/-- The caller supplies the normalized package of the node. Validate the manifest
+    before registering workspaces, as the Node constructor precedes the setter. -/
+def collect (pkg : Json) (scope : Scope := {}) : Except String (List Dependency) := do
+  let peer := pkg.get "peerDependencies"
+  let peerFields := match peer with
+    | .obj _ | .arr _ => if scope.legacyPeerDeps then [] else entries peer
+    | _ => []
+  let (optional, required) := peerFields.partition fun (name, _) =>
+    truthy (((pkg.get "peerDependenciesMeta").get name).get "optional")
+  let peers ← group pkg .peer required
+  let others ← group pkg .peerOptional optional
+  let prod ← group pkg .prod (entries (pkg.get "dependencies"))
+  let opt ← group pkg .optional (entries (pkg.get "optionalDependencies"))
+  let dev ← if scope.top && !scope.globalTop && !scope.inStore then
+    group pkg .dev (entries (pkg.get "devDependencies"))
+    else pure []
+  let workspaces ← scope.workspaces.mapM fun (name, path) => do
+    let spec := "file:" ++ path
+    if Package.Spec.tarball spec then throw "workspace edges must be a symlink"
+    pure ({name, spec, kind := .workspace} : Dependency)
+  return assemble (workspaces ++ peers ++ others ++ prod ++ opt ++ dev)
+
+end Dependency
+
+end Vnpm.Graph
