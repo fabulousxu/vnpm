@@ -1,3 +1,4 @@
+import Vnpm.Proofs.Packlist
 import Vnpm.Proofs.DiffFiles
 import Vnpm.Diff.Format
 import Vnpm.Proofs.Diff

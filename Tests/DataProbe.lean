@@ -1,3 +1,4 @@
+import Tests.Packlist
 import Tests.DiffFiles
 import Tests.Diff
 import Tests.ArchiveProbe
@@ -69,6 +70,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["packlist"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Packlist.probe)).compress
+    return
   if args == ["archive"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.check)).compress
     return
