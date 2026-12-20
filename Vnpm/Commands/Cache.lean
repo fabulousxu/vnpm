@@ -171,6 +171,8 @@ def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := 
         match ← cl.fileManifest file with
         | .error e => return {e.result with stderr := first.notice ++ e.result.stderr}
         | .ok packet => return {stderr := first.notice ++ packet.notice}
+    -- cache.add calls pacote.tarball.stream without a tree or Arborist.
+    return commandError cl.cfg "" "DirFetcher requires either a tree or an Arborist constructor to pack"
   return .failure s!"vnpm: cache add does not yet support {spec.type} sources"
 
 def add (loaded : Loaded) (args : List String) : IO Result := do

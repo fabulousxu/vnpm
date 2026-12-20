@@ -145,7 +145,8 @@
 - [x] P5 / P9 目录文件清单、忽略规则和补丁排除。
 - [x] P4 / P8 实际树扫描的项目扩展发现与冲突。
 - [x] P5 / P9 目录 tar 写入、回读证明及 gzip 对照。
-- [ ] P5 其他源及 diff、doctor。
+- [x] P5 diff 的本地、已安装、工作区和注册表比较。
+- [ ] P5 Git 来源、捆绑依赖及 doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -575,3 +576,9 @@
 - [tar 写入](Vnpm/Archive/Writer.lean)按 `package/` 前缀、固定日期、可移植权限、512 字节块和 PAX 元数据编码。交付前由 Lean 读回，[证明](Vnpm/Proofs/Writer.lean)覆盖成功输出的大小界限以及路径、字节、模式、类型和顺序重建。[清单处理](Vnpm/Archive/Pack.lean)去掉根 `patchedDependencies` 并保留缩进与换行，复现 pacote 过滤器匹配 bin 时去掉首段的行为。[证明](Vnpm/Proofs/Pack.lean)约束成员、权限和移除字段后其余字段来源。
 - [运行时](Vnpm/Runtime/Pack.lean)依赖 Linux `/usr/bin/stat` 查询权限，固定的 Node 内置 zlib 程序做 9 级 gzip 压缩，系统 gzip 做解压校验。未继承 `NODE_OPTIONS`，尚未形式化压缩器及系统调用。目录遍历、文件读取和编码仍假定没有并发路径替换，暂不处理硬链接去重与完整 Unicode 截断。
 - [66 个归档对照](scripts/check_writer.py)包含长路径、中文和非 BMP 字符、权限、换行、补丁、二进制、分批取模式和 245 层目录。与隔离的 pacote 逐字节比较完整 tgz 并检查源目录未改变。深目录独立分组，归档检查使用单独环境并行运行，结果纳入默认差分。针对深目录，忽略规则在完整匹配前先检查必要字面量，部分路径不做此优化。
+
+### P5 diff 命令和目录来源
+
+- [规划](Vnpm/Diff/Plan.lean)根据 0、1、2 个 `--diff`、本地清单、安装树和依赖范围选择来源。[证明](Vnpm/Proofs/DiffPlan.lean)覆盖默认比较、安装记录查找、显式规格保留和同包两个版本的补全。[命令](Vnpm/Commands/Diff.lean)支持工作区、归档、目录、已安装包和注册表。[目录处理](Vnpm/Runtime/Diff.lean)先读清单，再按解析后的地址取包。已安装包跳过 prepare 和 packlist，使用逐层的文件次序。另复现固定版本 `cache add` 对目录来源缺少 Arborist 构造器时的报错。
+- [318 个 CLI 场景](scripts/check_diff_cli.py)比较参数、工作区、补丁、错误、请求、缓存和文件。归档索引只在验证时间窗口和校验和后对时间字段作替换，保留原文在 `.lake/build/diff_cli-raw`。补丁数据对照增至 2,066 组，包含负数上下文。安装树查找失败时按上游回退，未覆盖竞态、复杂工作区、所有路径和特殊错误组合。Git 来源、捆绑依赖、未禁用的目录 prepare 尚未实现。
+- **已知差异**。原版 `libnpmdiff` 直接重新取注册表返回的 tarball 地址，不带摘要校验。vnpm 对注册表声明的摘要做本地检查，HTTP 缓存沿用远程来源的存储算法。3 组错误摘要单独断言原版给出补丁、vnpm 重试后返回 `EINTEGRITY` 且未写入缓存。未计入兼容数。

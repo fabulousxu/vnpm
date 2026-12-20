@@ -4,7 +4,7 @@ import Vnpm.Diff.Edit
 namespace Vnpm.Diff
 
 structure Options where
-  context : Nat := 3
+  context : Int := 3
   ignoreSpace : Bool := false
   color : Bool := false
   nameOnly : Bool := false
@@ -62,7 +62,7 @@ def windows (edits : Array Edit) (context : Nat) : List (Nat × Nat) := Id.run d
     | [] => found := [(start, stop)]
   return found.reverse
 
-def span (prior count : Nat) : String :=
+def span (prior : Nat) (count : Int) : String :=
   toString (if count == 0 then prior else prior + 1) ++ "," ++ toString count
 
 def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
@@ -70,7 +70,7 @@ def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
   let mut pos := 0
   let mut x := 0
   let mut y := 0
-  for (start, stop) in windows edits opts.context do
+  for (start, stop) in windows edits opts.context.toNat do
     x := x + (start - pos)
     y := y + (start - pos)
     let old := x
@@ -81,7 +81,17 @@ def hunks (opts : Options) (edits : Array Edit) : String := Id.run do
       if e.old.isSome then x := x + 1
       if e.next.isSome then y := y + 1
       content := content ++ e.render opts.color
-    let head := "@@ -" ++ span old (x-old) ++ " +" ++ span next (y-next) ++ " @@"
+    -- Negative context reaches jsdiff unchanged. Its count arithmetic
+    -- remains signed and its trailing context uses slice(0, context).
+    let adjust := min 0 opts.context
+    if adjust < 0 then
+      let mut last := stop
+      for i in [stop:edits.size] do
+        if let .keep _ _ := edits[i]! then last := i + 1 else break
+      for i in [stop:last - adjust.natAbs] do
+        content := content ++ edits[i]!.render opts.color
+    let head := "@@ -" ++ span old ((x-old : Nat) + adjust) ++
+      " +" ++ span next ((y-next : Nat) + adjust) ++ " @@"
     out := out ++ paint (if opts.color then "36" else "") head ++ "\n" ++ content
     pos := stop
   return out

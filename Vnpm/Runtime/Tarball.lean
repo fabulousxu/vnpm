@@ -66,9 +66,14 @@ def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument :=
 
 open Registry
 
-def Client.download (cl : Client) (target : Download.Target) : IO (Except PackageError Tarball) := do
+def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none) :
+    IO (Except PackageError Tarball) := do
   let cfg := cl.cfg
   let req := target.request
+  let cacheAlgorithm := Download.algorithm target.expected
+  -- A registry-derived remote diff sends the normal remote request, but
+  -- must still verify its registry-provided digest before any cache write.
+  let target := {target with expected := target.expected.orElse (fun _ => localIntegrity)}
   let mut notice := ""
   for attempt in [:2] do
     let mut response ← cl.receive req
@@ -91,7 +96,7 @@ def Client.download (cl : Client) (target : Download.Target) : IO (Except Packag
       let err := Download.failure target.expected actual r.body.size cause
       return .error (tarError (commandError cfg err.code err.message) notice)
     | .ok payload =>
-      let saved ← cl.save req r payload.hash.alg
+      let saved ← cl.save req r cacheAlgorithm
       notice := notice ++ RegistryError.notice cfg (← cl.forDisplay saved)
       if target.cacheTarball then
         let stored ← DiskCache.store cl.cachePath payload.data

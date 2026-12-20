@@ -99,7 +99,11 @@ def scopes (inv : Inventory) (root : Frame) : Scopes := Id.run do
     let some frames := out[parent dir]? | continue
     if !allows frames dir true then continue
     let exact := allows frames dir || allows frames (dir ++ "/")
-    let next := child inv.ignores[dir ++ "/.npmignore"]? inv.ignores[dir ++ "/.gitignore"]? exact
+    -- A workspace child walker lists package.json ahead of both ignore
+    -- files. ignore-walk treats its text as rules and clears the latter.
+    let packageRules := inv.ignores[dir ++ "/package.json"]?
+    let npm := packageRules.orElse (fun _ => inv.ignores[dir ++ "/.npmignore"]?)
+    let next := child npm inv.ignores[dir ++ "/.gitignore"]? exact
     out := out.insert dir (frames ++ [next])
   return out
 

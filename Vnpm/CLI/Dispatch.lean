@@ -1,3 +1,4 @@
+import Vnpm.Commands.Diff
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
 import Vnpm.Commands.View
@@ -48,6 +49,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "view" => ViewCommand.run loaded args
   | "search" => SearchCommand.run loaded args
   | "outdated" => OutdatedCommand.run loaded args
+  | "diff" => DiffCommand.run loaded doc args
   | "sbom" => SbomCommand.run loaded doc
   | "fund" => Fund.run loaded args
   | "ls" | "ll" => ListCommand.run loaded doc args

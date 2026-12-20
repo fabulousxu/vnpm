@@ -9,6 +9,7 @@ import tempfile
 
 from binary_data import check_binary_data
 from check_diff import check_patches
+from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
 from check_packlist import check_packlist
 from check_writer import check_writer
@@ -221,6 +222,8 @@ def main():
         check_registry_cases("fund", list(registry_funding_cases()), npm, local_bin, isolated_env)
         check_registry_cases("query updates", list(query_update_cases()), npm, local_bin, isolated_env)
         check_registry_cases("tarball", list(tarball_cases()), npm, local_bin, isolated_env)
+        check_registry_cases("diff_cli", list(diff_cases()), npm, local_bin, isolated_env)
+        check_integrity_boundary(npm, local_bin, isolated_env)
         check_roundtrips(npm, local_bin, isolated_env)
         check_registry_cases("credentials", list(credential_cases()), npm, local_bin, isolated_env)
         check_boundaries(npm, local_bin, isolated_env)

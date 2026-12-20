@@ -26,7 +26,7 @@ def patch_cases():
         file("new", None, "first\t\nlast\t"),
     ]
     for color, ignore, n, extra in itertools.product(
-        (False, True), (False, True), (0, 1, 2, 3, 15),
+        (False, True), (False, True), (-5, -1, 0, 1, 2, 3, 15),
         ({}, {"diffNameOnly": True}, {"diffNoPrefix": True}, {"diffText": True},
          {"diffSrcPrefix": "l/", "diffDstPrefix": "r/", "tagVersionPrefix": "version-"})
     ):
