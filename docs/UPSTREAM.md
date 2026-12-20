@@ -1,0 +1,66 @@
+# npm 源码与测试地图
+
+本页的相对路径均以只读参考仓库 `~/projects/npm-src` 为根。基线为 `npm@12.2.3`，提交 `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`（本次检出的 `latest`）。版本取自根 `package.json`。分支会移动，复现时按提交取文件。本文记录静态分析，测试入口清单不代表运行结果。
+
+## 仓库边界
+
+根包提供 npm 和 npx。根 `package.json#workspaces` 展开后另有 16 个包，每个包有自己的 `package.json` 和测试入口。
+
+| 位置 | 职责 | 先读的实现或测试 |
+| --- | --- | --- |
+| `bin/`、`index.js` | npm、npx 入口，shell、cmd、PowerShell 启动器，全局前缀选择 | `bin/npm-cli.js`、`bin/npx-cli.js`、`bin/npm-shim.js`、`test/bin/` |
+| `lib/` | 进程、配置、分派、命令和输出 | `lib/cli/entry.js`、`lib/npm.js`、`lib/base-cmd.js`、`lib/commands/`、`lib/utils/` |
+| `workspaces/config/` | `@npmcli/config`，选项定义、缩写、来源、路径发现及环境变量导出 | `lib/index.js`、`lib/definitions/`、`test/index.js`（相对该包，下同） |
+| `workspaces/arborist/` | `@npmcli/arborist`，依赖图、锁文件、安装、审计，另有 arborist 诊断 CLI | `lib/arborist/index.js`、`lib/node.js`、`lib/edge.js`、`lib/link.js`、`bin/index.js` |
+| `workspaces/libnpm*/` | 10 个库。执行用 `libnpmexec`，打包、发布和版本用 `libnpmpack`、`libnpmpublish`、`libnpmversion`，查询用 `libnpmsearch`、`libnpmdiff`、`libnpmfund`，权限和组织用 `libnpmaccess`、`libnpmorg`、`libnpmteam` | 各包的 `lib/` 与 `test/`，例如 `libnpmexec/test/with-lock.js` |
+| `docs/` | 命令、配置、文件格式、帮助页生成 | 源文件在 `docs/lib/content/`，`docs/bin/build.js` 生成 `docs/content/`、`docs/output/` 和根 `man/` |
+| `mock-globals/`、`mock-registry/`、`smoke-tests/` | 进程及全局变量替身、注册表模拟、跨进程验证 | 前两者看各包 `lib/index.js`，后者看 `test/fixtures/setup.js` |
+| 根 `package-lock.json`、`node_modules/`、`DEPENDENCIES.{json,md}` | 依赖版本、随包分发的依赖及依赖图 | 根锁文件为 v3。Git 跟踪部分 `node_modules/`，本机还可能有未跟踪的开发依赖和指向原目录的绝对链接 |
+| `scripts/`、`.github/workflows/` | 依赖准备、文档、检查、发布与平台矩阵 | `CONTRIBUTING.md`、`ci.yml` 和各 `ci-*.yml` |
+
+需单独跟踪外部库提供的可观察行为。例如 `nopt` 和 `ini` 参与配置，`npm-package-arg`、`semver`、`npm-pick-manifest` 参与版本选择，`pacote`、`npm-registry-fetch`、`cacache`、`ssri` 和 `tar` 参与下载与解包，`@npmcli/run-script` 和 `bin-links` 参与执行与链接。不要仅按 `lib/commands/` 的文件个数估算工作量。
+
+## 从 argv 到退出
+
+1. `node .` 经 `index.js` 进入 `lib/cli.js`。直接 `require('npm')` 会抛错。安装后的 npm 从 `bin/npm-cli.js` 进入同一处。npx 先在 `bin/npx-cli.js` 插入 `exec`、转换部分选项并处理 `--`，真正的执行还会经过 `lib/commands/exec.js` 和 `libnpmexec`。
+2. `lib/cli.js` 通过 `lib/cli/validate-engines.js` 加载 `lib/cli/entry.js`。后者创建 `ExitHandler` 和 `Npm`，调用 `npm.load()`。无命令时输出 usage 并设退出码 1。异常和正常结束都经过退出处理。
+3. `lib/npm.js#load` 加载配置并保留命令原文。配置有效优先级从低到高为 `default < builtin < global < user < project < env < cli`。为定位配置文件，读取顺序则是默认、内置、CLI、环境、项目、用户、全局。还需处理限定来源的选项、隐式 workspace 和导出环境。单独的 `-v` / `--version` 在创建缓存、日志之前返回，`--versions` 则转入 `version` 命令。
+4. `lib/utils/cmd-list.js#deref` 将 ASCII 大写字母转换为连字符加小写，依次试正式名、显式别名、所有拼写中的唯一前缀。缩写命中别名时继续取正式名。如 `installTe → install-test`、`install-cl → ci`。前缀唯一性按拼写计算。找不到命令时 `Npm.cmd` 抛出 `EUNKNOWNCOMMAND`。
+5. `Npm.exec → execCommandClass` 处理递归子命令、usage、workspace、devEngines 和参数校验，再调用 `exec` 或 `execWorkspaces`。需同时兼容 `definitions` 和旧式参数处理。68 个顶层命令中，66 个直接对应 JS 文件，`stage/`、`trust/` 分别有 6、5 个注册子命令。另一些命令如 `patch` 在文件内部解析子命令。
+6. `lib/utils/display.js`、`log-file.js`、`output-error.js`、`error-message.js` 和 `lib/cli/exit-handler.js` 决定输出、错误、日志和退出行为。保留 stdout、stderr、JSON、TTY、脱敏、信号和退出码的区别。
+
+## 安装主线
+
+在 `workspaces/arborist/lib/` 中，`arborist/load-actual.js` 读取磁盘，`arborist/load-virtual.js` 从锁文件恢复图，`arborist/build-ideal-tree.js` 计算目标图。目录父子关系、依赖边和符号链接各有语义，允许依赖环。以位置区分多个同名包。`can-place-dep.js`、`place-dep.js`、`override-set.js` 参与放置，`diff.js` 和 `arborist/reify.js` 负责计划与落盘，还要考虑 `isolated-reifier.js`、`rebuild.js`、`shrinkwrap.js` 及失败回滚。
+
+| 入口 | 关键顺序和容易误判的行为 |
+| --- | --- |
+| `lib/commands/install.js` | 处理本地或全局目标、参数、脚本策略。无包参数的本地安装在允许根脚本时先跑 `preinstall`，再检查严格策略并 reify，最后跑余下生命周期和 `reify-finish`。有包参数时行为不同。 |
+| `lib/commands/ci.js` | 拒绝全局模式和放松补丁校验的参数。使用独立 Arborist 实例加载 virtual 和 ideal，检查脚本策略、版本、补丁、packageExtensions 和扩展文件哈希。校验通过且非 dry-run 后才清理各项目的 `node_modules` 内容。设置 `save: false`、`ignoreExtension: true`，保留对扩展文件的哈希检查。 |
+| `lib/utils/validate-lockfile.js` | 遍历 ideal inventory，在 virtual 中按位置查找并检查版本和补丁。不能把它直接建模成两个集合相等。扩展状态有额外检查。 |
+
+## 上游测试入口
+
+**以下命令均描述一次性隔离副本中的上游工作流。禁止在原仓库执行。** 使用符合根 `engines.node` 的 Node（`^22.22.2 || ^24.15.0 || >=26.0.0`）。在有独立 Git 元数据的临时克隆中准备依赖，隔离 HOME、全局 prefix、缓存、临时目录、配置和网络。不要共享可写目录或链接回原仓库。上游准备步骤 `node scripts/resetdeps.js` 会删除依赖目录、检出受跟踪依赖、重建 workspace 链接并安装和生成文件。仅导出归档无法直接运行这一 Git 工作流。
+
+| 范围 | 在已准备好的副本根目录运行 | 说明 |
+| --- | --- | --- |
+| 根 CLI | `node . run test` | `test` 为 TAP，默认还跑 `posttest → lint`。根 TAP 的 `test-ignore` 排除所有 workspace。 |
+| 单一文件定位 | `node . run test -- test/lib/npm.js` | 只用于定位。还有 `test/lib/cli/entry.js`、`test/lib/load-all-commands.js`、`test/lib/commands/ci.js`。 |
+| 某一 workspace | `node . run test -w @npmcli/config`、`node . run test -w @npmcli/arborist` | 目标可换成 `libnpmexec` 等。按包读取 TAP 配置，Arborist 还有 `test/fixtures/cleanup.js`。 |
+| 根和全部 workspace | `node . run test-all` | 实际展开为 `node . run test --workspaces --include-workspace-root --if-present`。另有 `node . run lint-all`。 |
+| CI 拆分 | `node . test --ignore-scripts`、`npm test --ignore-scripts --workspace @npmcli/arborist` | 根和包分别运行测试，CI 另跑 lint 和 postlint。复现完整 CI 需保留这些任务，并记录 PATH 中的 npm 版本。 |
+| 源码冒烟 | `node . run test -w smoke-tests` | `smoke-tests/test/fixtures/setup.js` 默认启动源码版 CLI，支持模拟注册表与代理。检查用例的外网需求。 |
+| 发布包冒烟 | `./scripts/smoke-tests.sh` | 会改版本、打包并**全局安装 npm**。只在可丢弃的隔离系统中运行，连全局工具链也必须隔离。它与源码冒烟分开计数。 |
+| 文档 | `node . run test -w docs`、`node . run build -w docs` | 文档测试与生成产物检查分开。 |
+
+根 TAP 设置 `LC_ALL=sk`、600 秒超时，预载 `scripts/disable-agent-for-tests.js` 以支持 HTTP 拦截。参考 CI 覆盖 Linux、macOS、Windows 和多个 Node 版本，具体排除项见工作流。不要把本机一次运行外推到整个矩阵。
+
+**盘点口径**。按该提交的 `git ls-tree -r --name-only` 统计，根 `test/` 下有 148 个文件，其中 `test/lib/commands/` 下有 77 个。根 `tap-snapshots/` 有 40 个文件。Arborist 的 `test/` 有 4,696 个文件，其中 4,636 个位于 `test/fixtures/`。这些数包含数据和辅助文件，不能当作断言数或覆盖率。
+
+## 如何复用
+
+- `test/index.js`、`test/bin/`、`test/lib/cli/` 和 `smoke-tests/test/` 提供启动与进程行为样本。先分辨哪些测试真正启动子进程，哪些只替换了 JS 模块。逐例记录输入、期望和副作用。
+- `test/fixtures/mock-npm.js` 配合 `tmock.js`、`mock-logs.js`、`mock-globals` 和 `mock-registry` 注入 JS 对象。此类白盒用例不能仅靠替换可执行文件迁移。保留原测试，在 vnpm 增加相同断言的模型测试或进程测试，追踪上游文件和用例名。
+- `test/schemas/`、各包 `tap-snapshots/` 及 Arborist 的 fixture 是独立证据。保留原快照、目录结构、链接与失败场景。比较时只允许逐项记录的非确定性字段归一化，例如临时根路径。
+- 将上游原测、Lean 测试、双实现差分、内核证明分栏报告。外部条件不足和上游原有失败都保留可复现记录。迁移进度见 [ROADMAP](../ROADMAP.md)。

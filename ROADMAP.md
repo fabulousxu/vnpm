@@ -1,0 +1,78 @@
+# vnpm · Formal Verified NPM
+
+用 Lean 4 实现 npm 与 npx，逐步覆盖 npm CLI、工作区库承担的包管理行为以及跨平台交付。以可执行规格、内核检查的证明和保留原断言的兼容测试共同验收。
+
+**参考基线**　`~/projects/npm-src` 的 `npm@12.2.3`，提交 `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`。详见[源码与测试地图](docs/UPSTREAM.md)和[开发约定](AGENTS.md)。上游更新时单独评审命令、选项、依赖、测试和快照的变化，保留旧基线的回归用例。
+
+## 怎么衡量完成度
+
+- **行为兼容**按命令、子命令、选项、平台和场景跟踪。比较退出码、信号、stdout、stderr、文件树、锁文件、网络请求与脚本事件。命令名可解析只记为分派进度。
+- **形式化验证**按性质跟踪。每项登记规格、实现、定理、前提、依赖公理和未覆盖的边界。证明必须约束实际使用的定义。有限样本通过不能推出对所有输入等价。
+- **交付范围**包括 npm、npx、启动器、帮助与文档、Arborist 以及十个 `libnpm*` 库和配置库的相关语义。另行核对 Arborist 诊断 CLI 和各库对外接口。上游已移除的根 JS API 保留其错误行为。注册表服务端、Node 运行时和待执行的用户脚本属于外部环境。
+- **最终门槛**为下表全部命令及跨命令流程都有可追溯证据，适用原测逐条对照，差异逐项解决，平台矩阵通过，关键性质与信任边界可审计。原版 npm 只作为参考，发行程序不得透传给它执行。
+
+## 架构与验证边界
+
+| 层 | 放置内容 | 验证方式 |
+| --- | --- | --- |
+| `Vnpm/CLI`、`Vnpm/Config` | 选项与命令解析、配置来源、工作区选择、输出与退出决策 | 名称解析、优先级、错误分类的定理和 CLI 差分 |
+| `Vnpm/Package`、`Vnpm/SemVer`、`Vnpm/Lockfile` | 包描述、依赖规格、版本范围、锁文件解码与规范化 | 往返性质、选择的健全性和格式回归 |
+| `Vnpm/Graph`、`Vnpm/Resolver`、`Vnpm/Install` | 有限图、约束、放置、变更计划、执行状态机 | 图不变量、成功与失败条件、计划执行的前后置条件 |
+| `Vnpm/Registry`、`Vnpm/Commands`、`Vnpm/Runtime` | 协议、命令编排和文件系统、时钟、进程、网络边界 | 纯计划与效果轨迹对照、隔离集成测试、故障注入 |
+| `Vnpm/Proofs`、`Tests`、`scripts`、`docs` | 实现上的定理、回归、基线差分、证据索引 | 纳入默认构建和可复现检查，按需创建模块 |
+
+核心先接收显式输入和环境快照，返回结果、结构化错误或待执行动作。I/O 层执行动作并把观察结果送回状态机。以有限节点 ID 和独立的目录、依赖、链接关系描述图。循环依赖需要显式访问集和终止论证。耗尽资源必须报告，不能伪装成无解。
+
+证明覆盖模型内的性质。系统调用、文件系统并发、外部进程、网络、编译运行时及第三方完整性校验库的假设分别记录。若先写朴素规格再优化，需证明优化实现与规格的关系，并让 CLI 使用被验证的路径。
+
+## 分阶段交付
+
+按依赖顺序推进。每阶段可按一个可观察行为拆成小提交，表中性质是计划目标。跨阶段功能先在明确子集内验收，依赖齐备后再关闭整条命令。
+
+| 阶段 | 实现边界与主要上游入口 | 验收用例和证明目标 |
+| --- | --- | --- |
+| P0 基线 | 固定工具链、源码提交、Lake 库、可执行文件、测试驱动与只读差分入口 | 干净环境能构建和复验，原仓库保持不变，缺基线时差分检查失败 |
+| P1 命令行 | `bin/`、`lib/cli/`、`lib/npm.js`、`cmd-list.js`、`base-cmd.js`。先识别名称和版本开关，再做 argv、帮助、嵌套命令、显示及退出 | 对照 `test/bin/`、`test/lib/{cli,npm.js,load-all-commands.js}`。证明解析结果属于目录、精确拼写优先、歧义不会随意选中 |
+| P2 配置与工作区 | `workspaces/config`、`get-workspaces.js`、`config.js`。保留来源、类型、显式与隐式选择、全局模式、环境导出和敏感值脱敏 | 覆盖七层来源冲突、非法位置、缺失文件、workspace 拒绝路径。证明有效值由最高优先级的有效来源决定 |
+| P3 包与版本 | `package.json`、package spec、SemVer 与范围、tag、alias、目录、tarball、Git、URL、`libnpmversion`。先纯解析，延后有副作用的步骤 | 用固定版本的依赖库作参考。证明规范化幂等、排序性质及选择的版本满足适用约束。覆盖预发布、非法输入和保留未知字段 |
+| P4 锁文件与已安装图 | Arborist `node/edge/link/inventory/shrinkwrap`、`load-actual`、`load-virtual`。处理 v1/v2/v3、隐藏锁、shrinkwrap、链接、重复版本与环 | 重放 `test/arborist/load-*.js`、`test/shrinkwrap.js` 和图查询 fixtures。证明规范化往返及已解析边的目标存在，显式保留缺失边 |
+| P5 注册表和缓存 | 读取元数据、候选筛选、离线缓存、下载和校验。先离线与模拟注册表，再做认证、代理、重试、镜像和外部来源 | 对照 `mock-registry`、`libnpmsearch`、`libnpmdiff`。证明离线计划不发网络请求，校验失败的内容不能进入可安装状态 |
+| P6 目标图 | `build-ideal-tree`、`can-place-dep`、`place-dep`、overrides、peer、optional、平台、去重、工作区与安装策略 | 从本地小图到 Arborist 冲突语料。比较实际位置、被忽略边和 ERESOLVE。证明终止及成功结果满足当前模式下的强制约束，明确失败类型 |
+| P7 安装与清理 | `install.js`、`ci.js`、`validate-lockfile.js`、`diff`、`reify`。先只输出计划，再在临时目录执行，加入补丁、扩展、链接、回滚和重建 | 从无脚本本地包开始。证明 ci 校验失败不产生清理动作，ci 不保存清单及锁，限定条件下执行计划可达目标。对照安装树、错误和重复执行 |
+| P8 脚本与 npx | `lifecycle-cmd.js`、`run.js`、`exec.js`、`libnpmexec`、`npx-cli.js`、`install-scripts.js`。补全 P3/P7 的脚本交互、bin、PATH、信号、脚本授权和扩展执行 | 在受控脚本上比较事件顺序、参数和退出码。证明被策略拒绝的脚本不出现在执行计划中，区分显式 run 和安装钩子 |
+| P9 制品与发布 | `libnpmpack`、`libnpmpublish`、`stage/`、标签与弃用。处理文件选择、tarball、发布参数、工作区、dry-run 和来源信息 | 在模拟端点核对清单、包内容与请求。证明 dry-run 不产生远端发布动作、制品路径满足约束 |
+| P10 账户、组织与审计 | `libnpmaccess/org/team` 对应三个库、`trust/`、身份、令牌、OIDC、审计和修复流程 | 模拟多因素认证、缺权限、凭据作用域与审计修复。检查重定向和日志，证明模型内凭据发送受到目标作用域限制 |
+| P11 交付与兼容回归 | 补齐工具命令、帮助、补全、shell/cmd/PowerShell、全局布局、跨平台交付、工作区接口与诊断 CLI | 核对全部命令与选项矩阵，跑根和各包原测、双实现回归、源码与打包冒烟。记录冷启动、大图时间和峰值内存，复审全部证明依赖 |
+
+### 顶层命令归属
+
+每个正式名称在表中只出现一次。阶段表示主要负责人所在的工作阶段，相关验收可以跨阶段。另跟踪 56 个显式别名、唯一前缀、子命令以及 npx。
+
+| 阶段 | 数量 | 命令 |
+| --- | ---: | --- |
+| P1 | 3 | `help` `help-search` `completion` |
+| P2 | 5 | `config` `get` `set` `prefix` `root` |
+| P3 | 3 | `pkg` `init` `version` |
+| P4 | 6 | `ls` `ll` `explain` `query` `fund` `sbom` |
+| P5 | 7 | `ping` `view` `search` `outdated` `diff` `cache` `doctor` |
+| P7 | 10 | `install` `ci` `update` `uninstall` `dedupe` `find-dupes` `prune` `link` `rebuild` `patch` |
+| P8 | 13 | `run` `test` `start` `stop` `restart` `exec` `install-test` `install-ci-test` `install-scripts` `approve-scripts` `deny-scripts` `explore` `edit` |
+| P9 | 7 | `pack` `publish` `unpublish` `stage` `dist-tag` `deprecate` `undeprecate` |
+| P10 | 11 | `login` `logout` `whoami` `token` `profile` `access` `org` `owner` `team` `trust` `audit` |
+| P11 | 3 | `bugs` `docs` `repo` |
+
+## 迭代检查单
+
+1. 选定最小行为，列出上游文件和具名测试，固定输入、预期副作用和失败例。先复现差异。
+2. 写出规格和实现，给出可审查的定理。无法证明的范围在此处登记，不得缩小原断言。
+3. 运行构建、Lean 测试和针对固定提交的差分。对 JS 内部 mock 保留原测并新增对应的 Lean 测试。报告各自实际运行范围。
+4. 记录通过、失败、未覆盖和环境阻塞。新增差异必须有回归用例。阶段收尾复查受影响的上游包及其依赖方。
+5. 每次提交围绕一个可复验目的，保持文档中的进度、证据和实际代码同步。
+
+## 当前进度
+
+- [x] 盘点参考提交、执行路径、workspace、测试入口与命令归属。
+- [ ] P0 建立可复现的构建、测试及只读差分流程。
+- [ ] P1 核对名称解析、歧义和版本开关。
+- [ ] P1/P2 接入 argv 与配置，先打通无命令、未知命令和本地 `prefix`、`root`。用临时项目验证 cwd、父目录、环境和 `--prefix` 的影响。
+- [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
