@@ -82,10 +82,56 @@ def lock_cases(root):
     return cases
 
 
+def legacy_cases(root):
+    # Mirrors #metaFromLock, #fixDependencies and #resolveMetaNode from shrinkwrap.js.
+    cases = []
+    client = {"name": "root", "version": "1.0.1", "dependencies": {"app": "^1.0.0"},
+              "devDependencies": {"test": "*"}, "peerDependencies": {"lib": "^2"},
+              "optionalDependencies": {"addon": "*"}, "license": {"type": "MIT"},
+              "engines": {"node": ">=20"}, "bin": "cli.js", "funding": "https://example.test",
+              "workspaces": ["packages/*"], "scripts": {"install": "never-run"}}
+    specs = ["1.2.3", "v2.0.0", "latest", "npm:real@1.2.3", "npm:@org/lib@1.0.0",
+             "file:../app", "file:packages/app", "file:./app-1.2.3.tgz", "file:./old.tar.gz",
+             "git://github.com/org/pkg.git#deadbeef", "git+https://github.com/org/pkg.git#v1",
+             "git+ssh://git@host.test:u/pkg.git#abc", "github:owner/project#branch",
+             "https://registry.example.test/app/-/app-1.0.0-rc.1.tgz",
+             "https://registry.example.test/@org%2Flib/-/lib-2.0.1.tgz",
+             "https://host.test/a/-/a-1.0.0.tgz", "https://host.test/app-2.0.0.tgz",
+             "https://host.test/app-2.0.0.tgz?foo=1", "invalid tag", "", None]
+    variants = []
+    for spec in specs:
+        for extras in [{}, {"integrity": "sha512-synthetic", "dev": True},
+                       {"bundled": True, "optional": True},
+                       {"from": "^1.0.0", "resolved": "https://host.test/app-1.2.3.tgz"}]:
+            variants.append({"app": {"version": spec, **extras}})
+    for parent in [{}, {"optional": True}, {"dev": True}]:
+        for child in [{}, {"optional": True}, {"dev": True}, {"optional": True, "dev": True}]:
+            for nested in [False, True]:
+                app = {"version": "2.0.0", **parent,
+                       "requires": {"lib": "^1", "missing": "~2", "@scope/tool": "latest"}}
+                other = {"version": "1.2.3", **child}
+                if nested:
+                    app["dependencies"] = {"lib": other}
+                variants.append({"app": app, "lib": {"version": "2.0.0"} if nested else other,
+                                 "@scope/tool": {"version": "4.0.2", "dev": True}})
+    variants.append({"app": {"version": "file:packages/a", "requires": {"lib": "*"},
+                              "dependencies": {"lib": {"version": "2.1.0"}}}})
+    for i, deps in enumerate(variants):
+        folder = root / f"legacy-{i}"
+        folder.mkdir()
+        data = {"name": "alias", "version": "1.0.0", "lockfileVersion": 1, "requires": True,
+                "dependencies": deps}
+        (folder / "package-lock.json").write_text(json.dumps(data))
+        if i % 3:
+            (folder / "package.json").write_text(json.dumps(client))
+        cases.append(options(folder))
+    return cases
+
+
 def check_lock(npm, env, binary):
     with tempfile.TemporaryDirectory(prefix="locks-", dir=npm.parent) as temp:
         root = Path(temp)
-        cases = lock_cases(root)
+        cases = lock_cases(root) + legacy_cases(root)
         fixtures = export_locks(root)
         modern = []
         legacy = []
@@ -99,6 +145,6 @@ def check_lock(npm, env, binary):
         if len(modern) != 60 or len(legacy) != 34:
             raise SystemExit("unexpected Arborist fixture inventory")
         before = snapshot(root)
-        check_values(npm, env, binary, "lock", cases + modern, ORACLE)
+        check_values(npm, env, binary, "lock", cases + modern + legacy, ORACLE)
         if snapshot(root) != before:
             raise SystemExit("a lockfile read changed the input tree")

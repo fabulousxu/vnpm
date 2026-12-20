@@ -106,7 +106,8 @@
 - [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
 - [x] P3/P8 `init <spec>` 的初始化器名称、参数转换与无效请求。
 - [x] P4 根锁文件的来源、版本、格式、常见冲突与错误。
-- [ ] P4 旧版锁转换、隐藏锁时效、写回和依赖图。
+- [x] P4 旧版依赖表转换和位置查找。
+- [ ] P4 隐藏锁时效、写回和依赖图。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -319,3 +320,9 @@
 - [读取](Vnpm/Runtime/Lockfile.lean) 按固定提交的 `Shrinkwrap.load` 选择 `package-lock.json`，不采用根 `npm-shrinkwrap.json`。记录附加 Yarn 文件是否非空。保留[格式和原始版本](Vnpm/Lockfile/Load.lean)，区分缺失、空、读取异常、解析失败和致命的未来版本错误。默认输出 v3，保留 v2 到 v4，v1 单独标记转换。隐藏锁的目录时效检查、Yarn 内容解析与补丁及扩展的 v4 写入另行验证。
 - [定理](Vnpm/Proofs/Lockfile.lean) 证明固定输出版本时锁头规范化幂等，四个目标键内容正确，其他键查找不变。未来格式拒绝优先于指定输出版本，隐藏锁始终选择 v3，虚拟加载的存在性检查恰在从磁盘读到有效数据时放行。
 - [334 组差分](scripts/check_lock.py) 包含 274 个合成场景和固定提交中无需递归转换的 60 份 Arborist 锁文件。逐字比较 `Shrinkwrap.load` 的内存数据序列化、原始及目标版本、附加元数据、文件名、缩进换行与错误，并比较读取前后的目录快照。[冲突处理](Vnpm/Lockfile/Conflict.lean) 处理常见的两方和三方标记。复杂数组变更、异常类型、文件权限和字符串数值转换仍有边界。
+
+### P4 旧版锁转换与位置查找
+
+- [递归转换](Vnpm/Lockfile/Legacy.lean) 展开 `dependencies`，根据 [version、from、resolved、integrity](Vnpm/Lockfile/Spec.lean) 推断目标，重建目录链接、包名、版本与根清单元数据。按[候选目录](Vnpm/Graph/Location.lean) 寻找 `requires` 指向的最近包，按标志区分依赖类型，没有目标时保留声明。
+- [查找定理](Vnpm/Proofs/Location.lean) 给出成功和失败的充要条件，命中的实际值来自索引，前序目录都没有对应项。[转换证明](Vnpm/Proofs/Legacy.lean) 覆盖查找存在性、缺失依赖分类和转换标记，转换完成后重入不会再次展开，保留原始和选定的版本。未证明生成索引与任意旧锁的语义等价。
+- [锁文件对照](scripts/check_lock.py) 增加全部 34 份需要转换的旧锁和 109 组组合用例，现有 477 组，包括固定提交的全部 94 份同名 Arborist 样本。测试不执行 fixture 的脚本。输入 JSON 的深度限制继续适用，异常递归链接明确失败。

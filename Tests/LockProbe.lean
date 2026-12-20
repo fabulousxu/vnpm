@@ -22,8 +22,8 @@ def run (raw : String) : IO Lean.Json := do
   let opts : Options := {
     hidden := options.get "hidden" == .bool true,
     requested := (options.text "version").toNat? }
-  let input ← Vnpm.Runtime.lockInput path opts
-  let res := match Lockfile.load opts input with
+  let input ← Vnpm.Runtime.loadLock path (← Std.Internal.UV.System.osHomedir) opts
+  let res := match input with
     | .ok state => describe path state
     | .error err => error err
   return .str res.render

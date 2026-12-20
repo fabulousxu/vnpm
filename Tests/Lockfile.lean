@@ -23,5 +23,21 @@ def run : IO Unit := do
   unless merged.loaded && merged.version == .num 4 && merged.data.get "v" == .num 1 &&
       merged.data.get "remote" == .num 2 do throw (IO.userError "lock conflict data")
   IO.println "Lock sources, header normalization, conflicts and future versions passed."
+  -- test/shrinkwrap.js 'load a legacy shrinkwrap without a package.json' and nested resolution.
+  let deps := Json.obj [("a", .obj [("version", .str "1.0.0"),
+      ("requires", .obj [("b", .str "^2"), ("c", .str "*")]),
+      ("dependencies", .obj [("b", .obj [("version", .str "2.0.0"), ("optional", .bool true)])])]),
+    ("b", .obj [("version", .str "1.0.0")]), ("link", .obj [("version", .str "file:dir")])]
+  let raw := Json.obj [("lockfileVersion", .num 1), ("dependencies", deps)]
+  let .ok before := load {} (parse raw.render) | throw (IO.userError "old header")
+  let ctx : Package.Spec.Context := ⟨"/project", "/home"⟩
+  let .ok after := Legacy.convert ctx (.obj []) before | throw (IO.userError "old conversion")
+  let parent := after.packages.get "node_modules/a"
+  unless (parent.get "optionalDependencies").text "b" == "^2" &&
+      (parent.get "dependencies").text "c" == "*" &&
+      (after.packages.get "node_modules/link").text "resolved" == "dir" &&
+      (after.packages.get? "dir").isSome && !after.needsLegacy do
+    throw (IO.userError "legacy link or nearest dependency")
+  IO.println "Legacy dependency conversion, nested version and missing-edge tests passed."
 
 end Tests.Lockfile

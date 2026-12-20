@@ -1,3 +1,5 @@
+import Vnpm.Lockfile.Legacy
+import Vnpm.Runtime.PackageFacts
 import Vnpm.Lockfile.Load
 import Vnpm.Config.Paths
 
@@ -25,5 +27,16 @@ def lockInput (root : String) (opts : Options) : IO Input := do
         ⟨"EISDIR", "EISDIR: illegal operation on a directory, read"⟩
       else ⟨"", e.toString⟩
     return { opened := false, loadingError := some err }
+
+def loadLock (root home : String) (opts : Options := {}) : IO (Except Error State) := do
+  let state ← match Lockfile.load opts (← lockInput root opts) with
+    | .error e => return .error e
+    | .ok state => pure state
+  if !state.needsLegacy then return .ok state
+  -- Legacy conversion tolerates an absent or invalid root manifest.
+  let pkg ← match ← readPackage root with
+    | .ok pkg => normalizedPackage root pkg
+    | .error _ => pure (.obj [])
+  return Legacy.convert ⟨root, home⟩ pkg state
 
 end Vnpm.Runtime
