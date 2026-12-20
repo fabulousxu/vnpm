@@ -47,6 +47,7 @@ import Tests.Deprecate
 import Tests.DistTag
 import Tests.Oidc
 import Tests.Publish
+import Tests.PublishManifest
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -257,6 +258,7 @@ def main : IO Unit := do
   Tests.DistTag.run
   Tests.Oidc.run
   Tests.Publish.run
+  Tests.PublishManifest.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

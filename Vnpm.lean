@@ -146,6 +146,7 @@ import Vnpm.Proofs.Deprecate
 import Vnpm.Proofs.DistTag
 import Vnpm.Proofs.Oidc
 import Vnpm.Proofs.Publish
+import Vnpm.Proofs.PublishManifest
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

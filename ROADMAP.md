@@ -211,7 +211,8 @@
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
 - [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
-- [ ] P9 发布时的本地清单准备、版本策略、脚本、来源证明、unpublish 与 stage。
+- [x] P9 发布前的目录清单、自动修正诊断和元数据文件读取。
+- [ ] P9 发布版本策略、脚本、来源证明、unpublish 与 stage。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1042,3 +1043,9 @@
 - [发布构造](Vnpm/Registry/Publish.lean)处理私有包和根项目扩展拒绝、名称与版本、访问级别、标签、摘要、二进制附件及镜像 URL，去除版本元数据上的 patchedDependencies。注册表附件保留作用域斜杠，只作 JSON 键，目录归档的本地路径策略不变。
 - [12 条定理](Vnpm/Proofs/Publish.lean)检查拒绝路径、合法版本与名称、受限访问、发布对象不含项目策略和补丁映射、摘要与实际附件数据传递、PUT/POST 目标和预演无请求。摘要算法结果仍依赖 P5 的测量接口。
 - [276 组数据对照](scripts/check_publish.py)用独立 JS 进程截取 libnpmpublish 调用 npm-registry-fetch 时的原始参数。两个进程均禁止对外 TCP，逐字比较方法、端点、JSON 字节或错误。真实命令下的归档、请求和生命周期另测。
+
+### P9 目录发布清单
+
+- [准备逻辑](Vnpm/Package/PublishManifest.lean)先复用 pkg fix 再应用发布规范化，保留清单字段插入顺序。单独记录修正说明和可执行文件缺失、内置模块冲突警告。合并自动发现的 README、AUTHORS、手册页、类型声明、二进制入口、原生绑定和 Git 提交。仅在内存生成结果。
+- [目录读取](Vnpm/Runtime/PublishManifest.lean)从选中的包根读取，依赖检查和读取之间目录不被替换。README、AUTHORS 和 Git 值不跟随符号链接，Git 引用必须在 refs 之下。未展开 Git 工作树的 .git 指向文件或任意多层符号引用。[9 条定理](Vnpm/Proofs/PublishManifest.lean)检查 README 选择、类型声明补入和已有字段保留、Git 路径及拒绝非法路径时无文件读取。
+- [186 组元数据对照](scripts/check_publish_manifest.py)逐字检查最终 JSON、修正清单、警告、错误及源目录快照。另验 6 项差异，npm 通过 README、AUTHORS、Git 文件链接或越界引用读取到目录外的标记，vnpm 省略这些来源。

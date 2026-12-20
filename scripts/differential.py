@@ -121,6 +121,7 @@ from check_ping import check_ping
 from check_fetch import check_fetch
 from check_submit import check_submit
 from check_publish import check_publish
+from check_publish_manifest import check_publish_manifest
 from check_view import cases as view_cases, local_cases as local_view_cases, check_display
 from check_registry_cli import check_registry_cases
 from check_outdated import cases as outdated_cases
@@ -345,6 +346,7 @@ def main():
         check_fetch(npm, BIN / "dataProbe")
         check_submit(npm, BIN / "dataProbe")
         check_publish(npm, env, BIN / "dataProbe")
+        check_publish_manifest(npm, env, BIN / "dataProbe")
         check_display(npm, env, BIN / "dataProbe")
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
         check_registry_cases("view", list(view_cases()), npm, local_bin, isolated_env)

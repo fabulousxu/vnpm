@@ -114,3 +114,12 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 [check_solve.py](../scripts/check_solve.py) 对两个客户端使用相同的本地注册表，每条连接只处理一次请求。服务器按 accept 顺序分派，避免两个 Python 处理线程在追加原始请求时交换次序。客户端并发配置、全部输入、请求内容和顺序断言均保留。其他套件默认继续使用多线程服务器。
 
 首次出现于目标图用例 104，输入为 alias 依赖 npm:a@1，根 packageExtensions 给 a 增加 c@1。多线程分派的 48 次重复中，4 次记录的原版顺序为 /a、/c、/b，vnpm 为 /a、/b、/c。按接收顺序分派后，96 次相同输入的请求、完整图、文件和警告均一致。这里没有证明任意网络下的并发完成顺序。复验可运行 `python3 scripts/differential.py`，该输入仍在默认套件中。
+
+### 长回归的独立快照
+
+运行 `python3 scripts/differential.py` 时，不能让另一个构建在相同目录替换测试程序。一次在 check_bundles 调用 dataProbe 时遇到短暂的 FileNotFoundError。后续并行验证使用独立目录，从待提交的索引导出完整工作树，再分别运行 lake build、lake test、差分及公理检查，核对索引树和已跟踪文件不变。
+
+以下两次失败保留原始断言和超时，在相同固定提交上单独复验。
+
+- [pack 往返](../scripts/check_pack_cycle.py)中的临时 npm 运行 `pack ../build/s-p-1.0.0.tgz --pack-destination=../stage --ignore-scripts --json` 一次超过 40 秒。同组连续 4 轮 320 步随后全部通过。未定位超时原因。
+- [信号转发](../scripts/check_signals.py)的 `run test --silent` 一次在子进程报告 READY 后向 npm 父进程发送 SIGINT，原版退出 -2 且未写 caught，vnpm 正常转发、写入 caught 并退出 42。原版 run-script-pkg.js 在 spawn 返回后才安装父进程监听器，子脚本就绪不保证该步骤已完成。相同 SIGINT 场景复验 80 次均匹配。尚未确认竞争窗口是否为此次原因。
