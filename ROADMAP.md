@@ -170,7 +170,8 @@
 - [x] P7 --package-lock-only 写清单、根锁、隐藏锁与已有的 Yarn 辅助锁。
 - [x] P7 本地链接、工作区、清理与重复安装。
 - [x] P7 本地归档与 --install-links 目录解包。
-- [ ] P7 远程解包、bin 链接、补丁、重建、全局与 linked 布局。
+- [x] P7 POSIX 本地可执行链接、无脚本 rebuild 与捆绑包筛选。
+- [ ] P7 远程解包、补丁、全局与 linked 布局。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -746,3 +747,9 @@
 - [取包](Vnpm/Runtime/Unpack.lean)按锁和取包记录检查摘要，尝试内容缓存，支持本地文件以及 --install-links 的目录打包。[写盘](Vnpm/Runtime/Extract.lean)仅在事务私有目录展开，拒绝文件和目录冲突，忽略链接和特殊类型，按位置处理 .npmignore 和 .gitignore，处理进程和配置权限掩码。在所有归档准备好后才开始替换或清理。
 - [定理](Vnpm/Proofs/Extract.lean)约束携带摘要的源只能使用与声明匹配的已验证数据、路径分段、权限上界与忽略规则。文件稳定性、Linux /proc、摘要和压缩外部工具属于信任边界。尚未覆盖全部缩写路径、捆绑依赖、变更父包中未变的子包、可选依赖的解包失败及脚本。
 - [181 个进程对照](scripts/check_extract.py)覆盖 tar 与 gzip、本地目录、作用域包、权限、锁、摘要、缓存、换入旧包和错误，比较原始输出、状态和全文件树。另有 8 个 ci 报错差异用例。原版通过锁校验后即清除旧模块，随后可能因文件缺失、摘要错误或空归档失败。vnpm 在这类失败时保留旧模块。分别断言原版清理、vnpm 保留、无内容缓存且其余文件与诊断一致。
+
+### P7 可执行链接和 rebuild
+
+- [计划](Vnpm/Install/BinLinks.lean)先处理普通包，再处理链接，按安装深度与包路径排序。每个目的地由第一个候选占用，缺少文件也不让位。[写盘](Vnpm/Runtime/BinLinks.lean)保留包链接路径，修正实际文件的权限和首行 CRLF。用普通文件替换以便回滚，不保留原硬链接关系。拒绝项目外的脚本写入、脚本链接、路径中间的链接、将目录作为 bin 清理或替换。使用 POSIX 工具，没有 Windows shim。
+- [rebuild](Vnpm/Commands/Rebuild.lean)从实际库存按名称、SemVer 和目录选择。直接筛选排除捆绑子包，选中父包时默认包含捆绑项。和固定版本一致，rebuild --dry-run 仍会创建可执行链接，install 的预演限制只适用于安装计划。暂未支持全局 bin 和生命周期构建。
+- [链接证明](Vnpm/Proofs/BinLinks.lean)覆盖目的地唯一、已占用目的地、路径、权限和非 DOS 原文不变，[筛选证明](Vnpm/Proofs/Rebuild.lean)覆盖名称、目录、匹配见证和捆绑排除。[136 次安装和 27 个连续步骤](scripts/check_bin_links.py)以及 [150 次重建](scripts/check_rebuild.py)比较输出流、退出状态、文件、权限和链接。另有 6 例 vnpm 路径保护和 Lean 故障注入，验证拒绝或失败后原文件内容和权限。

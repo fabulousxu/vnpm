@@ -1,19 +1,14 @@
 import Vnpm.Install.Materialize
 import Vnpm.Runtime.Unpack
+import Vnpm.Runtime.BinLinks
 
 namespace Vnpm.Runtime.Reify
 
 open Graph Config CLI Install
 
-def link (target : String) (path : System.FilePath) : IO Unit := do
-  if target.isEmpty || target.contains '\x00' then throw (IO.userError "Invalid link target")
-  let result ← IO.Process.output {
-    cmd := "/usr/bin/ln", args := #["-sT", "--", target, path.toString], inheritEnv := false}
-  if result.exitCode != 0 then throw (IO.userError result.stderr)
-
 def prepareLink (tx : Transaction.Session) (tree : Tree) (node : Node) : IO String := do
   let path ← tx.fresh
-  link (Materialize.linkTarget tree node) (tx.root / path)
+  symlink (Materialize.linkTarget tree node) (tx.root / path)
   return path
 
 def retireBins (tx : Transaction.Session) (actual : Tree) (n : Node) : IO Unit := do
@@ -22,6 +17,8 @@ def retireBins (tx : Transaction.Session) (actual : Tree) (n : Node) : IO Unit :
     let some base := Install.Command.binRoot actual n | continue
     if dir != base then throw (IO.userError "Invalid bin directory")
     let rel := Path.relative actual.opts.root file
+    if (← Transaction.parents tx.root rel) && (← Transaction.kind (tx.root / rel)) == some .dir then
+      throw (IO.userError s!"Refusing to retire a directory as a bin: {rel}")
     tx.retire rel
 
 abbrev Staged := Graph.Map Unpack.Unpacked
@@ -67,8 +64,6 @@ def preflight (s : Scheduled) (todo : List Materialize.Task) : Except Graph.Erro
       throw ⟨"ENOTSUP", "vnpm does not yet apply patches to dependencies"⟩
     if scripts && Materialize.hasHooks node.pkg ["preinstall","prepare","install","postinstall"] then
       throw ⟨"ENOTSUP", "vnpm does not yet execute dependency install hooks"⟩
-    if cfg.flag "bin-links" && !(Package.bins node.pkg).isEmpty then
-      throw ⟨"ENOTSUP", "vnpm does not yet link executables"⟩
 
 def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   let cfg := s.ctx.cfg
@@ -82,7 +77,8 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
   if let .error e := preflight s todo then return attach (← diagnostic s.ctx e) s.messages
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
     Materialize.createsModules todo
-  let job ← match publication s snap s.tree modules with
+  let bins := if cfg.flag "bin-links" then todo.filterMap (·.edit.desired?) else []
+  let job ← match publication s snap (BinLinks.normalize s.tree bins) modules with
     | .error e => return attach (← diagnostic s.ctx e) s.messages
     | .ok job => pure job
   let updated := {s with messages := s.messages ++ job.messages}
@@ -96,6 +92,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Result := do
       snap.check
       clean tx s.cleanup
       applyTasks s tx todo staged
+      Executables.build tx s.tree bins
       tx.write job.writes
       return {report with stderr := report.stderr ++ notices}
   catch error => return attach (commandError cfg "EINSTALL" error.toString) updated.messages

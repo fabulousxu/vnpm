@@ -1,0 +1,69 @@
+import Vnpm.Install.BinLinks
+import Vnpm.Runtime.Extract
+
+namespace Vnpm.Runtime
+
+open Config Graph Install.BinLinks
+
+def symlink (target : String) (path : System.FilePath) : IO Unit := do
+  if target.isEmpty || target.contains '\x00' then throw (IO.userError "Invalid link target")
+  let result ← IO.Process.output {
+    cmd := "/usr/bin/ln", args := #["-sT", "--", target, path.toString], inheritEnv := false}
+  if result.exitCode != 0 then throw (IO.userError result.stderr)
+
+namespace Executables
+
+def readTarget (path : System.FilePath) : IO String := do
+  let proc ← IO.Process.output {
+    cmd := "/usr/bin/readlink", args := #["-n", "--", path.toString], inheritEnv := false}
+  if proc.exitCode != 0 then throw (IO.userError proc.stderr)
+  return proc.stdout
+
+/-- Replace a regular file instead of applying chmod through a link.
+    Retain the original bytes and permissions in the transaction log. -/
+def fix (tx : Transaction.Session) (rel : String) (mask : Nat) : IO Unit := do
+  let path := tx.root / rel
+  let size := (← path.symlinkMetadata).byteSize.toNat
+  if size > Archive.limit then throw (IO.userError "Executable exceeds archive limit")
+  let some prior := (← Pack.modes tx.root [rel])[0]? | throw (IO.userError "Missing bin mode")
+  let bytes ← IO.FS.readBinFile path
+  let next := repair bytes
+  let bits := mode prior mask
+  if prior == bits && next == bytes then return
+  let staged ← tx.fresh
+  let dest := tx.root / staged
+  let handle ← IO.FS.Handle.mk dest .writeNew
+  handle.write next
+  handle.flush
+  IO.Prim.setAccessRights dest bits.toUInt32
+  tx.publish staged rel
+
+def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit := do
+  let rel := entry.destination
+  let src := entry.script
+  unless safe rel && safe src do throw (IO.userError s!"Unsafe bin paths: {src}, {rel}")
+  if ["package.json","package-lock.json","npm-shrinkwrap.json","yarn.lock",".npmrc",
+      "node_modules/.package-lock.json"].contains src then
+    throw (IO.userError s!"Refusing project metadata as a bin: {src}")
+  if !(← Transaction.parents tx.root src) then return
+  match ← Transaction.kind (tx.root / src) with
+  | none => return
+  | some .file => pure ()
+  | _ => throw (IO.userError s!"Unsafe bin file: {src}")
+  if ← Transaction.parents tx.root rel then
+    match ← Transaction.kind (tx.root / rel) with
+    | some .symlink =>
+      if (← readTarget (tx.root / rel)) == entry.target then return
+    | some .dir => throw (IO.userError s!"Refusing to replace a directory with a bin: {rel}")
+    | _ => pure ()
+  let staged ← tx.fresh
+  symlink entry.target (tx.root / staged)
+  tx.publish staged rel
+  fix tx src mask
+
+def build (tx : Transaction.Session) (t : Tree) (nodes : List Node) : IO Unit := do
+  let mask ← Extract.processMask
+  for entry in plan tx.root.toString t nodes do create tx entry mask
+
+end Executables
+end Vnpm.Runtime

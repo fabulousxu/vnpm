@@ -1,5 +1,6 @@
 import Vnpm.Commands.Doctor
 import Vnpm.Commands.Install
+import Vnpm.Commands.Rebuild
 import Vnpm.Commands.Diff
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -44,6 +45,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   match doc.path with
   | "install" | "ci" | "update" | "uninstall" | "prune" | "dedupe" | "find-dupes" =>
     InstallCommand.run loaded doc args
+  | "rebuild" => RebuildCommand.run loaded doc args
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args
   | "init" => InitCommand.run loaded args
   | "explain" => ExplainCommand.run loaded doc args
