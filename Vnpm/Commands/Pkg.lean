@@ -1,6 +1,8 @@
 import Vnpm.Data.Inspect
 import Vnpm.Package.Query
 import Vnpm.Runtime.PackageFile
+import Vnpm.Package.Update
+import Vnpm.Runtime.Write
 
 namespace Vnpm.Pkg
 
@@ -51,6 +53,23 @@ def get (cfg : Layers) (items : List Target) (args : List String) : IO Result :=
   if !grouped.isEmpty then output := output ++ (Json.object grouped.reverse).render "  " ++ "\n"
   return { stdout := output }
 
+def edit (cfg : Layers) (doc : CommandDoc) (items : List Target) (op : Update.Operation)
+    (args : List String) : IO Result := do
+  if args.isEmpty then return usageError cfg doc "" op.usage.message
+  for item in items do
+    let file ← match ← readDocument cfg item.path with
+      | .error err => return err
+      | .ok file => pure file
+    match Update.plan file op args with
+    | .error err =>
+      if err.code == "EUSAGE" then return usageError cfg doc "" err.message
+      return commandError cfg err.code err.message
+    | .ok none => continue
+    | .ok (some contents) =>
+      if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
+        return commandError cfg "" err.toString
+  return {}
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if cfg.isGlobal then
@@ -60,10 +79,9 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
     | .ok items => pure items
   match args with
   | "get" :: keys => get cfg items keys
-  | op :: _ =>
-    if ["set", "delete", "fix"].contains op then
-      return .failure s!"vnpm: pkg {op} is not implemented"
-    return usageError cfg doc
+  | "set" :: changes => edit cfg doc items (.set (cfg.flag "json") (cfg.flag "force")) changes
+  | "delete" :: keys => edit cfg doc items .delete keys
+  | "fix" :: _ => return .failure "vnpm: pkg fix is not implemented"
   | _ => return usageError cfg doc
 
 end Vnpm.Pkg

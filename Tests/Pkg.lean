@@ -21,5 +21,18 @@ def run : IO Unit := do
       Vnpm.Pkg.text fields ["name"] (some "child") false == "child demo\n" do
     throw (IO.userError "single / multi-field output")
   IO.println "Manifest source, parse error and workspace query output tests passed."
+  -- test/lib/commands/pkg.js "set multiple fields", "set --json", "delete nested field".
+  let .ok sample := Package.decode "/x/package.json" "{\r\n\t\"tag\": \"t\"\r\n}\r\n" |
+    throw (IO.userError "layout input")
+  let .ok (some out) := Package.Update.plan sample (.set true false) ["a=1", "b=true"] |
+    throw (IO.userError "manifest plan")
+  unless out == "{\r\n\t\"tag\": \"t\",\r\n\t\"a\": 1,\r\n\t\"b\": true\r\n}\r\n" do
+    throw (IO.userError "newline or indentation changed")
+  let .ok none := Package.Update.plan sample .delete ["missing"] |
+    throw (IO.userError "redundant write")
+  for changes in [["x=1", "bad"], ["x=1", "scripts.test=false"], ["workspaces=[]"]] do
+    let .error _ := Package.Update.plan sample (.set true false) changes |
+      throw (IO.userError "partial change from invalid batch")
+  IO.println "Package update plan, validation, no-op and formatting tests passed."
 
 end Tests.Pkg

@@ -40,4 +40,10 @@ def removeFileIfPresent (path : System.FilePath) (expected : Option String) : IO
   ensureUnchanged path expected
   if expected.isSome then IO.FS.removeFile path
 
+/-- For an existing manifest use the existing inode and its permissions, like
+    package-json's writeFile. A process or I/O failure can interrupt this write. -/
+def updateFile (path : System.FilePath) (expected content : String) : IO Unit := do
+  ensureUnchanged path (some expected)
+  IO.FS.writeFile path content
+
 end Vnpm.Runtime

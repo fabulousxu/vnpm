@@ -64,3 +64,55 @@ def get_cases():
                   {"project/pkgs/b/package.json": "{"}, *[project({"workspaces": w}) for w in [True, [1]]]]:
         cases.append(Case("pkg get name --workspaces", files=tree | extra))
     return cases
+
+
+def edit_cases():
+    # pkg.js "set" and "delete": mixed keys, array pushes, equals inside a value,
+    # JSON parsing, nested deletes. Compare every byte, mode and symlink.
+    files = project(sample())
+    cases = [Case(args, files=files) for args in [
+        "pkg set", "pkg delete", "pkg set --json", "pkg delete --json", "pkg set name=bar",
+        "pkg set name=abc version=4.5.6", "pkg set name=", "pkg set =abc", "pkg set invalid",
+        "pkg set description=a=b=c", "pkg set name=changed bad", "pkg set name=changed scripts.x.y=z",
+        "pkg set name.x=bad", "pkg set name.x=allowed --force", "pkg set authors[].name=user",
+        "pkg set contributors[].name=third", "pkg set keywords[]=abc", "pkg set keywords[4]=end",
+        "pkg set keywords.prop=x", "pkg set keywords.prop=x -f", "pkg set scripts[]=x",
+        "pkg set keywords=[] --json", "pkg set private=true count=11 empty=null --json",
+        "pkg set version=invalid --json", "pkg set scripts.foo=5 --json", "pkg set scripts=bad",
+        "pkg set workspaces=bad", "pkg set workspaces=[] --json", "pkg set workspaces[]=packages/*",
+        "pkg set scripts[test.one]=new", "pkg set dependencies.new=1.2.3",
+        "pkg delete name", "pkg delete name version", "pkg delete scripts.test",
+        "pkg delete contributors[0]", "pkg delete contributors[1].email", "pkg delete keywords[8]",
+        "pkg delete missing.path", "pkg delete keywords[]", "pkg delete missing", "pkg delete name.x",
+        "pkg delete scripts[test.one]", "pkg delete dependencies.foo dependencies[@scope/abc]",
+        "pkg set name=foo --dry-run", "pkg set -g ok=x", "pkg delete --global name",
+    ]]
+    cases.extend([
+        Case(["pkg", "delete", ""], files=files),
+        Case(["pkg", "set", "name=ok", "bad[]"], files=files),
+        Case(["pkg", "set", "custom=" + json.dumps({"a": [1, 2]}), "--json"], files=files),
+        Case(["pkg", "set", 'name="new"', "--json"], files=files),
+        Case(["pkg", "set", "scripts.test=echo ok"], files=files),
+        Case("pkg set tag=foo", executable=("project/package.json",), files=files),
+        Case("pkg set tag=foo", files={"project/src.json": "{}"}, links={"project/package.json": "src.json"}),
+    ])
+    for key in ["__proto__", "constructor", "prototype", "nested.__proto__", "foo[prototype]"]:
+        cases.append(Case(["pkg", "set", "name=changed", key + ".x=new", "--force"], files=files))
+        cases.append(Case(["pkg", "delete", key + ".x"], files=files))
+    for text in ["{}", "{}\n", "{ }", '{"name":"test"}', '{"name": "test"}\n',
+                 '{\n    "name": "test"\n}', '{\r\n\t"name":"test"\r\n}\r\n',
+                 '\ufeff{"name":"a"}', '{"name":"x","foo":true,"_extra":{"nested":"untouched"}}',
+                 '{"dependencies":{"z":"1","a":"2","f":"5"},"optionalDependencies":{"a":"1"},'
+                 '"devDependencies":{"z":"5","a":"1"},"peerDependencies":{"z":"3"}}',
+                 '{"scripts":{"bad":true}}', '{"workspaces":{"packages":["a"]}}', "{"]:
+        for args in ["pkg set tag=foo", "pkg delete missing"]:
+            cases.append(Case(args, files={"project/package.json": text}))
+    for args in ["pkg set x=y", "pkg delete missing", "pkg set", "pkg delete"]:
+        cases.append(Case(args))
+    for args in ["pkg set tag=foo --workspaces", "pkg set name=foo -w xx", "pkg delete version -w pkgs",
+                 "pkg delete flags[0] -w aa", "pkg set a.b.c=3 --json -w @scope/b",
+                 "pkg set name=foo --workspaces --include-workspace-root", "pkg delete name -w missing"]:
+        cases.append(Case(args, files=workspaces()))
+    # Per-workspace save order: the first manifest is persisted before the second fails.
+    cases.append(Case("pkg set test.nested=bad -w aa -w @scope/b", files=workspaces()))
+    return cases

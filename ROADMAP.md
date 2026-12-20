@@ -92,6 +92,7 @@
 - [ ] P2 继续环境导出与其余配置类型。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
+- [x] P3 `pkg set`、`pkg delete` 与工作区逐文件保存。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -201,3 +202,9 @@
 - [pkg get](Vnpm/Commands/Pkg.lean) 支持单字段、多字段、完整清单、工作区结果聚合和错误分流。实际读取经 [Document](Vnpm/Package/Document.lean)，[证明](Vnpm/Proofs/Document.lean) 成功解码保留文件路径、原文和解析结果，失败时诊断模块无法将输入变为成功。
 - [147 组 CLI 差分](scripts/check_pkg.py) 比较缺文件、目录、BOM、语法错误、数组投影、工作区筛选、全局模式、ANSI 和 JSON。另有 [102 组错误和 261 组显示样本](scripts/check_data.py)，对照本机 Node 的 JSON 错误、固定 `json-parse-even-better-errors`、`util.inspect` 和字符串转换。
 - [错误定位](Vnpm/Data/JsonError.lean) 和[文本格式](Vnpm/Data/Inspect.lean) 由 Lean 实现。暂未覆盖版本不同的 V8 错误文本、全部 Unicode 上下文截取、超长字符串和终端显示宽度。工作区批处理仍需扩展失败时已输出部分的处理。
+
+### P3 清单修改
+
+- [更新计划](Vnpm/Package/Update.lean) 依次应用参数，校验 `scripts` 和 `workspaces`，整理四类依赖并消除可选依赖重叠。[格式检测](Vnpm/Package/Format.lean) 保留紧凑布局、换行及缩进，忽略首尾空白相同的写入。原文变化时拒绝覆盖。
+- [证明](Vnpm/Proofs/Update.lean) 约束一次写入必须经过非空参数的完整处理和规范化，成功规范化已通过字段校验，排序不改变成员，写入内容符合格式且有实际差异。未证明排序与全语言环境一致。
+- [101 组进程对照](scripts/check_pkg.py) 包括嵌套对象、脚本类型、保留额外字段、JSON 参数、禁止键、文件模式、链接、换行、工作区和中途失败。清单沿用原文件就地写入，I/O 故障可能中断写入。按上游顺序依次保存工作区，后续失败不回滚之前已成功保存的工作区。
