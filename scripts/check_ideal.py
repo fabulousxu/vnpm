@@ -26,7 +26,9 @@ const render = tree => Object.fromEntries([...tree.inventory].map(([loc,n]) => [
   n.resolved || '', n.integrity || '', n.errors.map(e => e.code), !!n.inert,
   [!!n.extraneous,!!n.dev,!!n.optional,!!n.devOptional,!!n.peer,!!n.isWorkspace,!!n.overridden],
   [...n.edgesOut.values()].map(e => [e.type,e.name,e.spec,e.rawSpec,e.to?.location,
-    e.error || null,!!e.peerConflicted])
+    e.error || null,!!e.peerConflicted]),
+  ['dependencies','optionalDependencies','peerDependencies','peerDependenciesMeta',
+    'devDependencies','bundleDependencies'].map(k => JSON.stringify(n.package[k]))
 ]]))
 const fail = e => {
   if (!e.code || e.code === 'ERR_ASSERTION') throw e
@@ -50,6 +52,7 @@ const run = async d => {
   const log = (level,code,message,detail) => {
     if (level !== 'warn') return
     if (code === 'EBADENGINE') warnings.push([code,detail.package])
+    else if (code === 'idealTree') warnings.push([code,message])
     else if (code === 'ERESOLVE') warnings.push([code,detail.edge.name,detail.edge.spec])
     else throw new Error('unexpected warning '+JSON.stringify([code,message,detail]))
   }
@@ -162,7 +165,9 @@ def collect(npm, env, binary, cases):
 
 
 def check_ideal(npm, env, binary):
-    for scenarios, count in [(basics, 110), (peers, 576), (pinned, 96), (constraints, 110)]:
+    from check_dependencies import requests
+
+    for scenarios, count in [(basics, 110), (peers, 576), (pinned, 96), (constraints, 110), (requests, 192)]:
         cases = list(scenarios())
         if len(cases) != count:
             raise AssertionError((scenarios.__name__, count, len(cases)))

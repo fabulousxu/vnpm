@@ -1,4 +1,5 @@
 import Vnpm.Resolver.Ideal
+import Vnpm.Resolver.Requests
 import Vnpm.Registry.Manifest
 import Tests.TreeProbe
 
@@ -28,6 +29,15 @@ def initial (d : Json) : Except Graph.Error Tree := do
     ("ws", d.get "ws"), ("links", d.get "links")]
   TreeProbe.assemble cfg (d.text "root")
 
+def requests (d : Json) : Requests.Change :=
+  let r := d.get "requests"
+  { add := (r.get "add").items.filterMap Json.string?
+    remove := (r.get "rm").items.filterMap Json.string?
+    updateAll := GraphProbe.flag r "update"
+    update := (r.get "update").items.filterMap Json.string?
+    saveType := Package.Dependencies.SaveType.parse? (r.text "saveType")
+    saveBundle := GraphProbe.flag r "saveBundle" }
+
 def fetch (d : Json) (s : Settings) (q : Candidate.Request) : Id (Except Graph.Error Json) := Id.run do
   let some (target, _) := q.spec.registryTarget? | do
     let some path := q.spec.fetch? | return .error ⟨"", "not a file"⟩
@@ -47,14 +57,17 @@ def render (r : Resolver.Ideal.Result) : Lean.Json :=
       Lean.Json.arr #[.str e.kind.label, .str e.name, .str e.spec, .str e.rawSpec, Lean.toJson e.dest,
         Lean.toJson (e.problem.map Problem.label), .bool (r.checked.scope.conflicts.contains (idOf e))]
     let flags := [f.extraneous,f.dev,f.optional,f.devOptional,f.peer,n.workspace,n.overridden]
+    let fields := ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta",
+      "devDependencies", "bundleDependencies"]
+    let values := fields.map fun k => (n.pkg.get? k).map (fun value => value.render)
     (n.location, Lean.Json.arr #[.str n.name, .str n.packageName, .str n.version, Lean.toJson n.link,
       .str n.resolved, .str n.integrity, Lean.toJson (n.error.toList.map (·.code)),
-      .bool (r.inert.contains n.location), Lean.toJson flags, Lean.toJson edges])
+      .bool (r.inert.contains n.location), Lean.toJson flags, Lean.toJson edges, Lean.toJson values])
 
 def peerWarnings (warnings : List Place.Conflict) :=
   warnings.map fun c => ["ERESOLVE", c.edge.name, c.edge.spec]
 
-def failed (problem : Resolver.Ideal.Rejection) : Lean.Json :=
+def failed (problem : Resolver.Ideal.Rejection) (notes : List (List String) := []) : Lean.Json :=
   let e := problem.error
   let error := e.reason
   let edge := match e with
@@ -70,18 +83,23 @@ def failed (problem : Resolver.Ideal.Rejection) : Lean.Json :=
     | _ => []
   let detail := edge.map fun d => [d.kind.label, d.name, d.spec]
   Lean.Json.arr #[.arr #[.str error.code, .str error.message, Lean.toJson detail, Lean.toJson pkg],
-    Lean.toJson (peerWarnings problem.warnings ++ warnings), .null]
+    Lean.toJson (notes ++ peerWarnings problem.warnings ++ warnings), .null]
 
 def check (text : String) : Lean.Json := Id.run do
   let .ok d := Json.parse text | return .null
   let s := settings d
   let .ok t := initial d | return .null
-  match (Resolver.Ideal.run t s (fetch d s) ⟨400, 64⟩).run with
-  | .error e => return failed e
+  let prepared := (Requests.prepare (fetch d s) t s ⟨t.opts.root,t.opts.home⟩ (requests d)).run
+  let .ok p := prepared | do
+    let .error e := prepared | return .null
+    return failed {error := .graph e}
+  let notes := p.warnings.map fun note => ["idealTree", note]
+  match (Resolver.Ideal.run p.tree p.settings (fetch d p.settings) ⟨400, 64⟩).run with
+  | .error e => return failed e notes
   | .ok result =>
     let peers := peerWarnings result.warnings
     let engines := result.engineWarnings.map fun n => ["EBADENGINE", n.pkg.text "_id"]
-    return Lean.Json.arr #[.null, Lean.toJson (peers ++ engines), render result]
+    return Lean.Json.arr #[.null, Lean.toJson (notes ++ peers ++ engines), render result]
 
 end Tests.Ideal
 

@@ -1,0 +1,100 @@
+import Vnpm.Package.Dependencies
+import Vnpm.Resolver.Candidate
+
+namespace Vnpm.Resolver.Requests
+
+open Graph Package
+
+structure Change where
+  add : List String := []
+  remove : List String := []
+  updateAll : Bool := false
+  update : List String := []
+  saveType : Option Dependencies.SaveType := none
+  saveBundle : Bool := false
+  targets : List String := [""]
+  deriving Repr
+
+def Change.mutates (c : Change) :=
+  !c.add.isEmpty || !c.remove.isEmpty || c.updateAll || !c.update.isEmpty
+
+def checkName (ctx : Spec.Context) (raw : String) (update : Bool) : Except Graph.Error Unit := do
+  let arg ← (Spec.parse ctx raw).mapError fun e => ⟨e.code, e.message⟩
+  if arg.request.name != some raw then
+    let name := arg.request.name.getD (if update then "undefined" else "<pkg>")
+    let kind := if update then "Update" else "Remove"
+    let action := if update then "update" else "rm"
+    let code := if update then "EUPDATEARGS" else "ERMARGS"
+    throw ⟨code, kind ++ " arguments must only contain package names, eg:\n    npm " ++ action ++ " " ++ name⟩
+
+def validate (ctx : Spec.Context) (c : Change) : Except Graph.Error Unit := do
+  if !c.updateAll then
+    for name in c.update do checkName ctx name true
+  for name in c.remove do checkName ctx name false
+
+def resolvedSpec (target : Node) (p : Spec.Result) (doc : Json) : Except Graph.Error (String × String) := do
+  let name := p.request.name.getD (doc.text "name")
+  if name.isEmpty then throw ⟨"", "Package name missing from manifest"⟩
+  if p.type == "tag" then
+    let version := doc.text "version"
+    if version.isEmpty then throw ⟨"EINCOMPLETEMANIFEST", "incomplete manifest for " ++ name ++ ", missing version"⟩
+    return (doc.text "name" name, version)
+  if let .path localSpec := p.source then
+    return (name, "file:" ++ Config.Path.relative target.realpath localSpec.fetch)
+  return (name, p.request.rawSpec)
+
+def deferred (arg : Spec.Result) :=
+  arg.request.name.isNone || arg.type == "tag" || arg.type == "directory"
+
+def resolveAdd {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m)
+    (target : Node) (arg : Spec.Result) : ExceptT Graph.Error m (String × String) := do
+  let mut doc := Json.null
+  if arg.request.name.isNone || arg.type == "tag" then
+    let request := {spec := arg, root := target.isRoot || target.workspace, owner := target.location,
+                    link := false : Candidate.Request}
+    doc ← ExceptT.mk (fetch request)
+  ExceptT.mk (pure (resolvedSpec target arg doc))
+
+/-- Arborist starts all additions together. Named constraints are appended
+    synchronously, before additions that await a manifest or realpath. -/
+def resolveAdds {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (ctx : Spec.Context)
+    (target : Node) (raw : List String) : ExceptT Graph.Error m (List (String × String)) := do
+  let args ← ExceptT.mk (pure ((raw.mapM (Spec.parse ctx)).mapError fun e => ⟨e.code, e.message⟩))
+  let (later, immediate) := args.partition deferred
+  (immediate ++ later).mapM (resolveAdd fetch target)
+
+structure Prepared where
+  tree : Tree
+  settings : Settings
+  warnings : List String := []
+
+def edit (tree : Tree) (target : Node) (change : Change) (specs : List (String × String)) :
+    Except Graph.Error (Tree × List String) := do
+  let pkg := Dependencies.remove target.pkg change.remove
+  let result := Dependencies.add pkg specs change.saveType change.saveBundle
+  let nodes := tree.all.map fun n =>
+    if n.target == target.location then {n with pkg := result.pkg} else n
+  let next ← Tree.build tree.opts nodes (.obj tree.lock.toList)
+  return (next, result.warnings)
+
+/-- Apply all requests in memory. A missing workspace or invalid
+    argument does not expose a partial tree. -/
+def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tree)
+    (settings : Settings) (ctx : Spec.Context) (change : Change) : ExceptT Graph.Error m Prepared := do
+  ExceptT.mk (pure (validate ctx change))
+  let mut tree := tree
+  let mut warnings := []
+  let mut explicit := settings.explicit
+  if !change.add.isEmpty || !change.remove.isEmpty then
+    for loc in change.targets do
+      let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
+      let specs ← resolveAdds fetch ctx target change.add
+      let (next, notes) ← ExceptT.mk (pure (edit tree target change specs))
+      tree := next
+      warnings := warnings ++ notes
+      explicit := explicit ++ specs.map (fun r => (loc, r.1))
+  let names := if change.updateAll then [] else change.update
+  let settings := {settings with requested := change.mutates, explicit, placement.updateNames := names}
+  return ⟨tree, settings, warnings⟩
+
+end Vnpm.Resolver.Requests

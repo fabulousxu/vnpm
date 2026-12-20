@@ -5,6 +5,8 @@ import Vnpm.Proofs.OverrideSet
 import Vnpm.Proofs.Requirements
 import Vnpm.Proofs.Verify
 import Vnpm.Proofs.Ideal
+import Vnpm.Proofs.Dependencies
+import Vnpm.Proofs.Requests
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles
