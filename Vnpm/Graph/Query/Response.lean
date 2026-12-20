@@ -18,12 +18,7 @@ def Response.add (r : Response) (node : Node) : Response := Id.run do
     return {r with rows := r.rows.modify index (prefer · node)}
   return ⟨r.rows.push node, r.seen.insert node.target r.rows.size⟩
 
-def incoming (ctx : Context) (loc : String) : List Edge :=
-  let edges := ctx.tree.edgesIn loc
-  if ctx.virtual then edges
-  else edges.mergeSort (fun a b => Explain.registration ctx.tree a ≤ Explain.registration ctx.tree b)
-
-def row (ctx : Context) (node : Node) : Except Error Json := do
+def row (ctx : Context) (state : EvalState) (node : Node) : Except Error Json := do
   let t := ctx.tree
   let some target := t.node? node.target | throw ⟨"", "missing query target " ++ node.target⟩
   let logical := if target.inStore then node else target
@@ -40,15 +35,17 @@ def row (ctx : Context) (node : Node) : Except Error Json := do
     ("inBundle", .bool (Bundle.bundler t target.location).isSome),
     -- The upstream constructor takes this snapshot before filling its from array.
     ("deduped", .bool false), ("overridden", .bool (Listing.overridden t node)),
-    ("queryContext", if missing then .obj [("missing", .bool true)] else .obj [])]
+    ("queryContext", annotation state target.location)]
   return props.foldl (fun pkg (k, v) => pkg.set k v) target.pkg
 
-def response (ctx : Context) (scopes : List String) (query : String) : EvalM (List Json) := do
+def response {m : Type → Type} [Monad m] (ctx : Context) (fetch : Lookup m)
+    (scopes : List String) (query : String) : EvalM m (List Json) := do
   let mut result : Response := {}
   for scope in scopes do
-    for loc in ← selectWithWarnings ctx scope query do
+    for loc in ← selectWith ctx fetch scope query do
       let some n := ctx.tree.node? loc | throw ⟨"", "missing selected node " ++ loc⟩
       result := result.add n
-  checked (result.rows.toList.mapM (row ctx))
+  let state ← get
+  checked (result.rows.toList.mapM (row ctx state))
 
 end Vnpm.Graph.Query

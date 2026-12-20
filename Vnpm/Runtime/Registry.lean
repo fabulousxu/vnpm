@@ -19,11 +19,13 @@ def packumentRequest (cfg : Layers) (target : Package.Spec.Request) (full : Bool
     ("pacote-pkg-id", "registry:" ++ name), ("accept", if full then fullDoc else installDoc)]
   {url, headers, packageId := target.asString none none}
 
+def invalidJson (res : Response) : String :=
+  "invalid json response body at " ++ redact res.url ++ " reason: " ++ JsonError.describe res.text false
+
 def jsonBody (cfg : Layers) (res : Response) : Except Result Json := do
   if let some doc := res.json then return doc
   let code := "FETCH_ERROR"
-  let summary := "invalid json response body at " ++ redact res.url ++ " reason: " ++
-    JsonError.describe res.text false
+  let summary := invalidJson res
   let stderr := ScriptLog.line cfg "error" "code" code ++ ScriptLog.line cfg "error" "errno" code ++
     logLines cfg "error" summary ++ exitLog cfg
   throw {exitCode := 1, stdout := if cfg.flag "json" then jsonError code summary else "", stderr}
@@ -34,6 +36,7 @@ structure Packument where
   deriving Repr
 
 structure PackageError where
+  message : String := ""
   notice : String := ""
   status : Option Nat := none
   result : Result
@@ -54,12 +57,17 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
       let missing := result.toOption.bind fun r =>
         if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
       let notice := (result.toOption.map (RegistryError.notice cl.cfg)).getD ""
-      {result := e, missing, notice, status := result.toOption.map (·.status)}
+      let message := match result with
+        | .error err => err.message
+        | .ok r => toString r.status ++ " " ++ RegistryError.messageFor r
+      {result := e, missing, notice, message, status := result.toOption.map (·.status)}
     let notice := RegistryError.notice cl.cfg res
-    let mut doc ← (jsonBody cl.cfg res).mapError fun e => {notice, result := {e with stderr := notice ++ e.stderr}}
+    let mut doc ← (jsonBody cl.cfg res).mapError fun e =>
+      {notice, message := invalidJson res, result := {e with stderr := notice ++ e.stderr}}
     if let some length := (res.headers.lookup "content-length").bind String.toNat? then
       if doc == .null then
-        throw {notice, result := commandError cl.cfg "" "Cannot set properties of null (setting '_contentLength')"}
+        let message := "Cannot set properties of null (setting '_contentLength')"
+        throw {notice, message, result := commandError cl.cfg "" message}
       doc := doc.set "_contentLength" (.num ⟨length, 0⟩)
     return ⟨doc, notice⟩
 

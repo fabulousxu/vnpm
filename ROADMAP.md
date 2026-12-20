@@ -135,6 +135,7 @@
 - [x] P5 search 请求、筛选与显示。
 - [x] P5 outdated、工作区与发布时间限制。
 - [x] P5 注册表清单和 fund 的注册表回退。
+- [x] P5 query 的 `:outdated` 版本查询。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -443,7 +444,7 @@
 ### P4 查询输出
 
 - [query](Vnpm/Commands/Query.lean) 使用强制实际扫描或指定锁文件，解析工作区作用域，比较预期结果数量。以[目标位置](Vnpm/Graph/Query/Response.lean) 去重，同一物理包优先输出普通安装位置。[定理](Vnpm/Proofs/QueryResponse.lean) 检查同目标替换、首次记录的索引、排序优先级和布尔预期的成功条件。
-- [192 个 CLI 对照](scripts/check_query_cli.py) 覆盖循环、全局、链接存储、锁文件、错误、逐次警告和工作区。保留上游在填入 `from` 之前读取 `deduped` 的行为。树的构建和入边顺序继承 P4 限制。涉及远程数据的 `:outdated`、`:vuln` 遇到候选时暂报缺少注册表元数据，后续接入 P5、P10。
+- [192 个 CLI 对照](scripts/check_query_cli.py) 覆盖循环、全局、链接存储、锁文件、错误、逐次警告和工作区。保留上游在填入 `from` 之前读取 `deduped` 的行为。树的构建和入边顺序继承 P4 限制。`:outdated` 见 P5，`:vuln` 遇到候选时暂报缺少注册表元数据，后续接入 P10。
 
 ### P4 软件物料清单
 
@@ -511,3 +512,8 @@
 
 - 安装树查不到指定包时，[fund](Vnpm/Commands/Fund.lean) 读取[注册表清单](Vnpm/Registry/Manifest.lean)。按别名指向的真实包及请求范围选版，保留 `_time`、`_from`、归档地址和摘要等字段。直接使用 pacote 语义的命令保留 `before`，不会自动套用 Arborist 的按包例外。清单解析失败按上游报告 `ENOFUND` 并保留注册表通知。
 - [56 个清单和 86 个 CLI 差分](scripts/check_registry_manifest.py)对照规范化及原始 JSON 字段顺序、错误、缓存、浏览器参数和网络副作用。[证明](Vnpm/Proofs/RegistryManifest.lean)追踪选版成功的来源及失败传播，并约束显式完整性声明不回退至 SHA-1。读取摘要、签名和证明材料字段不表示已验证下载内容或签名。
+
+### P5 查询可用更新
+
+- [查询求值器](Vnpm/Graph/Query/Evaluate.lean)按需请求元数据，同一层按包名复用，嵌套查询单独缓存。根、私有和缺失占位节点不发请求。失败时保留注册表通知和警告顺序。[版本筛选](Vnpm/Graph/Query/Outdated.lean)支持 `any`、`major`、`minor`、`patch`、`in-range` 和 `out-of-range`。在 `queryContext` 保留版本和每条入边的候选信息。
+- [证明](Vnpm/Proofs/QueryUpdates.lean)约束所有新版本的严格顺序、按入边划分的完备性和互斥性，以及生效截止时间下的已知发布时间上界。[190 个 CLI 差分](scripts/check_query_updates.py)包括空列表、错误、同名节点、嵌套、工作区、虚拟树和离线。工作区样本两边限制线程池和并发连接以固定原版顺序。多包并发错误顺序和复杂链接的登记次序仍待扩展。

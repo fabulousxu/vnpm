@@ -34,6 +34,23 @@ def run : IO Unit := do
     throw (IO.userError "query physical deduplication or result count")
   let .ok _ 2 := selectWithWarnings ctx "" ":has(:semver())" 0 |
     throw (IO.userError "per-node deprecated selector warnings")
+  -- npm query :outdated: one lookup per group, both incoming edges included.
+  let doc := Json.obj [("versions", .obj [("2.0.0", .obj []), ("1.1.0", .obj []), ("1.2.0", .obj [])])]
+  let calls ← IO.mkRef ([] : List String)
+  let fetch : Lookup IO := fun name => do
+    calls.modify (name :: ·)
+    return (Updates.releases doc none, "")
+  let (answer, _) ← (response ctx fetch [""] ":outdated(in-range):outdated(out-of-range)").run.run {}
+  let .ok [row] := answer | throw (IO.userError "both in-range and out-of-range upgrades")
+  let data := row.get "queryContext"
+  let info := data.get "outdated"
+  unless (← calls.get) == ["a"] && data.get "versions" == .arr [.str "1.1.0", .str "1.2.0", .str "2.0.0"] &&
+      (info.get "inRange").items.length == 2 && (info.get "outOfRange").items.length == 1 do
+    throw (IO.userError "query version cache, sorting and incoming edge classification")
+  let times := Json.obj [("1.2.0", .str "1970-01-01"), ("2.0.0", .str "2000-01-01")]
+  let .ok [only] := Updates.releases (doc.set "time" times) (some 0) |
+    throw (IO.userError "query publication filter")
+  unless only.raw == "1.2.0" do throw (IO.userError "exclude missing time under an active cutoff")
   IO.println "Local graph selectors, cycles, attributes and missing nodes passed."
 
 end Tests.Selector

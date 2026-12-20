@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Registry
 import Vnpm.Graph.Query.Response
 import Vnpm.Runtime.Trees
 
@@ -32,6 +33,17 @@ def scopes (tree : Tree) (members : List Target) : List String :=
     guard (loc.isEmpty || (tree.node? loc).any (·.workspace))
     return loc
 
+def lookup (cl : HttpClient.Client) (now : Int) : Query.Lookup IO := fun name => do
+  let warning := fun detail => warn cl.cfg ("could not retrieve packument for " ++ name ++ ": " ++ detail)
+  match Package.Spec.request (some name) "*" with
+  | .error e => return (.ok [], warning e.message)
+  | .ok target =>
+    match ← cl.packument target false with
+    | .error e => return (.ok [], e.notice ++ warning e.message)
+    | .ok packet =>
+      let opts := Registry.ReleasePolicy.options cl.cfg name now cl.platform.node
+      return (Query.Updates.releases packet.data opts.before, packet.notice)
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Result := do
   let layer := loaded.config.atSource .cli
   let cfg := loaded.config.set .cli {layer with bindings := ("json", .flag true) :: layer.bindings}
@@ -50,12 +62,21 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Resul
     | .ok tree => pure tree
   let query := args.headD ""
   let targets := scopes tree members
-  let warnings := fun n => String.join (List.replicate n
-    (warn cfg "usage of :semver() with no parameters is deprecated"))
-  match Query.response (Query.context tree virtual) targets query 0 with
-  | .error e count =>
-    let result := commandError cfg e.code e.message
-    return {result with stderr := warnings count ++ result.stderr}
-  | .ok rows count => return output cfg rows (warnings count)
+  let service ← IO.mkRef none
+  let fetch : Query.Lookup IO := fun name => do
+    if let some reader := (← service.get) then return ← reader name
+    let .ok cl ← HttpClient.client loaded "query" |
+      return (.error ⟨"", "Unable to initialize the query registry client"⟩, "")
+    let reader := lookup cl (← DiskCache.clock)
+    service.set (some reader)
+    reader name
+  let (result, state) ← (Query.response (Query.context tree virtual) fetch targets query).run.run {}
+  let warnings := String.join <| state.events.toList.map fun event =>
+    event.getD (warn cfg "usage of :semver() with no parameters is deprecated")
+  match result with
+  | .error e =>
+    let err := commandError cfg e.code e.message
+    return {err with stderr := warnings ++ err.stderr}
+  | .ok rows => return output cfg rows warnings
 
 end Vnpm.QueryCommand

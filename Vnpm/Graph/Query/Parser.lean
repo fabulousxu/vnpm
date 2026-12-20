@@ -159,6 +159,9 @@ def atom (token : String) (nested : String → Except Error Groups) : Except Err
   | "attr" => return .attribute (← nestedAttr value (token.length + 1))
   | "semver" => return .version (← versionTest value)
   | "has" | "not" | "is" => return .nested name (← nested value)
+  | "outdated" =>
+    if !token.contains '(' then return .pseudo name "any"
+    return .pseudo name ((← pieces value true).headD "")
   | "type" =>
     if !token.contains '(' then throw ⟨"", "Cannot read properties of undefined (reading 'nodes')"⟩
     return .pseudo name ((← pieces value true).headD "")

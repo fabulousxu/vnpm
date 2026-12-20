@@ -1,3 +1,4 @@
+import Vnpm.Graph.Query.Outdated
 import Vnpm.Graph.Query.Match
 import Vnpm.Graph.Explain
 import Vnpm.Graph.Flags
@@ -129,22 +130,62 @@ def byPseudo (ctx : Context) (scope : Option String) (items : List String) (name
   | "scope" => return items.filter (fun loc => some loc == scope)
   | "type" => byType ctx items value
   | "deduped" => return filterNodes ctx items (fun n => (t.edgesIn n.target).length > 1)
-  | "outdated" | "vuln" =>
+  | "vuln" =>
     if items.isEmpty then return []
     throw ⟨"", "Registry metadata is required for :" ++ name⟩
   | _ => throw ⟨"EQUERYNOPSEUDO", "`:" ++ name ++ "` is not a supported pseudo selector."⟩
 
-/-- The warning counter is preserved even when a later selector fails. -/
-abbrev EvalM := EStateM Error Nat
+/-- One registry lookup per name and per evaluation of a selector group.
+    Nested selectors have their own caches but share node annotations. -/
+structure EvalState where
+  cache : Map (List Updates.Release) := {}
+  annotations : Map Json := {}
+  events : Array (Option String) := #[]
 
-def checked {α : Type} : Except Error α → EvalM α
+abbrev Lookup (m : Type → Type) := String → m (Except Error (List Updates.Release) × String)
+abbrev EvalM (m : Type → Type) := ExceptT Error (StateT EvalState m)
+abbrev Eval (m : Type → Type) := Option String → List String → Groups → EvalM m (List String)
+
+variable {m : Type → Type} [Monad m]
+
+def checked {α : Type} : Except Error α → EvalM m α
   | .ok x => pure x
   | .error e => throw e
 
-abbrev Eval := Option String → List String → Groups → EvalM (List String)
+def annotation (state : EvalState) (loc : String) : Json :=
+  state.annotations[loc]?.getD (if synthetic loc then .obj [("missing", .bool true)] else .obj [])
 
-def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
-    (selector : Selector) (recurse : Eval) : EvalM (List String) := do
+def available (fetch : Lookup m) (name : String) : EvalM m (List Updates.Release) := do
+  if let some versions := (← get).cache[name]? then return versions
+  let (response, log) ← liftM (fetch name)
+  if !log.isEmpty then modify fun s => {s with events := s.events.push (some log)}
+  let versions ← checked response
+  modify fun s => {s with cache := s.cache.insert name versions}
+  return versions
+
+/-- The CLI response and the version context observe the same registration
+    order. On disk, loading a scoped workspace link takes an extra directory read. -/
+def incoming (ctx : Context) (loc : String) : List Edge :=
+  let edges := ctx.tree.edgesIn loc
+  let rank := fun edge =>
+    let base := Explain.registration ctx.tree edge
+    let isScoped := (ctx.tree.node? edge.src).any (fun n => n.isTop && n.packageName.startsWith "@")
+    2 * base + if isScoped then 1 else 0
+  if ctx.virtual then edges else edges.mergeSort (fun a b => rank a ≤ rank b)
+
+def outdated (ctx : Context) (fetch : Lookup m) (items : List String) (kind : String) : EvalM m (List String) :=
+  items.filterM fun loc => do
+    let some n := ctx.tree.node? loc | return false
+    if n.isRoot || synthetic loc || Package.Update.truthy (n.pkg.get "private") then return false
+    let versions ← available fetch n.name
+    let data := annotation (← get) loc
+    let edges := incoming ctx loc
+    let (matched, next) ← checked (Updates.inspect n edges kind versions data)
+    modify fun s => {s with annotations := s.annotations.insert loc next}
+    return matched
+
+def evaluateOne (ctx : Context) (fetch : Lookup m) (scope : Option String) (items : List String)
+    (selector : Selector) (recurse : Eval m) : EvalM m (List String) := do
   match selector with
   | .all => return items
   | .id name => return filterNodes ctx items (fun n => n.name == name || n.packageName == name)
@@ -152,13 +193,14 @@ def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
   | .attribute matcher => return filterNodes ctx items (fun n => matcher.test n.pkg)
   | .version test =>
     if test.expression.isEmpty then
-      modify (· + 1)
+      modify fun s => {s with events := s.events.push none}
       return items
     let some r := SemVer.Range.parse test.expression |
       throw ⟨"EQUERYINVALIDSEMVER", "`" ++ test.expression ++ "` is not a valid semver version or range"⟩
     items.filterM fun loc => do
       let some n := ctx.tree.node? loc | return false
       checked (test.test r n.pkg)
+  | .pseudo "outdated" kind => outdated ctx fetch items kind
   | .pseudo name value => checked (byPseudo ctx scope items name value)
   | .nested name groups =>
     if name == "has" then
@@ -169,27 +211,38 @@ def evaluateOne (ctx : Context) (scope : Option String) (items : List String)
       let excluded := Std.HashSet.ofList inner
       return items.filter (!excluded.contains ·)
 
-def evaluate (ctx : Context) : Nat → Eval
+def evaluate (ctx : Context) (fetch : Lookup m) : Nat → Eval m
   | 0 => fun _ _ _ => throw ⟨"", "selector evaluation depth exceeded"⟩
   | fuel + 1 => fun scope initial groups => do
+    let parentCache := (← get).cache
+    modify fun s => {s with cache := {}}
     let mut results := #[]
     let mut seen : Locations := {}
     for group in groups do
       let mut current := initial
       for (op, atom) in group do
         let candidates := if op.isEmpty then current else ctx.tree.order
-        let next ← evaluateOne ctx scope candidates atom (evaluate ctx fuel)
+        let next ← evaluateOne ctx fetch scope candidates atom (evaluate ctx fetch fuel)
         current ← checked (combine ctx op current next)
       for loc in current do
         if !seen.contains loc then
           results := results.push loc
           seen := seen.insert loc
+    modify fun s => {s with cache := parentCache}
     return results.toList
 
-def selectWithWarnings (ctx : Context) (scope query : String) : EvalM (List String) := do
+def selectWith (ctx : Context) (fetch : Lookup m) (scope query : String) : EvalM m (List String) := do
   let groups ← checked (parse query)
-  let items ← evaluate ctx (query.length + 1) (some scope) ctx.tree.order groups
+  let items ← evaluate ctx fetch (query.length + 1) (some scope) ctx.tree.order groups
   return Collate.sortBy items (fun loc => if synthetic loc then "undefined" else loc)
+
+def selectWithWarnings (ctx : Context) (scope query : String) : EStateM Error Nat (List String) :=
+  fun n =>
+    let localOnly : Lookup Id := fun _ => (.error ⟨"", "Registry metadata is required for :outdated"⟩, "")
+    let (result, state) := Id.run ((selectWith ctx localOnly scope query).run.run {})
+    match result with
+    | .ok items => .ok items (n + state.events.size)
+    | .error e => .error e (n + state.events.size)
 
 def select (ctx : Context) (scope query : String) : Except Error (List String) :=
   match selectWithWarnings ctx scope query 0 with
