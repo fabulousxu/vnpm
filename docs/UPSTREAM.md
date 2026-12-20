@@ -60,6 +60,8 @@
 
 ### 原版根 CLI 实测基线
 
+在已有根与文档开发依赖的本机，可从 vnpm 执行 `python3 scripts/upstream.py test`。脚本检查复制后的链接、恢复固定提交并要求根 TAP 有完整的 129 个文件结果。开发依赖来自本地安装，未由 Git 对象锁定。执行 `python3 scripts/upstream.py docs` 可以单独验证文档构建，`stage-docs` 则将生成的 87 篇 Markdown、89 页 HTML 和 89 个手册页放在 vnpm 的 `.lake/build`。两项均不在上游目录执行。
+
 在 Linux x86_64、Node 24.21.0、TAP 16.3.10 下，将已有的根与 docs 开发依赖复制到一次性目录，把绝对链接重定向至该副本并检查所有链接的目标，再以固定提交的 `git archive` 恢复受跟踪文件。使用独立 HOME、临时目录、prefix、缓存和配置，开启 npm 离线模式。在副本根运行了以下命令。
 
 ```sh

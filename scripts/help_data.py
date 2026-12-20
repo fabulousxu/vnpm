@@ -72,7 +72,7 @@ def check_data(npm, env):
 
 
 if __name__ == "__main__":
-    from differential import export_reference, isolated_env
+    from reference import export_reference, isolated_env
 
     with tempfile.TemporaryDirectory(prefix="vnpm-docs-") as tmp:
         base = Path(tmp)
