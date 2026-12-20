@@ -1,23 +1,9 @@
-import Vnpm.Registry.Profile
-import Vnpm.Runtime.AccountSession
-import Vnpm.Runtime.UserInput
+import Vnpm.Commands.ProfileAuth
 import Vnpm.CLI.Run
 
 namespace Vnpm.ProfileCommand
 
 open CLI Config Vnpm.Runtime RegistryAPI Registry.Profile
-
-def read (cl : HttpClient.Client) (base : String) : Run Json :=
-  direct cl (accountEndpoint base endpoint).request
-
-def submit (cl : HttpClient.Client) (base : String) (data : Json) (secrets : List String)
-    (allowOtp := true) : Run Json := do
-  let res ← AccountSession.submit cl (accountEndpoint base endpoint) (Registry.Submit.json .post data)
-    secrets allowOtp
-  take (HttpClient.jsonBody cl.cfg res)
-
-def missing (cfg : Layers) (prop : String) :=
-  commandError cfg "" ("Cannot read properties of null (reading '" ++ prop ++ "')")
 
 def showProfile (cl : HttpClient.Client) (base : String) (args : List String) : Run Unit := do
   let cfg := cl.cfg
@@ -79,6 +65,10 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Resu
   match cmd with
   | "get" => showProfile cl base rest
   | "set" => setProfile cl base rest
+  | "enable-2fa" | "enable-tfa" | "enable2fa" | "enabletfa" =>
+    let mode ← value cfg (Registry.TwoFactor.parse rest (cfg.flag "json") (cfg.flag "parseable"))
+    twoFactor cl base (some mode)
+  | "disable-2fa" | "disable-tfa" | "disable2fa" | "disabletfa" => twoFactor cl base none
   | _ => throw (commandError cfg "" ("Unknown profile command: " ++ redact cmd))
   return {}
 

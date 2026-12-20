@@ -167,6 +167,7 @@ import Vnpm.Proofs.WebMfa
 import Vnpm.Proofs.Token
 import Vnpm.Proofs.Profile
 import Vnpm.Proofs.Qr
+import Vnpm.Proofs.TwoFactor
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View
