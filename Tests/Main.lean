@@ -1,4 +1,5 @@
 import Tests.Placement
+import Tests.Place
 import Tests.GitSource
 import Tests.Bundles
 import Tests.Doctor
@@ -135,6 +136,7 @@ def main : IO Unit := do
   Tests.Doctor.run
   Tests.Bundles.run
   Tests.Placement.run
+  Tests.Place.run
   Tests.GitSource.run
   Tests.DiffFiles.run
   Tests.Packlist.run

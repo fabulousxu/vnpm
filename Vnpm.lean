@@ -1,5 +1,6 @@
 import Vnpm.Proofs.ResolverRelations
 import Vnpm.Proofs.CanPlace
+import Vnpm.Proofs.Place
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.Bundles

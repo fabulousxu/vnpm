@@ -9,8 +9,6 @@ theorem conflicts_exact (r : Trial) (child : Decision) :
   unfold Trial.conflicts
   rw [(List.mergeSort_perm _ _).mem_iff]
   simp
-  intro _
-  cases child.result <;> decide
 
 theorem peer_owner_rejected (ctx : Context) (a : Attempt) (parent : Node) (e : Edge)
     (target : ctx.tree.node? a.target = some parent)

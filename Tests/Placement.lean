@@ -32,9 +32,9 @@ def relations (input : String) : Lean.Json := Id.run do
   | .error e => return TreeProbe.error e
   | .ok rows => return Lean.toJson rows
 
-def context (d : Json) : Except Graph.Error (Context × Node) := do
-  let tree ← TreeProbe.assemble (d.get "tree")
-  let proposed ← TreeProbe.assemble (d.get "proposed")
+def context (d : Json) (root := "/p") : Except Graph.Error (Context × Node) := do
+  let tree ← TreeProbe.assemble (d.get "tree") root
+  let proposed ← TreeProbe.assemble (d.get "proposed") root
   let failed := (d.get "failed").items
   let nodes := proposed.nodes.map fun loc n =>
     if failed.contains (.str loc) then {n with error := some ⟨"", "broken dependency"⟩} else n
@@ -45,7 +45,7 @@ def context (d : Json) : Except Graph.Error (Context × Node) := do
     preferDedupe := GraphProbe.flag d "preferDedupe"
     explicitRequest := GraphProbe.flag d "explicitRequest"
     vulnerable := fun n => (d.get "vulnerable").items.contains (.str (n.name ++ "@" ++ n.version)) }
-  return (⟨tree, proposed, entry, policy⟩, dep)
+  return (⟨tree, proposed, entry, policy, none⟩, dep)
 
 def describe (d : Decision) : Lean.Json :=
   Lean.toJson [d.dep.name, d.dep.version, d.edge.src, d.edge.kind.label, d.edge.name, d.edge.spec,

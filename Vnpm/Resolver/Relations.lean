@@ -27,8 +27,8 @@ def deepest? (t : Tree) (start name : String) : Option String := do
   let n ← t.node? start
   n.search.find? (nestable t name)
 
-def satisfies (t : Tree) (n : Node) (e : Edge) : Bool := Id.run do
-  let some src := t.node? e.src | return false
+def satisfies (t : Tree) (n : Node) (e : Edge) (detached : Option Node := none) : Bool := Id.run do
+  let some src := (t.node? e.src) <|> detached.filter (·.location == e.src) | return false
   let o := src.origin t.opts t.lock
   let o := if e.original.isSome then {o with ctx.base := t.opts.root, resolved := ""} else o
   return (e.validate o n.candidate).valid

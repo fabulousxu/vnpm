@@ -1,0 +1,75 @@
+import Vnpm.Resolver.Place
+
+namespace Vnpm.Resolver
+
+open Graph
+
+theorem retained_iff (drop : Locations) (n : Node) :
+    Mutation.retained drop n = true ↔ ∀ loc ∈ n.search, loc ∉ drop := by
+  simp [Mutation.retained]
+
+theorem root_protected (drop : Locations) (t : Tree) (hit : "" ∈ drop) :
+    ∃ err, Mutation.remove t drop = .error err := by
+  have notEmpty := Std.HashSet.isEmpty_eq_false_iff_exists_mem.mpr ⟨"", hit⟩
+  simp [Mutation.remove, hit, notEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+namespace Place
+
+theorem highest_success (trials : List Trial) (choice : Trial) (h : best trials = some choice) :
+    choice.decision.result ≠ .conflict ∧
+    ∃ higher lower, trials.reverse = higher ++ choice :: lower ∧
+      ∀ c ∈ higher, c.decision.result = .conflict := by
+  obtain ⟨good, higher, lower, split, rest⟩ := List.find?_eq_some_iff_append.mp h
+  refine ⟨by simpa using good, higher, lower, split, ?_⟩
+  simpa using rest
+
+theorem strict_success (trials : List Trial) (opts : Place.Options) (mine : Bool)
+    (regular : opts.force = false) (required : mine = true ∨ opts.strict = true)
+    (result : Option Trial) (ok : select trials opts mine = .ok result) :
+    ∃ c ∈ trials, result = some c ∧ c.decision.result ≠ .conflict := by
+  unfold select at ok
+  cases h : best trials with
+  | some c =>
+    exact ⟨c, List.mem_reverse.mp (List.mem_of_find?_eq_some h),
+      by simpa [h] using ok.symm, (highest_success trials c h).1⟩
+  | none =>
+    rcases required with r | r <;> simp [h, regular, r] at ok
+
+theorem failure_iff (trials : List Trial) (opts : Place.Options) (mine : Bool) :
+    select trials opts mine = .error () ↔ opts.force = false ∧
+      (mine = true ∨ opts.strict = true) ∧ ∀ c ∈ trials, c.decision.result = .conflict := by
+  have eq : best trials = none ↔ ∀ c ∈ trials, c.decision.result = .conflict := by
+    simp [best, List.find?_eq_none]
+  rw [← eq]
+  unfold select
+  cases best trials <;> cases opts.force <;> cases mine <;> cases opts.strict <;> simp
+
+theorem self_only_witness (trials : List Trial) (opts : Place.Options) (mine : Bool)
+    (c : Trial) (picked : select trials opts mine = .ok (some c))
+    (groupConflict : c.decision.result = .conflict) :
+    c ∈ trials ∧ effective c ≠ .conflict ∧ (opts.force = true ∨ (mine = false ∧ opts.strict = false)) := by
+  unfold select at picked
+  split at picked
+  · rename_i full h
+    have eq : full = c := by simpa using picked
+    subst full
+    exact ((highest_success trials c h).1 groupConflict).elim
+  split at picked
+  · contradiction
+  rename_i permissive
+  have found : bestSelf trials = some c := by simpa using picked
+  refine ⟨List.mem_reverse.mp (List.mem_of_find?_eq_some found), ?_, ?_⟩
+  · simpa [effective, groupConflict] using List.find?_some found
+  · cases f : opts.force <;> simp [f] at permissive ⊢
+    exact permissive
+
+theorem explicit_revisited (ctx : Context) (opts : Place.Options) (e : Edge)
+    (explicit : ctx.policy.explicitRequest = true) : alreadyValid ctx opts e = false := by
+  simp [alreadyValid, explicit]
+
+theorem notified_conflict (r : Result) (c : Conflict) :
+    idOf c.edge ∈ (r.warn c).conflicts ∧ c ∈ (r.warn c).warnings := by
+  simp [Result.warn]
+
+end Place
+end Vnpm.Resolver

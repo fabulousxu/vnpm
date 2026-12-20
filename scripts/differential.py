@@ -14,6 +14,7 @@ from check_diff import check_patches
 from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
 from check_placement import check_placement
+from check_place import check_place
 from check_packlist import check_packlist
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
@@ -154,6 +155,7 @@ def main():
         check_flags(npm, env, BIN / "dataProbe")
         check_overrides(npm, env, BIN / "dataProbe")
         check_placement(npm, env, BIN / "dataProbe")
+        check_place(npm, env, BIN / "dataProbe")
         check_selectors(npm, env, BIN / "dataProbe")
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")

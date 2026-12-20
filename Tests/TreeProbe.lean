@@ -27,9 +27,9 @@ def render (tree : Tree) (withFlags := false) (includePackage := false)
       if actual then Lean.toJson (n.error.toList.map error) else .null,
       if actual then Lean.toJson [n.dummy, n.inStore] else .null]
 
-def assemble (d : Json) : Except Graph.Error Tree := do
+def assemble (d : Json) (root := "/p") : Except Graph.Error Tree := do
   let opts : Graph.Options := {
-    root := "/p", home := "/home", legacyPeerDeps := GraphProbe.flag d "legacy"
+    root, home := "/home", legacyPeerDeps := GraphProbe.flag d "legacy"
     installLinks := GraphProbe.flag d "install"
     workspaces := (d.get "ws").fields.map fun (name, path) => (name, path.string?.getD "") }
   let mut nodes := #[]

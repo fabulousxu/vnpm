@@ -6,7 +6,7 @@ open Graph
 
 inductive Choice where
   | ok | keep | replace | conflict
-  deriving Repr, BEq, DecidableEq, Inhabited
+  deriving Repr, BEq, DecidableEq, Inhabited, ReflBEq, LawfulBEq
 
 def Choice.label : Choice → String
   | .ok => "OK"
@@ -25,6 +25,7 @@ structure Context where
   proposed : Tree
   entry : Edge
   policy : Policy := {}
+  detached : Option Node := none
 
 structure Attempt where
   edge : Edge
@@ -115,8 +116,8 @@ def Context.current (ctx : Context) (a : Attempt) (cur : Node) : Except Graph.Er
   let policy := ctx.policy
   let explicitRequest := a.top && policy.explicitRequest
   let prefer := policy.preferDedupe || a.edge.kind.isPeer
-  let accepted := satisfies (a.source ctx) cur a.edge
-  let overrideEdge := !satisfies (a.source ctx) dep a.edge
+  let accepted := satisfies (a.source ctx) cur a.edge ctx.detached
+  let overrideEdge := !satisfies (a.source ctx) dep a.edge ctx.detached
   if equivalent ctx.proposed t dep cur && (accepted || overrideEdge) then
     return .done (if explicitRequest then .replace else .keep)
   let order := compareVersions dep cur

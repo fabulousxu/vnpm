@@ -1,0 +1,153 @@
+import Vnpm.Resolver.CanPlace
+import Vnpm.Data.Collate
+
+namespace Vnpm.Resolver
+
+open Graph
+
+abbrev EdgeId := String × String
+
+def idOf (e : Edge) : EdgeId := (e.src, e.name)
+
+namespace Mutation
+
+/-- Rebuild placement and incoming edges after a move. Existing nodes
+    keep their declared edges, including overrides and legacy peer policy.
+    Fresh declarations are collected in their new scope. -/
+def reconnect (t : Tree) (records : List Node) (fresh : List String := [])
+    (legacy := false) : Except Graph.Error Tree := do
+  let opts := {t.opts with legacyPeerDeps := t.opts.legacyPeerDeps || legacy}
+  let idx ← Index.build opts records (.obj t.lock.toList)
+  let nodes := idx.nodes.map fun loc n =>
+    if fresh.contains loc then n
+    else match t.node? loc with
+      | some prev => {n with deps := prev.deps}
+      | none => n
+  return Tree.connect {idx with nodes, opts := t.opts}
+
+def retained (drop : Locations) (n : Node) : Bool :=
+  !n.search.any drop.contains
+
+def remove (t : Tree) (drop : Locations) : Except Graph.Error Tree := do
+  if drop.isEmpty then return t
+  if drop.contains "" then throw ⟨"", "cannot remove project root"⟩
+  reconnect t (t.all.filter (retained drop))
+
+def children (t : Tree) (loc : String) : List Node :=
+  Collate.sortBy (t.all.filter (·.parent == some loc)) (·.location)
+
+def below (t : Tree) (loc : String) : List String :=
+  let fs := Collate.sortBy (t.all.filter (·.fsParent == some loc)) (·.location)
+  ((children t loc) ++ fs.flatMap (fun p => children t p.location)).map (·.location)
+
+def exclusive (t : Tree) (loc : String) :=
+  gather t [loc] fun e => e.dest != some loc && e.problem.isNone
+
+/-- Preorder by physical children, followed by children of filesystem
+    tops. A deleted subtree is never visited again. -/
+def prune (t : Tree) (policy : Policy) (pending : List String) (descend : Bool) :
+    Nat → Except Graph.Error Tree
+  | 0 => if pending.isEmpty then .ok t else .error ⟨"", "prune traversal exceeded inventory"⟩
+  | fuel + 1 => do
+    let loc :: rest := pending | return t
+    let some n := t.node? loc | return ← prune t policy rest descend fuel
+    if ← canDedupe t n policy.preferDedupe policy.explicitRequest then
+      let next ← remove t (← exclusive t loc)
+      return ← prune next policy rest descend fuel
+    let more := if descend then below t loc else []
+    prune t policy (more ++ rest) descend fuel
+
+def deduplicate (t : Tree) (policy : Policy) (loc : String) (descend := false) :=
+  prune t policy [loc] descend t.nodes.size
+
+def descendants (t : Tree) (policy : Policy) (target name : String) : Except Graph.Error Tree := do
+  let mut tree := t
+  for n in t.all do
+    if n.name != name || n.isTop || !descendant tree n.location target then continue
+    tree ← deduplicate tree policy n.location
+    if tree.nodes.contains n.location then
+      for kid in children tree n.location do
+        tree ← deduplicate tree policy kid.location
+  return tree
+
+structure Obsolete where
+  deps : Locations := {}
+  peers : Locations := {}
+  warn : List Edge := []
+
+def owned (t : Tree) (loc : String) : Bool :=
+  (t.node? loc).any (fun n => n.workspace || n.isRoot)
+
+/-- Collect deletion candidates before replacing. Keep separately the
+    peer groups whose incoming requests need to be scheduled again. -/
+def obsolete (t : Tree) (old fresh : Node) (ignored : List EdgeId) :
+    Except Graph.Error Obsolete := do
+  let mut deps : Locations := {}
+  let mut peers : Locations := {}
+  let mut warn := []
+  for e in t.edgesOut old.location do
+    if fresh.deps.any (·.key == e.key) then continue
+    let some loc := e.dest | continue
+    for dep in ← gather t [loc] (fun d => d.dest != some loc) do deps := deps.insert dep
+  for e in t.edgesIn old.location do
+    if !e.kind.isPeer || ignored.contains (idOf e) || satisfies t fresh e then continue
+    let some src := t.node? e.src | throw ⟨"", "missing peer owner"⟩
+    if src.parent != old.parent then continue
+    for entry in ← peerEntries t src.location do
+      let some loc := entry.edge.dest | throw ⟨"", "missing peer entry"⟩
+      if old.parent != some loc && !owned t entry.edge.src then
+        let keep := fun (d : Edge) => d.dest != some loc && !ignored.contains (idOf d)
+        for dep in ← gather t [loc] keep do peers := peers.insert dep
+      else warn := e :: warn
+  return ⟨deps, peers, warn.reverse⟩
+
+def invalidated (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.Error Locations := do
+  let mut roots := ((t.edgesOut loc).filter (·.problem.isSome)).filterMap (·.dest)
+  for dep in oldDeps do
+    if t.nodes.contains dep then roots := (← exclusive t dep).toList ++ roots
+  gather t roots (fun e => e.src != loc && e.dest != some loc && e.problem.isNone)
+
+structure Change where
+  tree : Tree
+  installed : Node
+  needEvaluation : List Node := []
+  warn : List Edge := []
+
+def clone (t : Tree) (target : String) (dep : Node) : Node :=
+  let loc := Location.dependency target dep.name
+  let dst := dep.link.map fun _ => Config.Path.relative t.opts.root dep.realpath
+  let n := Node.create t.opts.root loc dep.pkg dst
+  {n with resolved := if dep.isLink then n.resolved else dep.resolved
+          error := dep.error, integrity := dep.integrity}
+
+def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : List EdgeId) :
+    Except Graph.Error Change := do
+  let fresh := clone t target dep
+  let old := child? t target fresh.name
+  let mut records := t.all
+  if let some prev := old then
+    if prev.location != fresh.location then
+      throw ⟨"EUNSUPPORTED", "case-only rename during placement"⟩
+    records := records.filter fun n =>
+      n.location != prev.location && !(fresh.isLink && n.search.contains prev.location)
+  let mut added := [fresh.location]
+  if let some dest := fresh.link then
+    if !t.nodes.contains dest then
+      records := records ++ [Node.create t.opts.root dest dep.pkg]
+      added := dest :: added
+  let next ← reconnect t (records ++ [fresh]) added legacy
+  let some installed := next.node? fresh.location | throw ⟨"", "missing installed node"⟩
+  let some prev := old | return {tree := next, installed}
+  let out ← obsolete t prev installed ignored
+  let pruned ← remove next (← invalidated next installed.location out.deps)
+  let mut needs := []
+  for n in pruned.all do
+    if out.peers.contains n.location then
+      for e in pruned.edgesIn n.location do
+        if let some src := pruned.node? e.src then
+          if !needs.any (fun (m : Node) => m.location == src.location) then needs := src :: needs
+  let tree ← remove pruned out.peers
+  return ⟨tree, installed, needs.reverse, out.warn⟩
+
+end Mutation
+end Vnpm.Resolver
