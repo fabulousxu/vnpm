@@ -139,3 +139,9 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 原版 `pack ./a.tgz ./b.tgz --dry-run` 在一次发布来源回归中超过 40 秒。复现方法是用 [file_cases](../scripts/check_pack.py) 中该命令的压缩与未压缩两组夹具，在各自独立目录交替执行 640 次，16 个 worker，设置和比较沿用 [offline_pair](../scripts/offline_pair.py)。Node v24.21.0 默认引擎下再次出现超时。对超过 4 秒的该临时子进程读取线程栈，主线程在 `node::NodePlatform::Shutdown`、`WorkerThreadsTaskRunner::Shutdown`、`uv_thread_join` 等待。仍在的 V8Worker 位于 `ConcurrentBaselineCompiler::JobDispatcher::Run`、`BaselineCompiler::Build`、`HeapAllocator::AllocateRawWithLightRetrySlowPath`、`CollectionBarrier::AwaitCollectionBackground`。该进程直至超时未退出。早先两次往返超时没有线程栈，不能确定原因相同。
 
 同一 Node 的 `--v8-options` 列出默认开启的 concurrent-sparkplug。仅在临时 Node 命令行关闭后台基线编译后，同一对照连续 640 和 1280 次通过。对本地包及往返测试中涉及 .tgz 的原版 pack 采用这一[启动方式](../scripts/reference.py)，不设置 NODE_OPTIONS，不修改上游文件、用例、断言、进程超时或并行度。另外每轮完整回归都用默认引擎再次核对上述两个输入，保留检测原问题的入口。该操作未修复 Node 本身的退出问题。
+
+### 两份 diff 清单的观测顺序
+
+身份查询的首次完整回归在 `diff_cli` 用例 214 失败。原版 `diff --diff=p@1 --diff=q@1 --json` 的清单请求被记录为 /q、/p，vnpm 为 /p、/q。两份清单在 `workspaces/libnpmdiff/lib/index.js` 内用 `Promise.all` 发起。用 [check_diff_cli.py](../scripts/check_diff_cli.py) 的 213、214、216、217 循环，每个用例 128 次，16 个 worker，多线程模拟服务器有 9 次上述逆序，按 accept 顺序分派的 512 次全部匹配。再在多线程服务器上按对端地址关联 accept 和处理线程的记录顺序，512 次中观察到 3 次逆序，都先接收 /p 再接收 /q，写入请求列表的顺序相反。原始失败保留在这次验证的临时日志中。
+
+[注册表对照](../scripts/check_registry_cli.py) 的 `diff_cli` 与 `module_install` 采用同样的单连接单请求、按接收顺序分派的本地服务。客户端仍可并发，不排序请求，不改变输入和断言。每次原始双流、退出码、文件、含请求体和全部头字段的请求列表仍逐项比较。

@@ -24,7 +24,7 @@ def pair(title, item, npm, binary, isolated_env):
         reply = route
         route = lambda *_: reply
     results = []
-    with Registry(route, accept_order=title == "module_install") as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+    with Registry(route, accept_order=title in {"module_install", "diff_cli"}) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
         def expand(value):
             if not isinstance(value, str):
