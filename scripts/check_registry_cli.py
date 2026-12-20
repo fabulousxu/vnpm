@@ -15,7 +15,7 @@ from test_ports import guard
 INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
                  "install_global", "link", "install_linked", "install_bundles", "workspace_update", "dependency_scripts",
                  "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init", "module_install",
-                 "pack_registry", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access"}
+                 "pack_registry", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access", "owner"}
 
 
 def pair(title, item, npm, binary, isolated_env):

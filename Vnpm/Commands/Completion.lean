@@ -141,6 +141,8 @@ inductive Source where
   | error (message : String)
   | scripts
   | installed
+  | owners
+  | packages
   | pages
   | shells
   deriving Repr, BEq
@@ -162,6 +164,9 @@ def plan (cursor : Cursor) : Source := Id.run do
   if name == "completion" && cursor.index <= 2 && cursor.fragment.isEmpty then return .shells
   if name == "help" && args.isEmpty then return .pages
   if name == "run" && args.isEmpty then return .scripts
+  if raw == "owner" && args.isEmpty then return .ready ["add","rm","ls"]
+  if raw == "owner" && args == ["rm"] then return .owners
+  if name == "unpublish" && args.isEmpty then return .packages
   if ["explore","edit","uninstall"].contains name && cursor.positional.length <= 3 then
     return .installed
   if ["config", "get", "set"].contains name then

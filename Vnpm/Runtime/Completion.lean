@@ -1,4 +1,5 @@
 import Vnpm.Commands.Completion
+import Vnpm.Runtime.AccountCompletion
 import Vnpm.Runtime.Docs
 import Vnpm.Runtime.Manifest
 import Vnpm.Runtime.PackageFacts
@@ -33,6 +34,8 @@ def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
   | .ready items => return respond items
   | .pages => return respond (Completion.pageNames (← readPages loaded.ctx.appRoot))
   | .installed => return respond (← installed loaded cursor)
+  | .owners => return ← AccountCompletion.provide loaded cursor true
+  | .packages => return ← AccountCompletion.provide loaded cursor false
   | .scripts =>
     let workspace := (loaded.config.read .defaults "workspace").bind fun
       | .text path => some path

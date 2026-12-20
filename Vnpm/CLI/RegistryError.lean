@@ -77,7 +77,7 @@ structure Cause where
   message : String
   deriving Repr
 
-def cause (r : Response) : Cause := Id.run do
+def cause (r : Response) (method := "GET") : Cause := Id.run do
   let code := "E" ++ toString r.status
   if r.status == 401 then
     let raw := (r.headers.lookup "www-authenticate").getD ""
@@ -87,7 +87,7 @@ def cause (r : Response) : Cause := Id.run do
     if methods.contains "otp" || (raw.isEmpty && r.text.contains "one-time pass") then
       return ⟨"HttpErrorAuthOTP", "EOTP", "OTP required for authentication"⟩
     if !raw.isEmpty then return ⟨"HttpErrorAuthUnknown", code, "Unable to authenticate, need: " ++ raw⟩
-  return ⟨"HttpErrorGeneral", code, toString r.status ++ " " ++ messageFor r⟩
+  return ⟨"HttpErrorGeneral", code, toString r.status ++ " " ++ messageFor r method⟩
 
 def responseError (cfg : Layers) (r : Response) (id : String := "") (method := "GET") : Result := Id.run do
   let message := messageFor r method
