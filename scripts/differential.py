@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 from check_argv import check_argv
+from check_completion import check_completion
 from check_data import check_json, check_suggest
 from check_help import check_search, check_manual
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
@@ -94,6 +95,7 @@ def main():
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
         check_search(npm, env, local_bin, isolated_env)
         check_manual(npm, local_bin, isolated_env)
+        check_completion(npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

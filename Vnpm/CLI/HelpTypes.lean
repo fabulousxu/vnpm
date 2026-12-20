@@ -9,6 +9,7 @@ structure OptionDoc where
   aliases : List String
   exclusive : List String
   required : Bool
+  boolean : Bool
 
 structure CommandDoc where
   parent : String
@@ -20,6 +21,7 @@ structure CommandDoc where
   workspaces : Bool
   ignoreImplicitWorkspace : Bool
   ownDefinitions : Bool
+  skipConfigValidation : Bool
 
 def CommandDoc.path (doc : CommandDoc) : String :=
   if doc.parent.isEmpty then doc.name else doc.parent ++ " " ++ doc.name

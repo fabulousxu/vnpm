@@ -80,7 +80,8 @@
 - [x] P1 常见未知命令、脚本和可执行文件建议。
 - [x] P1 Markdown 帮助搜索、上下文和排序。
 - [x] P1 手册页查找与常见查看器路径。
-- [ ] P1/P2 继续补全、隐式 workspace 和配置命令。
+- [x] P1 补全协议、静态候选、配置、脚本与手册补全。
+- [ ] P2 继续隐式 workspace、配置类型和配置命令。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -132,3 +133,9 @@
 - [Help](Vnpm/Commands/Help.lean) 处理数字章节、命令别名、`package.json`、常见的[文件名通配符](Vnpm/Data/Glob.lean)与查看器选择。只从枚举到的手册页中选取候选。多个词或找不到手册时进入 Markdown 搜索。生成资源的步骤见 [README](README.md)。
 - [选择定理](Vnpm/Proofs/Help.lean) 的 `select_lowest` 保证选中项来自输入、符合过滤条件且编号不大于任何其他匹配项，`disabled_browser_prints` 保证浏览器模式下禁用浏览器只生成输出动作。
 - [查看器差分](scripts/check_help.py) 用临时程序记录参数，覆盖 20 组 man、woman、文件 URL、非零退出和可执行文件缺失。另在完整生成文档上跑同一批用例。运行时直接传递独立参数，不解释 shell 表达式。外部真实查看器、复杂扩展 glob、浏览器自定义命令和非 POSIX 平台尚未完整验证。
+
+### P1 Shell 补全
+
+- [补全协议](Vnpm/Commands/Completion.lean) 按光标位置解析部分单词，区分名称、命令专属选项、别名和值的位置。支持静态子命令、配置键、帮助主题、shell 配置文件和项目脚本。动态包名、网络、安装图候选分属后续阶段。
+- [补全证明](Vnpm/Proofs/Completion.lean) 保证过滤后恰好保留匹配当前前缀的候选，命令候选来自正式目录或已知拼写。没有给出完整 nopt 等价性证明。
+- [差分](scripts/check_completion.py) 比较 88 个进程场景，包括空补全、光标位于单词中间、Fish 描述、`--`、`trust` 专用选项和 `stage` 空定义错误。检查 [npm shell 资源](resources/completion.sh) 与固定提交逐字节一致，许可见 [npm-LICENSE](docs/npm-LICENSE)。另在不加载用户配置的 Bash 中执行 vnpm 输出的回调，PATH 仅含名为 npm 的临时 vnpm 链接。未改写系统命令和真实 shell 配置。尚未复验 zsh、Windows 和断管错误。

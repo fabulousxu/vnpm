@@ -3,6 +3,7 @@ import Vnpm.CLI.Usage
 import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Manifest
 import Vnpm.Runtime.Docs
+import Vnpm.Runtime.Completion
 
 namespace Vnpm.CLI
 
@@ -28,6 +29,7 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
 private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   match doc.path with
+  | "completion" => complete loaded args
   | "root" => return .output (loaded.paths.modules cfg.isGlobal)
   | "prefix" => return .output (loaded.paths.base cfg.isGlobal)
   | "help-search" =>
@@ -67,7 +69,11 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   | .run target rest =>
     if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
       return ⟨.done err, initial⟩
-    let (messages, invalid) := unknownConfigs cfg
+    let allowed := if target.ownDefinitions then
+        (Usage.flags target).flatMap fun d => d.key :: d.aliases
+      else []
+    let (messages, invalid) := if target.skipConfigValidation then ("", none)
+      else unknownConfigs cfg allowed
     let action := match invalid with
       | some err => Action.done err
       | none => Action.command target rest

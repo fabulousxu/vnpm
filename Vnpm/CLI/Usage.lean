@@ -30,7 +30,7 @@ def route (usage : Bool) (doc : CommandDoc) (raw : String) (args : List String)
 
 namespace Usage
 
-private def flags (doc : CommandDoc) : List OptionDoc :=
+def flags (doc : CommandDoc) : List OptionDoc :=
   (doc.options.getD []).filterMap fun id => optionDocs.find? (·.ref == id)
 
 private def optionSummary (defs : List OptionDoc) : String := Id.run do

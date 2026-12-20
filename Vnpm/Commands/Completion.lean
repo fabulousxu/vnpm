@@ -1,0 +1,186 @@
+import Vnpm.CLI.Argv
+import Vnpm.CLI.Usage
+import Vnpm.CLI.Command
+import Vnpm.Config.Input
+import Vnpm.Commands.Help
+import Vnpm.Data.Utf16
+import Vnpm.Package.Manifest
+
+namespace Vnpm.Completion
+
+open Vnpm.CLI
+
+/-- This is the shell-facing npm compatibility asset. It is emitted, never executed here. -/
+def script : String :=
+  let source := include_str "../../resources/completion.sh"
+  if source.startsWith "#!" then String.intercalate "\n" (source.splitOn "\n").tail else source
+
+def unescape (word : String) : String :=
+  if word.startsWith "'" then ((word.drop 1).toString.dropSuffix "'").toString
+  else word.replace "\\ " " "
+
+private def takeUnits (s : String) (limit : Nat) : String := Id.run do
+  let mut out := ""
+  let mut n := 0
+  for c in s.toList do
+    if n >= limit then break
+    n := n + if c.toNat < 65536 then 1 else 2
+    out := out.push (if n > limit then '\ufffd' else c)
+  return out
+
+private def splitWords (line : String) : List String := Id.run do
+  let mut words := []
+  let mut word := ""
+  let mut space := false
+  for c in line.toList do
+    if c.isWhitespace then
+      if !space then words := word :: words
+      word := ""
+      space := true
+    else
+      word := word.push c
+      space := false
+  return (word :: words).reverse
+
+structure Cursor where
+  index : Nat
+  word : String
+  fragment : String
+  prior : List String
+  positional : List String
+  fish : Bool
+  deriving Repr, BEq
+
+def cursor? (env : Config.Environment) (args : List String) : Option Cursor := do
+  let index := (← env.lookup "COMP_CWORD").toNat?.getD 0
+  let line ← env.lookup "COMP_LINE"
+  let point := (← env.lookup "COMP_POINT").toNat?.getD 0
+  let words := if line.contains " -" && !args.any (·.startsWith "-") then splitWords line else args
+  let words := words.map unescape
+  let prior := words.take index
+  let raw := args[index]?.getD ""
+  let partLine := takeUnits line point
+  let length := ((List.range (raw.length + 1)).reverse.find? fun n =>
+    partLine.endsWith (raw.take n).toString).getD 0
+  let fragment := unescape (raw.take length).toString
+  let parsed := (prior.foldlM Argv.step {}).toOption
+  let positional := (parsed.map (·.finish.positional)).getD []
+  return ⟨index, words[index]?.getD "", fragment, prior, positional, env.lookup "COMP_FISH" == some "true"⟩
+
+def names : List String := catalog.map Command.name ++ aliasOrder
+
+def commands (fragment : String) : List String :=
+  let matching := names.filter (·.startsWith fragment)
+  match (matching.filterMap resolve?).eraseDups with
+  | [target] => [target]
+  | _ => matching
+
+/-- A legacy subcommand inherits a null definitions field. npm distinguishes this
+    from an empty array when processing a flag or its value. -/
+private def custom (name child : String) : Option (List OptionDoc) := Id.run do
+  if let some sub := lookupDoc? name child then
+    return if sub.ownDefinitions then some (Usage.flags sub) else none
+  let some doc := lookupDoc? "" name | return some []
+  return some (if doc.ownDefinitions then Usage.flags doc else [])
+
+private def splitFlag (word : String) : String × String × String :=
+  let dashes := (word.takeWhile (· == '-')).toString
+  let flag := (word.drop dashes.length).toString
+  let pieces := flag.splitOn "no-"
+  let count := min (pieces.length - 1) (pieces.takeWhile String.isEmpty).length
+  let neg := String.join (List.replicate count "no-")
+  (dashes, neg, (flag.drop neg.length).toString)
+
+private def isFlag (opts : List OptionDoc) (word : String) : Bool :=
+  let (_, neg, key) := splitFlag word
+  opts.any fun d => (d.key == key || d.aliases.contains key) && (d.boolean || !neg.isEmpty)
+
+def flags (opts : List OptionDoc) (word : String) : List String :=
+  let (dashes, neg, _) := splitFlag word
+  let keys := (opts.flatMap fun d => d.key :: d.aliases).eraseDups
+  let neg := if neg.isEmpty then "no-" else neg
+  keys.map (dashes ++ ·) ++ (keys.filter (isFlag opts)).map (dashes ++ neg ++ ·)
+
+private def config (action : String) (rest : List String) (fragment : String) : List String :=
+  match action with
+  | "" => ["get", "set", "delete", "ls", "rm", "edit", "fix"] ++
+      (if fragment == "l" then [] else ["list"])
+  | "set" => if rest.isEmpty then configKeys else []
+  | "get" | "delete" | "rm" => configKeys
+  | _ => []
+
+private def access : List String → List String
+  | [] => ["get", "grant", "list", "revoke", "set"]
+  | ["grant"] => ["read-only", "read-write"]
+  | ["list"] | ["ls"] => ["packages", "collaborators"]
+  | ["get"] => ["status"]
+  | ["set"] => ["status=public", "status=private", "mfa=none", "mfa=publish", "mfa=automation",
+    "2fa=none", "2fa=publish", "2fa=automation"]
+  | _ => []
+
+private def subcommands (name : String) (args : List String) : List String :=
+  match name, args with
+  | "access", _ => access args
+  | "audit", [] => ["fix", "signatures"]
+  | "cache", [] => ["add", "clean", "verify", "ls", "npx"]
+  | "dist-tag", [] => ["add", "rm", "ls"]
+  | "install-scripts", [] => ["approve", "deny", "ls", "prune"]
+  | "org", [] => ["set", "rm", "ls"]
+  | "patch", [] => ["add", "commit", "update", "ls", "rm"]
+  | "profile", [] => ["enable-2fa", "disable-2fa", "get", "set"]
+  | "profile", "enable-2fa" :: _ | "profile", "enable-tfa" :: _ => ["auth-and-writes", "auth-only"]
+  | "team", [] => ["create", "destroy", "add", "rm", "ls"]
+  | "token", [] => ["list", "revoke", "create"]
+  | "version", [] => ["major", "minor", "patch", "premajor", "preminor", "prepatch",
+    "prerelease", "from-git"]
+  | _, [] => ((lookupDoc? "" name).map CommandDoc.children).getD []
+  | _, _ => []
+
+inductive Source where
+  | ready (values : List String)
+  | error (message : String)
+  | scripts
+  | pages
+  | shells
+  deriving Repr, BEq
+
+def plan (cursor : Cursor) : Source := Id.run do
+  let raw := cursor.positional[1]?.getD ""
+  let args := cursor.positional.drop 2
+  let name := (resolve? raw).getD ""
+  if !cursor.prior.contains "--" then
+    let defs := custom name (args.headD "")
+    if cursor.word.startsWith "-" then
+      let some opts := defs | return .error "customDefs is not iterable"
+      return .ready (flags opts cursor.word)
+    let previous := cursor.prior.getLast?.getD ""
+    if previous.startsWith "-" then
+      let some opts := defs | return .error "Cannot read properties of null (reading 'find')"
+      if !isFlag opts previous then return .ready []
+  if raw.isEmpty then return .ready (commands cursor.fragment)
+  if name == "completion" && cursor.index <= 2 && cursor.fragment.isEmpty then return .shells
+  if name == "help" && args.isEmpty then return .pages
+  if name == "run" && args.isEmpty then return .scripts
+  if ["config", "get", "set"].contains name then
+    let values := if raw == "config" then args else raw :: args
+    return .ready (config (values.headD "") values.tail cursor.fragment)
+  return .ready (subcommands name args)
+
+def scriptNames (pkg : Json) (fish : Bool) : List String :=
+  (Package.scripts pkg).map fun (name, body) =>
+    if fish then name ++ "\t" ++ takeUnits body 30 else name
+
+def pageNames (pages : List Help.Page) : List String :=
+  let sorted := pages.mergeSort (fun a b => a.path <= b.path)
+  ("help" :: sorted.filterMap (fun p =>
+    if p.sect.length == 1 && p.number < 10 && p.path.endsWith ("." ++ toString p.number) then
+      some (p.title.dropPrefix "npm-").toString else none)).eraseDups
+
+def filter (fragment : String) (values : List String) : List String :=
+  values.filter (·.startsWith fragment)
+
+def output (fragment : String) (values : List String) : Result :=
+  let suggestions := filter fragment values
+  if suggestions.isEmpty then {} else .output (String.intercalate "\n" suggestions)
+
+end Vnpm.Completion
