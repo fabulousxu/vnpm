@@ -8,18 +8,19 @@ import tempfile
 import time
 
 from check_fetch import normalize_cache
-from reference import BIN
+from reference import BIN, reference_command
 
 from check_cli import fixture, snapshot
 from test_ports import guard
 
 
-def pair(npm, binary, isolated_env, case, index, *, entry="npm-cli.js", stdin=None, cache_label=None):
+def pair(npm, binary, isolated_env, case, index, *, entry="npm-cli.js", stdin=None, cache_label=None,
+         default_engine=False):
     args = shlex.split(case.args) if isinstance(case.args,str) else case.args
     results = []
     with tempfile.TemporaryDirectory(dir=npm.parent) as td:
         root = Path(td)/"fixture"
-        for exe in [["node","--no-global-search-paths",npm/"bin"/entry],[binary]]:
+        for exe in [reference_command(npm,args,entry,default_engine=default_engine),[binary]]:
             root.mkdir()
             cwd,env = fixture(case,root,isolated_env)
             start = time.time_ns() // 1_000_000

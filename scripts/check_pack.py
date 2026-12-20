@@ -211,3 +211,12 @@ def check_pack(npm, binary, isolated_env):
         list(pool.map(check, enumerate(rows)))
     print(f"Pack: {len(rows)} local CLI cases match (exit, streams, archive bytes, cache and files).")
     check_boundaries(npm, binary, isolated_env)
+    # Keep the exact reproducer in the default suite with VM defaults
+    # as well. Both gzip and plain tar cases must match with both engines.
+    controls = [c for c in file_cases() if c.args=="pack ./a.tgz ./b.tgz --dry-run"]
+    if len(controls)!=2:
+        raise AssertionError("missing local archive controls")
+    for i,case in enumerate(controls):
+        a,b = raw_pair(npm,binary,isolated_env,case,f"control-{i}",cache_label="pack-raw",default_engine=True)
+        compare_results(f"pack VM control {i}",a,b)
+    print("Pack VM controls: gzip and plain archive cases match with default Node flags too.")

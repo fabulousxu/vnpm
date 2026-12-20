@@ -13,7 +13,7 @@ from check_cli import Case, fixture, snapshot, worker_count
 from check_fetch import normalize_cache
 from check_ls import files
 from mock_registry import compare_results
-from reference import BIN
+from reference import BIN, reference_command
 from test_ports import guard
 
 
@@ -42,7 +42,6 @@ def cycle(npm, binary, isolated_env, index):
     steps = ["pack ./source --pack-destination=../build", f"pack ../build/{filename} --pack-destination=../stage",
              f"install ../stage/{filename} --no-audit", "ci --no-audit",
              f"pack ./node_modules/{name} --dry-run"]
-    programs = (["node", "--no-global-search-paths", npm/"bin/npm-cli.js"], [binary])
     expected = []
     with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp)/"fixture"
@@ -51,8 +50,10 @@ def cycle(npm, binary, isolated_env, index):
             cwd,env = fixture(case, root, isolated_env)
             known = set()
             for i, step in enumerate(steps):
-                cmd = programs[mode] if mode < 2 else programs[(mode+i)%2]
-                args = [*cmd, *shlex.split(step), "--ignore-scripts", "--json"]
+                program = mode if mode < 2 else (mode+i)%2
+                flags = [*shlex.split(step), "--ignore-scripts", "--json"]
+                cmd = reference_command(npm,flags) if program==0 else [binary]
+                args = [*cmd,*flags]
                 start = time.time_ns()//1_000_000
                 result = subprocess.run(guard([], args), cwd=cwd, env=env, capture_output=True, timeout=40)
                 end = time.time_ns()//1_000_000
