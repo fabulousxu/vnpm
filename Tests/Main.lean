@@ -1,6 +1,7 @@
 import Lean
 import Vnpm
 import Tests.Argv
+import Tests.Config
 
 open Vnpm.CLI
 
@@ -13,6 +14,18 @@ run_cmd do
     for dependency in ← collectAxioms decl do
       unless allowed.contains dependency do
         throwError "{decl} depends on unexpected axiom {dependency}"
+
+-- Keep the named checks above and cover every new theorem reachable through Vnpm.
+open Lean in
+run_cmd do
+  let allowed := [``propext, ``Classical.choice, ``Quot.sound]
+  for (name, info) in (← getEnv).constants do
+    if (`Vnpm).isPrefixOf name then
+      if info.isAxiom then throwError "Unexpected project axiom {name}"
+      if info.isTheorem then
+        for dependency in ← collectAxioms name do
+          unless allowed.contains dependency do
+            throwError "{name} depends on unexpected axiom {dependency}"
 
 private def checkResolution (raw : String) (expected : Option String) : IO Unit := do
   let actual := resolve? raw
@@ -41,3 +54,4 @@ def main : IO Unit := do
     checkResolution raw none
   IO.println "Command resolution tests passed (68 commands, 56 aliases and edge cases)."
   Tests.Argv.run
+  Tests.Config.run

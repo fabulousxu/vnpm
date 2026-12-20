@@ -1,0 +1,145 @@
+"""Byte-for-byte CLI comparisons, using fresh copies of one fixture at identical paths."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tempfile
+
+
+@dataclass(frozen=True)
+class Case:
+    args: str | list[str]
+    cwd: str = "project"
+    files: dict[str, str] = field(default_factory=dict)
+    dirs: tuple[str, ...] = ()
+    env: dict[str, str | None] = field(default_factory=dict)
+    links: dict[str, str] = field(default_factory=dict)
+
+
+def snapshot(root):
+    files = {}
+    for path in root.rglob("*"):
+        key = str(path.relative_to(root))
+        if path.is_symlink():
+            files[key] = ("link", os.readlink(path))
+        elif path.is_dir():
+            files[key] = ("dir",)
+        else:
+            files[key] = ("file", path.stat().st_mode & 0o777, path.read_bytes())
+    return files
+
+
+def fixture(case, directory, isolated_env):
+    env = isolated_env(directory)
+    env["npm_config_logs_max"] = "0"
+    cwd = directory / case.cwd
+    cwd.mkdir(exist_ok=True, parents=True)
+    for name in case.dirs:
+        (directory / name).mkdir(exist_ok=True, parents=True)
+    for name, content in case.files.items():
+        dest = directory / name
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        dest.write_text(content.replace("{BASE}", str(directory)))
+    for name, target in case.links.items():
+        dest = directory / name
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        dest.symlink_to(target)
+    for key, value in case.env.items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value.replace("{BASE}", str(directory))
+    return cwd, env
+
+
+def compare(case, npm, binary, isolated_env):
+    args = shlex.split(case.args) if isinstance(case.args, str) else case.args
+    cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
+    results = []
+    with tempfile.TemporaryDirectory(prefix="pair-", dir=npm.parent) as tmp:
+        root = Path(tmp) / "fixture"
+        for command in (cli, [binary]):
+            root.mkdir()
+            cwd, env = fixture(case, root, isolated_env)
+            run = subprocess.run([*command, *args], cwd=cwd, env=env, capture_output=True, timeout=40)
+            results.append((run.returncode, run.stdout, run.stderr, snapshot(root)))
+            shutil.rmtree(root)
+    expected, actual = results
+    if expected != actual:
+        diff = [f"{case!r}"]
+        for key, want, got in zip(("exit/signal", "stdout", "stderr"), expected[:3], actual[:3]):
+            if want != got:
+                diff.append(f"  {key}: npm={want!r}, vnpm={got!r}")
+        for name in sorted(expected[3].keys() | actual[3].keys()):
+            want, got = expected[3].get(name), actual[3].get(name)
+            if want != got:
+                diff.append(f"  {name}: npm={want!r}, vnpm={got!r}")
+        return "\n".join(diff)
+
+
+def check_cases(title, cases, npm, binary, isolated_env):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        diffs = [d for d in pool.map(lambda case: compare(case, npm, binary, isolated_env),
+                                      cases) if d]
+    if diffs:
+        raise SystemExit("\n".join(diffs))
+    print(f"{title}: {len(cases)} CLI cases match (exit, stdout, stderr, filesystem).")
+
+
+def path_cases():
+    # npm test/lib/commands/{prefix,root}.js and config/test/index.js, 'finding the local prefix'.
+    cases = [Case(args) for args in [
+        "prefix", "root", "ro", "pre", "root -g", "--global prefix", "root --location=global",
+        "root --json", "prefix --global=false", "root --no-global", "root -- --version",
+        "prefix -C ./new/../dir", "root --prefix=../other", "prefix --prefix ~/here",
+        "prefix --prefix ./a --prefix ./b", "prefix --location=bad", "prefix --prefix",
+        "prefix --prefix --global", "prefix --no-prefix", "root -gl", "root --local",
+        "prefix --force", "prefix --workspace a", "root --workspaces --json",
+        "prefix -g --workspaces", "root --no-workspaces -w x --json", "root --bad-option",
+        "root --bad-option x --other --json", "root --silent --bad-option", "root --workspaces=false",
+        "root --unknown x --workspace=b", "prefix --no-global=false", "root --version=false",
+    ]]
+    for cmd in ("prefix", "root"):
+        cases += [
+            Case(cmd, "project/a/b", files={"project/package.json": "{}"}),
+            Case(cmd, "project/a/b", dirs=("project/node_modules",)),
+            Case(cmd, "project/a/b", files={"project/package.json": "{}"},
+                 dirs=("project/a/node_modules",)),
+            Case(cmd, "project/a/b", files={"project/a/package.json": "{"}),
+            Case(cmd, "project/a/b", files={"project/node_modules": "file"},
+                 dirs=("project/a/package.json",)),
+            Case(cmd, "project/a/b", dirs=("project/deps",),
+                 links={"project/a/node_modules": "../deps"}),
+            Case(cmd + " --prefix ../c", "project/a/b", files={"project/package.json": "{}"}),
+            Case(cmd + " --global", env={"npm_config_prefix": None, "PREFIX": "{BASE}/elsewhere"}),
+            Case(cmd + " --global", env={"npm_config_prefix": None}),
+            Case(cmd + " --global", env={"npm_config_prefix": None, "DESTDIR": "{BASE}/stage"}),
+        ]
+    layered = {"project/.npmrc": "global=false\n", "home/.npmrc": "global=true\n",
+               "prefix/npmrc": "global=false\n"}
+    cases += [
+        Case("prefix", files=layered),
+        Case("root", files=layered, env={"NPM_CONFIG_GLOBAL": "true"}),
+        Case("root --no-global", files=layered, env={"NPM_CONFIG_GLOBAL": "true"}),
+        Case("root", files={"home/.npmrc": "global=true\nprefix=~/custom\n"},
+             env={"npm_config_prefix": None}),
+        Case("root", files={"project/.npmrc": "location=global\n"}),
+        Case("prefix", files={"home/.npmrc": "prefix=${HOME}/custom\n",
+                              "home/custom/etc/npmrc": "global=true\n"},
+             env={"npm_config_prefix": None, "npm_config_globalconfig": None}),
+        Case("prefix", files={"project/.npmrc": "userconfig=../alt\n", "alt": "global=true\n"},
+             env={"npm_config_userconfig": None}),
+        Case("root", files={"project/.npmrc": "prefix=./bad\n"}),
+        Case("root", files={"project/.npmrc": "foo=bar\n", "home/.npmrc": "other=1\n"}),
+        Case("prefix --strict-npmrc --unknown --json",
+             files={"project/.npmrc": "x=1\n", "prefix/npmrc": "y=2\n"}),
+        Case("root", env={"npm_config_extension_file": "tool.js"}),
+        Case("prefix", env={"npm_config_something": "abc"}),
+        Case("root", env={"npm_config_globalconfig": "{BASE}/home/.npmrc"}),
+        Case("root", "home", dirs=("home/node_modules",), files={"home/.npmrc": "global=true\n"}),
+    ]
+    return cases

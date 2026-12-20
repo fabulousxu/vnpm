@@ -1,0 +1,69 @@
+import Vnpm.Config.Schema
+
+namespace Vnpm.Config
+
+inductive Source where
+  | defaults | builtin | global | user | project | env | cli
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def Source.label : Source → String
+  | .defaults => "default"
+  | .builtin => "builtin"
+  | .global => "global"
+  | .user => "user"
+  | .project => "project"
+  | .env => "env"
+  | .cli => "cli"
+
+/-- Lookup order is independent of the order in which the files were discovered. -/
+def priority : List Source := [.cli, .env, .project, .user, .global, .builtin, .defaults]
+
+structure Layer where
+  bindings : Bindings := []
+  path : Option String := none
+
+structure Layers where
+  atSource : Source → Layer := fun _ => {}
+
+namespace Layers
+
+def set (config : Layers) (source : Source) (layer : Layer) : Layers :=
+  ⟨fun s => if s = source then layer else config.atSource s⟩
+
+def read (config : Layers) (source : Source) (key : String) : Option Value :=
+  (config.atSource source).bindings.lookup key
+
+def selectFrom (config : Layers) (key : String) : List Source → Option (Source × Value)
+  | [] => none
+  | source :: lower =>
+    match config.read source key with
+    | some value => some (source, value)
+    | none => selectFrom config key lower
+
+def find (config : Layers) (key : String) : Option (Source × Value) :=
+  config.selectFrom key priority
+
+def get (config : Layers) (key : String) : Option Value :=
+  (config.find key).map Prod.snd
+
+def flag (config : Layers) (key : String) : Bool :=
+  config.get key == some (.flag true)
+
+def string (config : Layers) (key : String) (fallback : String := "") : String :=
+  match config.get key with
+  | some (.text s) => s
+  | _ => fallback
+
+def values (config : Layers) (key : String) : List Value :=
+  match config.find key with
+  | none => []
+  | some (source, _) =>
+    ((config.atSource source).bindings.filterMap fun (k, v) =>
+      if k == key then some v else none).reverse
+
+def isGlobal (config : Layers) : Bool :=
+  config.flag "global" || config.string "location" == "global"
+
+end Layers
+
+end Vnpm.Config

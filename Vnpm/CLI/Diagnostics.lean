@@ -1,0 +1,101 @@
+import Vnpm.Runtime.Config
+
+namespace Vnpm.CLI
+
+open Vnpm.Config Vnpm.Runtime
+
+/-- Format each line individually, preserving blank lines in multi-line usage errors. -/
+def logLines (cfg : Layers) (level text : String) : String := Id.run do
+  let filter := cfg.string "loglevel"
+  if filter == "silent" || (filter == "error" && level == "warn") then return ""
+  let label := cfg.string "heading" "npm"
+  let lead := (if label.isEmpty then "" else label ++ " ") ++ level
+  return String.join ((text.splitOn "\n").map fun s =>
+    lead ++ (if s.isEmpty then "" else " " ++ s) ++ "\n")
+
+def jsonError (code summary : String) (detail : String := "") : String :=
+  let quote := fun s => (Lean.Json.str s).compress
+  let codeLine := if code.isEmpty then "" else "    \"code\": " ++ quote code ++ ",\n"
+  "{\n  \"error\": {\n" ++ codeLine ++ "    \"summary\": " ++ quote summary.trimAscii.toString ++
+    ",\n    \"detail\": " ++ quote detail ++ "\n  }\n}\n"
+
+def commandError (cfg : Layers) (code summary : String) : Result :=
+  let codeLine := if code.isEmpty then "" else logLines cfg "error" ("code " ++ code)
+  let logs := if cfg.string "logs-max" == "0" then
+      logLines cfg "error" "Log files were not written due to the config logs-max=0"
+    else ""
+  { stdout := if cfg.flag "json" then jsonError code summary else ""
+    stderr := codeLine ++ logLines cfg "error" summary ++ logs
+    exitCode := 1 }
+
+private def known (key : String) : Bool := Id.run do
+  if (kinds.lookup key).isSome || ["npm-version", "global-prefix", "local-prefix"].contains key then
+    return true
+  if key.contains ':' then
+    let last := (key.splitOn ":").getLast?.getD ""
+    return (kinds.lookup last).isSome || ["_auth", "_authToken", "_password", "certfile",
+      "email", "keyfile", "username"].contains last
+  return false
+
+def unknown (cfg : Layers) (source : Source) : List String :=
+  ((cfg.atSource source).bindings.reverse.map Prod.fst).eraseDups.filter (!known ·)
+
+private def displayKey (key : String) (flag : Bool := false) : String :=
+  let last := (key.splitOn ":").getLast?.getD key
+  let name := if last.isEmpty then key else last
+  (if flag then "--" ++ name else "\"" ++ name ++ "\"") ++
+    (if name == key then "" else s!" ({key})")
+
+def configMessages (loaded : Loaded) : String := Id.run do
+  let cfg := loaded.config
+  let mut out := String.join (loaded.warnings.map (logLines cfg "warn"))
+  if (cfg.read .project "prefix").isSome then
+    if let some path := (cfg.atSource .project).path then
+      out := out ++ logLines cfg "error" s!"config prefix cannot be changed from project config: {path}."
+  return out
+
+def optionMessages (cfg : Layers) (args : Argv) : String := Id.run do
+  let mut out := String.join (args.warnings.map (logLines cfg "warn"))
+  for key in unknown cfg .env do
+    out := out ++ logLines cfg "warn" (s!"Unknown env config {displayKey key}. " ++
+      "This will error in a future major version of npm. See `npm help npmrc` for supported config options.")
+  return out
+
+def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Option Result := Id.run do
+  let flags := (unknown cfg .cli).filter (!allowed.contains ·)
+  let mut messages := ""
+  let mut sections := []
+  if !flags.isEmpty then
+    let lines := flags.map fun key => "  - " ++ displayKey key true
+    let plural := if flags.length == 1 then "" else "s"
+    sections := [String.intercalate "\n" ([s!"Unknown cli flag{plural}:"] ++ lines ++
+      ["Run `npm help config` for supported options."])]
+  let mut errors := []
+  for src in [Source.builtin, .project, .user, .global] do
+    for key in unknown cfg src do
+      let label := s!"{src.label} config {displayKey key}"
+      if cfg.flag "strict-npmrc" then
+        errors := s!"  - {label} from {(cfg.atSource src).path.getD ""}" :: errors
+      else
+        messages := messages ++ logLines cfg "warn" (s!"Unknown {label}. " ++
+          "This will stop working in the next major version of npm. " ++
+          "See `npm help npmrc` for supported config options.")
+  if !errors.isEmpty then
+    let plural := if errors.length == 1 then "" else "s"
+    sections := sections ++ [String.intercalate "\n" ([s!"Unknown npm configuration key{plural}:"]
+      ++ errors.reverse ++ ["See `npm help npmrc` for supported config options."])]
+  return (messages, if sections.isEmpty then none else
+    some (commandError cfg "EUNKNOWNCONFIG" (String.intercalate "\n\n" sections)))
+
+def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
+  let explicit := !(cfg.values "workspace").isEmpty
+  if cfg.get "workspaces" == some (.flag false) && explicit then
+    return some (commandError cfg "" "Cannot use --no-workspaces and --workspace at the same time")
+  let implicitWs := (cfg.read .defaults "workspace").isSome
+  if (cfg.flag "workspaces" || explicit) && !(implicitWs && ignoreImplicit) then
+    if cfg.isGlobal then return some (commandError cfg "" "Workspaces not supported for global packages")
+    if !supported then
+      return some (commandError cfg "ENOWORKSPACES" "This command does not support workspaces.")
+  return none
+
+end Vnpm.CLI
