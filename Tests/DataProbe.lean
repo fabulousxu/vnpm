@@ -1,13 +1,28 @@
 import Vnpm.Data.Json
 import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Workspaces
+import Vnpm.Package.Query
+
+private def query (input : String) : Lean.Json := Id.run do
+  let .ok spec := Vnpm.Json.parse input | return .null
+  let data := spec.get "data"
+  let result := match spec.text "action" with
+    | "read" =>
+      let keys := (spec.get "keys").items.filterMap Vnpm.Json.string?
+      (Vnpm.Package.Query.read data keys (spec.get "unwrap" == Vnpm.Json.bool true)).map Vnpm.Package.Query.asJson
+    | kind =>
+      let value := if kind == "delete" then none else some (spec.get "value")
+      Vnpm.Package.Query.write data (spec.text "key") value (spec.get "force" == Vnpm.Json.bool true)
+  match result with
+  | .ok j => return Lean.toJson ["ok", j.render]
+  | .error err => return Lean.toJson ["error", err.code, err.message]
 
 private def workspaceSelection (input : String) : IO Lean.Json := do
   let .ok spec := Vnpm.Json.parse input | throw (IO.userError "invalid request")
   let root := spec.text "root"
   let filters := (spec.get "filters").items.filterMap Vnpm.Json.string?
   let request : Vnpm.Workspaces.Selection :=
-    ⟨root, spec.text "cwd", filters, spec.get "include" == .bool true⟩
+    ⟨root, spec.text "cwd", filters, spec.get "include" == Vnpm.Json.bool true⟩
   let .ok pkg ← Vnpm.Runtime.readPackage root | throw (IO.userError "invalid root fixture")
   match ← Vnpm.Runtime.selectMembers request pkg with
   | .ok items => return Lean.toJson (items.map fun m => [m.name, m.path])
@@ -30,6 +45,7 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["query"] => pure query
     | ["suggest"] => pure fun raw => Lean.Json.str (Vnpm.CLI.Suggest.hints raw .null)
     | ["distance"] => pure (fun s =>
       let parts := s.splitOn "\n"

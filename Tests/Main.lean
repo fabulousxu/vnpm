@@ -14,6 +14,7 @@ import Tests.Edit
 import Tests.Auth
 import Tests.Editor
 import Tests.Validation
+import Tests.Query
 
 open Vnpm.CLI
 
@@ -79,3 +80,4 @@ def main : IO Unit := do
   Tests.Auth.run
   Tests.Editor.run
   Tests.Validation.run
+  Tests.Query.run

@@ -10,7 +10,7 @@ from check_argv import check_argv
 from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
-from check_data import check_json, check_suggest
+from check_data import check_json, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
@@ -68,6 +68,7 @@ def main():
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_json(npm, env, BIN / "dataProbe")
+        check_query(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
