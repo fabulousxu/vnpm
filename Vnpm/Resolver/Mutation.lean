@@ -135,7 +135,8 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
   let mut added := [fresh.location]
   if let some dest := fresh.link then
     if !t.nodes.contains dest then
-      records := records ++ [Node.create t.opts.root dest dep.pkg]
+      -- A new link target is constructed with the same package slot name.
+      records := records ++ [{Node.create t.opts.root dest dep.pkg with name := fresh.name}]
       added := dest :: added
   let next ← reconnect t (records ++ [fresh]) added legacy
   let some installed := next.node? fresh.location | throw ⟨"", "missing installed node"⟩

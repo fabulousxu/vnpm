@@ -1,17 +1,19 @@
 import Vnpm.Install.Link
+import Vnpm.Lifecycle.Link
 import Vnpm.Runtime.ExecuteInstall
 
 namespace Vnpm.LinkCommand
 
 open CLI Config Vnpm.Runtime Install.Link
 
-def register (loaded : Loaded) (doc : CommandDoc) (add : List String) (bare : Bool) : IO Result := do
+def register (loaded : Loaded) (doc : CommandDoc) (add : List String) (bare : Bool)
+    (access : Lifecycle.Reify.Access) (scripts : Script.Session) : IO Result := do
   let globalLoaded := {loaded with config := config loaded.config true}
   let ctx ← match ← Reify.prepare globalLoaded doc [] with
     | .error e => return e
     | .ok ctx => pure ctx
   let change := {ctx.change with add, workspaces := [], includeRoot := false}
-  Reify.execute {ctx with change, settings.prune := bare}
+  Reify.execute {ctx with change, settings.prune := bare, access, scripts, userConfig := some loaded.config}
 
 def lookupName (cfg : Layers) (arg : Package.Spec.Result) : IO (Except Result String) := do
   let mut name := arg.request.name
@@ -25,7 +27,8 @@ def lookupName (cfg : Layers) (arg : Package.Spec.Result) : IO (Except Result St
       "The \"paths[2]\" argument must be of type string. Received undefined")
   return .ok value
 
-def forward (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
+def forward (loaded : Loaded) (doc : CommandDoc) (args : List String)
+    (policy : Lifecycle.AllowScripts.Resolution) (scripts : Script.Session) : IO Result := do
   let cfg := loaded.config
   let modules := loaded.paths.modules true
   let root := Path.parent modules
@@ -43,6 +46,7 @@ def forward (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Resul
   let mut notices := ""
   if !need.isEmpty then
     let r ← register loaded doc (need.map (·.request.raw)) false
+      (Lifecycle.Link.access .installGlobal policy) scripts
     if r.exitCode != 0 then return r
     notices := r.stderr
   let mut add := #[]
@@ -63,7 +67,9 @@ def forward (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Resul
   let ctx ← match ← Reify.prepare loaded doc [] with
     | .error e => return Reify.attach e notices
     | .ok ctx => pure ctx
-  let job := {ctx with change.add := add.toList, settings := localSettings cfg ctx.settings, linkRoots := authorized}
+  let job := {ctx with
+    change.add := add.toList, settings := localSettings cfg ctx.settings
+    linkRoots := authorized, access := Lifecycle.Link.access .linkLocal policy, scripts}
   return Reify.attach (← Reify.execute job) notices
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
@@ -75,8 +81,23 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   let packages ← match ← targets loaded false true with
     | .error e => return e
     | .ok ts => pure ts
+  let strict := Lifecycle.Reify.strict cfg
+  let policy ← if Lifecycle.Link.resolvePolicy filtered.isEmpty strict then do
+      match ← Review.configure loaded with
+      | .error err => return err
+      | .ok policy =>
+        Script.diagnostic (Review.warnings cfg policy)
+        pure policy
+    else pure ({} : Lifecycle.AllowScripts.Resolution)
+  let scripts ← Script.session doc.path
   if filtered.isEmpty then
-    return ← register loaded doc (packages.map (fun p => "file:" ++ p.path)) true
-  forward loaded doc filtered
+    let paths : List String := packages.map (·.path)
+    let mut owners := paths
+    if strict then
+      for path in paths do
+        if let .ok resolved ← (IO.FS.realPath (System.FilePath.mk path)).toBaseIO then owners := resolved.toString :: owners
+    return ← register loaded doc (paths.map ("file:" ++ ·)) true
+      (Lifecycle.Link.access (.exportProject owners.eraseDups) policy) scripts
+  forward loaded doc filtered policy scripts
 
 end Vnpm.LinkCommand

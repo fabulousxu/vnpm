@@ -35,6 +35,7 @@ from check_rebuild_scripts import check_rebuild_scripts
 from check_root_lifecycle import check_root_lifecycle
 from check_dependency_scripts import check_dependency_scripts
 from check_linked_scripts import check_linked_scripts
+from check_link_scripts import check_link_scripts
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
@@ -278,6 +279,7 @@ def main():
         check_install_linked(npm, local_bin, isolated_env)
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)
+        check_link_scripts(npm, local_bin, isolated_env)
         check_patch_catalog(npm, local_bin, isolated_env)
         check_patch_add(npm, local_bin, isolated_env)
         check_patch_commit(npm, local_bin, isolated_env)

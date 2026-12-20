@@ -191,7 +191,8 @@
 - [x] P7/P8 rebuild 的依赖与链接脚本、严格审核、前台和后台执行。
 - [x] P7/P8 常规安装、更新、ci、去重、清理、移除及全局安装的依赖脚本与严格审核。
 - [x] P4/P7/P8 linked 存储的脚本、工作区逻辑链接与不变链接重建。
-- [ ] P7/P8 npm link、目录归档、隐式工作区更新和 patch 的特殊授权与恢复。
+- [x] P7/P8 npm link 参与的脚本审核、授权与失败处理。
+- [ ] P7/P8 目录归档、隐式工作区更新和 patch 的特殊授权与恢复。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
 - [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -905,3 +906,9 @@
 - [存储构建](Vnpm/Runtime/LinkedScripts.lean)用逻辑树判断来源、授权和可选依赖失败范围，在物理位置执行。[脚本计划](Vnpm/Lifecycle/LinkedBuild.lean)区分存储包、指向存储包的链接、普通目录和工作区兼容链接。指向存储包的链接只参与 bin，显式目录依赖没有 prepare，工作区兼容链接有 prepare。两类代理都需要脚本授权。隐藏锁记录代理脚本。目录原来就有 scripts 对象时，自动补出的 node-gyp 命令也影响项目锁的脚本标记。
 - [实际树](Vnpm/Graph/Actual.lean)和[隐藏锁读取](Vnpm/Graph/Cached.lean)在 linked 策略下给未声明为依赖的工作区补逻辑链接，不覆盖已存在的位置，不掩盖应当物化的缺失链接。普通安装[保留项目直接管理的链接](Vnpm/Install/Rebuild.lean)进入重建，即使差分未变。
 - [8 条定理](Vnpm/Proofs/LinkedBuild.lean)约束不变链接的选择、逻辑补链的前提、物理与逻辑位置对应、脚本授权来源以及存储链接的禁入。[差分](scripts/check_linked_scripts.py)包括 645 个离线和 225 个本机注册表用例。[连续执行](scripts/script_sequence.py)对比 76 个步骤，检查重复安装、禁用脚本、ci、脚本计数、缓存、工作区磁盘位置、ls、query、explain 与 dedupe。
+
+### P7/P8 npm link 脚本
+
+- [link](Vnpm/Commands/Link.lean)在处理带参数的请求时先读取项目授权。缺包时先在全局前缀做严格预检和安装，再把已安装的目标链接进本地项目。两步[使用同一个授权快照](Vnpm/Lifecycle/Link.lean)，各自按对应根目录匹配来源，共享脚本会话。第二步失败不撤销已经提交的第一步。
+- 无参数导出项目时，严格模式只用项目策略做审核。被链接的项目及所选工作区路径不触发严格拒绝，普通项目授权不使其安装脚本自动运行。显式绕过与禁用仍遵循通用规则。构建新链接目标时沿用安装名，供审核记录展示。
+- [5 条定理](Vnpm/Proofs/LinkScripts.lean)涵盖两阶段的授权、预检与报告，导出项目时的审核路径与执行隔离。[差分](scripts/check_link_scripts.py)匹配 787 个离线、96 个本机注册表和 16 个全局脚本改写授权的用例。另验证 70 个回滚差异。原版在严格拒绝后可能保留空目录，脚本失败时还可能留下新链接。vnpm 撤销当前阶段创建的目录和链接，保留脚本在已有目录内写入的记录。

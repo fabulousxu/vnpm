@@ -25,8 +25,10 @@ structure Context where
   invalidRemoval : Option String := none
   linkRoots : List String := []
   access : Lifecycle.Reify.Access := {}
+  userConfig : Option Layers := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
+def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
 def Context.cmd (ctx : Context) := ctx.doc.path
 
 structure Prepared where
@@ -167,7 +169,7 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     patchNotices cfg sol.patches.dropped
   if ctx.access.preflight then
     let opts := ctx.access.options cfg sol.result.inert
-    if let some e ← BuildScripts.preflight cfg sol.result.tree opts then
+    if let some e ← BuildScripts.preflight ctx.display sol.result.tree opts then
       return .error (attach e messages)
   let mut roots := []
   if let some t := locked then
@@ -247,7 +249,7 @@ def finish (s : Scheduled) (tree : Tree) : Outcome := do
 
 def report (ctx : Context) (completed : Completed) : IO Result := do
   if !ctx.access.report then return {stderr := completed.messages}
-  let cfg := ctx.cfg
+  let cfg := ctx.display
   let t := completed.tree
   let members := String.join (t.all.map (InstallScriptsLog.workspace cfg))
   let pending ← Review.collect t (ctx.access.options cfg)
