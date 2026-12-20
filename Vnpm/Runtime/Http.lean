@@ -1,3 +1,4 @@
+import Vnpm.Registry.Redirect
 import Vnpm.Registry.Http
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Config
@@ -37,14 +38,14 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     | .ok info => pure info
   let platform : Lifecycle.Platform := ⟨facts.versions.text "node", facts.platform, facts.arch⟩
   let headers := [("user-agent", Lifecycle.userAgent cfg platform),
-    ("npm-auth-type", cfg.string "auth-type"), ("npm-scope", cfg.string "scope"),
+    ("npm-auth-type", if (cfg.string "otp").isEmpty then cfg.string "auth-type" else "legacy"), ("npm-scope", cfg.string "scope"),
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {}⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone
-  {req with headers := req.headers ++ defaults}
+  Registry.Credentials.attach cl.cfg {req with headers := req.headers ++ defaults}
 
 private def transportFailure (url : String) (exitCode : UInt32) : Failure :=
   let (code, reason) := match exitCode.toNat with
@@ -80,7 +81,7 @@ private def retry (result : Outcome) : Bool :=
   | .error err => ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"].contains err.code
   | .ok response => retryStatus response.status
 
-private def send (cl : Client) (req : Request) : IO Outcome := do
+private def attempt (cl : Client) (req : Request) : IO Outcome := do
   let cfg := cl.cfg
   let count := number cfg "fetch-retries" 2
   let bound := min (number cfg "fetch-retry-maxtimeout" 60000) 2147483647
@@ -93,6 +94,20 @@ private def send (cl : Client) (req : Request) : IO Outcome := do
     result ← curl cfg req
     delay := min bound (delay * factor)
   return result
+
+/-- Redirects are explicit and bounded. Never re-attach the command's
+    original credentials after following a Location header. -/
+private def send (cl : Client) (req : Request) : IO Outcome := do
+  let mut current := req
+  for hop in [:21] do
+    match ← attempt cl current with
+    | .error e => return .error e
+    | .ok r =>
+      if !Registry.Redirect.follows r.status then return .ok r
+      match Registry.Redirect.follow cl.cfg current r hop with
+      | .error err => return .error err
+      | .ok next => current := next
+  return .error ⟨"EMAXREDIRECT", "maximum redirect reached at: " ++ redact current.url⟩
 
 def Client.get (cl : Client) (req : Request) (stored : Option Response := none)
     (fresh := false) : IO Outcome :=

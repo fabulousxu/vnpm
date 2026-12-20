@@ -90,6 +90,7 @@ def Client.receive (cl : Client) (req : Request) : IO Outcome := do
 def Client.save (cl : Client) (req : Request) (r : Response) (alg := Integrity.Algorithm.sha512) :
     IO Response := do
   if !storable req r then return r
+  let req := {req with url := r.url}
   let info := metadata req r (← DiskCache.clock)
   let _ ← DiskCache.put cl.cachePath (Cache.requestKey req.url) r.body (some info) none alg
   return {r with headers := ("x-local-cache", cl.cachePath.toString) :: r.headers}

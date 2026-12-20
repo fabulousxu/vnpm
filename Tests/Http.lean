@@ -54,6 +54,28 @@ def run : IO Unit := do
       fresh e 11999 && !(fresh e 12000) && reuseOnError 503 e 13999 && !(reuseOnError 503 e 14000) &&
       !(reuseOnError 404 e 2010) && !fresh e 1999 && compact [e, e] == [e] do
     throw (IO.userError "HTTP freshness or variant selection")
+  -- npm-registry-fetch/lib/auth.js: exact scope, closest parent, and path boundaries.
+  let cfg := Config.Layers.set {} .user {bindings := [
+    ("registry", .text "https://repo.invalid/"), ("//repo.invalid/private/:_authToken", .text "example"),
+    ("//repo.invalid/:_auth", .text "Zm9vOmJhcg=="), ("otp", .text "123456")]}
+  let some current := Registry.Address.parse "https://repo.invalid/private/pkg?q=x#anchor" |
+    throw (IO.userError "registry address")
+  let header := Registry.Credentials.headers cfg current
+  unless header.lookup "authorization" == some "Bearer example" &&
+      header.lookup "npm-otp" == some "123456" do throw (IO.userError "registry authentication")
+  let some next := Registry.Address.resolve current "%2e%2e/not-private" | throw (IO.userError "relative URL")
+  unless next.format == "https://repo.invalid/not-private" &&
+      (Registry.Credentials.headers cfg next).lookup "authorization" == some "Basic Zm9vOmJhcg==" &&
+      ((Registry.Credentials.forward cfg current next header).lookup "authorization").isNone do
+    throw (IO.userError "escaped dot path escaped credential checks")
+  for raw in ["http://repo.invalid/private/p", "https://repo.invalid:8888/private/p",
+              "https://repo.invalid.other/private/p"] do
+    let some dest := Registry.Address.parse raw | throw (IO.userError "cross-origin address")
+    unless (Registry.Credentials.forward cfg current dest (header ++ [("Cookie", "fake")])).isEmpty do
+      throw (IO.userError "sensitive headers crossed an origin")
+  let redirected := {resp with status := 302, headers := [("location", "/other")]}
+  unless (Registry.Redirect.follow cfg req redirected 19).isOk &&
+      !(Registry.Redirect.follow cfg req redirected 20).isOk do throw (IO.userError "redirect count")
   IO.println "HTTP metadata, cache identity and error fallback checks passed."
 
 end Tests.Http

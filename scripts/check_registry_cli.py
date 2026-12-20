@@ -20,8 +20,12 @@ def pair(title, item, npm, binary, isolated_env):
     results = []
     with Registry(route) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
-        case = replace(case, files={k: v if isinstance(v, bytes) else v.replace("{URL}", server.url)
-                                     for k, v in case.files.items()})
+        def expand(value):
+            if isinstance(value, bytes):
+                return value
+            return value.replace("{URL}", server.url).replace("{AUTH_SCOPE}", server.url.removeprefix("http:"))
+
+        case = replace(case, files={k: expand(v) for k, v in case.files.items()})
         for label, cmd in [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]),
                            ("vnpm", [binary])]:
             r = run_cli(server, root, case, cmd, isolated_env)

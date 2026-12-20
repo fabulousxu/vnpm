@@ -81,7 +81,12 @@ def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := 
 
 def check (cfg : Layers) (req : Request) (result : Outcome) : Except Result Response :=
   match result with
-  | .error err => .error (commandError cfg err.code err.message)
+  | .error err =>
+    if ["EINVALIDREDIRECT", "EMAXREDIRECT"].contains err.code then
+      let stderr := ScriptLog.line cfg "error" "code" err.code ++ ScriptLog.line cfg "error" "errno" err.code ++
+        logLines cfg "error" err.message ++ exitLog cfg
+      .error {exitCode := 1, stdout := if cfg.flag "json" then jsonError err.code err.message else "", stderr}
+    else .error (commandError cfg err.code err.message)
   | .ok r =>
     if r.status < 400 then .ok r
     else

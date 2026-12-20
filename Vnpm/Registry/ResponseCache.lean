@@ -14,7 +14,8 @@ def directives (headers : Headers) (key := "cache-control") : List String :=
   (((headers.lookup key).getD "").splitOn ",").map (·.trimAscii.toString.toLower)
 
 def sensitive (name : String) : Bool :=
-  ["authorization", "proxy-authorization", "cookie", "npm-otp"].contains name.toLower
+  let keys := ["authorization", "proxy-authorization", "cookie", "npm-otp"]
+  keys.contains name || keys.contains name.toLower
 
 def storable (req : Request) (res : Response) : Bool :=
   req.cache && res.status == 200 && !res.cached &&

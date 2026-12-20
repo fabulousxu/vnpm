@@ -138,7 +138,8 @@
 - [x] P5 query 的 `:outdated` 版本查询。
 - [x] P5 内存 tar 解析和 gzip 读取。
 - [x] P5 归档下载与校验、缓存互读和 cache add。
-- [ ] P5 认证、重定向、代理、其他源及 diff、doctor。
+- [x] P5 作用域令牌与 Basic 认证、GET 重定向。
+- [ ] P5 代理、其他源及 diff、doctor。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -530,3 +531,9 @@
 - [下载计划](Vnpm/Registry/Download.lean)解析镜像、请求头和预期摘要。[传输](Vnpm/Runtime/Tarball.lean)先接收响应，再按最强受支持摘要校验后保存，区分 HTTP 索引与 `pacote:tarball:` 记录。直接 URL 受来源策略限制。支持 `cache add` 的本地归档、注册表、别名和 HTTP(S) 来源，归档 `fund`、`view` 复用内存清单。保留上游用原始文件规格筛选 `view` 版本时可能报告 `E404` 的行为。
 - [证明](Vnpm/Proofs/Download.lean)约束有摘要时的接受证据、错配拒绝、所交付字节和测量值、请求完整性头与禁用镜像替换。无外部摘要时内容仅标为本机测量。摘要后端、I/O 和注册表信任仍在证明外。[271 个 CLI 对照和 75 步缓存互读](scripts/check_tarball.py)检查实际请求、错误重试、缓存文件内容和模式。离线重读不发请求。索引原文保留在 `.lake/build/tarball-raw`，只在验证记录校验和、时间窗口后替换时间和相应校验字段。
 - 下载和解析仍在内存中完成。未知摘要算法或无法解析的非空声明会明确失败。缺清单、非法 JSON、非常规 tar 错误的临时路径、所有缓存损坏后的回退、Git 源、目录打包和并发冲突待补。未运行来源包脚本或写入安装树。
+
+### P5 注册表认证和重定向
+
+- [凭据解析](Vnpm/Registry/Credentials.lean)按主机与最长路径段匹配令牌、Basic 或用户名和编码密码，初始请求支持同来源注册表回退。针对启用的一次性密码设置 `npm-auth-type`。重定向逐跳解析相对路径，最多跟随 20 次。不把认证信息加到 URL、进程参数或缓存索引。
+- [证明](Vnpm/Proofs/Credentials.lean)覆盖首项匹配、认证头的配置来源、跨来源过滤、转发所需的目标授权与次数界限。前提是 [URL 子集解析器](Vnpm/Registry/Address.lean) 和传输层对目标地址解释一致。尚未覆盖全部 WHATWG 规则、客户端证书和所有永久重定向缓存行为。
+- [123 个 CLI 对照、3 个独立边界场景](scripts/check_credentials.py)均用本机服务器和虚构凭据。**已知差异**。原版按主机名过滤重定向的 Authorization，切换端口仍携带令牌，跨主机名仍带 npm-otp。vnpm 在协议、主机或有效端口变化时移除敏感头，跳出原认证目录时也要求目标路径能直接匹配相同凭据。三个场景逐一断言两套行为，不计入兼容数。
