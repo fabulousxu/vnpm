@@ -1,3 +1,4 @@
+import Vnpm.Package.Normalize
 import Tests.SpecProbe
 import Tests.EnvironmentProbe
 import Tests.SemVerProbe
@@ -58,6 +59,10 @@ def main (args : List String) : IO Unit := do
     | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions
     | ["semverInc"] => pure Tests.SemVerProbe.increments
     | ["semverRange"] => pure Tests.SemVerProbe.ranges
+    | ["normalize"] => pure fun text => Id.run do
+      let .ok d := Vnpm.Json.parse text | return .null
+      return Lean.toJson [(Vnpm.Package.Normalize.common d true).render,
+        (Vnpm.Package.Normalize.withBins d).render]
     | ["packageName"] => pure Tests.SpecProbe.name
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full

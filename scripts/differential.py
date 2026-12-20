@@ -11,6 +11,7 @@ from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
+from check_normalize import check_normalize
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_version import change_cases, list_cases
 from check_git import check_git
@@ -86,6 +87,7 @@ def main():
         check_names_data(npm)
         check_registry(npm, env, BIN / "dataProbe")
         check_specs(npm, env, BIN / "dataProbe")
+        check_normalize(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
