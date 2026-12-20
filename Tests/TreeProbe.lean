@@ -1,3 +1,4 @@
+import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
 import Tests.GraphProbe
 
@@ -39,5 +40,11 @@ def check (text : String) : Lean.Json := Id.run do
   match assemble d with
   | .error e => return error e
   | .ok tree => return render tree
+
+def withFlags (text : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse text | return .null
+  match (assemble d).bind Flags.calculate with
+  | .error e => return error e
+  | .ok tree => return render tree true
 
 end Tests.TreeProbe

@@ -134,9 +134,8 @@ def layouts():
         yield dict(nodes=nodes)
 
 
-def check_tree(npm, env, binary):
-    inputs = list(map(json.dumps, layouts()))
-    check_values(npm, env, binary, "tree", inputs, RENDER + """
+NODE_ORACLE = RENDER + """
+        const calcDepFlags = require('./workspaces/arborist/lib/calc-dep-flags.js')
         const {Node, Link} = require('@npmcli/arborist')
         console.log(JSON.stringify(inputs.map(text => {
           const {nodes,ws,links,legacy,install} = JSON.parse(text)
@@ -151,6 +150,40 @@ def check_tree(npm, env, binary):
             const target = root.inventory.get(dest)
             new Link({...opts,path:'/p/'+loc, target, pkg:target.package})
           }
-          return render(root)
+          if (withFlags) calcDepFlags(root)
+          return render(root,withFlags)
         })))
-    """)
+    """
+
+
+def check_tree(npm, env, binary):
+    inputs = list(map(json.dumps, layouts()))
+    check_values(npm, env, binary, "tree", inputs, "const withFlags = false\n" + NODE_ORACLE)
+
+
+def flag_layouts():
+    yield from layouts()
+    kinds = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", None]
+    for a, b, child, peer_opt, links in product(kinds, kinds,
+            ["dependencies", "optionalDependencies", "peerDependencies"], [True, False], [True, False]):
+        root = {"name": "root"}
+        for name, k in [("a", a), ("b", b)]:
+            if k:
+                root.setdefault(k, {})[name] = "*"
+        if peer_opt:
+            root["peerDependenciesMeta"] = {name: {"optional": True} for name in ["a", "b"]}
+        nodes = {"": root, "node_modules/unrelated": {"name": "unrelated"},
+                 "node_modules/c": {"name": "c", "dependencies": {"a": "*", "d": "*"}},
+                 "node_modules/d": {"name": "d", child: {"b": "*"}}}
+        if links:
+            nodes["libs/shared"] = {"name": "shared", child: {"c": "*"}}
+            yield dict(nodes=nodes, links={"node_modules/a": "libs/shared", "node_modules/b": "libs/shared"})
+        else:
+            nodes.update({"node_modules/a": {"name": "a", child: {"c": "*"}},
+                          "node_modules/b": {"name": "b", "dependencies": {"c": "*"}}})
+            yield dict(nodes=nodes)
+
+
+def check_flags(npm, env, binary):
+    inputs = list(map(json.dumps, flag_layouts()))
+    check_values(npm, env, binary, "flags", inputs, "const withFlags = true\n" + NODE_ORACLE)

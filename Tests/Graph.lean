@@ -1,3 +1,4 @@
+import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
 import Vnpm.Graph.Validity
 import Vnpm.Graph.Dependency
@@ -60,5 +61,24 @@ def run : IO Unit := do
       (tree.edgesIn child).map (·.src) == ["", child] do
     throw (IO.userError "invalid nearer version, loop or missing edge")
   IO.println "Graph parent search, cycles, missing edges and reverse links passed."
+
+  -- workspaces/arborist/test/calc-dep-flags.js: shared dev and optional subgraphs.
+  let req := fun name => Json.obj [(name, Json.str "*")]
+  let app := Json.obj [("devDependencies", req "a"), ("optionalDependencies", req "b")]
+  let sharedReq := Json.obj [("dependencies", req "c")]
+  let .ok shared := Tree.build {root := "/p", home := "/home"} [
+      make "" app, make child sharedReq, make "node_modules/b" sharedReq,
+      make "node_modules/c" (.obj [("dependencies", req "c")]), make "node_modules/orphan" (.obj [])] |
+    throw (IO.userError "shared subtree")
+  let .ok visited := Flags.calculate shared | throw (IO.userError "flag traversal")
+  unless visited.flagsAt child == {dev := true} &&
+      visited.flagsAt "node_modules/b" == {optional := true} &&
+      visited.flagsAt "node_modules/c" == {devOptional := true} &&
+      visited.flagsAt "node_modules/orphan" == Flags.initial do
+    throw (IO.userError "propagating dev/optional intersection")
+  let w : Flags.Work := {pending := [""], seen := {}, values := {}}
+  let .error e := w.walk shared 0 | throw (IO.userError "silent work limit")
+  unless e.message == "dependency flag work limit exceeded" do throw (IO.userError "work limit")
+  IO.println "Flag propagation through shared subgraphs and resource exhaustion passed."
 
 end Tests.Graph

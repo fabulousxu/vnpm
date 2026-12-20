@@ -80,6 +80,7 @@ def main (args : List String) : IO Unit := do
     | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["depValid"] => pure Tests.GraphProbe.valid
     | ["tree"] => pure Tests.TreeProbe.check
+    | ["flags"] => pure Tests.TreeProbe.withFlags
     | ["registrySpec"] => pure Tests.SpecProbe.registrySpec
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
