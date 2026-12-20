@@ -1,3 +1,4 @@
+import Tests.IntegrityProbe
 import Tests.PickProbe
 import Tests.SelectorProbe
 import Tests.RelationProbe
@@ -55,6 +56,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["integrity"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.IntegrityProbe.check)).compress
+    return
   if args == ["actual"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.TreeProbe.actual)).compress
     return

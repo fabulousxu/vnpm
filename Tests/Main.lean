@@ -1,3 +1,4 @@
+import Tests.Integrity
 import Tests.Pick
 import Tests.Sbom
 import Tests.Selector
@@ -109,6 +110,7 @@ def main : IO Unit := do
   Tests.Selector.run
   Tests.Sbom.run
   Tests.Pick.run
+  Tests.Integrity.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run
