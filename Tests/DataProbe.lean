@@ -5,6 +5,7 @@ import Tests.Requirements
 import Tests.Ideal
 import Tests.IdealInput
 import Tests.Solve
+import Tests.Extensions
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -108,6 +109,9 @@ def main (args : List String) : IO Unit := do
     return
   if args == ["solve"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Solve.probe)).compress
+    return
+  if args == ["extensions"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.Extensions.probe)).compress
     return
   if args == ["actual"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.TreeProbe.actual)).compress

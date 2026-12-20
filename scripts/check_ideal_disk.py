@@ -125,7 +125,7 @@ def check_legacy_edge(d, want, got):
          "This is a one-time fix-up, please be patient...\n"]]
 
     def node(name, pkg, ver, edges, text):
-        return [name, pkg, ver, None, "", "", [], False, [False]*7, edges, [text]+[None]*5]
+        return [name, pkg, ver, None, "", "", [], False, [False]*7, edges, [text]+[None]*5, "null"]
 
     def graph(repaired):
         present = repaired or "b" in deps

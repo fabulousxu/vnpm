@@ -1,4 +1,5 @@
 import Vnpm.Resolver.Requirements
+import Vnpm.Resolver.ExtensionRules
 import Vnpm.Data.Object
 
 namespace Vnpm.Resolver.Candidate
@@ -19,6 +20,7 @@ structure Environment where
   tree : Tree
   settings : Settings
   overrides : Option OverrideSet.Table := none
+  extensions : Extensions.Table := {}
 
 structure Group where
   source : Node
@@ -46,9 +48,10 @@ inductive Error where
 def Environment.create (tree : Tree) (settings : Settings) : Except Graph.Error Environment := do
   let some root := tree.node? "" | throw ⟨"", "missing project"⟩
   let rules := root.pkg.get "overrides"
-  if rules.fields.isEmpty then return ⟨tree, settings, none⟩
+  let extensions ← ExtensionRules.rules tree
+  if rules.fields.isEmpty then return ⟨tree, settings, none, extensions⟩
   let table ← OverrideSet.compile ⟨tree.opts.root, tree.opts.home⟩ rules
-  return ⟨tree, settings, some table⟩
+  return ⟨tree, settings, some table, extensions⟩
 
 def build (env : Environment) (source : Node) (nodes : List Node) : Except Graph.Error Tree := do
   let opts := {env.tree.opts with root := source.realpath, workspaces := [], global := false}

@@ -62,7 +62,8 @@ def render (r : Resolver.Ideal.Result) : Lean.Json :=
     let values := fields.map fun k => (n.pkg.get? k).map (fun value => value.render)
     (n.location, Lean.Json.arr #[.str n.name, .str n.packageName, .str n.version, Lean.toJson n.link,
       .str n.resolved, .str n.integrity, Lean.toJson (n.error.toList.map (·.code)),
-      .bool (r.inert.contains n.location), Lean.toJson flags, Lean.toJson edges, Lean.toJson values])
+      .bool (r.inert.contains n.location), Lean.toJson flags, Lean.toJson edges, Lean.toJson values,
+      .str (n.extensionApplied.getD .null).render])
 
 def peerWarnings (warnings : List Place.Conflict) :=
   warnings.map fun c => ["ERESOLVE", c.edge.name, c.edge.spec]

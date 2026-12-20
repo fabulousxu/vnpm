@@ -22,6 +22,8 @@ structure Solution where
   prepared : Requests.Prepared
   result : Ideal.Result
   notes : Notes
+  extensionHash : Option String
+  after : Notes
 
 /-- Preserve the initial inventory for ci and the request-adjusted
     metadata for saving. Only the verified result is an install target. -/
@@ -29,7 +31,10 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     (fetch : Candidate.Fetch m) (ctx : Package.Spec.Context) (change : Requests.Change)
     (limits : Ideal.Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ()) :
     ExceptT Failure m Solution := do
-  let inflated ← (Inflate.run fetch seed.tree seed.state).run
+  let table ← ExceptT.mk (pure ((ExtensionRules.rules seed.tree).mapError (fun e => failure e)))
+  let tree ← ExceptT.mk (pure ((ExtensionRules.refresh seed.tree table seed.state seed.extensionHash).mapError
+    (fun e => failure e)))
+  let inflated ← (Inflate.run fetch tree seed.state).run
   let i ← ExceptT.mk (pure (inflated.mapError (fun e => failure e)))
   let (change, selectNotes) := change.select i.tree
   let notes := i.warnings ++ selectNotes
@@ -38,7 +43,8 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))
   let proposed ← (Ideal.run p.tree p.settings fetch limits prefetch).run
   let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes))
-  return ⟨seed.state, seed.source, seed.tree, p, result, notes⟩
+  return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
+    ExtensionRules.notes table result.tree⟩
 
 def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits := {})

@@ -28,7 +28,8 @@ const render = tree => Object.fromEntries([...tree.inventory].map(([loc,n]) => [
   [...n.edgesOut.values()].map(e => [e.type,e.name,e.spec,e.rawSpec,e.to?.location,
     e.error || null,!!e.peerConflicted]),
   ['dependencies','optionalDependencies','peerDependencies','peerDependenciesMeta',
-    'devDependencies','bundleDependencies'].map(k => JSON.stringify(n.package[k]))
+    'devDependencies','bundleDependencies'].map(k => JSON.stringify(n.package[k])),
+  JSON.stringify(n.packageExtensionsApplied || null)
 ]]))
 const fail = e => {
   if (!e.code || e.code === 'ERR_ASSERTION') throw e
@@ -74,6 +75,7 @@ const run = async d => {
     if (code === 'EBADENGINE') warnings.push([code,detail.package])
     else if (code === 'idealTree') warnings.push([code,message])
     else if (code === 'workspaces') warnings.push([code,message])
+    else if (code === 'packageExtensions') warnings.push([code,message])
     else if (code === 'old lockfile' || code === 'ancient lockfile') {
       warnings.push([code,message+(detail ? ' '+detail.message : '')])
     }
@@ -112,6 +114,7 @@ const run = async d => {
   try {
     const arb = new Arborist(options)
     const tree = await arb.buildIdealTree(d.requests)
+    if (input.real) return result(null,warnings,render(tree),tree.meta.packageExtensionsHash || null)
     return result(null,warnings,render(tree))
   } catch (e) {
     return result(fail(e),warnings,null)

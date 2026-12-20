@@ -29,8 +29,8 @@ def probe (text : String) : IO Lean.Json := do
   | .ok solution =>
     let result := solution.result
     let engines := result.engineWarnings.map fun n => ["EBADENGINE", n.pkg.text "_id"]
-    let warnings := notes solution.notes ++ Ideal.peerWarnings result.warnings ++ engines
-    wrap (.arr #[.null, Lean.toJson warnings, Ideal.render result])
+    let warnings := notes solution.notes ++ Ideal.peerWarnings result.warnings ++ engines ++ notes solution.after
+    wrap (.arr #[.null, Lean.toJson warnings, Ideal.render result, Lean.toJson solution.extensionHash])
 
 def run : IO Unit := do
   let cfg := Config.Layers.set {} .cli {bindings := [("allow-directory", .text "root")]}

@@ -15,6 +15,7 @@ from check_cli import snapshot, worker_count
 from check_data import json_equal
 from check_fetch import normalize_cache
 from check_ideal import ORACLE, package
+from check_package_extensions import tree_cases
 from mock_registry import Registry, Reply
 from test_ports import guard
 
@@ -176,7 +177,7 @@ def check_invalid_edges(npm, binary, isolated_env):
 
 
 def check_solve(npm, binary, isolated_env):
-    inputs = list(cases())
+    inputs = [*cases(), *tree_cases()]
 
     def compare(item):
         i, d = item

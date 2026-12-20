@@ -44,6 +44,7 @@ structure Node where
   deps : List Dependency := []
   overridePath : Option OverrideSet.Path := none
   overridden : Bool := false
+  extensionApplied : Option Json := none
   deriving Repr
 
 namespace Node

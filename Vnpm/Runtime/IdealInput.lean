@@ -1,5 +1,6 @@
 import Vnpm.Resolver.Requests
 import Vnpm.Runtime.Actual
+import Vnpm.Runtime.Digest
 
 namespace Vnpm.Runtime.IdealInput
 
@@ -21,6 +22,7 @@ structure Seed where
   source : Source
   loaded : Bool
   suspect : Bool
+  extensionHash : Option String := none
 
 def considerLock (opts : Options) (change : Requests.Change) :=
   opts.useLock && !opts.graph.global && !change.updateAll
@@ -98,6 +100,11 @@ def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Se
       let version := Json.num (opts.lock.requested.getD Lockfile.defaultVersion)
       {state with loaded, version, originalVersion := some version}
     else state
-  return .ok ⟨tree, state, origin, loaded, load⟩
+  let rules ← match ExtensionRules.rules tree with
+    | .error e => return .error e
+    | .ok table => pure table
+  let hash ← rules.raw.mapM fun raw => do
+    return (← measure .sha512 (Package.Extensions.canonical raw).toUTF8).render
+  return .ok ⟨tree, state, origin, loaded, load, hash⟩
 
 end Vnpm.Runtime.IdealInput

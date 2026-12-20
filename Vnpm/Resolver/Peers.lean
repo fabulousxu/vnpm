@@ -21,7 +21,11 @@ def obtainNode (env : Environment) (fetch : Fetch m) (g : Group) (src : Node) (e
     if let some member := workspace? env e then
       return Node.create g.source.realpath (Location.dependency "" e.name) member.pkg
         (some (Config.Path.relative g.source.realpath member.realpath))
-  return fetched g e q (← fetch q)
+  let answer ← fetch q
+  let .ok doc := answer | return fetched g e q answer
+  if q.link || ((doc.text "version").isEmpty && q.spec.registry) then return fetched g e q answer
+  let applied ← checked (env.extensions.apply doc)
+  return {fetched g e q (.ok applied.pkg) with extensionApplied := applied.provenance}
 
 structure Demand where
   src : Node

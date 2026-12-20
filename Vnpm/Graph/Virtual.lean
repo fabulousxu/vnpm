@@ -24,7 +24,9 @@ def node (opts : Options) (loc : String) (info : Json) : Node :=
   let old := consistent ctx (info.text "_resolved")
   let resolved := if !src.isEmpty then src
     else if old.startsWith "file:" && truthy (info.get "_where") then "" else old
-  { Node.create opts.root loc pkg with resolved, integrity := info.text "integrity" (pkg.text "_integrity") }
+  { Node.create opts.root loc pkg with
+    resolved, integrity := info.text "integrity" (pkg.text "_integrity")
+    extensionApplied := (info.get? "packageExtensionsApplied").filter truthy }
 
 def missing (loc target : String) : Error :=
   ⟨"EMISSINGTARGET", "Missing target in lock file: \"" ++ target ++ "\" is referenced by \"" ++
