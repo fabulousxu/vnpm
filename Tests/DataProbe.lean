@@ -1,3 +1,5 @@
+import Vnpm.Data.Inspect
+import Vnpm.Data.JsonError
 import Vnpm.Data.Json
 import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Workspaces
@@ -46,6 +48,11 @@ def main (args : List String) : IO Unit := do
   let inspect ← match args with
     | ["json"] => pure inspectJson
     | ["query"] => pure query
+    | ["inspect"] => pure fun input => Id.run do
+      let .ok v := Vnpm.Json.parse input | return .null
+      return Lean.toJson [Vnpm.Inspect.value (some v), Vnpm.Inspect.value (some v) true,
+        Vnpm.Inspect.asString v]
+    | ["jsonError"] => pure fun s => Lean.toJson [Vnpm.JsonError.describe s false, Vnpm.JsonError.describe s]
     | ["suggest"] => pure fun raw => Lean.Json.str (Vnpm.CLI.Suggest.hints raw .null)
     | ["distance"] => pure (fun s =>
       let parts := s.splitOn "\n"

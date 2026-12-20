@@ -1,3 +1,4 @@
+import Vnpm.Commands.Pkg
 import Vnpm.Commands.Config
 import Vnpm.CLI.Command
 import Vnpm.CLI.Usage
@@ -27,6 +28,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   let cfg := loaded.config
   match doc.path with
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args
+  | "pkg" => Pkg.run loaded doc args
   | "completion" => complete loaded args
   | "root" => return .output (loaded.paths.modules cfg.isGlobal)
   | "prefix" => return .output (loaded.paths.base cfg.isGlobal)

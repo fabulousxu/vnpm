@@ -19,3 +19,4 @@ import Vnpm.Proofs.Editor
 import Vnpm.Proofs.Validation
 import Vnpm.Proofs.WorkspaceSelection
 import Vnpm.Proofs.Query
+import Vnpm.Proofs.Document

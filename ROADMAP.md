@@ -88,8 +88,10 @@
 - [x] P2 `config edit` 模板及编辑器调用。
 - [x] P2 常见配置域、互斥项和依赖类型筛选。
 - [x] P2 显式工作区选择器，对照上游工具函数。
-- [ ] P2 在工作区命令中接入筛选，继续环境导出与其余配置类型。
+- [x] P2 在 `pkg get` 中接入显式和隐式工作区选择。
+- [ ] P2 继续环境导出与其余配置类型。
 - [x] P3 清单路径查询、设置和删除的纯函数。
+- [x] P3 `pkg get` 常见文本、JSON 和清单错误。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -193,3 +195,9 @@
 - [Query](Vnpm/Package/Query.lean) 对照 `lib/utils/queryable.js` 实现点号与方括号、数组投影、追加、按下标删除和强制覆盖。按路径顺序检查类型冲突及禁止键。使用不可变 JSON，失败不返回部分修改的对象。
 - [定理](Vnpm/Proofs/Query.lean) 证明成功修改时每个解析所得的路径分量均通过禁止键检查，包括强制覆盖与删除。另证明对象写入及删除后的查找、有效下标读取和可表示长度处的追加。尚未证明字符串路径解析与上游等价。
 - [986 组工具函数对照](scripts/check_data.py) 比较序列化结果或完整错误码和文本。[单测](Tests/Query.lean) 另验证单次补齐超过 100 万项的稀疏数组显式失败。极端数值键、无法独立表示的 UTF-16 代理项、特殊括号嵌套及非索引数组属性仍有边界。
+
+### P3 清单读取与显示
+
+- [pkg get](Vnpm/Commands/Pkg.lean) 支持单字段、多字段、完整清单、工作区结果聚合和错误分流。实际读取经 [Document](Vnpm/Package/Document.lean)，[证明](Vnpm/Proofs/Document.lean) 成功解码保留文件路径、原文和解析结果，失败时诊断模块无法将输入变为成功。
+- [147 组 CLI 差分](scripts/check_pkg.py) 比较缺文件、目录、BOM、语法错误、数组投影、工作区筛选、全局模式、ANSI 和 JSON。另有 [102 组错误和 261 组显示样本](scripts/check_data.py)，对照本机 Node 的 JSON 错误、固定 `json-parse-even-better-errors`、`util.inspect` 和字符串转换。
+- [错误定位](Vnpm/Data/JsonError.lean) 和[文本格式](Vnpm/Data/Inspect.lean) 由 Lean 实现。暂未覆盖版本不同的 V8 错误文本、全部 Unicode 上下文截取、超长字符串和终端显示宽度。工作区批处理仍需扩展失败时已输出部分的处理。

@@ -107,3 +107,45 @@ def check_query(npm, env, binary):
         } catch (e) { return ['error', e.code || '', e.message] }
       })))
     """)
+
+
+def check_json_errors(npm, env, binary):
+    cases = ["", "  ", "{", "[", "[] x", "abc", "not json", "not valid json", "bad",
+             "{x}", '{"a":', '{"a":1', '{"a" 2}', '{"a": [...', "[1,", "[1,]", "[true",
+             "[1 2]", '{"x":1 "y":2}', '{"a":1,}', "undefined", "null x", "NaN", "01", "-",
+             "1.", "1e-", '"unterminated', '"bad\\y"', '"bad\nx"', "{\n foo}",
+             "wrong-value-really-long-sample", '{"a": "a long line of words", "b":nope}',
+             "Infinity", "[object Object]", '"abc\\', '"\\u123x"', '{"entries":[{}, [],',
+             '{"name":"非英语","x":}', '{"name":"🚀",\r\n  wrong}', "[0.23e+4;]"]
+    for source in ['{"x":[1,2,true,null,"value",false]}', '{"a.b":{"x":{},"n":1.5e2}}']:
+        cases.extend(source[:i] for i in range(len(source)))
+    check_values(npm, env, binary, "jsonError", cases, r"""
+      const enhanced = require('json-parse-even-better-errors')
+      const err = (parse, s) => {
+        try { parse(s) } catch (e) { return e.message }
+        throw new Error('expected invalid input ' + JSON.stringify(s))
+      }
+      console.log(JSON.stringify(inputs.map(s => [err(JSON.parse, s), err(enhanced, s)])))
+    """)
+
+
+def check_inspect(npm, env, binary):
+    # pkg get uses util.inspect at depth 5 for multiple results and String(value)
+    # for single fields printed with workspace labels.
+    values = [None, False, True, 0, -1, 1.25, "hello", "it's here", "it's \"quoted\"",
+              "two ' quotes \" and `tick`", "中文", "🚀", "tabs\tand\nnewlines", [], {}, [None, [], {}],
+              {"": "empty", "$a": 5, "1": True, "a.b": None, "@scope/pkg": "^1.0.0"},
+              {"a": {"b": {"c": {"d": {"e": {"f": {"g": "z"}}}}}}},
+              [{"name": "foo", "email": "one@test.example"}, {"name": "bar"}],
+              ["aa", "bbb", "ccc", "d", "eeee", "f", "ggg", "hh", "ii"]]
+    values += [chr(n) for n in range(160)]
+    for n in range(1, 28):
+        values.extend([list(range(n)), [str(i) for i in range(n)], {"foo": "a" * (50 + n), "x": 1}])
+    check_values(npm, env, binary, "inspect", [json.dumps(x) for x in values], """
+      const {inspect} = require('node:util')
+      console.log(JSON.stringify(inputs.map(s => {
+        const x = JSON.parse(s)
+        const render = colors => inspect(x, {colors, depth: 5, maxArrayLength: null})
+        return [render(false), render(true), String(x)]
+      })))
+    """)

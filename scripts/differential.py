@@ -10,7 +10,8 @@ from check_argv import check_argv
 from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
-from check_data import check_json, check_query, check_suggest
+from check_pkg import get_cases
+from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
@@ -68,6 +69,8 @@ def main():
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_json(npm, env, BIN / "dataProbe")
+        check_json_errors(npm, env, BIN / "dataProbe")
+        check_inspect(npm, env, BIN / "dataProbe")
         check_query(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
@@ -108,6 +111,7 @@ def main():
         check_cases("Config auth", auth_cases(), npm, local_bin, isolated_env)
         check_cases("Config editor", editor_cases(), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
+        check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":
