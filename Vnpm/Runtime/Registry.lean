@@ -34,6 +34,7 @@ structure Packument where
   deriving Repr
 
 structure PackageError where
+  notice : String := ""
   status : Option Nat := none
   result : Result
   missing : Option (String × String) := none
@@ -52,12 +53,13 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
     let res ← (RegistryError.check cl.cfg req result).mapError fun e =>
       let missing := result.toOption.bind fun r =>
         if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
-      {result := e, missing, status := result.toOption.map (·.status)}
+      let notice := (result.toOption.map (RegistryError.notice cl.cfg)).getD ""
+      {result := e, missing, notice, status := result.toOption.map (·.status)}
     let notice := RegistryError.notice cl.cfg res
-    let mut doc ← (jsonBody cl.cfg res).mapError fun e => {result := {e with stderr := notice ++ e.stderr}}
+    let mut doc ← (jsonBody cl.cfg res).mapError fun e => {notice, result := {e with stderr := notice ++ e.stderr}}
     if let some length := (res.headers.lookup "content-length").bind String.toNat? then
       if doc == .null then
-        throw {result := commandError cl.cfg "" "Cannot set properties of null (setting '_contentLength')"}
+        throw {notice, result := commandError cl.cfg "" "Cannot set properties of null (setting '_contentLength')"}
       doc := doc.set "_contentLength" (.num ⟨length, 0⟩)
     return ⟨doc, notice⟩
 

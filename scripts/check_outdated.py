@@ -50,7 +50,7 @@ def cases():
         yield Case("outdated -l --json", files=root(spec)), route
     for flags in ["p", "q", "p@1.0.0", "p p", "--json --long --parseable", "--all", "--package-lock-only",
                   "--offline", "--offline --json", "--no-workspaces", "-w absent", "--before=invalid",
-                  "--before=2020-01-01", "--enjoy-by=2020-01-01", "--before=2011-03-10",
+                  "--before=2020-01-01", "--enjoy-by=2020-01-01", "--tag=old", "--before=2011-03-10",
                   "--before=2018-01-01 --min-release-age=1", "--min-release-age=1",
                   "--min-release-age=2 --min-release-age-exclude=p", "--min-release-age=0"]:
         yield Case(f"outdated {flags}", files=root()), route

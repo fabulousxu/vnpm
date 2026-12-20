@@ -134,6 +134,7 @@
 - [x] P5 注册表与本地目录 view、字段和工作区。
 - [x] P5 search 请求、筛选与显示。
 - [x] P5 outdated、工作区与发布时间限制。
+- [x] P5 注册表清单和 fund 的注册表回退。
 - [ ] P5 注册表传输、缓存和下载接入。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -422,7 +423,7 @@
 ### P4 资助信息
 
 - [fund](Vnpm/Commands/Fund.lean) 从[实际依赖图](Vnpm/Graph/Funding.lean) 汇总资助方，按包名及版本去重，将无资助中间层的后代提升，文本合并相同网址。支持目录、最高已安装版本、工作区、`--which` 和 URL 输出。加入[来源策略](Vnpm/Registry/SourcePolicy.lean)，[证明](Vnpm/Proofs/Funding.lean)涉及去重、局部计数更新、选中项属于候选且满足协议检查，以及非根来源的许可条件。
-- [342 组来源与 121 个 CLI 对照](scripts/check_fund.py) 包括无效数组、共享包、链接、受控浏览器参数和失败。浏览器只传递一个编码后参数，未支持任意 shell 命令字符串。URL 依赖现有解析子集，未证明完整 WHATWG 兼容。注册表回退、归档读取和缓存等待 P5，当前无本地来源时返回无资助信息或策略错误。
+- [342 组来源与 121 个 CLI 对照](scripts/check_fund.py) 包括无效数组、共享包、链接、受控浏览器参数和失败。浏览器只传递一个编码后参数，未支持任意 shell 命令字符串。URL 依赖现有解析子集，未证明完整 WHATWG 兼容。注册表回退见 P5，归档读取待接入。
 
 ### P4 依赖反查
 
@@ -504,4 +505,9 @@
 ### P5 过期依赖与发布时间
 
 - [outdated](Vnpm/Commands/Outdated.lean) 从实际树选择直接、递归、指定名称、全局或工作区依赖，保留缺失依赖和别名语义。用同一份元数据分别选择符合声明的版本与最新版本，输出表格、可解析行或按名称分组的 JSON。[证明](Vnpm/Proofs/Outdated.lean)约束比较结果、每条记录的来源与两个候选版本、排序保留全部记录及未匹配规则时的截止时间。
-- [发布时间过滤](Vnpm/Registry/ReleasePolicy.lean)按配置来源处理 `before` 和 `min-release-age`，使用解析后的注册表名称匹配例外。存在时间限制时请求完整元数据。[173 个 CLI 对照](scripts/check_outdated.py)覆盖多来源配置、排除规则、三种格式、HTTP 错误、离线和缓存。日期接受 ISO 子集，未覆盖 JS Date 的全部宽松格式。请求顺序执行，未复刻 Promise.all 的竞态或全面实现 minimatch。
+- [发布时间过滤](Vnpm/Registry/ReleasePolicy.lean)按配置来源处理 `before` 和 `min-release-age`，使用解析后的注册表名称匹配例外。存在时间限制时请求完整元数据。[174 个 CLI 对照](scripts/check_outdated.py)覆盖多来源配置、排除规则、三种格式、HTTP 错误、离线和缓存。日期接受 ISO 子集，未覆盖 JS Date 的全部宽松格式。请求顺序执行，未复刻 Promise.all 的竞态或全面实现 minimatch。
+
+### P5 注册表清单和 fund 回退
+
+- 安装树查不到指定包时，[fund](Vnpm/Commands/Fund.lean) 读取[注册表清单](Vnpm/Registry/Manifest.lean)。按别名指向的真实包及请求范围选版，保留 `_time`、`_from`、归档地址和摘要等字段。直接使用 pacote 语义的命令保留 `before`，不会自动套用 Arborist 的按包例外。清单解析失败按上游报告 `ENOFUND` 并保留注册表通知。
+- [56 个清单和 86 个 CLI 差分](scripts/check_registry_manifest.py)对照规范化及原始 JSON 字段顺序、错误、缓存、浏览器参数和网络副作用。[证明](Vnpm/Proofs/RegistryManifest.lean)追踪选版成功的来源及失败传播，并约束显式完整性声明不回退至 SHA-1。读取摘要、签名和证明材料字段不表示已验证下载内容或签名。

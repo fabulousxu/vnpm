@@ -32,6 +32,7 @@ from check_relations import check_relations
 from check_selectors import check_selectors
 from check_query_cli import cases as query_cli_cases
 from check_sbom import check_sbom
+from check_registry_manifest import cases as registry_funding_cases, check_manifests
 from check_pick import check_pick, check_platform
 from check_integrity import check_integrity
 from check_cache import check_cache
@@ -133,6 +134,7 @@ def main():
         check_selectors(npm, env, BIN / "dataProbe")
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")
+        check_manifests(npm, env, BIN / "dataProbe")
         check_integrity(npm, env, BIN / "dataProbe")
         check_cache(npm, env, BIN / "dataProbe")
         check_virtual(npm, env, BIN / "dataProbe")
@@ -198,6 +200,7 @@ def main():
         check_cases("Offline search", local_search_cases(), npm, local_bin, isolated_env)
         check_registry_cases("search", list(search_cases()), npm, local_bin, isolated_env)
         check_registry_cases("outdated", list(outdated_cases()), npm, local_bin, isolated_env)
+        check_registry_cases("fund", list(registry_funding_cases()), npm, local_bin, isolated_env)
         check_sbom(npm, local_bin, isolated_env)
         check_cases("Funding", funding_cases(), npm, local_bin, isolated_env)
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)

@@ -107,6 +107,7 @@ def main (args : List String) : IO Unit := do
     | ["selectors"] => pure Tests.SelectorProbe.select
     | ["platformChecks"] => pure Tests.PickProbe.platform
     | ["pick"] => pure Tests.PickProbe.check
+    | ["registryManifest"] => pure Tests.PickProbe.registryManifest
     | ["create"] => pure Tests.CreateProbe.check
     | ["license"] => pure (Lean.toJson ∘ Vnpm.Package.License.valid)
     | ["normalize"] => pure fun text => Id.run do

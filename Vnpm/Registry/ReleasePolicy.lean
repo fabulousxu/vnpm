@@ -29,8 +29,11 @@ def cutoff (cfg : Layers) (now : Int) : Option Int := Id.run do
       return some (now - age.mantissa * 86400000 / 10^age.exponent)
   return none
 
-def options (cfg : Layers) (name : String) (now : Int) (node : String) : Pick.Options :=
+def direct (cfg : Layers) (now : Int) (node : String) : Pick.Options :=
   { node, npm := cfg.string "npm-version", includeStaged := cfg.flag "include-staged"
-    before := if exempt name (patterns cfg) then none else cutoff cfg now }
+    defaultTag := cfg.string "tag" "latest", before := cutoff cfg now }
+
+def options (cfg : Layers) (name : String) (now : Int) (node : String) : Pick.Options :=
+  {direct cfg now node with before := if exempt name (patterns cfg) then none else cutoff cfg now }
 
 end Vnpm.Registry.ReleasePolicy

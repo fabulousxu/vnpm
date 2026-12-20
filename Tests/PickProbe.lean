@@ -1,3 +1,4 @@
+import Vnpm.Registry.Manifest
 import Vnpm.Registry.Pick
 
 namespace Tests.PickProbe
@@ -11,6 +12,14 @@ def platform (raw : String) : Lean.Json := Id.run do
   let env : Platform.Environment := ⟨d.text "os", d.text "cpu", d.text "libc"⟩
   return Lean.toJson [Platform.engineOk pkg (d.text "npm") (d.text "node") force,
     Platform.platformOk pkg env force]
+
+def registryManifest (raw : String) : Lean.Json := Id.run do
+  let .ok d := Json.parse raw | return .null
+  let .ok spec := Spec.parse ⟨"/", "/"⟩ (d.text "spec") | return .null
+  let some (target, _) := spec.registryTarget? | return .null
+  match Manifest.select target (d.get "doc") {} with
+  | .ok m => return .arr #[.str "ok", .str m.render]
+  | .error e => return .arr #[.str e.code, .str e.message]
 
 def check (raw : String) : Lean.Json := Id.run do
   let .ok d := Json.parse raw | return .null

@@ -17,6 +17,11 @@ def run : IO Unit := do
   let url := "https://fund.test/a b/?x=1&y=2#part"
   unless Vnpm.Runtime.encodeURL url == "https://fund.test/a%20b/?x=1&y=2#part" do
     throw (IO.userError "funding URI encoding")
+  let dist := Json.obj [("shasum", .str "deadbeef")]
+  unless Registry.Manifest.integrity dist == some "sha1-3q2+7w==" &&
+      Registry.Manifest.integrity (dist.set "integrity" (.str "sha512-YWJj")) == some "sha512-YWJj" &&
+      (Registry.Manifest.integrity (dist.set "integrity" (.str "malformed"))).isNone do
+    throw (IO.userError "registry integrity precedence")
   IO.println "Funding normalization, source choice and duplicate package tracking passed."
 
 end Tests.Funding

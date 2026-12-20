@@ -1,3 +1,4 @@
+import Vnpm.Runtime.RegistryManifest
 import Vnpm.Registry.SourcePolicy
 import Vnpm.Runtime.Trees
 import Vnpm.Runtime.OpenUrl
@@ -25,29 +26,39 @@ def choose (sources : List Json) (which : Option Nat) : Option Json :=
   | some 0 => none
   | none => if sources.length == 1 then sources.head? else none
 
-def showSpec (cfg : Layers) (tree : Tree) (arg : String) (which : Option Nat) : IO CLI.Result := do
+def showSpec (loaded : Loaded) (tree : Tree) (arg : String) (which : Option Nat) : IO CLI.Result := do
+  let cfg := loaded.config
   let ctx : Package.Spec.Context := ⟨tree.opts.root, tree.opts.home⟩
   let spec ← match Package.Spec.parse ctx arg with
     | .ok spec => pure spec
     | .error e => return commandError cfg e.code e.message
-  let pkg ← match metadata tree spec with
-    | some pkg => pure pkg
+  let (pkg, notice) ← match metadata tree spec with
+    | some pkg => pure (pkg, "")
     | none =>
       if let some denied := Registry.SourcePolicy.check cfg spec then
         let msg := denied.summary ++ (if denied.detail.isEmpty then "" else "\n" ++ denied.detail)
         let error := commandError cfg denied.code msg
         let text := jsonError denied.code denied.summary denied.detail
         return {error with stdout := if cfg.flag "json" then text else ""}
-      match spec.source with
+      if let some (target, _) := spec.registryTarget? then
+        match ← HttpClient.client loaded "fund" with
+        | .error e => return commandError cfg e.code e.message
+        | .ok cl =>
+          match ← cl.manifest target with
+          | .ok result => pure (result.data, result.notice)
+          | .error err => pure (.null, err.notice)
+      else match spec.source with
       | .path dir =>
-        if !dir.archive then pure ((← readPackage dir.fetch).toOption.getD .null)
-        else pure .null
-      | _ => pure .null
+        if !dir.archive then pure ((← readPackage dir.fetch).toOption.getD .null, "")
+        else pure (.null, "")
+      | _ => pure (.null, "")
   let urls := sources (pkg.get "funding")
-  if urls.isEmpty then return commandError cfg "ENOFUND" ("No valid funding method available for: " ++ arg)
-  if let some selected := choose urls which then
-    return ← openURL cfg (selected.text "url") (title selected)
-  return .output (ambiguous urls which)
+  let result ← if urls.isEmpty then
+      pure (commandError cfg "ENOFUND" ("No valid funding method available for: " ++ arg))
+    else if let some selected := choose urls which then
+      openURL cfg (selected.text "url") (title selected)
+    else pure (.output (ambiguous urls which))
+  return {result with stderr := notice ++ result.stderr}
 
 def run (loaded : Loaded) (args : List String) : IO CLI.Result := do
   let cfg := loaded.config
@@ -59,7 +70,7 @@ def run (loaded : Loaded) (args : List String) : IO CLI.Result := do
   let project ← match ← projectTree loaded "fund" (allowVirtual := false) with
     | .error e => return e
     | .ok project => pure project
-  if let some arg := args.head?.filter (!·.isEmpty) then return ← showSpec cfg project.tree arg index
+  if let some arg := args.head?.filter (!·.isEmpty) then return ← showSpec loaded project.tree arg index
   match readTree project.tree project.selected with
   | .error e => return commandError cfg e.code e.message
   | .ok data =>
