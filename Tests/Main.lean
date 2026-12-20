@@ -74,6 +74,7 @@ import Tests.Normalize
 import Tests.Init
 import Tests.WorkspaceUpdate
 import Tests.Run
+import Tests.DevEngines
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -151,6 +152,7 @@ def main : IO Unit := do
   Tests.Init.run
   Tests.WorkspaceUpdate.run
   Tests.Run.run
+  Tests.DevEngines.run
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run

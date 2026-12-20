@@ -1,3 +1,4 @@
+import Vnpm.Runtime.DevEngines
 import Vnpm.Commands.Run
 import Vnpm.Commands.Doctor
 import Vnpm.Commands.Install
@@ -112,15 +113,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   | .run target rest =>
     if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
       return ⟨.done err, initial⟩
-    let allowed := if target.ownDefinitions then
-        (Usage.flags target).flatMap fun d => d.key :: d.aliases
-      else []
-    let (messages, invalid) := if target.skipConfigValidation then ("", none)
-      else unknownConfigs cfg allowed
-    let action := match invalid with
-      | some err => Action.done err
-      | none => Action.command target rest cfg
-    return ⟨action, initial ++ messages⟩
+    return ⟨.command target rest cfg, initial⟩
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
@@ -136,7 +129,8 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
         s!"not from {source.label} config"
       return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
   if cfg.flag "force" then
-    messages := messages ++ logLines cfg "warn" "using --force Recommended protections disabled."
+    let key := paint (cfg.string "color" == "always") "94" "39" "using --force"
+    messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
   let next := execute loaded args
   return { next with messages := messages ++ next.messages }
 
@@ -148,8 +142,18 @@ def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
     | .command target rest cfg => do
-      Script.diagnostic decision.messages
-      return ← runCommand { loaded with config := cfg } target rest
+      let loaded := {loaded with config := cfg}
+      let review ← Runtime.DevEngines.before loaded
+      if review.exitCode != 0 then return review.prepend decision.messages
+      let allowed := if target.ownDefinitions then
+          (Usage.flags target).flatMap fun d => d.key :: d.aliases
+        else []
+      let (messages, invalid) := if target.skipConfigValidation then ("", none)
+        else unknownConfigs cfg allowed
+      let before := decision.messages ++ review.stderr ++ messages
+      if let some e := invalid then return e.prepend before
+      Script.diagnostic before
+      return ← runCommand loaded target rest
   return result.prepend decision.messages
 
 end Vnpm.CLI

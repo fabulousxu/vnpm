@@ -185,7 +185,7 @@
 - [x] P7 验证物理安装计划的目标状态（互不重叠的替换单元）。
 - [x] P3/P7 version 与模板 init 默认工作区同步。
 - [x] P8 run、test、start、stop、restart 与脚本列表。
-- [ ] P2/P8 devEngines 约束与命令前检查。
+- [x] P2/P8 devEngines 约束与命令前检查。
 - [ ] P8 POSIX 退出信号与转发。
 - [ ] P8 安装脚本授权、install-scripts、依赖与根生命周期。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -852,3 +852,9 @@
 - [脚本命令](Vnpm/Commands/Run.lean)支持 run、run-script、test、start、stop、restart，脚本列表的分组、JSON 缓冲、parseable 和工作区分隔。缺少 start 时即便存在 server.js 仍报告缺失。默认 restart 先尝试 stop 再运行 start，用 POSIX 函数将内建脚本中的 npm 指向当前可执行文件。普通脚本内容交给所选 shell。显式请求可以执行包中指定的任意命令，调用者须信任该项目。
 - [事件计划](Vnpm/Lifecycle/Run.lean)与[定理](Vnpm/Proofs/Run.lean)覆盖主事件及其参数、忽略自动钩子时仅保留主事件、请求缺失与 if-present、附加钩子的来源和空参数。[执行器](Vnpm/Runtime/Script.lean)为每个子进程设置包变量、当前事件、命令名、node-gyp 和逐层 bin 搜索路径。在工作区内先输出错误再继续，最后一个失败决定退出码。证明未涵盖 shell 执行、子进程结果或脚本副作用。
 - [501 个离线对照](scripts/check_run.py)覆盖原始流、退出码、文件、运行顺序、参数引用、空脚本、脚本缺失提示、预设 env 和 restart、跨工作区失败后继续。使用自建脚本和临时可执行文件，禁用外部 TCP。env 的测试替身只打印选定环境项，npm_execpath 按各自的实际入口验证。脚本列表转换稀疏数字键时最多分配 1048576 项。信号、项目引擎检查和非 POSIX shell 单独跟踪。
+
+### P2/P8 项目环境检查
+
+- [约束](Vnpm/Package/DevEngines.lean)按清单顺序检查 runtime、packageManager、cpu、os 与 libc。支持单项或多个候选、版本范围与字面版本。候选中的格式错误会直接中止，全部不匹配时用最后一项的 onFail，download 按错误处理。[证明](Vnpm/Proofs/DevEngines.lean)给出全部候选失败才报告、最后策略生效、阻止执行的充要条件和警告集合。
+- [分发](Vnpm/CLI/Dispatch.lean)在工作区支持检查后、未知配置报错前调用[运行时](Vnpm/Runtime/DevEngines.lean)，从项目根清单取约束。全局模式与用法输出跳过。test 等嵌套进入 run 的命令会再次检查，按原版保留两次警告。当前系统信息取自 Node、libuv、系统 ldd 文件与 getconf。未覆盖 Linux 以外平台及某些缺少这些工具的发行版。
+- [263 个命令对照](scripts/check_dev_engines.py)检查缺少字段、错误优先级、候选、警告顺序、强制模式、空列表、颜色、全局模式和工作区。使用临时安装项目和写标记的受控脚本，检查拒绝后的清单、标记与安装目录。

@@ -1,3 +1,4 @@
+import Vnpm.Runtime.DevEngines
 import Vnpm.CLI.Run
 import Vnpm.CLI.Display
 import Vnpm.Runtime.Script
@@ -83,6 +84,11 @@ private def one (loaded : Loaded) (session : Script.Session) (item : Target)
   return {}
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
+  -- test, start, stop and restart enter run through a nested npm.exec().
+  if doc.path != "run" then
+    let review ← Runtime.DevEngines.before loaded
+    if review.exitCode != 0 then return review
+    Script.diagnostic review.stderr
   let items ← match ← targets loaded with
     | .error err => return err
     | .ok targets => pure targets

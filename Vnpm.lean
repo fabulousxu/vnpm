@@ -90,6 +90,7 @@ import Vnpm.Proofs.Init
 import Vnpm.Proofs.InitWorkspace
 import Vnpm.Proofs.WorkspaceUpdate
 import Vnpm.Proofs.Run
+import Vnpm.Proofs.DevEngines
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile
