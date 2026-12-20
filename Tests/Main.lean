@@ -81,6 +81,7 @@ import Tests.Review
 import Tests.Build
 import Tests.RootLifecycle
 import Tests.ScriptReify
+import Tests.LinkedBuild
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -165,6 +166,7 @@ def main : IO Unit := do
   Tests.Build.run
   Tests.RootLifecycle.run
   Tests.ScriptReify.run
+  Tests.LinkedBuild.run
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run

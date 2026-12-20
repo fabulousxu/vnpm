@@ -42,7 +42,7 @@ def run : IO Unit := do
   let root := Json.obj [("dependencies",.obj [("alias",.str "npm:p@^1")])]
   let pkg := Json.obj [("name",.str "fake"),("version",.str "9.9.9")]
   let node := Graph.Node.create "/app" "node_modules/alias" pkg
-  let .ok tree := Graph.Tree.build ⟨"/app","/home",false,false,false,[],{}⟩
+  let .ok tree := Graph.Tree.build {root := "/app",home := "/home"}
       [Graph.Node.create "/app" "" root,node] | throw (IO.userError "alias tree")
   let s := subject tree (linkIndex tree) node
   let unknown := {s with resolved := "https://example.invalid/no-version"}

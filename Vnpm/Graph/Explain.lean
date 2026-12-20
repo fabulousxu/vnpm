@@ -11,7 +11,9 @@ def versionMatch (name : Option String) (range : SemVer.Range) (n : Node) : Bool
   (n.pkg.get "name").string? == name && range.satisfies (n.pkg.text "version")
 
 def lookup (tree : Tree) (cwd arg : String) : List Node := Id.run do
-  if Package.Name.validOld arg then return tree.all.filter (·.packageName == arg)
+  -- Arborist indexes a synthesized link before it has a package name.
+  -- Path and version queries still inspect the full inventory.
+  if Package.Name.validOld arg then return tree.all.filter (fun n => !n.synthesized && n.packageName == arg)
   let location := ((arg.replace "\\" "/").dropEndWhile (· == '/')).toString
   if let some node := tree.node? location then return [node]
   let relative := Path.relative tree.opts.root (Path.absolute cwd location)
@@ -88,6 +90,10 @@ def context (tree : Tree) (chosen : List String) : Context :=
     | some dest => acc.alter dest fun xs => some (n.location :: xs.getD [])) {}
   ⟨tree, .ofList chosen, links⟩
 
+def workspaceValue (t : Tree) (n : Node) : Json :=
+  if (t.edgesOut "").any (fun e => e.kind == .workspace && e.name == n.packageName && e.dest.isNone)
+  then .null else .bool n.workspace
+
 /-- Completed primary explanations are shared. Links in linksIn are expanded
     afresh. A path-local revisit only describes the manifest at the cycle. -/
 def produce (ctx : Context) (loc : String) (seen : Locations) (cache : Map Json) (primary : Bool) :
@@ -108,7 +114,7 @@ def produce (ctx : Context) (loc : String) (seen : Locations) (cache : Map Json)
         let (origin, next) ← produce ctx edge.src path memo true fuel
         edges := edges.push (edgeValue ctx.tree edge origin)
         memo := next
-      result := .obj (result.fields ++ [("location", .str loc), ("isWorkspace", .bool node.workspace),
+      result := .obj (result.fields ++ [("location", .str loc), ("isWorkspace", workspaceValue ctx.tree node),
         ("dependents", .arr edges.toList)])
       let mut links := #[]
       for link in ctx.links[loc]?.getD [] do

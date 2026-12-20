@@ -12,7 +12,7 @@ def build (opts : Options) (state : Lockfile.State) (root : Node) (localPkgs : M
     throw ⟨"ENOLOCK", "hidden lock is unavailable"⟩
   let records ← Virtual.records opts root.pkg state.packages localPkgs
   let nodes := root :: records.filter (!·.isRoot)
-  let tree ← Tree.build opts nodes state.packages
+  let tree ← Tree.build opts (Actual.workspaces opts nodes) state.packages
   let tree ← Overrides.applyRoot tree
   let version := Lockfile.numericVersion (state.originalVersion.getD .null)
   let restored := Virtual.withLockedFlags (if version < 2 then Virtual.assignBundles tree else tree)

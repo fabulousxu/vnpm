@@ -57,8 +57,8 @@ def invoke (loaded : Loaded) (state : Script.Session) (n : Node) (event : String
   let inv : Invocation := {dir := n.path,pkg := n.pkg,event,script,extra}
   background cfg inv (inv.env loaded.ctx.appRoot base)
 
-def run (loaded : Loaded) (state : Script.Session) (h : Hook) : IO (Option Result) := do
-  let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "")
+def run (loaded : Loaded) (state : Script.Session) (h : Hook) (isolated := false) : IO (Option Result) := do
+  let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "") isolated
   invoke loaded state h.item.target h.event h.script extra
 
 structure Builder where
@@ -66,12 +66,14 @@ structure Builder where
   session : Script.Session
   tree : Tree
   optional : Bool := false
+  isolated : Bool := false
   failed : IO.Ref Locations
   linkBins : List Node → IO Unit
 
 def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) := do
   if error.isSome && b.optional then
-    if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) h.item.node.location then
+    let loc := if b.isolated then h.item.target.location else h.item.node.location
+    if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) loc then
       if let some signal := b.session.delayed then
         if let some n ← signal.get then
           return some (BuildLog.terminated b.loaded.config (Lifecycle.Process.signalName n))
@@ -95,7 +97,7 @@ def parallel (b : Builder) (hooks : List Hook) (limit : Nat) : IO (Option Result
       let failed ← b.failed.get
       if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
       let task ← IO.asTask (prio := .dedicated) do
-        return (h, ← run b.loaded b.session h)
+        return (h, ← run b.loaded b.session h b.isolated)
       jobs := task :: jobs
     let job :: rest := jobs | break
     let (finished,pending) ← IO.waitAny' (job :: rest)
@@ -117,7 +119,7 @@ def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
       for h in wave do
         let failed ← b.failed.get
         if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
-        if let some err ← check b h (← run b.loaded b.session h) then return some err
+        if let some err ← check b h (← run b.loaded b.session h b.isolated) then return some err
   return none
 
 def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
@@ -127,13 +129,16 @@ def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
   if !bins.isEmpty then b.linkBins bins
   stages b plan.after
 
-def executeItems (b : Builder) (o : Settings) (xs : List Item) : IO (Option Result) := do
-  let (deps,links) := Build.split b.tree xs
+def executeParts (b : Builder) (o : Settings) (deps links : List Item) : IO (Option Result) := do
   -- Both strict checks must complete before the first dependency hook.
   if let some e := BuildLog.late b.loaded.config o links true then return some e
   if let some e := BuildLog.late b.loaded.config o deps false then return some e
   if let some e ← perform b (batch o deps false) then return some e
   perform b (batch o links true)
+
+def executeItems (b : Builder) (o : Settings) (xs : List Item) : IO (Option Result) := do
+  let (deps,links) := Build.split b.tree xs
+  executeParts b o deps links
 
 def execute (b : Builder) (o : Settings) (nodes : List Node) (ancient := false) : IO (Option Result) := do
   if o.ignore && !o.bins then return none

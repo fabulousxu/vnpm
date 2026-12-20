@@ -56,8 +56,8 @@ def buildBins (tx : Transaction.Session) (l : Layout) (items : List Item) : IO U
 def active (staged : Reify.Staged) (e : Item) :=
   !staged.failed.contains e.origin && !staged.failed.contains e.owner
 
-def publish (tx : Transaction.Session) (l : Layout) (todo retained : List (Task l)) (staged : Reify.Staged)
-    (filter : Filter) (binLinks : Bool) : IO Unit := do
+def publish (tx : Transaction.Session) (l : Layout) (todo : List (Task l)) (staged : Reify.Staged) :
+    IO Unit := do
   let items := (todo.map (·.item)).filter (active staged)
   -- npm creates the enclosing directories during the sparse-tree pass,
   -- even if the optional child then fails to download.
@@ -77,7 +77,5 @@ def publish (tx : Transaction.Session) (l : Layout) (todo retained : List (Task 
         let some data := staged.packages[e.origin]? | throw (IO.userError ("Missing staged store file: " ++ e.path))
         pure data.staged
     tx.publish path e.path
-  if binLinks then buildBins tx l (items ++ (retained.map (·.item)).filter (active staged))
-  StoreCleanup.run tx (sweep l filter)
 
 end Vnpm.Runtime.Linked

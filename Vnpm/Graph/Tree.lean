@@ -21,6 +21,7 @@ structure Options where
   global : Bool := false
   workspaces : List (String × String) := []
   extension : Extension.Settings := {}
+  linked : Bool := false
   deriving Repr
 
 structure Node where
@@ -41,6 +42,7 @@ structure Node where
   globalTop : Bool := false
   search : List String := []
   workspace : Bool := false
+  synthesized : Bool := false
   deps : List Dependency := []
   overridePath : Option OverrideSet.Path := none
   overridden : Bool := false

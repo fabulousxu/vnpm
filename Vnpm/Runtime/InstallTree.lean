@@ -124,7 +124,7 @@ def rejected : Outcome → Bool
   | .error _ => true
   | .ok _ => false
 
-/-- Build only nodes that were actually unpacked or linked. Bin creation
+/-- Build changed packages and directly managed links. Bin creation
     is the barrier between prepare and install. A required failure rejects
     every open session, including global bins and linked script edits. -/
 def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
@@ -163,7 +163,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
     Materialize.createsModules todo
   let pending ← IO.mkRef s.messages
   try
-    let build := todo.filterMap (·.edit.desired?)
+    let build := todo.filterMap (·.edit.desired?) ++ Install.Rebuild.retained s.tree s.solution.result.inert s.plan
     if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then
       return .error (attach conflict s.messages)
     return ← Transaction.withSession snap.root (reject := rejected) fun tx => do
@@ -177,7 +177,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
       let todo ← match writeTasks s physical with
         | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
         | .ok todo => pure todo
-      let build := todo.filterMap (·.edit.desired?)
+      let build := todo.filterMap (·.edit.desired?) ++ Install.Rebuild.retained tree s.solution.result.inert physical
       let queue := Install.Rebuild.expand tree build (cfg.flag "rebuild-bundle")
       let bins := if cfg.flag "bin-links" then queue.filter (!staged.failed.contains ·.location) else []
       let patches := Resolver.Patches.dropRecords s.solution.patches.byLocation staged.unpatched.toList

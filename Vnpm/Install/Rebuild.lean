@@ -29,6 +29,21 @@ def expand (t : Tree) (nodes : List Node) (rebuildBundle : Bool) : List Node := 
     !chosen.contains n.location && (Bundle.bundler t n.location).isSome &&
       parents.any (fun p => n.search.contains p.location)
 
+/-- Only filesystem parents participate in Arborist's fsTop. A package
+    installed inside another package is a new filesystem root. -/
+def projectTop (t : Tree) (loc : String) : Nat → Bool
+  | 0 => false
+  | fuel + 1 =>
+    loc.isEmpty || ((t.node? loc).bind (·.fsParent)).any (projectTop t · fuel)
+
+def managed (t : Tree) (inert : Locations) (n : Node) : Bool :=
+  n.isLink && ((n.parent == some "" && !inert.contains n.location) ||
+    projectTop t n.target (t.nodes.size + 1))
+
+def retained (t : Tree) (inert : Locations) (p : Diff.Plan) : List Node :=
+  (p.unchanged.toList.filterMap t.node?).filter fun n =>
+    !p.ignored.contains n.location && managed t inert n
+
 /-- The rebuild command validates workspace flags, but doesn't pass
     workspace names to Arborist. Explicit filters operate on the inventory. -/
 def select (t : Tree) (ctx : Spec.Context) (args : List String) (enabled : Bool) :

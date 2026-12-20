@@ -112,12 +112,13 @@ def refresh (tree : Tree) (items : List Item) : Option Tree := Id.run do
       nodes := nodes.insert loc (remember n scripts)
   return if changed then some {tree with nodes} else none
 
-def env (x : Item) (nodePath : String) : Environment := Id.run do
+def env (x : Item) (nodePath : String) (isolated := false) : Environment := Id.run do
   let flag := fun (b : Bool) => if b then "1" else ""
   let f := x.flags
   let n := x.target
   let nullable := fun (v : String) => if v.isEmpty then "null" else v
-  let data := [("npm_package_resolved",nullable n.resolved),("npm_package_integrity",nullable n.integrity),
+  let resolved := if isolated then n.resolved else nullable n.resolved
+  let data := [("npm_package_resolved",resolved),("npm_package_integrity",nullable n.integrity),
     ("npm_package_optional",flag f.optional),("npm_package_dev",flag f.dev),
     ("npm_package_peer",flag f.peer),("npm_package_dev_optional",flag (f.devOptional && !f.dev && !f.optional))]
   if !n.inStore then return data

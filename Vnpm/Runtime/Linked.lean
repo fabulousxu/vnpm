@@ -1,4 +1,4 @@
-import Vnpm.Runtime.LinkedFiles
+import Vnpm.Runtime.LinkedScripts
 import Vnpm.Runtime.IsolatedKey
 
 namespace Vnpm.Runtime.Linked
@@ -17,13 +17,6 @@ def finish (s : Reify.Scheduled) (p : Plan) (tree : Tree) : Reify.Outcome := do
     (fun out (c : Install.Diff.Change) => Install.Output.count out c.edit false) completed.summary
   return {completed with plan := p.report, summary}
 
-def preflight (s : Reify.Scheduled) (l : Layout) (todo : List (Task l)) : Except Graph.Error Unit := do
-  if s.ctx.cfg.flag "ignore-scripts" then return
-  for task in todo do
-    let n ← l.node task.item
-    if Install.Materialize.hasHooks n.pkg ["preinstall","prepare","install","postinstall"] then
-      throw ⟨"ENOTSUP","vnpm does not yet execute dependency install hooks"⟩
-
 def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan) : IO Reify.Outcome := do
   let cfg := s.ctx.cfg
   let only := cfg.flag "package-lock-only"
@@ -33,26 +26,30 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
   let retained ← match tasks l p.retainedLinks with
     | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
     | .ok tasks => pure tasks
-  if !only then
-    if let .error e := preflight s l (todo ++ retained) then return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
-  Transaction.withSession snap.root fun tx => do
+  Transaction.withSession snap.root (reject := Reify.rejected) fun tx => do
     let staged ← match ← (Reify.prepareFiles s tx).run with
       | .error e => return .error (Reify.attach e s.messages)
       | .ok data => pure data
     let s := {s with messages := s.messages ++ staged.notes, plan.ignored := s.plan.ignored.union staged.failed}
     let present := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
       todo.any (fun t => t.item.path.startsWith "node_modules/")
+    snap.check
+    Reify.clean tx s.cleanup
+    let built ← if only then pure (Built.mk staged.failed l s.tree) else do
+      publish tx l todo staged
+      match ← build s tx l p todo retained staged with
+      | .error err => return .error (Reify.attach err s.messages)
+      | .ok result => pure result
+    if !only then StoreCleanup.run tx (sweep l (filterFor s.ctx))
+    let s := {s with plan.ignored := s.plan.ignored.union built.failed}
     let job := do
-      let cache ← hidden l (cfg.flag "omit-lockfile-registry-resolved")
-      Reify.publication s snap s.tree present (some cache)
+      let cache ← hidden built.cache (cfg.flag "omit-lockfile-registry-resolved")
+      Reify.publication s snap built.logical present (some cache)
     let job ← match job with
       | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
       | .ok job => pure job
     let report := finish {s with messages := s.messages ++ job.messages} p job.tree
     if Reify.rejected report then return report
-    snap.check
-    Reify.clean tx s.cleanup
-    if !only then publish tx l todo retained staged (filterFor s.ctx) (cfg.flag "bin-links")
     tx.write job.writes
     return report
 

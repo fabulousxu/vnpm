@@ -190,7 +190,8 @@
 - [x] P8 安装脚本来源与授权匹配、install-scripts、approve-scripts、deny-scripts。
 - [x] P7/P8 rebuild 的依赖与链接脚本、严格审核、前台和后台执行。
 - [x] P7/P8 常规安装、更新、ci、去重、清理、移除及全局安装的依赖脚本与严格审核。
-- [ ] P7/P8 linked 存储、npm link、目录归档、隐式工作区更新和 patch 的特殊授权与恢复。
+- [x] P4/P7/P8 linked 存储的脚本、工作区逻辑链接与不变链接重建。
+- [ ] P7/P8 npm link、目录归档、隐式工作区更新和 patch 的特殊授权与恢复。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
 - [ ] P8 explore 与 edit。
 - [ ] P8 exec、npx 与外部初始化器。
@@ -898,3 +899,9 @@
 - [事务](Vnpm/Runtime/InstallTree.lean)在必需脚本失败后回滚已记录的安装操作。可选失败按闭包清除，项目锁仍保留完整图，隐藏锁和输出反映实际状态。前台脚本信号区分安装文件阶段的捕获、普通退出和清理后转发。只保护 vnpm 管理的变更，无法回滚任意脚本的外部操作。脚本自行修改事务路径可能使恢复失败，此时保留备份并报错。
 - 树变化并成功写入后，本地非预览安装按顺序处理 predependencies、dependencies、postdependencies，再处理项目根的安装后事件，随后[报告](Vnpm/CLI/InstallScriptsLog.lean)工作区误放的授权和待审核脚本。已提交后的脚本失败保留安装结果。独立的审核策略只影响严格拒绝，不授予执行权限。
 - [7 条定理](Vnpm/Proofs/ScriptReify.lean)验证树变化事件准入、未授权与捆绑包禁入、单独审核对执行队列无影响、停用节点排除及更新脚本时其他字段保持。[差分](scripts/check_dependency_scripts.py)含 1,008 个离线和 180 个本机注册表对照，覆盖批准与拒绝、别名、来源、前后台、信号、全局、可选失败、捆绑包、生成的默认钩子和锁。另单独验证 7 个拒绝后的差异，原版留下 3 个空父目录或 4 个新建链接，vnpm 回滚这些变更。外部脚本只用测试自带的程序。linked 存储、目录打包准备步骤、link 和 patch 的专门行为继续跟踪。
+
+### P4/P7/P8 linked 存储、工作区和不变链接
+
+- [存储构建](Vnpm/Runtime/LinkedScripts.lean)用逻辑树判断来源、授权和可选依赖失败范围，在物理位置执行。[脚本计划](Vnpm/Lifecycle/LinkedBuild.lean)区分存储包、指向存储包的链接、普通目录和工作区兼容链接。指向存储包的链接只参与 bin，显式目录依赖没有 prepare，工作区兼容链接有 prepare。两类代理都需要脚本授权。隐藏锁记录代理脚本。目录原来就有 scripts 对象时，自动补出的 node-gyp 命令也影响项目锁的脚本标记。
+- [实际树](Vnpm/Graph/Actual.lean)和[隐藏锁读取](Vnpm/Graph/Cached.lean)在 linked 策略下给未声明为依赖的工作区补逻辑链接，不覆盖已存在的位置，不掩盖应当物化的缺失链接。普通安装[保留项目直接管理的链接](Vnpm/Install/Rebuild.lean)进入重建，即使差分未变。
+- [8 条定理](Vnpm/Proofs/LinkedBuild.lean)约束不变链接的选择、逻辑补链的前提、物理与逻辑位置对应、脚本授权来源以及存储链接的禁入。[差分](scripts/check_linked_scripts.py)包括 645 个离线和 225 个本机注册表用例。[连续执行](scripts/script_sequence.py)对比 76 个步骤，检查重复安装、禁用脚本、ci、脚本计数、缓存、工作区磁盘位置、ls、query、explain 与 dedupe。

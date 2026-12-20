@@ -42,8 +42,28 @@ def records (opts : Options) (nodes : List Node) (packages : Json) : List Node :
     let locked := Std.HashMap.ofList packages.fields
     nodes.map fun n => decorate opts.root (locked[n.location]?.getD .null) n
 
+/-- The isolated layout keeps an undeclared workspace off disk at the
+    project root. Only a direct filesystem child can back this virtual
+    slot. A missing declared dependency must remain visibly missing. -/
+def workspaceLink (opts : Options) (known : Map Node) (pkg : Json)
+    (name path : String) : Option Node := do
+  guard (opts.linked && !opts.global)
+  let loc := Location.dependency "" name
+  guard (!known.contains loc)
+  guard (["dependencies","devDependencies","optionalDependencies","peerDependencies"].all
+    (fun field => ((pkg.get field).get? name).isNone))
+  let target ← known[Path.relative opts.root path]?
+  guard ((target.place opts known).fsParent == some "")
+  return {Node.create opts.root loc target.pkg (some target.target) with name,synthesized := true}
+
+def workspaces (opts : Options) (nodes : List Node) : List Node := Id.run do
+  if !opts.linked || opts.global || opts.workspaces.isEmpty then return nodes
+  let known := Std.HashMap.ofList (nodes.map fun n => (n.location,n))
+  let some root := known[""]? | return nodes
+  return nodes ++ opts.workspaces.filterMap fun (name,path) => workspaceLink opts known root.pkg name path
+
 def build (opts : Options) (nodes : List Node) (packages : Json) : Except Error Tree := do
-  let tree ← Tree.build opts (records opts nodes packages) packages
+  let tree ← Tree.build opts (workspaces opts (records opts nodes packages)) packages
   Flags.calculate (← Overrides.applyRoot tree)
 
 end Vnpm.Graph.Actual

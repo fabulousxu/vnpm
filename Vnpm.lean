@@ -98,6 +98,7 @@ import Vnpm.Proofs.Approval
 import Vnpm.Proofs.Build
 import Vnpm.Proofs.RootLifecycle
 import Vnpm.Proofs.ScriptReify
+import Vnpm.Proofs.LinkedBuild
 import Vnpm.Proofs.Prompt
 import Vnpm.Proofs.Create
 import Vnpm.Proofs.Lockfile
