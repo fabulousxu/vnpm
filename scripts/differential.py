@@ -84,6 +84,7 @@ from check_web_mfa import check_web_mfa
 from check_token import check_token, token_data
 from check_profile import check_profile
 from check_two_factor import check_two_factor
+from check_audit_bulk import check_audit_bulk
 from check_qr import check_qr
 from check_audit_report import check_audit_report
 from check_stage_cycle import check_stage_cycle
@@ -420,6 +421,7 @@ def main():
         check_token(npm, local_bin, isolated_env)
         check_profile(npm, local_bin, isolated_env)
         check_two_factor(npm, local_bin, isolated_env)
+        check_audit_bulk(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

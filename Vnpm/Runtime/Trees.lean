@@ -18,7 +18,8 @@ def graphError (cfg : Layers) (command root : String) (e : Graph.Error) : Result
   if code == "ENOLOCK" then
     let msg := "This command requires an existing lockfile."
     let detail := "Try creating one first with: npm i --package-lock-only\nOriginal error: " ++ e.message
-    let lines := (msg :: detail.splitOn "\n").map (command ++ " " ++ ·)
+    let key := paint (cfg.string "color" == "always") "94" "39" command
+    let lines := (msg :: detail.splitOn "\n").map (key ++ " " ++ ·)
     let err := commandError cfg code (String.intercalate "\n" lines)
     return {err with stdout := if cfg.flag "json" then jsonError code msg detail else ""}
   if code == "ENOENT" then

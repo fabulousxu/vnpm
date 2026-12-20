@@ -20,6 +20,7 @@ import Vnpm.Commands.Logout
 import Vnpm.Commands.Login
 import Vnpm.Commands.Token
 import Vnpm.Commands.Profile
+import Vnpm.Commands.Audit
 import Vnpm.Commands.Membership
 import Vnpm.Commands.Access
 import Vnpm.Commands.Owner
@@ -81,6 +82,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List Str
   | "login" => LoginCommand.run loaded
   | "token" => TokenCommand.run loaded doc args
   | "profile" => ProfileCommand.run loaded doc args
+  | "audit" => AuditCommand.run loaded doc args
   | "org" | "team" => MembershipCommand.run loaded doc args
   | "access" => AccessCommand.run loaded doc args
   | "owner" => OwnerCommand.run loaded doc args
