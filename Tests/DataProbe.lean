@@ -10,6 +10,7 @@ import Tests.Patches
 import Tests.Yarn
 import Tests.Ci
 import Tests.InstallDiff
+import Tests.LockTree
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
@@ -191,6 +192,7 @@ def main (args : List String) : IO Unit := do
     | ["yarn"] => pure Tests.Yarn.probe
     | ["ci"] => pure Tests.Ci.probe
     | ["installDiff"] => pure Tests.InstallDiff.probe
+    | ["lockTree"] => pure Tests.LockTree.probe
     | ["installOutput"] => pure Tests.InstallDiff.output
     | ["dependencyEdits"] => pure Tests.Dependencies.edits
     | ["savedRanges"] => pure Tests.Dependencies.ranges

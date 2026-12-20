@@ -24,6 +24,7 @@ from check_patched_dependencies import check_patch_selectors
 from check_yarn import check_yarn
 from check_ci import check_ci
 from check_install_diff import check_install_diff, check_install_output
+from check_lock_tree import check_lock_tree
 from check_install_cli import check_install_cli
 from check_dependencies import check_dependencies
 from check_override_sets import check_override_sets, cli_cases as override_cases
@@ -177,6 +178,7 @@ def main():
         check_yarn(npm, env, BIN / "dataProbe")
         check_ci(npm, env, BIN / "dataProbe")
         check_install_diff(npm, env, BIN / "dataProbe")
+        check_lock_tree(npm, env, BIN / "dataProbe")
         check_install_output(npm, env, BIN / "dataProbe")
         check_solve(npm, BIN / "dataProbe", isolated_env)
         check_dependencies(npm, env, BIN / "dataProbe")

@@ -17,6 +17,7 @@ import Vnpm.Proofs.Ci
 import Vnpm.Proofs.InstallDiff
 import Vnpm.Proofs.InstallOutput
 import Vnpm.Proofs.InstallCommand
+import Vnpm.Proofs.LockTree
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
