@@ -20,7 +20,7 @@ def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false
           RegistryError.describe cfg e.code e.message
             "In most cases you or one of your dependencies are requesting a package version that doesn't exist." "notarget"
         else commandError cfg e.code e.message
-      {result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice}
+      {result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice, message := e.message}
     return {packet with data}
 
 end Vnpm.Runtime.HttpClient

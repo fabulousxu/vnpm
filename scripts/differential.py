@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 
 from binary_data import check_binary_data
+from check_doctor import check_doctor
+from check_doctor_tls import check_versions as check_doctor_versions
 from check_diff import check_patches
 from check_diff_cli import cases as diff_cases, check_integrity_boundary
 from check_diff_files import check_diff_files, check_utf8
@@ -191,6 +193,7 @@ def main():
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
+        doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]
         check_cases("Usage", usage_cases(docs), npm, local_bin, isolated_env)
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
@@ -211,6 +214,8 @@ def main():
         check_cases("Cache listing", list(cache_cases(npm, env)), npm, local_bin, isolated_env)
         check_mutations(npm, env, local_bin, isolated_env)
         check_ping(npm, local_bin, isolated_env)
+        check_doctor(npm, env, local_bin, isolated_env)
+        doctor_tls.result()
         check_fetch(npm, BIN / "dataProbe")
         check_display(npm, env, BIN / "dataProbe")
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)

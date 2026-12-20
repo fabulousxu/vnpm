@@ -1,3 +1,4 @@
+import Tests.Doctor
 import Tests.Writer
 import Tests.Packlist
 import Tests.DiffFiles
@@ -130,6 +131,7 @@ def main (args : List String) : IO Unit := do
     | ["selectors"] => pure Tests.SelectorProbe.select
     | ["platformChecks"] => pure Tests.PickProbe.platform
     | ["diffPatch"] => pure Tests.Diff.patchProbe
+    | ["doctor"] => pure Tests.Doctor.probe
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check

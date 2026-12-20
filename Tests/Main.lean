@@ -1,3 +1,4 @@
+import Tests.Doctor
 import Tests.Writer
 import Tests.Extension
 import Tests.Packlist
@@ -128,6 +129,7 @@ def main : IO Unit := do
   Tests.Search.run
   Tests.Outdated.run
   Tests.Diff.run
+  Tests.Doctor.run
   Tests.DiffFiles.run
   Tests.Packlist.run
   Tests.Writer.run

@@ -1,3 +1,4 @@
+import Vnpm.Proofs.Doctor
 import Vnpm.Proofs.DiffPlan
 import Vnpm.Proofs.Pack
 import Vnpm.Runtime.Pack

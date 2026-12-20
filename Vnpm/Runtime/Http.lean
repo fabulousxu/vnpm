@@ -78,6 +78,7 @@ private def curl (cl : Client) (req : Request) (initial : Option (String × Stri
   if let some raw := Registry.Proxy.select cl.proxy dest then
     let some proxy := Registry.Proxy.address raw | return .error ⟨"ERR_INVALID_URL", "Invalid proxy URL"⟩
     input := input ++ "proxy = " ++ quoteOption proxy ++ "\n"
+    if dest.scheme == "https" then input := input ++ "proxy-header = \"User-Agent:\"\n"
   if dest.scheme == "https" then
     let ca := cfg.string "cafile"
     if !ca.isEmpty && safeValue ca && (← isFile ca) then

@@ -146,7 +146,8 @@
 - [x] P4 / P8 实际树扫描的项目扩展发现与冲突。
 - [x] P5 / P9 目录 tar 写入、回读证明及 gzip 对照。
 - [x] P5 diff 的本地、已安装、工作区和注册表比较。
-- [ ] P5 Git 来源、捆绑依赖及 doctor。
+- [x] P5 doctor 分组检查、权限检查与缓存修复。
+- [ ] P5 Git 来源和捆绑依赖。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -582,3 +583,10 @@
 - [规划](Vnpm/Diff/Plan.lean)根据 0、1、2 个 `--diff`、本地清单、安装树和依赖范围选择来源。[证明](Vnpm/Proofs/DiffPlan.lean)覆盖默认比较、安装记录查找、显式规格保留和同包两个版本的补全。[命令](Vnpm/Commands/Diff.lean)支持工作区、归档、目录、已安装包和注册表。[目录处理](Vnpm/Runtime/Diff.lean)先读清单，再按解析后的地址取包。已安装包跳过 prepare 和 packlist，使用逐层的文件次序。另复现固定版本 `cache add` 对目录来源缺少 Arborist 构造器时的报错。
 - [318 个 CLI 场景](scripts/check_diff_cli.py)比较参数、工作区、补丁、错误、请求、缓存和文件。归档索引只在验证时间窗口和校验和后对时间字段作替换，保留原文在 `.lake/build/diff_cli-raw`。补丁数据对照增至 2,066 组，包含负数上下文。安装树查找失败时按上游回退，未覆盖竞态、复杂工作区、所有路径和特殊错误组合。Git 来源、捆绑依赖、未禁用的目录 prepare 尚未实现。
 - **已知差异**。原版 `libnpmdiff` 直接重新取注册表返回的 tarball 地址，不带摘要校验。vnpm 对注册表声明的摘要做本地检查，HTTP 缓存沿用远程来源的存储算法。3 组错误摘要单独断言原版给出补丁、vnpm 重试后返回 `EINTEGRITY` 且未写入缓存。未计入兼容数。
+
+### P5 doctor 与回归复查
+
+- [检查定义](Vnpm/Doctor/Checks.lean)与[命令](Vnpm/Commands/Doctor.lean)依次检查连通性、两个版本、注册表、Git 和 PATH、五种权限及缓存校验。失败时收集后续结果，保留 JSON、静默和颜色模式。无参数或选中 `cache` 才会修复缓存。[权限适配](Vnpm/Runtime/Doctor.lean)只借用 Node 内置文件系统查询所有者、访问位和目录项，在 Lean 中按层遍历，不跟随目录链接。深度上限 512，超限报告失败。
+- [定理](Vnpm/Proofs/Doctor.lean)覆盖选择条件、未请求时不修复、汇总成功的充要条件、推荐版本的来源、权限检查的接受条件和 Node 版本查询的配置白名单。[数据与 CLI 对照](scripts/check_doctor.py)包含 804 组版本及检查选择、93 个分组、45 个注册表、18 个缓存场景。[21 个 HTTPS 场景](scripts/check_doctor_tls.py)用本地 CONNECT 终端模拟固定的 Node 域名，核对隧道、请求头、输出和文件。仅放行临时测试端口，另测离线版本查询零连接。校验时间只在通过进程时间窗口检查后替换，原始记录在 `.lake/build/doctor-raw`。
+- 缺失 Git 时原版警告带 JS 调用栈，vnpm 保留诊断但没有该栈，单独断言并排除在匹配数外。继承 `ping` 离线策略差异。Windows 仅对照分组选择，未验证真实权限和终端。动态进度、详细日志、异常版本字段、并发变更和代理故障仍待补齐。
+- 在独立副本运行 `python3 scripts/upstream.py workspace libnpmdiff libnpmsearch libnpmpack`，上游 TAP 分别通过 5、1、1 个文件，覆盖率四项均为 100%。这些数据只描述原版。

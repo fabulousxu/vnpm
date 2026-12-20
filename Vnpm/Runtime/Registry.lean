@@ -36,6 +36,7 @@ structure Packument where
   deriving Repr
 
 structure PackageError where
+  exception : String := "Error"
   message : String := ""
   notice : String := ""
   status : Option Nat := none
@@ -69,13 +70,15 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
       let missing := result.toOption.bind fun r =>
         if r.status == 404 then some (RegistryError.messageFor r, req.packageId) else none
       let notice := (result.toOption.map (RegistryError.notice cl.cfg)).getD ""
-      let message := match result with
-        | .error err => err.message
-        | .ok r => toString r.status ++ " " ++ RegistryError.messageFor r
-      {result := e, missing, notice, message, status := result.toOption.map (·.status)}
+      let (exception, message) := match result with
+        | .error err => (if err.code == "ENOTCACHED" then "Error" else "FetchError", err.message)
+        | .ok r =>
+          let cause := RegistryError.cause r
+          (cause.name, cause.message)
+      {result := e, missing, notice, exception, message, status := result.toOption.map (·.status)}
     let notice := RegistryError.notice cl.cfg res
     let mut doc ← (jsonBody cl.cfg res).mapError fun e =>
-      {notice, message := invalidJson res, result := {e with stderr := notice ++ e.stderr}}
+      {notice, exception := "FetchError", message := invalidJson res, result := {e with stderr := notice ++ e.stderr}}
     if let some length := (res.headers.lookup "content-length").bind String.toNat? then
       if doc == .null then
         let message := "Cannot set properties of null (setting '_contentLength')"

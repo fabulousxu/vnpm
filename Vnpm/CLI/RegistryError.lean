@@ -68,6 +68,26 @@ def explanation (res : Response) : String := Id.run do
 
 def messageFor (r : Response) := redact (r.reason ++ " - GET " ++ r.url ++ explanation r)
 
+/-- Commands such as doctor handle the registry exception directly, before
+    the top-level CLI has replaced authentication errors with login advice. -/
+structure Cause where
+  name : String
+  code : String
+  message : String
+  deriving Repr
+
+def cause (r : Response) : Cause := Id.run do
+  let code := "E" ++ toString r.status
+  if r.status == 401 then
+    let raw := (r.headers.lookup "www-authenticate").getD ""
+    let methods := (raw.splitOn ",").map (·.trimAscii.toString.toLower)
+    if methods.contains "ipaddress" then
+      return ⟨"HttpErrorAuthIPAddress", "EAUTHIP", "Login is not allowed from your IP address"⟩
+    if methods.contains "otp" || (raw.isEmpty && r.text.contains "one-time pass") then
+      return ⟨"HttpErrorAuthOTP", "EOTP", "OTP required for authentication"⟩
+    if !raw.isEmpty then return ⟨"HttpErrorAuthUnknown", code, "Unable to authenticate, need: " ++ raw⟩
+  return ⟨"HttpErrorGeneral", code, toString r.status ++ " " ++ messageFor r⟩
+
 def responseError (cfg : Layers) (r : Response) (id : String := "") : Result := Id.run do
   let message := messageFor r
   let full := toString r.status ++ " " ++ message
