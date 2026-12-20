@@ -10,6 +10,12 @@ import subprocess
 import tempfile
 
 
+def worker_count():
+    """Each worker has an independent fixture. Leave cores available to child processes."""
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    return min(16, max(2, (cpus or 2) // 4))
+
+
 @dataclass(frozen=True)
 class Case:
     args: str | list[str]
@@ -85,7 +91,7 @@ def compare(case, npm, binary, isolated_env):
 
 
 def check_cases(title, cases, npm, binary, isolated_env):
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         diffs = [d for d in pool.map(lambda case: compare(case, npm, binary, isolated_env),
                                       cases) if d]
     if diffs:

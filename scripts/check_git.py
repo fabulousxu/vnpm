@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from check_cli import Case, check_cases, fixture, snapshot
+from check_cli import Case, check_cases, fixture, snapshot, worker_count
 from check_pkg import project
 
 
@@ -127,7 +127,7 @@ def compare(case, npm, binary, isolated_env):
 
 def check_git(npm, binary, isolated_env):
     inputs = cases()
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         diffs = [d for d in pool.map(lambda case: compare(case, npm, binary, isolated_env), inputs) if d]
     if diffs:
         raise SystemExit("\n".join(diffs))

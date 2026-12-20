@@ -4,6 +4,17 @@ import json
 import subprocess
 
 
+def json_equal(a, b):
+    """Keep JSON types distinct, including nested false/0 and true/1."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(json_equal(v, b[k]) for k, v in a.items())
+    if isinstance(a, list):
+        return len(a) == len(b) and all(json_equal(x, y) for x, y in zip(a, b, strict=True))
+    return a == b
+
+
 def check_values(npm, env, binary, mode, inputs, oracle):
     source = json.dumps(inputs, ensure_ascii=False).encode()
     js = "const inputs = JSON.parse(require('fs').readFileSync(0,'utf8'))\n" + oracle
@@ -11,7 +22,7 @@ def check_values(npm, env, binary, mode, inputs, oracle):
         command, input=source, cwd=npm, env=env, timeout=40
     )) for command in (["node", "--no-global-search-paths", "-e", js], [binary, mode])]
     for case, want, got in zip(inputs, expected, actual, strict=True):
-        if want != got:
+        if not json_equal(want, got):
             raise SystemExit(f"{mode} {case!r}: npm={want!r}, vnpm={got!r}")
     print(f"{mode}: {len(inputs)} data cases match.")
 

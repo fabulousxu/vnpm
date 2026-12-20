@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from check_cli import Case, fixture, snapshot
+from check_cli import Case, fixture, snapshot, worker_count
 
 
 def dialogue(argv, cwd, env, answers):
@@ -94,7 +94,7 @@ def compare_dialogue(case, replies, npm, binary, isolated_env):
 
 def check_prompt(npm, binary, isolated_env):
     cases = interactive_cases()
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         results = pool.map(lambda pair: compare_dialogue(*pair, npm, binary, isolated_env), cases)
         diffs = [d for d in results if d]
     if diffs:
