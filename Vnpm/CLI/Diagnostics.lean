@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Config
 import Vnpm.Data.Json
+import Vnpm.CLI.Usage
 
 namespace Vnpm.CLI
 
@@ -30,6 +31,10 @@ def commandError (cfg : Layers) (code summary : String) : Result :=
   { stdout := if cfg.flag "json" then jsonError code summary else ""
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
     exitCode := 1 }
+
+def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") : Result :=
+  let intro := if reason.isEmpty then "" else reason ++ "\n\n"
+  commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent)
 
 private def known (key : String) : Bool := Id.run do
   if (kinds.lookup key).isSome || ["npm-version", "global-prefix", "local-prefix"].contains key then
@@ -90,6 +95,19 @@ def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Opti
   return (messages, if sections.isEmpty then none else
     some (commandError cfg "EUNKNOWNCONFIG" (String.intercalate "\n\n" sections)))
 
+/-- The config command itself may inspect a broken configuration. Legacy commands
+    such as get validate file and environment values before dispatching. -/
+def validateCommand (cfg : Layers) (doc : CommandDoc) : Except Result Layers := do
+  if doc.skipConfigValidation then return cfg
+  if (url? (cfg.string "registry")).isNone then
+    throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
+  let mut cfg := cfg
+  for src in [Source.global, .user, .project, .env] do
+    let layer := cfg.atSource src
+    let bindings := layer.bindings.map fun (k, v) => (k, (checkedUrl? k v).getD v)
+    cfg := cfg.set src { layer with bindings }
+  return cfg
+
 def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
   let explicit := !(cfg.values "workspace").isEmpty
   if cfg.get "workspaces" == some (.flag false) && explicit then
@@ -98,7 +116,7 @@ def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
 
 def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
   let explicit := !(cfg.values "workspace").isEmpty
-  let implicitWs := (cfg.read .defaults "workspace").isSome
+  let implicitWs := (cfg.read .defaults "workspace").any (· != .emptyList)
   if (cfg.flag "workspaces" || explicit) && !(implicitWs && ignoreImplicit) then
     if cfg.isGlobal then return some (commandError cfg "" "Workspaces not supported for global packages")
     if !supported then

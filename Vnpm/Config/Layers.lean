@@ -52,6 +52,7 @@ def flag (config : Layers) (key : String) : Bool :=
 def string (config : Layers) (key : String) (fallback : String := "") : String :=
   match config.get key with
   | some (.text s) => s
+  | some (.number n) => toString n
   | _ => fallback
 
 def values (config : Layers) (key : String) : List Value :=
@@ -59,7 +60,7 @@ def values (config : Layers) (key : String) : List Value :=
   | none => []
   | some (source, _) =>
     ((config.atSource source).bindings.filterMap fun (k, v) =>
-      if k == key then some v else none).reverse
+      if k == key && v != .emptyList then some v else none).reverse
 
 def isGlobal (config : Layers) : Bool :=
   config.flag "global" || config.string "location" == "global"

@@ -1,3 +1,4 @@
+import Vnpm.Commands.Config
 import Vnpm.CLI.Command
 import Vnpm.CLI.Usage
 import Vnpm.CLI.Suggest
@@ -17,10 +18,6 @@ def overview (loaded : Loaded) : Result :=
   .output <| Usage.overview (cfg.string "userconfig") loaded.ctx.appRoot (cfg.flag "long")
     (cfg.string "viewer" == "browser")
 
-def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") : Result :=
-  let intro := if reason.isEmpty then "" else reason ++ "\n\n"
-  commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent)
-
 private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let cfg := loaded.config
   let docs ← readDocuments loaded.ctx.appRoot
@@ -29,6 +26,7 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
 private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   match doc.path with
+  | "get" | "config" => ConfigCommand.run loaded doc args
   | "completion" => complete loaded args
   | "root" => return .output (loaded.paths.modules cfg.isGlobal)
   | "prefix" => return .output (loaded.paths.base cfg.isGlobal)
@@ -48,7 +46,7 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
 inductive Action where
   | done (result : Result)
   | unknown (raw : String)
-  | command (target : CommandDoc) (args : List String)
+  | command (target : CommandDoc) (args : List String) (cfg : Layers)
 
 structure Decision where
   action : Action
@@ -61,6 +59,9 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let some name := resolve? raw | return { action := .unknown raw }
   let some doc := lookupDoc? "" name |
     return { action := .done (.failure s!"vnpm: missing command descriptor '{name}'") }
+  let cfg ← match validateCommand cfg doc with
+    | .ok checked => pure checked
+    | .error err => return { action := .done err }
   if let some err := workspaceConflict? cfg then return { action := .done err }
   let initial := if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args
   match route (cfg.flag "usage") doc raw args.command.tail with
@@ -76,7 +77,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
       else unknownConfigs cfg allowed
     let action := match invalid with
       | some err => Action.done err
-      | none => Action.command target rest
+      | none => Action.command target rest cfg
     return ⟨action, initial ++ messages⟩
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
@@ -100,7 +101,7 @@ def dispatch (loaded : Loaded) (args : Argv) : IO Result := do
     | .unknown raw => do
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
-    | .command target rest => runCommand loaded target rest
+    | .command target rest cfg => runCommand { loaded with config := cfg } target rest
   return result.prepend decision.messages
 
 end Vnpm.CLI

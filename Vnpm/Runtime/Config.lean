@@ -1,7 +1,8 @@
 import Vnpm.Runtime.Files
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
-import Vnpm.Config.Input
+import Vnpm.Config.Defaults
+import Vnpm.Config.Url
 import Vnpm.CLI.Argv
 import Vnpm.CLI.Result
 
@@ -46,13 +47,6 @@ structure Loaded where
   paths : Paths
   warnings : List String := []
 
-private def defaults (ctx : Context) : Bindings :=
-  [("prefix", .text ctx.defaultPrefix), ("userconfig", .text (Path.absolute ctx.home ".npmrc")),
-   ("cache", .text (Path.absolute ctx.home ".npm")), ("loglevel", .text "notice"),
-   ("logs-max", .text "10"), ("location", .text "user"), ("global", .flag false),
-   ("json", .flag false), ("npm-version", .text CLI.npmVersion),
-   ("registry", .text "https://registry.npmjs.org/")]
-
 private def cliLayer (ctx : Context) (entries : Bindings) : Layer × List String := Id.run do
   let mut keep : Bindings := []
   let mut warnings : List String := []
@@ -61,7 +55,8 @@ private def cliLayer (ctx : Context) (entries : Bindings) : Layer × List String
     let kind := kinds.lookup key
     if seen.contains key && !(kind.any Kind.multiple) then continue
     seen := key :: seen
-    let problem := match kind, value with
+    let checked := checkedUrl? key value
+    let problem := if checked.isNone then some "full url with \"http://\"" else match kind, value with
       | some .path, .flag _ | some .nullablePath, .flag _ => some "valid filesystem path"
       | _, .text s => if key == "location" && !["global", "user", "project"].contains s then
           some "one of: global, user, project" else none
@@ -73,7 +68,7 @@ private def cliLayer (ctx : Context) (entries : Bindings) : Layer × List String
       warnings := s!"invalid config {key}={quoted} set in command line options" ::
         s!"invalid config Must be {description}" :: warnings
     else
-      keep := (key, field ctx key value) :: keep
+      keep := (key, field ctx key (checked.getD value)) :: keep
   return (⟨keep.reverse, none⟩, warnings)
 
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
@@ -83,10 +78,10 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 /-- CLI and environment guide discovery. File reads then proceed project → user → global.
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
-  let mut cfg := ({} : Layers).set .defaults { bindings := defaults ctx }
-  cfg := cfg.set .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
+  let mut cfg := ({} : Layers).set .defaults (defaults ctx)
+  cfg := loadLayer cfg .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
   let (cli, warnings) := cliLayer ctx args.options
-  cfg := (cfg.set .cli cli).set .env { bindings := fromEnvironment ctx }
+  cfg := loadLayer (loadLayer cfg .cli cli) .env { bindings := fromEnvironment ctx }
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
     | _ => none
@@ -105,13 +100,14 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let project := Path.absolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
     if let some error := conflict? cfg .project project then return .error error
-    cfg := cfg.set .project (← readConfig ctx project)
+    cfg := loadLayer cfg .project (← readConfig ctx project)
   let user := cfg.string "userconfig"
   if let some error := conflict? cfg .user user then return .error error
-  cfg := cfg.set .user (← readConfig ctx user)
+  cfg := loadLayer cfg .user (← readConfig ctx user)
   let system := cfg.string "globalconfig" (Path.absolute (cfg.string "prefix") "etc/npmrc")
   if let some error := conflict? cfg .global system then return .error error
-  cfg := cfg.set .global (← readConfig ctx system)
+  cfg := loadLayer cfg .global (← readConfig ctx system)
+  cfg := normalizeScope (resolvePaths cfg)
   return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings }
 
 end Vnpm.Runtime

@@ -82,7 +82,8 @@
 - [x] P1 手册页查找与常见查看器路径。
 - [x] P1 补全协议、静态候选、配置、脚本与手册补全。
 - [x] P2 从子包探测 workspace 根并选择项目配置。
-- [ ] P2 继续工作区筛选、配置类型和配置命令。
+- [x] P2 配置默认值、读取、列表以及受保护键的输出约束。
+- [ ] P2 继续写入、配置校验、修复和工作区筛选。
 - [ ] P3–P11 按上述依赖推进。每项完成时补充实际证据。
 
 ### 当前证据及局限
@@ -146,3 +147,9 @@
 - [模式和成员](Vnpm/Config/Workspaces.lean) 及[目录读取](Vnpm/Runtime/Workspaces.lean) 处理数组和 `packages` 对象、正反模式、重复路径与包名冲突。按最近父级查找，切换到根目录加载项目配置，隐式成员保留在默认层。显式 workspace 取值仍然有更高优先级。
 - [工作区定理](Vnpm/Proofs/Workspaces.lean) 证明成员校验成功时名字无重复，排序输出来自候选且满足过滤条件，成员路径匹配是提升到根的充要条件，显式前缀关闭探测。
 - [51 组进程对照](scripts/check_workspaces.py) 检查嵌套工作区、命令行覆盖、子包配置告警、坏清单、同名冲突和补全。暂未覆盖所有 minimatch 语法、区域排序或符号链接行为。目录遍历忽略 `node_modules`，不递归进入目录链接，达到 512 层深度限制明确报错。
+
+### P2 配置读取与列表
+
+- 从固定基线提取 [191 个默认配置定义](Vnpm/Config/DefaultData.lean)，按环境计算主目录、编辑器、作用域、代理和前缀相关路径。[读取和列表](Vnpm/Commands/Config.lean) 接入 `config get`、`get`、`config ls/list`、长输出和 JSON。文本短列表单独运行隔离环境的 `node --version` 获取本机版本，信任 PATH 指向的 Node。
+- [显示约束](Vnpm/Proofs/Display.lean) 的 `getLines_public` 证明多键查询成功必须全部通过隐私检查，`publicJson_excludes` 证明每个 JSON 字段均不是受保护键且通过值检查。只覆盖项目定义的[遮盖规则](Vnpm/Config/Redact.lean)。尚未证明能识别任意秘密或覆盖所有输出渠道。
+- [配置读取差分](scripts/check_config.py) 的 91 组检查覆盖全量公开默认值、环境、来源、重复选项、作用域、合成凭据、URL 和受保护键拒绝。当前 URL 解析覆盖常用绝对地址，尚未实现完整 WHATWG 规则。代理环境值和数组内的敏感文本也会遮盖，可能比上游更保守。还需补全配置域校验、认证诊断和环境导出。

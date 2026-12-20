@@ -1,0 +1,62 @@
+"""Config commands. Every credential-shaped value below is synthetic and stays offline."""
+
+import json
+import subprocess
+
+from check_cli import Case
+
+
+def read_cases(npm, env):
+    keys = json.loads(subprocess.check_output([
+        "node", "--no-global-search-paths", "-e",
+        "console.log(JSON.stringify(Object.keys(require('@npmcli/config/lib/definitions').defaults)))",
+    ], cwd=npm, env=env, timeout=30))
+    # config.js "config get single key", "config get multiple keys", "config list --long".
+    public = [k for k in keys if k not in ("_auth", "password")]
+    cases = [Case(["config", "get", *public, "npm-version", "unknown"])]
+    cases += [Case(args) for args in [
+        "get", "config", "config wrong", "config get", "config get --json", "config list",
+        "config ls --long", "config list --json", "config list --json -g", "config get registry",
+        "get registry tag", "c get missing", "get unknown --json", "get registry --json",
+        "config get cache-max umask browser color workspace", "config get global location --global",
+        "config get prefix location global --location=global", "config get globalconfig --globalconfig xx",
+        "config get prefix globalconfig global-ignore-file -C ./test", "config list --scope hello",
+        "config get scope --scope name", "config get scope --scope @name",
+        "config get diff --diff=one --diff=two", "get global --no-global", "get registry --bad",
+        "config get registry --bad", "config list --no-color -l --scope foo --tag next",
+        "config set", "config delete", "config del", "config rm", "config get workspace -w foo",
+    ]]
+    for key in ["_auth", "_password", "_authToken", "_foo", "username", "auth", "authToken",
+                "email", "password", "keyfile", "//localhost/:_authToken", "//localhost/:certfile",
+                "//host/:_secret", "//a.example:password"]:
+        cases.append(Case(["config", "get", "registry", key, "--json"]))
+    # config.js "config redacted values", "config list with publishConfig" and proxy environment.
+    values = {
+        "project/.npmrc": "registry=https://project.example/\n//reg.example/:_authToken=dummy\n",
+        "home/.npmrc": "registry=https://user.example/\nfetch-retries=5\nnoproxy[]=a\nnoproxy[]=b\n",
+        "prefix/npmrc": "tag=custom\nregistry=https://system.example/\n",
+        "project/package.json": '{"publishConfig":{"access":"public","registry":"https://test/"}}',
+    }
+    for args in ["config get registry tag fetch-retries noproxy", "config list", "config list -g",
+                 "config ls -l", "config list --json", "config list --json --tag x --registry=https://cli/"]:
+        cases.append(Case(args, files=values))
+    for text in ["https://alice:dummy@example.test/", "npm_" + "x" * 36,
+                 "abcdef12-1234-1234-1234-123456789abc"]:
+        for args in ["config get tag", "config ls", "config list --json"]:
+            cases.append(Case(args, files={"home/.npmrc": "tag=" + text + "\n"}))
+    for args in ["config list -l", "config list --json", "get editor shell color unicode omit"]:
+        cases.append(Case(args, env={"EDITOR": "joe", "VISUAL": "vi", "SHELL": "/bin/bash",
+                                     "NO_COLOR": "1", "LANG": "en_US.UTF-8", "NODE_ENV": "production"}))
+    cases += [
+        Case("config list", env={"HTTPS_PROXY": "http://proxy.invalid", "no_proxy": "localhost"}),
+        Case("config list --json", files={"home/.npmrc": "extra=true\n//registry/:email=example\n"}),
+        Case("config list", files={"home/.npmrc": "extra=true\n//registry/:email=example\n"}),
+        Case("config get registry tag", env={"npm_config_tag": "next"}),
+        Case("config get userconfig globalconfig", env={"npm_config_globalconfig": None}),
+    ]
+    for url in ["https://EXAMPLE.ORG:443", "invalid", "https://alice:dummy@host/"]:
+        for args in ["config get registry", "get registry", "root --json"]:
+            for ending in ["\n", "\\n"]:
+                cases.append(Case(args, files={"home/.npmrc": "registry=" + url + ending}))
+        cases.append(Case(["config", "get", "registry", "--registry=" + url]))
+    return cases

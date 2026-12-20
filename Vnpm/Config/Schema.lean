@@ -1,3 +1,5 @@
+import Lean.Data.Json.Basic
+
 namespace Vnpm.Config
 
 /-- How a key consumes argv. Domain checks (enumerations, paths, etc.) follow scanning. -/
@@ -84,12 +86,18 @@ def shorthands : List (String × List String) := [
 inductive Value where
   | text (s : String)
   | flag (b : Bool)
+  | number (n : Lean.JsonNumber)
+  | emptyList
+  | infinity
   | null
   deriving Repr, BEq, DecidableEq, Inhabited
 
 def Value.render : Value → String
   | .text s => s
   | .flag b => toString b
+  | .number n => toString n
+  | .emptyList => ""
+  | .infinity => "Infinity"
   | .null => "null"
 
 /-- Bindings are stored newest first, keeping repeated flags for list options. -/

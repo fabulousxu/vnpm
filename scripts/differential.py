@@ -7,7 +7,9 @@ import subprocess
 import tempfile
 
 from check_argv import check_argv
+from config_data import check_defaults
 from check_completion import check_completion
+from check_config import read_cases
 from check_data import check_json, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import discovery_cases
@@ -89,6 +91,7 @@ def main():
         check_cases("prefix / root", path_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
+        check_defaults(npm, env)
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
@@ -98,6 +101,7 @@ def main():
         check_search(npm, env, local_bin, isolated_env)
         check_manual(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
+        check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

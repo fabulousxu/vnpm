@@ -65,6 +65,16 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   let expanded := interpolate ctx.env value
   if kind == some .path || kind == some .nullablePath then
     return .text (Path.resolveHome ctx.cwd ctx.home expanded)
+  if kind == some .number || kind == some .nullableNumber then
+    if expanded.isEmpty then return .number 0
+    if let some n := expanded.toInt? then return .number (.fromInt n)
+    if let .ok (.num n) := Lean.Json.parse expanded then return .number n
+  if key == "umask" then
+    let digits := ((expanded.dropPrefix "0").toString.dropPrefix "o").toString
+    if expanded.startsWith "0" && !digits.isEmpty && digits.toList.all (fun c => '0' ≤ c && c ≤ '7') then
+      let n : Nat := digits.toList.foldl (fun total c => 8 * total + c.toNat - 48) 0
+      return .number (.fromInt n)
+    if let some n := expanded.toNat? then return .number (.fromInt n)
   return .text expanded
 
 def fromEnvironment (ctx : Context) : Bindings := Id.run do
