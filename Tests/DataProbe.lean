@@ -1,3 +1,4 @@
+import Tests.EnvironmentProbe
 import Tests.SemVerProbe
 import Vnpm.Data.Inspect
 import Vnpm.Data.JsonError
@@ -43,6 +44,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["env"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.EnvironmentProbe.run)).compress
+    return
   if args == ["workspaces"] then
     IO.println (Lean.Json.arr (← inputs.mapM workspaceSelection)).compress
     return

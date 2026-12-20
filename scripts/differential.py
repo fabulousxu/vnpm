@@ -14,6 +14,7 @@ from check_pkg import edit_cases, fix_cases, get_cases
 from check_semver import check_coerce, check_increment, check_versions
 from check_version import change_cases, list_cases
 from check_git import check_git
+from check_env import check_env
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
@@ -103,6 +104,7 @@ def main():
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
+        check_env(npm, env, BIN / "dataProbe")
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)

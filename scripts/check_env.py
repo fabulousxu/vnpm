@@ -1,0 +1,101 @@
+"""Differential checks for workspaces/config/lib/set-envs.js."""
+
+import json
+from pathlib import Path
+import shlex
+import shutil
+import tempfile
+
+from check_data import check_values
+
+
+def check_env(npm, env, binary):
+    node = str(Path(shutil.which("node", path=env["PATH"])).resolve())
+    with tempfile.TemporaryDirectory(dir=npm.parent, prefix="env-") as temp:
+        cases = []
+
+        def add(args="", extra=None, rc=""):
+            path = Path(temp) / str(len(cases))
+            path.mkdir()
+            (path / "package.json").write_text("{}")
+            if rc:
+                (path / ".npmrc").write_text(rc)
+            base = {**env, **(extra or {})}
+            cases.append(json.dumps({"root": str(npm), "cwd": str(path), "node": node,
+                                     "env": base, "args": shlex.split(args)}))
+
+        # RFC 90: env already set, env overridden to default, and non-default CLI.
+        for arg in ["", "--no-audit", "--audit", "--no-fund", "--fund", "--force", "--no-force",
+                    "--loglevel=notice", "--loglevel=warn", "--tag=beta", "--tag=latest", "--no-global",
+                    "--user-agent=custom", "--json", "--no-json", "--registry=https://example.test/"]:
+            for setting in [{}, {"npm_config_audit": "false", "npm_config_tag": "next",
+                                  "npm_config_loglevel": "warn", "npm_config_json": "true"},
+                            {"NPM_CONFIG_FUND": "false", "npm_config_force": "true",
+                             "npm_config_tag": "latest", "npm_config_json": "false"}]:
+                add(arg, setting)
+        for arg in ["--scope=mine", "--save-prefix=~", "--node-options=--no-warnings",
+                    "--editor=nano", "--prefix=./local", "--no-git-tag-version", "--include=prod --omit=dev",
+                    "--omit=dev --omit=optional", "--include=dev --omit=dev", "--omit=peer --omit=peer",
+                    "--workspaces --include-workspace-root", "--workspace=a --workspace=b", "--if-present",
+                    "--allow-scripts=none", "--min-release-age=12", "--min-release-age-exclude=foo",
+                    "--legacy-bundling", "--production", "--cache-min=12", "--init-author-name=Me",
+                    "--progress", "--global", "--ignore-scripts", "--script-shell=/bin/sh",
+                    "--before=2020-01-01", "--unknown=value", "--noproxy=a --noproxy=b",
+                    "--save=false", "--color=always", "--fetch-retries=4"]:
+            add(arg)
+        for rc in ["tag=beta\nsave=false\nfund=false\n", "scope=mine\njson=true\n",
+                   "@demo:registry=https://example.test/\n//example.test/:_authToken=fixture\n",
+                   "_secret=not-a-real-secret\nunknown=example\n", "omit[]=dev\nomit[]=optional\n",
+                   "workspaces=true\ninclude-workspace-root=true\n", "editor=code\nnode-options=--no-warnings\n"]:
+            for arg in ["", "--no-json --tag=latest", "--json --fund"]:
+                add(arg, rc=rc)
+
+        for args, extra, rc in [
+            ("", {}, "before=2020-01-01\n"),
+            ("--before=2020-01-01", {"npm_config_before": "2021-01-01"}, ""),
+            ("--no-before", {"npm_config_before": "2021-01-01"}, ""),
+            ("--omit=optional", {"npm_config_omit": "peer\n\ndev"}, ""),
+            ("", {"npm_config_omit": "peer\n\ndev"}, ""),
+            ("--prefix=./fake", {"NPM_CONFIG_PREFIX": "./nonexistent"}, ""),
+            ("--userconfig=./alt", {}, "registry=https://example.test/\n"),
+            ("--include=dev", {"NODE_ENV": "production"}, ""),
+            ("--omit=dev", {"NODE_ENV": "production"}, ""),
+            ("--editor=vi", {"VISUAL": "code"}, ""), ("", {"SHELL": "/bin/bash"}, ""),
+            ("--node-gyp=custom", {}, ""), ("--ignore-scripts", {"EDITOR": "code"}, ""),
+            ("--registry=https://example.invalid/", {}, "cache=./cache\n"),
+            ("--no-workspaces", {"npm_config_workspace": "foo"}, ""),
+            ("--no-optional", {}, "production=true\n"), ("--no-color", {}, ""),
+        ]:
+            add(args, extra, rc)
+
+        check_values(npm, env, binary, "env", cases, """
+          const Config = require('@npmcli/config')
+          // Several defaults read process.env when the definitions module loads.
+          const dynamic = ['EDITOR','VISUAL','NODE_ENV','SHELL']
+          const entry = require.resolve('@npmcli/config/lib/definitions')
+          const source = require.resolve('@npmcli/config/lib/definitions/definitions.js')
+          let definitions, last
+          ;(async () => {
+            const out = []
+            for (const row of inputs) {
+              const {root,cwd,env,args} = JSON.parse(row)
+              const signature = JSON.stringify(dynamic.map(k => env[k]))
+              if (last !== signature) {
+                for (const key of dynamic) {
+                  if (env[key] === undefined) delete process.env[key]
+                  else process.env[key] = env[key]
+                }
+                delete require.cache[entry]
+                delete require.cache[source]
+                definitions = require(entry)
+                last = signature
+              }
+              process.chdir(cwd)
+              const config = new Config({...definitions, npmPath: root,
+                argv: [process.execPath, root + '/bin/npm-cli.js', ...args], cwd, env})
+              await config.load()
+              out.push(env)
+            }
+            console.log(JSON.stringify(out))
+          })().catch(e => {console.error(e); process.exitCode = 1})
+        """)

@@ -17,6 +17,7 @@ const rows = Object.entries(defaults).map(([key, value]) => {
 })
 const deprecated = Object.entries(definitions).filter(([, v]) => v.deprecated)
   .map(([k, v]) => [k, v.deprecated])
+const noEnv = Object.entries(definitions).filter(([, v]) => v.envExport === false).map(([k]) => k)
 const exclusives = Object.entries(definitions).filter(([, v]) => v.exclusive)
   .map(([k, v]) => [k, v.exclusive])
 const choices = Object.entries(definitions).filter(([k, v]) =>
@@ -24,7 +25,7 @@ const choices = Object.entries(definitions).filter(([k, v]) =>
     v.type.every(x => x === Array || x === null || ['string', 'number'].includes(typeof x)))
   .map(([k,v]) => [k, [...new Set(v.type.filter(x => x !== Array).map(String))]])
 const order = [...Object.keys(defaults), 'npm-version'].sort((a,b) => a.localeCompare(b,'en'))
-console.log(JSON.stringify({rows, deprecated, exclusives, choices, nerfDarts, order}))
+console.log(JSON.stringify({rows, deprecated, exclusives, choices, nerfDarts, order, noEnv}))
 """
 
 
@@ -66,6 +67,7 @@ def generate(npm, env):
         "def exclusive : List (String × List String) := " + table(data["exclusives"]) + "\n\n"
         "def domains : List (String × List String) := " + table(data["choices"]) + "\n\n"
         "def registryKeys : List String := " + literal(data["nerfDarts"]) + "\n\n"
+        "def noEnvExport : List String := " + literal(data["noEnv"]) + "\n\n"
         "def displayOrder : List String := " + literal(data["order"]) + "\n\n"
         "end Vnpm.Config\n"
     )

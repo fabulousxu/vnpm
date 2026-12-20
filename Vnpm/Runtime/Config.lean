@@ -46,6 +46,8 @@ structure Loaded where
   config : Layers
   paths : Paths
   warnings : List String := []
+  /-- setEnvs precedes flattening and scope normalization in the reference. -/
+  exportConfig : Layers := {}
 
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)
@@ -85,9 +87,10 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   if let some error := conflict? cfg .global system then return .error error
   cfg := loadLayer cfg .global (← readConfig ctx system)
   if let .error message := Validation.checkSources cfg then return .error message
-  cfg := Dependencies.flatten (normalizeScope (resolvePaths cfg))
+  let exportConfig := resolvePaths cfg
+  cfg := Dependencies.flatten (normalizeScope exportConfig)
   for src in [Source.builtin, .cli, .env, .project, .user, .global] do
     warnings := warnings ++ deprecationWarnings (cfg.atSource src)
-  return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings }
+  return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings, exportConfig }
 
 end Vnpm.Runtime
