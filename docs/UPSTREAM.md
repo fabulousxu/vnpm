@@ -107,6 +107,8 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 
 `python3 scripts/test_ports.py '' "$(command -v python3)" scripts/upstream.py workspace libnpmexec` 在同样隔离的目录禁止对外 TCP 连接，9 个文件通过，四项覆盖率均为 100%。保留原版仅限 Windows 的一项 PowerShell 跳过。vnpm 的终端、缓存锁和跨实现协作测试在 [默认差分](../scripts/differential.py) 中另计。
 
+`python3 scripts/test_ports.py '' "$(command -v python3)" scripts/upstream.py workspace libnpmpublish` 在独立导出目录运行原版发布和撤回基线，禁止外部 TCP。2 个 TAP 文件通过，四项覆盖率均为 100%。原版对签名服务和注册表所用的模拟仍按原测执行。vnpm 发布元数据对照使用 [check_publish.py](../scripts/check_publish.py)，不把上游 TAP 记作 vnpm 通过。
+
 ### 目标图预取的观测顺序
 
 [check_solve.py](../scripts/check_solve.py) 对两个客户端使用相同的本地注册表，每条连接只处理一次请求。服务器按 accept 顺序分派，避免两个 Python 处理线程在追加原始请求时交换次序。客户端并发配置、全部输入、请求内容和顺序断言均保留。其他套件默认继续使用多线程服务器。

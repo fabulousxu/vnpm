@@ -15,11 +15,12 @@ def json_equal(a, b):
     return a == b
 
 
-def check_values(npm, env, binary, mode, inputs, oracle):
+def check_values(npm, env, binary, mode, inputs, oracle, *, deny_tcp=False):
+    from test_ports import guard
     source = json.dumps(inputs, ensure_ascii=False).encode()
     js = "const inputs = JSON.parse(require('fs').readFileSync(0,'utf8'))\n" + oracle
     expected, actual = [json.loads(subprocess.check_output(
-        command, input=source, cwd=npm, env=env, timeout=40
+        guard([],command) if deny_tcp else command, input=source, cwd=npm, env=env, timeout=40
     )) for command in (["node", "--no-global-search-paths", "-e", js], [binary, mode])]
     for case, want, got in zip(inputs, expected, actual, strict=True):
         if not json_equal(want, got):

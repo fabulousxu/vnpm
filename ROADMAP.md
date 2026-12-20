@@ -210,7 +210,8 @@
 - [x] P9 dist-tag、工作区列表及标签更新。
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
-- [ ] P9 publish、unpublish 与 stage。
+- [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
+- [ ] P9 发布时的本地清单准备、版本策略、脚本、来源证明、unpublish 与 stage。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
 - [x] P3 本地 Git 检查、提交、标签和 `from-git`。
@@ -1035,3 +1036,9 @@
 - [交换逻辑](Vnpm/Registry/Oidc.lean)和[传输](Vnpm/Runtime/Oidc.lean)识别 GitHub Actions、GitLab、CircleCI。优先使用环境指定的 ID 令牌，GitHub 也可通过独立请求取得。交换结果只替换当前包使用的客户端 CLI 授权项。每次从原始配置开始，失败保留回退凭据。身份请求不附加 npm 授权头或证书，两个响应都不缓存，不跟随重定向。依赖受信任的 CI 环境、代理与证书配置。
 - [11 条定理](Vnpm/Proofs/Oidc.lean)涵盖来源、CI=false、令牌优先级、授权头唯一性、有效响应、回退、非 CLI 层和其他配置键保留，以及预演或离线无请求。[372 个回环场景](scripts/check_oidc.py)使用虚构身份检查 dist-tag 每步请求，包括工作区混合成功与失败。
 - 另验证 12 项差异。上游在离线或预演时也可能 POST，注册表子目录会被绝对交换路径丢弃，同源跳转可携带身份材料。vnpm 只在非预演且非离线时向受信任配置（排除项目配置和发布清单）也选中的同一注册表根目录交换。仅支持 HTTPS 或数字回环 HTTP，拒绝交换端点和身份端点跳转。CI 声明触发的来源证明属于发布步骤。
+
+### P9 注册表发布元数据
+
+- [发布构造](Vnpm/Registry/Publish.lean)处理私有包和根项目扩展拒绝、名称与版本、访问级别、标签、摘要、二进制附件及镜像 URL，去除版本元数据上的 patchedDependencies。注册表附件保留作用域斜杠，只作 JSON 键，目录归档的本地路径策略不变。
+- [12 条定理](Vnpm/Proofs/Publish.lean)检查拒绝路径、合法版本与名称、受限访问、发布对象不含项目策略和补丁映射、摘要与实际附件数据传递、PUT/POST 目标和预演无请求。摘要算法结果仍依赖 P5 的测量接口。
+- [276 组数据对照](scripts/check_publish.py)用独立 JS 进程截取 libnpmpublish 调用 npm-registry-fetch 时的原始参数。两个进程均禁止对外 TCP，逐字比较方法、端点、JSON 字节或错误。真实命令下的归档、请求和生命周期另测。
