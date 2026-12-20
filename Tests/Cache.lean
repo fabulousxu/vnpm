@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Cache
+import Vnpm.Cache.Search
 
 namespace Tests.Cache
 
@@ -19,5 +20,18 @@ def run : IO Unit := do
       content ⟨.sha512, "YQ==", ""⟩ == none && content ⟨.sha256, "../", ""⟩ == none do
     throw (IO.userError "corrupted index or path accepted")
   IO.println "Cache log replay, deletion, restoration and address checks passed."
+  -- test/lib/commands/cache.js: "cache ls nonpublic registry" and ambiguous npx keys.
+  let keys := ["ab", "abc", "abd", "f"]
+  unless Search.expandKey keys "ab" == some "ab" && Search.expandKey keys "a" == none &&
+      Search.expandKey keys "../" == none && Search.expandKey keys "abx" == none do
+    throw (IO.userError "npx key resolution")
+  let q : Search.Filter := ⟨"a", "a", SemVer.Range.parse "^1"⟩
+  let pkg := requestKey "https://registry.npmjs.org/a"
+  let v1 := pkg ++ "/-/a-1.0.0.tgz"
+  let v2 := pkg ++ "/-/a-2.0.0.tgz"
+  let custom := requestKey "https://mirror.invalid/dist/1"
+  unless Search.matching q [pkg, v1, v2, custom] [custom, "absent"] == [pkg, v1, custom] do
+    throw (IO.userError "cache key selection")
+  IO.println "Cache listing, archive filtering and npx abbreviations passed."
 
 end Tests.Cache
