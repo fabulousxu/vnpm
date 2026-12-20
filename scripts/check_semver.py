@@ -69,3 +69,22 @@ def check_increment(npm, env, binary):
         return [false,true].map(loose => [0,1,false].map(base => s.inc(v, cmd, {loose}, id, base)))
       })))
     """)
+
+
+def check_coerce(npm, env, binary):
+    cases = ["this is not a version", "this is a version tho: Release-1.2.3 candidate",
+             "this is a prerelease version tho: Release-1.2.3-pre.1 candidate",
+             "", "-1.0", "a123456789012345678.1.0", "1." + "2" * 17 + ".3", "🙂9.1"]
+    cases += [a + b + c for a, b, c in product(
+        ["", "v", "v9 x", "tag@", "a" + "3" * 19 + "-"],
+        ["1", "01", "01.00.13", "1.2", "1.2.3", "1.2.3.4", "9007199254740992", "1.x"],
+        ["", "+build", "-rc+build.1", "-beta.1", "-01", "-a.01", "-bad..x", "--x!", "-1b",
+         "-rc.1+foo.02", "-a.b.2+xxx yz", "+..2", " - test", "+1+2", "-.foo", "-alpha-3."])]
+    check_values(npm, env, binary, "semverCoerce", cases, """
+      const s = require('semver')
+      console.log(JSON.stringify(inputs.map(text => [false,true].map(loose =>
+        [false,true].map(includePrerelease => {
+          const v = s.coerce(text,{loose,includePrerelease})
+          return v && v.version + (v.build.length ? '+' + v.build.join('.') : '')
+        })))))
+    """)

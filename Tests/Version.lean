@@ -36,4 +36,17 @@ def run : IO Unit := do
     throw (IO.userError "lock metadata")
   IO.println "Version change and lock update tests passed."
 
+  -- libnpmversion/test/{retrieve-tag,commit,tag,enforce-clean}.js
+  unless SemVer.tagVersion "Release-1.2.3-pre.1 candidate" == some "1.2.3-pre.1" &&
+      SemVer.tagVersion "not a version" == none do
+    throw (IO.userError "Git tag coercion")
+  let git : Package.GitPlan.Options := ⟨true, false, false, true, true, true, "a %s b %s", "rel-"⟩
+  unless Package.GitPlan.arguments git "/p" "1.2.3" .commit ==
+        ["commit", "-n", "--allow-empty", "-S", "-m", "a 1.2.3 b 1.2.3"] &&
+      Package.GitPlan.arguments git "/p" "1.2.3" .tag ==
+        ["tag", "-sfm", "a 1.2.3 b 1.2.3", "rel-1.2.3"] &&
+      (Package.GitPlan.check git .dirty).toOption.isNone do
+    throw (IO.userError "Git command options or dirty tree")
+  IO.println "Git tag and commit plan tests passed."
+
 end Tests.Version

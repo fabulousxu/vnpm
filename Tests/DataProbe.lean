@@ -52,6 +52,7 @@ def main (args : List String) : IO Unit := do
     | ["semver"] => pure Tests.SemVerProbe.parseVersions
     | ["semverOrder"] => pure Tests.SemVerProbe.compareVersions
     | ["semverInc"] => pure Tests.SemVerProbe.increments
+    | ["semverCoerce"] => pure Tests.SemVerProbe.coercions
     | ["inspect"] => pure fun input => Id.run do
       let .ok v := Vnpm.Json.parse input | return .null
       return Lean.toJson [Vnpm.Inspect.value (some v), Vnpm.Inspect.value (some v) true,

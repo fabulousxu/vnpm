@@ -1,3 +1,4 @@
+import Vnpm.SemVer.Coerce
 import Lean.Data.Json
 import Vnpm.SemVer.Order
 import Vnpm.SemVer.Increment
@@ -21,5 +22,9 @@ def increments (s : String) : Lean.Json := Id.run do
   let [input, command, id] := s.splitOn "\n" | return .null
   return Lean.toJson ([false, true].map fun loose =>
     [PreBase.zero, .one, .omitted].map fun base => inc input command loose id base)
+
+def coercions (s : String) : Lean.Json :=
+  Lean.toJson ([false, true].map fun loose => [false, true].map fun includePre =>
+    (coerce s loose includePre).map Version.full)
 
 end Tests.SemVerProbe

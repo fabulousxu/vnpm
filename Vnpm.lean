@@ -26,3 +26,4 @@ import Vnpm.Proofs.Fix
 import Vnpm.Proofs.Version
 import Vnpm.Proofs.Increment
 import Vnpm.Proofs.Bump
+import Vnpm.Proofs.GitPlan

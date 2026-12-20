@@ -11,8 +11,9 @@ from config_data import check_defaults
 from check_completion import check_completion
 from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
-from check_semver import check_increment, check_versions
+from check_semver import check_coerce, check_increment, check_versions
 from check_version import change_cases, list_cases
+from check_git import check_git
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
@@ -76,6 +77,7 @@ def main():
         check_query(npm, env, BIN / "dataProbe")
         check_versions(npm, env, BIN / "dataProbe")
         check_increment(npm, env, BIN / "dataProbe")
+        check_coerce(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
@@ -120,6 +122,7 @@ def main():
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
+        check_git(npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import Vnpm.Runtime.Git
 import Vnpm.Package.Bump
 import Vnpm.Runtime.Write
 import Vnpm.Runtime.PackageFile
@@ -72,26 +73,36 @@ private def hasScripts (pkg : Json) : Bool :=
   ["preversion", "version", "postversion"].any fun event =>
     Update.truthy ((pkg.get "scripts").get event)
 
-private def changeOne (cfg : Layers) (requested : String) (item : Target) : IO Result := do
+private def changeOne (cfg : Layers) (git : Option String) (requested : String) (item : Target) : IO Result := do
   let file ← match ← readDocument cfg item.path false with
     | .error err => return err
     | .ok file => pure file
   let current ← match Bump.currentVersion file.content with
     | .error err => return commandError cfg "" err
     | .ok current => pure current
-  if requested == "from-git" then return .failure "vnpm: from-git is not implemented"
-  let change ← match Bump.choose current requested (cfg.string "preid") (cfg.flag "allow-same-version") with
+  let tag ← if requested == "from-git" then do
+      match ← Git.retrieve cfg item.path git with
+      | .error err => return err
+      | .ok version => pure (some version)
+    else pure none
+  let change ← match Bump.choose current requested (cfg.string "preid") (cfg.flag "allow-same-version") tag with
     | .error err => return commandError cfg "" err
     | .ok change => pure change
   if !cfg.flag "ignore-scripts" && hasScripts file.content then
     return .failure "vnpm: version lifecycle scripts are not implemented"
-  if cfg.flag "git-tag-version" && (← (System.FilePath.mk item.path / ".git").pathExists) then
-    return .failure "vnpm: Git tagging is not implemented"
+  let permission ← match ← Git.prepare cfg item.path git tag.isSome with
+    | .error err => return err
+    | .ok permission => pure permission
+  let messages := if permission.warning.isEmpty then ""
+    else logLines cfg "warn" ("version " ++ permission.warning)
+  let withWarnings := fun (r : Result) => { r with stderr := messages ++ r.stderr }
   let contents := Bump.render file (Bump.manifest file.content change.next)
   if let .error err ← (updateFile file.path file.raw contents).toBaseIO then
-    return commandError cfg "" err.toString
-  let _ ← updateLock item.path change.next
-  return .output (cfg.string "tag-version-prefix" ++ change.next)
+    return withWarnings (commandError cfg "" err.toString)
+  let lockUpdated ← updateLock item.path change.next
+  if let .error err ← Git.finish cfg item.path git permission change.next lockUpdated then
+    return withWarnings err
+  return withWarnings (.output (cfg.string "tag-version-prefix" ++ change.next))
 
 def change (loaded : Loaded) (requested : String) : IO Result := do
   let cfg := loaded.config
@@ -103,13 +114,16 @@ def change (loaded : Loaded) (requested : String) : IO Result := do
           return .failure "vnpm: workspace reification after version changes is not implemented"
         pure items
     else pure [{ path := loaded.paths.base cfg.isGlobal : Target }]
+  let git ← Git.find loaded.ctx
+  let mut messages := ""
   let mut output := ""
   for item in items do
     if let some name := item.workspace then output := output ++ name ++ "\n"
-    let result ← changeOne cfg requested item
+    let result ← changeOne cfg git requested item
+    messages := messages ++ result.stderr
     output := output ++ result.stdout
-    if result.exitCode != 0 then return { result with stdout := output }
-  return { stdout := output }
+    if result.exitCode != 0 then return { result with stdout := output, stderr := messages }
+  return { stdout := output, stderr := messages }
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   match args with
