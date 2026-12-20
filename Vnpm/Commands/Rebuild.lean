@@ -13,7 +13,9 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
     | .error e => return e
     | .ok p => pure p
   Script.diagnostic (Review.warnings cfg policy)
-  let project ← match ← projectTree loaded doc.path (allowVirtual := false) with
+  -- edit invokes a nested rebuild. Keep edit as the public command in
+  -- child environments and use the same installed inventory as rebuild.
+  let project ← match ← projectTree loaded "rebuild" (allowVirtual := false) with
     | .error e => return e
     | .ok p => pure p
   let tree := project.tree

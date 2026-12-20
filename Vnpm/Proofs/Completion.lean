@@ -19,4 +19,10 @@ theorem command_source {fragment result : String} (h : result ∈ commands fragm
     exact .inr (CLI.resolve_mem hr)
   · exact .inl (List.mem_filter.mp h).1
 
+theorem installed_source (name : String) (locals globals : List String) (global : Bool) :
+    name ∈ installed global locals globals ↔
+    (if global then name ∈ globals else
+      name ∈ locals ∨ ∃ n ∈ globals, n ++ " -g" = name) := by
+  cases global <;> simp [installed]
+
 end Vnpm.Completion

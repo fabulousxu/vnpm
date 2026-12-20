@@ -195,7 +195,7 @@
 - [x] P7/P8 隐式工作区更新和 patch 的严格审核、元数据恢复。
 - [x] P5/P7/P8 安装与 diff 所用的目录归档、prepare 环境和来源授权。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
-- [ ] P8 explore 与 edit。
+- [x] P8 explore、edit、交互退出与浅层安装包补全。
 - [ ] P8 exec、npx 与外部初始化器。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -926,3 +926,10 @@
 - [运行器](Vnpm/Runtime/Prepare.lean)只调一次 prepare，找不到 shell 时按 pacote 重试。前后台分别使用终端与捕获通道。来源、完整性、脚本工作目录和父命令均传入子进程。完成后重读清单与忽略规则，再剥离补丁声明、选取文件并生成归档。普通安装不为失败的 prepare 提前创建缓存。即使预览或只写锁，读取捆绑依赖也可能触发已授权的 prepare，linked 同样检查并在项目锁保留逻辑子包。
 - [diff](Vnpm/Runtime/Diff.lean)对 node_modules 直接读取，两个不同源目录的后台脚本可以并发，前台共用终端按序执行。先准备再打包，前台 SIGPIPE 时允许已准备的另一目录完成缓存。原版同时拉取两份归档，耗时不同的失败命令与并发写入顺序仍可能有差异。
 - [6 条定理](Vnpm/Proofs/Prepare.lean)证明实际命令选择、禁用与拒绝、自动执行必须获批、直接目录的默认值和注册表名称隔离。[差分](scripts/check_prepare.py)匹配 409 个 CLI 场景，含 ci、脚本改写清单、信号、捆绑归档、缓存和双向等待。另有 61 个授权差异。原版在本地目录打包时即使依赖未获批或已明确拒绝，也可能运行 prepare。vnpm 阻止执行，测试限定差异为源包外的一份标记文件，仍比较完整归档、缓存、输出和退出结果。
+
+### P8 explore 和 edit
+
+- [路径和命令选择](Vnpm/Lifecycle/Browse.lean)按模块目录限定词法范围。explore 将多余的父路径限制在模块目录内，解析到模块目录本身则报用法错误。交互时显示路径并保留退出码，显式参数拼接成 shell 命令，空命令回退到配置的 shell。自动脚本开关不影响这个显式入口。
+- [edit](Vnpm/Commands/Browse.lean)合并作用域包名并插入嵌套 node_modules。直接给编辑器传 argv 和命令环境，编辑完成后重读清单、审核策略并对目标目录执行 rebuild。非零退出与启动失败不会重建。按原版行为，编辑器因信号退出时仍会重建。目录下的符号链接可指向外部安装，运行编辑器前须信任项目和配置。
+- [命令补全](Vnpm/Runtime/Completion.lean)对 explore、edit 和 uninstall 逐级读取作用域包名，区分全局与本地候选。目录不可读时与原版一样不返回这组候选。[路径与执行证明](Vnpm/Proofs/Browse.lean)和[候选来源证明](Vnpm/Proofs/Completion.lean)新增 9 条定理。
+- [差分](scripts/check_browse.py)对照 647 个离线 CLI 用例，其中 120 个覆盖补全。另验证 6 个安全差异。原版允许给编辑器传空名称、模块根或含父目录的路径，vnpm 拒绝这些输入，也拒绝绝对路径。脚本测试只使用自编写的临时编辑器、命令和包。

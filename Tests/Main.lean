@@ -85,6 +85,7 @@ import Tests.LinkedBuild
 import Tests.LinkScripts
 import Tests.Implicit
 import Tests.Prepare
+import Tests.Browse
 import Tests.SemVer
 import Tests.Range
 import Tests.Spec
@@ -173,6 +174,7 @@ def main : IO Unit := do
   Tests.LinkScripts.run
   Tests.Implicit.run
   Tests.Prepare.run
+  Tests.Browse.run
   Tests.Lockfile.run
   Tests.Graph.run
   Tests.Listing.run

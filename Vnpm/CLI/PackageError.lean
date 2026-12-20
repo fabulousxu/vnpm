@@ -12,13 +12,17 @@ private def report (cfg : Layers) (code summary detail : String) (messages : Lis
     stdout := if cfg.flag "json" then jsonError code summary detail else ""
     stderr := String.join lines ++ exitLog cfg }
 
-def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
-  let lead := if wrapped then "Could not read package.json: Error: " else ""
-  let msg := lead ++ "ENOENT: no such file or directory, open '" ++
-      path ++ "'"
+private def missingAt (cfg : Layers) (path syscall lead : String) : Result :=
+  let msg := lead ++ "ENOENT: no such file or directory, " ++ syscall ++ " '" ++ path ++ "'"
   let detail := "This is related to npm not being able to find a file."
-  report cfg "ENOENT" msg detail [("syscall","open"), ("path",path), ("errno","-2"),
+  report cfg "ENOENT" msg detail [("syscall",syscall), ("path",path), ("errno","-2"),
     ("enoent",msg), ("enoent",detail), ("enoent","")] 254
+
+def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
+  missingAt cfg path "open" (if wrapped then "Could not read package.json: Error: " else "")
+
+def statMissing (cfg : Layers) (path : String) : Result :=
+  missingAt cfg path "lstat" ""
 
 def directory (cfg : Layers) (wrapped := true) : Result :=
   let lead := if wrapped then "Could not read package.json: Error: " else ""

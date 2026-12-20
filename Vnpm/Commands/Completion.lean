@@ -140,6 +140,7 @@ inductive Source where
   | ready (values : List String)
   | error (message : String)
   | scripts
+  | installed
   | pages
   | shells
   deriving Repr, BEq
@@ -161,10 +162,22 @@ def plan (cursor : Cursor) : Source := Id.run do
   if name == "completion" && cursor.index <= 2 && cursor.fragment.isEmpty then return .shells
   if name == "help" && args.isEmpty then return .pages
   if name == "run" && args.isEmpty then return .scripts
+  if ["explore","edit","uninstall"].contains name && cursor.positional.length <= 3 then
+    return .installed
   if ["config", "get", "set"].contains name then
     let values := if raw == "config" then args else raw :: args
     return .ready (config (values.headD "") values.tail cursor.fragment)
   return .ready (subcommands name args)
+
+def globalSelection (cursor : Cursor) (cfg : Config.Layers) : Bool :=
+  let parsed := (cursor.prior.foldlM Argv.step {}).toOption
+  let opts := (parsed.map (·.finish.options)).getD []
+  let flag := (opts.lookup "global").getD (.flag (cfg.flag "global"))
+  let location := (opts.lookup "location").getD (.text (cfg.string "location"))
+  flag == .flag true || location == .text "global"
+
+def installed (global : Bool) (localNames globalNames : List String) :=
+  if global then globalNames else localNames ++ globalNames.map (· ++ " -g")
 
 def scriptNames (pkg : Json) (fish : Bool) : List String :=
   (Package.scripts pkg).map fun (name, body) =>

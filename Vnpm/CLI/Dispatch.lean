@@ -7,6 +7,7 @@ import Vnpm.Commands.InstallTest
 import Vnpm.Commands.Link
 import Vnpm.Commands.Patch
 import Vnpm.Commands.Rebuild
+import Vnpm.Commands.Browse
 import Vnpm.Commands.Diff
 import Vnpm.Commands.Outdated
 import Vnpm.Commands.Search
@@ -55,6 +56,8 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String)
   | "run" | "start" | "stop" | "test" | "restart" => RunCommand.run loaded doc args
   | "install-scripts" | "approve-scripts" | "deny-scripts" => InstallScripts.run loaded doc args
   | "rebuild" => RebuildCommand.run loaded doc args
+  | "explore" => BrowseCommand.explore loaded doc args
+  | "edit" => BrowseCommand.edit loaded doc args
   | "link" => LinkCommand.run loaded doc args
   | "patch" => PatchCommand.run loaded doc args
   | "get" | "set" | "config" => ConfigCommand.run loaded doc args

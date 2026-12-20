@@ -48,10 +48,11 @@ def signalFailure (cfg : Layers) (dir shell script sig : String) (lines : List S
 def missing (cfg : Layers) (dir shell : String) : Result :=
   let summary := "spawn " ++ shell ++ " ENOENT"
   let detail := "This is related to npm not being able to find a file."
-  let messages := ["code ENOENT", "syscall spawn " ++ shell, "path " ++ dir, "errno -2",
-    "enoent " ++ summary, "enoent " ++ detail, "enoent"]
+  let messages := [("code","ENOENT"), ("syscall","spawn " ++ shell), ("path",dir), ("errno","-2"),
+    ("enoent",summary), ("enoent",detail), ("enoent","")]
+  let diagnostic := messages.map fun (key,text) => line cfg "error" key text (key == "errno")
   { exitCode := 254, errorCode := "ENOENT"
     stdout := if cfg.flag "json" then jsonError "ENOENT" summary detail else ""
-    stderr := String.join (messages.map (logLines cfg "error")) ++ exitLog cfg }
+    stderr := String.join diagnostic ++ exitLog cfg }
 
 end Vnpm.CLI.ScriptLog
