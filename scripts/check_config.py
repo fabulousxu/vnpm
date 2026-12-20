@@ -60,3 +60,47 @@ def read_cases(npm, env):
                 cases.append(Case(args, files={"home/.npmrc": "registry=" + url + ending}))
         cases.append(Case(["config", "get", "registry", "--registry=" + url]))
     return cases
+
+
+def write_cases():
+    # config.js "config set key1 value1 key2=value2 key3", scoped, nerf-darted
+    # and deprecated options. Compare actual raw bytes and permissions on disk.
+    files = {"home/.npmrc": "access=public\nall=true\naudit=true\n",
+             "prefix/npmrc": "access=private\nall=true\n",
+             "project/.npmrc": "access=restricted\nall=false\n"}
+    cases = [Case(args, files=files) for args in [
+        "set", "set access=private", "config set access restricted", "config set access=restricted",
+        "config set access restricted all=false audit", "config set access", "config set access=",
+        "config set access=bad", "config set tag=x tag=y", "config set scope=foo",
+        "config set tag=x -g", "set tag=x --global", "config set access=public --location=global",
+        "config set access=private --location=project", "set tag=x --location=user -g",
+        "config set tag=x --location=project -g", "config set @npm:registry=https://test.example",
+        "config set //npm.example/:_authToken=dummy", "config set registry=https://EXAMPLE.ORG",
+        "config set access=public nonexistent=something", "config set unknown=bad --json",
+        "config set production=true", "config set only=dev", "config set tag=new production=true",
+        "config set access=bad tag=t", "config set access=bad registry=bad",
+        "config delete access", "config rm access all", "config del access all audit",
+        "config delete missing", "config delete access --location=project",
+        "config delete access --global", "config delete access --location=global",
+        "config delete access --location=user", "config set tag=t --userconfig=./new/file",
+    ]]
+    for key in ["location", "loglevel", "install-strategy", "auth-type", "fetch-retries",
+                "lockfile-version", "allow-git", "omit", "include", "audit-level", "registry",
+                "proxy", "sbom-format", "umask"]:
+        cases.append(Case(["config", "set", key + "=bad"]))
+    for value in ["a=b=c", "abc#123", ";start", "[abc]", "é 中文", "'abc'", "a\nb", "${HOME}"]:
+        cases.append(Case(["config", "set", " tag ", "  " + value + "  "]))
+    for raw in ["#comment\r\nuser-agent=${HOME}\r\n; deep\r\nregistry=https://test/\r\n",
+                "noproxy[]=a\nnoproxy[]=b\n", "tag=old\n[dev]\nx=3\n[prod]\ny=false\n",
+                "audit\ncolor=true\naccess=null\n", "tag=x\ntag=y\n"]:
+        cases.append(Case("config set tag=fresh", files={"home/.npmrc": raw}))
+    cases.extend([
+        Case("config set save-dev=true save-prod=true"),
+        Case("config delete missing"),
+        Case("config delete missing", files={"home/.npmrc": "; comments\n"}),
+        Case("config set tag=next", files={"home/target": "all=true\n"},
+             links={"home/.npmrc": "target"}),
+        Case("config delete all", files={"home/target": "all=true\n"},
+             links={"home/.npmrc": "target"}),
+    ])
+    return cases

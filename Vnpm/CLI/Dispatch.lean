@@ -26,7 +26,7 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
 private def runCommand (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   match doc.path with
-  | "get" | "config" => ConfigCommand.run loaded doc args
+  | "get" | "set" | "config" => ConfigCommand.run loaded doc args
   | "completion" => complete loaded args
   | "root" => return .output (loaded.paths.modules cfg.isGlobal)
   | "prefix" => return .output (loaded.paths.base cfg.isGlobal)

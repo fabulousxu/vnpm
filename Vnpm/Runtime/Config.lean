@@ -3,6 +3,7 @@ import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
 import Vnpm.Config.Defaults
 import Vnpm.Config.Url
+import Vnpm.Config.Validation
 import Vnpm.CLI.Argv
 import Vnpm.CLI.Result
 
@@ -12,12 +13,10 @@ open Vnpm.Config
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO Layer := do
-  let bindings ← if ← isFile path then do
-      match ← (IO.FS.readFile path).toBaseIO with
-      | .ok contents => pure (parseFile ctx contents)
-      | .error _ => pure []
-    else pure []
-  return { bindings, path := some path }
+  if ← isFile path then
+    if let .ok contents ← (IO.FS.readFile path).toBaseIO then
+      return { bindings := parseFile ctx contents, path := some path, raw := some contents }
+  return { path := some path }
 
 private def findNode (env : Environment) (cwd : String) : IO String := do
   for dir in ((env.lookup "PATH").getD "").splitOn ":" do
@@ -69,7 +68,7 @@ private def cliLayer (ctx : Context) (entries : Bindings) : Layer × List String
         s!"invalid config Must be {description}" :: warnings
     else
       keep := (key, field ctx key (checked.getD value)) :: keep
-  return (⟨keep.reverse, none⟩, warnings)
+  return ({ bindings := keep.reverse }, warnings)
 
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)
@@ -108,6 +107,8 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   if let some error := conflict? cfg .global system then return .error error
   cfg := loadLayer cfg .global (← readConfig ctx system)
   cfg := normalizeScope (resolvePaths cfg)
+  for src in [Source.builtin, .cli, .env, .project, .user, .global] do
+    warnings := warnings ++ deprecationWarnings (cfg.atSource src)
   return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings }
 
 end Vnpm.Runtime

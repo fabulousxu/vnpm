@@ -21,6 +21,7 @@ def priority : List Source := [.cli, .env, .project, .user, .global, .builtin, .
 structure Layer where
   bindings : Bindings := []
   path : Option String := none
+  raw : Option String := none
 
 structure Layers where
   atSource : Source → Layer := fun _ => {}

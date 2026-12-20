@@ -9,7 +9,7 @@ import tempfile
 from check_argv import check_argv
 from config_data import check_defaults
 from check_completion import check_completion
-from check_config import read_cases
+from check_config import read_cases, write_cases
 from check_data import check_json, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import discovery_cases
@@ -102,6 +102,7 @@ def main():
         check_manual(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
         check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)
+        check_cases("Config writes", write_cases(), npm, local_bin, isolated_env)
 
 
 if __name__ == "__main__":

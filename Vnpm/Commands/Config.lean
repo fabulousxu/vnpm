@@ -2,6 +2,8 @@ import Vnpm.CLI.Diagnostics
 import Vnpm.Config.Display
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Manifest
+import Vnpm.Runtime.ConfigFile
+import Vnpm.Config.Validation
 
 namespace Vnpm.ConfigCommand
 
@@ -85,16 +87,43 @@ def list (loaded : Loaded) (allowJson : Bool) : IO Result := do
     pure ((← readPackage loaded.paths.localPrefix).toOption.getD .null)
   return .output (listText loaded version pkg)
 
+private def editWarnings (loaded : Loaded) (layer : Layer) (operation : Edit.Operation) : String := Id.run do
+  let .set changes := operation | return ""
+  let mut warnings := ""
+  for (key, value) in changes do
+    if (Edit.keyError? key).isSome then break
+    if value.isEmpty then continue
+    if let some reason := invalidReason? loaded.ctx key (.text value) then
+      let lines := invalidLines key (.text value) (layer.path.getD "") reason
+      warnings := warnings ++ String.join ((lines ++ ["config omitting invalid config values"]).map
+        (logLines loaded.config "warn"))
+  return warnings
+
+def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
+  let cfg := loaded.config
+  let location := Edit.location cfg
+  let layer := cfg.atSource location.source
+  let messages := editWarnings loaded layer operation
+  let result ← match Edit.edit (Ini.decode (layer.raw.getD "")) operation with
+    | .error reason => pure (commandError cfg "" reason)
+    | .ok updated =>
+      match ← (saveConfig layer location (Ini.encode updated)).toBaseIO with
+      | .error err => pure (commandError cfg "" err.toString)
+      | .ok () => pure ({} : Result)
+  return { result with stderr := messages ++ result.stderr }
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
-  let actions := if doc.name == "get" then "get" :: args else args
+  let actions := if ["get", "set"].contains doc.name then doc.name :: args else args
   match actions with
   | ["get"] => list loaded false
   | "get" :: keys => return get cfg keys
   | "ls" :: _ | "list" :: _ => list loaded true
   | ["set"] | ["delete"] | ["del"] | ["rm"] => return usageError cfg doc
+  | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))
+  | "delete" :: keys | "del" :: keys | "rm" :: keys => mutate loaded (.delete keys)
   | action :: _ =>
-    if ["set", "delete", "del", "rm", "fix", "edit"].contains action then
+    if ["fix", "edit"].contains action then
       return .failure s!"vnpm: config {action} is not implemented"
     return usageError cfg doc
   | [] => return usageError cfg doc

@@ -228,6 +228,28 @@ def exclusive : List (String × List String) := [
   ("save-prod", ["save-dev", "save-optional", "save-peer"])
 ]
 
+def domains : List (String × List String) := [
+  ("access", ["null", "restricted", "public", "private"]),
+  ("allow-directory", ["all", "none", "root"]),
+  ("allow-file", ["all", "none", "root"]),
+  ("allow-git", ["all", "none", "root"]),
+  ("allow-remote", ["all", "none", "root"]),
+  ("also", ["null", "dev", "development"]),
+  ("audit-level", ["null", "info", "low", "moderate", "high", "critical", "none"]),
+  ("auth-type", ["legacy", "web"]),
+  ("include", ["prod", "dev", "optional", "peer"]),
+  ("install-strategy", ["hoisted", "nested", "shallow", "linked"]),
+  ("location", ["global", "user", "project"]),
+  ("lockfile-version", ["null", "1", "2", "3"]),
+  ("loglevel", ["silent", "error", "warn", "notice", "http", "info", "verbose", "silly"]),
+  ("omit", ["dev", "optional", "peer"]),
+  ("only", ["null", "prod", "production"]),
+  ("sbom-format", ["cyclonedx", "spdx"]),
+  ("sbom-type", ["library", "application", "framework"]),
+  ("packages-and-scopes-permission", ["null", "read-only", "read-write", "read-write-stage-only", "no-access"]),
+  ("orgs-permission", ["null", "read-only", "read-write", "no-access"])
+]
+
 def registryKeys : List String := ["_auth", "_authToken", "_password", "certfile", "email", "keyfile", "username"]
 
 def displayOrder : List String := ["_auth", "access", "all", "allow-directory", "allow-file", "allow-git", "allow-remote", "allow-same-version", "allow-scripts", "allow-scripts-pending", "allow-scripts-pin", "allow-unused-patches", "also", "audit", "audit-level", "auth-type", "before", "bin-links", "browser", "bypass-2fa", "ca", "cache", "cache-max", "cache-min", "cafile", "call", "cert", "cidr", "color", "commit-hooks", "cpu", "dangerously-allow-all-scripts", "depth", "description", "dev", "diff", "diff-dst-prefix", "diff-ignore-all-space", "diff-name-only", "diff-no-prefix", "diff-src-prefix", "diff-text", "diff-unified", "dry-run", "edit-dir", "editor", "engine-strict", "expect-result-count", "expect-results", "expires", "extension-file", "fetch-retries", "fetch-retry-factor", "fetch-retry-maxtimeout", "fetch-retry-mintimeout", "fetch-timeout", "force", "foreground-scripts", "format-package-lock", "fund", "git", "git-tag-version", "global", "global-ignore-file", "global-style", "globalconfig", "heading", "https-proxy", "if-present", "ignore-existing", "ignore-extension", "ignore-patch-failures", "ignore-scripts", "include", "include-attestations", "include-staged", "include-workspace-root", "init-author-email", "init-author-name", "init-author-url", "init-license", "init-module", "init-private", "init-type", "init-version", "init.author.email", "init.author.name", "init.author.url", "init.license", "init.module", "init.version", "install-links", "install-strategy", "json", "keep-edit-dir", "key", "legacy-bundling", "legacy-peer-deps", "libc", "link", "local-address", "location", "lockfile-version", "loglevel", "logs-dir", "logs-max", "long", "maxsockets", "message", "min-release-age", "min-release-age-exclude", "name", "node-gyp", "node-options", "noproxy", "npm-version", "offline", "omit", "omit-lockfile-registry-resolved", "only", "optional", "orgs", "orgs-permission", "os", "otp", "pack-destination", "package", "package-lock", "package-lock-only", "packages", "packages-all", "packages-and-scopes-permission", "parseable", "password", "patches-dir", "prefer-dedupe", "prefer-offline", "prefer-online", "prefix", "preid", "production", "progress", "provenance", "provenance-file", "proxy", "read-only", "rebuild-bundle", "registry", "replace-registry-host", "save", "save-bundle", "save-dev", "save-exact", "save-optional", "save-peer", "save-prefix", "save-prod", "sbom-format", "sbom-type", "scope", "scopes", "script-shell", "searchexclude", "searchlimit", "searchopts", "searchstaleness", "shell", "sign-git-commit", "sign-git-tag", "strict-allow-scripts", "strict-npmrc", "strict-peer-deps", "strict-ssl", "tag", "tag-version-prefix", "timing", "to", "token-description", "umask", "unicode", "update-notifier", "usage", "user-agent", "userconfig", "version", "versions", "viewer", "which", "workspace", "workspaces", "workspaces-update", "yes"]
