@@ -34,12 +34,13 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   let mut state := initial
   -- Arborist starts fetches during depth-first descent. Publication uses
   -- the separately validated task list in parent-before-child order.
-  for node in nodes do
+  for job in ← Unpack.batch s nodes do
+    let node := job.node
     let warning := deprecated s.ctx.cfg node
     if node.isLink then
       state := {state with notes := state.notes ++ warning}
       continue
-    match ← (Unpack.stage s tx node mask).run with
+    match ← (Unpack.stageJob s tx job mask).run with
     | .ok data =>
       state := {state with packages := state.packages.insert node.location data
                            notes := state.notes ++ data.notice}

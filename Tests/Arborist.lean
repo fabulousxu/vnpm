@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Arborist.Timers
+import Vnpm.Runtime.Unpack
 import Vnpm.Arborist.Preview
 import Vnpm.Arborist.Plan
 import Vnpm.Arborist.Printable
@@ -150,7 +151,22 @@ def previews : IO Unit := do
       Preview.describe (.remove n) false == "REMOVE node_modules/b" do
     throw (IO.userError "diff entry formatting")
 
+def cacheRequests : IO Unit := do
+  let sri := "sha512-" ++ String.ofList (List.replicate 86 'A') ++ "=="
+  let weaker := "sha1-" ++ String.ofList (List.replicate 27 'A') ++ "="
+  let options := Integrity.parse (weaker ++ " " ++ sri)
+  unless Runtime.Unpack.candidates options ==
+      [["content-v2","sha512","00","00",String.ofList (List.replicate 124 '0')]] &&
+      (Runtime.Unpack.candidates (Integrity.parse (weaker ++ " sha512-short"))).isEmpty &&
+      (Runtime.Unpack.candidates []).isEmpty do throw (IO.userError "Content address selection")
+  let eligible := fun a b c => Runtime.Unpack.eligible a b c "https://example.invalid" (some sri)
+  unless eligible false false false && !eligible true false false && !eligible false true false &&
+      !eligible false false true && !Runtime.Unpack.eligible false false false "" (some sri) &&
+      !Runtime.Unpack.eligible false false false "file:/archive" none do
+    throw (IO.userError "Cache stream eligibility")
+
 def run : IO Unit := do
+  cacheRequests
   previews
   let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",
       "--package-lock-only=0","--dangerously-allow-all-scripts=anything"] |

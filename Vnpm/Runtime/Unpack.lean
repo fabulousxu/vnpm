@@ -57,10 +57,36 @@ def directory (s : Reify.Scheduled) (path label : String) (claim : Option String
   let _ ← DiskCache.put client.cachePath ("pacote:tarball:" ++ origin) bytes
   return ⟨payload,path,origin,notice⟩
 
-def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
-    (claim : Option String) : Run Tarball := do
+/-- A cache stream is scheduled from a source-policy checked spec. Keep
+    the digest needed by the final authorization even after a cache miss. -/
+structure Request where
+  node : Node
+  spec : Spec.Result
+  direct : Bool
+  pinnedGit : Bool
+  claim : Option String
+  lookup : Bool
+
+def Request.label (r : Request) : String :=
+  Config.redact (match r.spec.source with
+    | .path f => r.node.name ++ "@file:" ++ f.fetch
+    | _ => r.spec.format)
+
+def eligible (linked pinned prefer : Bool) (resolved : String) (claim : Option String) : Bool :=
+  !linked && !pinned && !prefer && !resolved.isEmpty && claim.isSome
+
+def openRequest (s : Reify.Scheduled) (n : Node) : Run Request := do
   let client := s.ctx.session.client
-  let cfg := client.cfg
+  let started ← client.started
+  let cfg := s.ctx.cfg
+  let ctx : Spec.Context := ⟨s.tree.opts.root, s.tree.opts.home⟩
+  let name := if n.resolved.isEmpty && !n.packageName.isEmpty then n.packageName else n.name
+  let raw := if n.resolved.isEmpty then n.version else n.resolved
+  let spec ← match Spec.resolve ctx name raw with
+    | .error e => fatal (commandError cfg e.code e.message)
+    | .ok spec => pure spec
+  let claim ← required s n
+  let direct := rootEdge s.tree n
   let spec ← InstallDownload.check s n spec direct
   -- A resolved public Git commit can also be a generic HTTPS spec
   -- after the hosted provider's canonical git+https URL is reparsed.
@@ -73,22 +99,71 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
   if let some digest := claim then
     if (Integrity.parse digest).isEmpty then
       fatal (commandError cfg Integrity.invalid.code Integrity.invalid.message)
-    let linked := !cfg.isGlobal && cfg.string "install-strategy" == "linked"
-    if !linked && !pinnedGit && !cfg.flag "prefer-online" && !n.resolved.isEmpty then
-      let started ← client.started
-      let cached ← DiskCache.read client.cachePath digest
-      if let some emit := client.report then
-        -- pacote logs the creation of its cache stream as a hit. The
-        -- stream can still fail, in which case a fallback follows.
-        let label := Config.redact (match spec.source with
-          | .path f => n.name ++ "@file:" ++ f.fetch
-          | _ => spec.format)
-        let ms := (← IO.monoMsNow) - started
-        emit (.http ("cache " ++ label ++ " " ++ toString ms ++ "ms (cache hit)"))
-        if let .error _ := cached then
-          emit (.detail ("tarball no local data for " ++ label ++ ". Extracting by manifest."))
-      if let .ok bytes := cached then
+  let linked := !cfg.isGlobal && cfg.string "install-strategy" == "linked"
+  let r : Request := ⟨n,spec,direct,pinnedGit,claim,
+    eligible linked pinnedGit (cfg.flag "prefer-online") n.resolved claim⟩
+  if r.lookup then
+    if let some emit := client.report then
+      -- As in pacote, this reports stream creation. A missing or invalid
+      -- entry is still handled by the normal fallback.
+      let ms := (← IO.monoMsNow) - started
+      emit (.http ("cache " ++ r.label ++ " " ++ toString ms ++ "ms (cache hit)"))
+  return r
+
+def candidates (expected : List Integrity.Hash) : List (List String) :=
+  let best := Integrity.strongest expected
+  expected.filterMap fun h =>
+    if some h.alg == best then Vnpm.Cache.content h else none
+
+def Request.missed (r : Request) : Request := {r with lookup := false}
+
+def miss (client : Client) (r : Request) : IO Unit := do
+  if let some emit := client.report then
+    emit (.detail ("tarball no local data for " ++ r.label ++ ". Extracting by manifest."))
+
+/-- Direct Arborist starts all cache streams before falling back to HTTP.
+    Look for candidate files without keeping the whole batch in memory.
+    A positive lookup never authorizes extraction. DiskCache.read repeats
+    the path checks and verifies the bytes when consuming the stream. -/
+def probe (client : Client) (r : Request) : IO Request := do
+  unless r.lookup do return r
+  let .arborist _ := client.profile | return r
+  let some sri := r.claim | return r
+  for parts in candidates (Integrity.parse sri) do
+    if (← DiskCache.pathFor client.cachePath parts).isSome then return r
+  miss client r
+  return r.missed
+
+inductive Job where
+  | single (n : Node)
+  | failed (n : Node) (err : HttpClient.PackageError)
+  | queued (r : Request)
+
+def Job.node : Job → Node
+  | .single n | .failed n _ => n
+  | .queued r => r.node
+
+def batch (s : Reify.Scheduled) (nodes : List Node) : IO (List Job) := do
+  let client := s.ctx.session.client
+  let .arborist _ := client.profile | return nodes.map Job.single
+  let queue ← nodes.mapM fun n => do
+    if n.isLink then return Job.single n
+    match ← (openRequest s n).run with
+    | .error e => return Job.failed n e
+    | .ok r => return Job.queued r
+  queue.mapM fun job => do
+    let .queued r := job | return job
+    return .queued (← probe client r)
+
+def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
+  let client := s.ctx.session.client
+  let cfg := client.cfg
+  let ⟨n,spec,direct,pinnedGit,claim,lookup⟩ := r
+  if lookup then
+    if let some digest := claim then
+      if let .ok bytes ← DiskCache.read client.cachePath digest then
         return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
+      miss client r
   match spec.source with
   | .path file =>
     if file.archive then ExceptT.mk (client.fileTarball file claim (some spec.format) true)
@@ -107,17 +182,12 @@ structure Unpacked where
   pkg : Json
   notice : String
 
-def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
-    (processMask : Nat) : Run Unpacked := do
+def consume (s : Reify.Scheduled) (tx : Transaction.Session) (processMask : Nat)
+    (r : Request) : Run Unpacked := do
   let cfg := s.ctx.cfg
-  let ctx : Spec.Context := ⟨s.tree.opts.root, s.tree.opts.home⟩
-  let name := if n.resolved.isEmpty && !n.packageName.isEmpty then n.packageName else n.name
-  let raw := if n.resolved.isEmpty then n.version else n.resolved
-  let spec ← match Spec.resolve ctx name raw with
-    | .error e => fatal (commandError cfg e.code e.message)
-    | .ok spec => pure spec
-  let claim ← required s n
-  let tar ← fetch s n spec (rootEdge s.tree n) claim
+  let spec := r.spec
+  let claim := r.claim
+  let tar ← fetch s r
   let source ← checked cfg claim tar.payload
   let mask := (cfg.string "umask").toNat?.getD 0
   let data ← match ← Extract.decode source mask processMask (spec.type == "file") with
@@ -128,5 +198,17 @@ def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
   let staged ← tx.fresh
   Extract.write (tx.root / staged) data.files
   return ⟨staged,data.pkg,tar.notice⟩
+
+def stageJob (s : Reify.Scheduled) (tx : Transaction.Session) (job : Job)
+    (processMask : Nat) : Run Unpacked := do
+  let r ← match job with
+    | .single n => openRequest s n
+    | .failed _ e => throw e
+    | .queued r => pure r
+  consume s tx processMask r
+
+def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
+    (processMask : Nat) : Run Unpacked :=
+  stageJob s tx (.single n) processMask
 
 end Vnpm.Runtime.Unpack
