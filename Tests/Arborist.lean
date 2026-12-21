@@ -260,7 +260,31 @@ def advisoryEntries : IO Unit := do
   unless Runtime.TreeAudit.inScope groups [("p",one)] && !Runtime.TreeAudit.inScope groups entries do
     throw (IO.userError "foreign metadata accepted")
 
+def recheck : IO Unit := do
+  let root := Graph.Node.create "/app" "" (.obj [])
+  let p := Graph.Node.create "/app" "node_modules/p" (.obj [("name",.str "p"),("version",.str "1.0.0")])
+  let .ok t := Graph.Tree.build {root := "/app",home := "/home"} [root,p] |
+    throw (IO.userError "repair graph")
+  let .ok scope := Audit.Bulk.scope t [] {} | throw (IO.userError "repair selection")
+  let source := Json.obj [("id",.num 18)]
+  let ok := Json.obj [("p",.arr [source])]
+  let .ok xs := Runtime.TreeAudit.verify scope ok | throw (IO.userError "valid report rejected")
+  unless xs == [("p",source)] do throw (IO.userError "wrong report")
+  for bad in [ok.set "outside" (.arr [source]),ok.set "p" (.arr [.null]),ok.set "p" (.num 1)] do
+    if let .ok _ := Runtime.TreeAudit.verify scope bad then throw (IO.userError "unsafe re-audit")
+  let err : CLI.Result := {exitCode := 1,errorCode := "EAUDIT"}
+  let opts : Runtime.InstallAudit.Options := {verify := some Runtime.TreeAudit.verify}
+  if (← opts.blocked none).isSome then throw (IO.userError "no report to validate")
+  let some result ← opts.blocked (some (.error err)) | throw (IO.userError "lost immediate failure")
+  unless result.errorCode == err.errorCode do throw (IO.userError "wrong immediate failure")
+  let queue ← IO.mkRef (.pending (pure (some (.error err),"")) : Runtime.InstallAudit.Slot Runtime.InstallAudit.Output)
+  let opts := {opts with pending := some queue}
+  for _ in [:2] do
+    let some failure ← opts.blocked none | throw (IO.userError "lost concurrent failure")
+    unless failure.errorCode == err.errorCode do throw (IO.userError "wrong concurrent failure")
+
 def run : IO Unit := do
+  recheck
   advisoryEntries
   audit
   retirement

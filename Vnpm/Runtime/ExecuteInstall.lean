@@ -40,6 +40,7 @@ def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
       | .error err => return .error err
       | .ok r => pure r
     let s ← quick {s with plan := result.plan} result.inventory.tree
+    if let some err ← ctx.observer.audit.blocked s.ctx.checked then return .error err
     match snapshot with
     | none => return Reify.finish s result.inventory.tree
     | some snap => return ← Reify.lockOnly s snap result.inventory.tree

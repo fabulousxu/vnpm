@@ -33,12 +33,15 @@ def Slot.complete : Except IO.Error α → Slot α
 
 abbrev Queue := IO.Ref (Slot Output)
 
+abbrev Decoder := Bulk.Scope → Json → Except Graph.Error Json.Fields
+
 structure Options where
   target : Option Json := none
   observer : Option AuditClient.Observer := none
   pending : Option Queue := none
   enabled : Bool := true
   analyzed : Analysis → IO Unit := fun _ => pure ()
+  verify : Option Decoder := none
 
 /-- The only writer is the parent installation. Stop waiting and retain
     the failure if processing a completed request itself raises. -/
@@ -58,6 +61,17 @@ def Options.join (opts : Options) : IO (Option Output) := do
 /-- Join even when reification throws or returns a structured failure. -/
 def Options.withJoin (o : Options) (action : IO α) : IO α := do
   try action finally discard o.join
+
+/-- A caller with a structural check must wait for the report before
+    publishing. A transport failure has no report to validate. -/
+def rejection (pending : Option Output) (immediate : Check) : Option Result :=
+  match (pending.map Prod.fst).getD immediate with
+  | some (.error err) => some err
+  | _ => none
+
+def Options.blocked (opts : Options) (immediate : Check) : IO (Option Result) := do
+  if opts.verify.isNone then return none
+  return rejection (← opts.join) immediate
 
 structure Input where
   client : HttpClient.Client
@@ -79,10 +93,15 @@ def analyze (i : Input) (answer : AuditClient.Answer) (notice : String)
   log notice
   match answer with
   | .error failure =>
-    if i.fix then throw (AuditClient.error cfg failure)
+    if i.fix && opts.verify.isNone then throw (AuditClient.error cfg failure)
     return none
   | .ok body =>
-    let entries ← value cfg (Bulk.advisories body)
+    let entries ← match opts.verify with
+      | none => value cfg (Bulk.advisories body)
+      | some decode =>
+        match decode i.scope body with
+        | .error e => throw {exitCode := 1,errorCode := e.code,stderr := e.message}
+        | .ok fields => pure fields
     let analysis ← AuditGraph.analyze i.client i.scope entries i.documents opts.observer
     opts.analyzed analysis
     return some (analysis.report i.scope.tree)

@@ -208,6 +208,7 @@ import Vnpm.Proofs.AuditDocument
 import Vnpm.Proofs.AuditDiagnostic
 import Vnpm.Proofs.TreeAudit
 import Vnpm.Proofs.TreeRepair
+import Vnpm.Proofs.Reaudit
 import Vnpm.Proofs.QuickAudit
 import Vnpm.Proofs.AuditRepair
 import Vnpm.Proofs.QueryVuln

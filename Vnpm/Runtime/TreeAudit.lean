@@ -48,6 +48,10 @@ structure Review where
 def inScope (groups : Bulk.Groups) (entries : Json.Fields) : Bool :=
   entries.all fun (name,_) => (AuditGraph.requested groups name).isSome
 
+def checkScope (scope : Bulk.Scope) (entries : Json.Fields) : Except Graph.Error Json.Fields :=
+  if inScope (Bulk.index scope) entries then .ok entries
+  else .error ⟨"EAUDIT","Refusing a package outside the audit request"⟩
+
 def review (m : TreeLog.Monitor) (job : Reify.Context) : Work Review := do
   let ⟨tree,ideal⟩ ← inventory m job
   TreeResolve.notes m.listener (job.change.select tree).2
@@ -72,8 +76,7 @@ def review (m : TreeLog.Monitor) (job : Reify.Context) : Work Review := do
           m.start ("metavuln:calculate:" ++ AuditGraph.labelKey (AuditGraph.key name .null))
         throw {reason := ⟨"",AuditError.literal issue.message⟩, extra.exception := some "TypeError"}
       | .ok entries => pure entries
-    unless inScope (Bulk.index scope) entries do
-      throw {reason := ⟨"EAUDIT","Refusing a package outside the audit request"⟩}
+    let entries ← check (checkScope scope entries)
     let docs := (← job.session.journal.get).documents
     let operation := AuditGraph.evaluate client scope entries docs (some (TreeReify.auditObserver m))
     let (result,_) ← operation.run.run {}
@@ -101,12 +104,20 @@ def configure (job : Reify.Context) (result : Review) (plan : Repair.Plan) : Rei
             settings.vulnerable := result.analysis.vulnerable, settings.replacements := plan.edits
             audited := some result.scope.tree, ideal := result.ideal}
 
+/-- Check the whole second response before looking up any packages.
+    An unexpected package cannot participate in a fix or extend a request. -/
+def verify (scope : Bulk.Scope) (body : Json) : Except Graph.Error Json.Fields := do
+  let entries ← (AuditReport.entries body).mapError (fun issue =>
+    ⟨"EAUDITTYPE",AuditError.literal issue.message⟩)
+  checkScope scope entries
+
 def repairObserver (t : TreeReify.Trace) (plan : Repair.Plan) (job : Reify.Context)
     (latest : IO.Ref Analysis) : Reify.Observer :=
   let observer := t.observer false
   {observer with
     audit.enabled := job.cfg.flag "audit"
     audit.analyzed := latest.set
+    audit.verify := some verify
     notify := fun ev => do
       observer.notify ev
       if let .start .requests := ev then TreeResolve.notes t.monitor.listener plan.warnings

@@ -105,7 +105,11 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
         | .error e => return .error e
         | .ok report => pure report.inventory.tree
       else pure s.tree
-    let s ← if ctx.dry || only then Reify.quick s logical else pure s
+    let s ← if ctx.dry || only then do
+        let ready ← Reify.quick s logical
+        if let some err ← ctx.observer.audit.blocked ready.ctx.checked then return .error err
+        pure ready
+      else pure s
     match snap with
     | none => pure <| finish s changes logical
     | some snap => install s snap l changes logical

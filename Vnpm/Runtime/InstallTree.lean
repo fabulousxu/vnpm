@@ -42,7 +42,9 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   let mut state := initial
   -- Arborist starts fetches during depth-first descent. Publication uses
   -- the separately validated task list in parent-before-child order.
-  for job in ← Unpack.batch s nodes do
+  let jobs ← Unpack.batch s nodes
+  if let some err ← s.ctx.observer.audit.blocked s.ctx.checked then throw err
+  for job in jobs do
     let node := job.node
     let warning := deprecated s.ctx.cfg node
     let timer := "reifyNode:" ++ physical[node.location]?.getD node.location

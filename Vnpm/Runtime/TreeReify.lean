@@ -93,6 +93,8 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false)
         requiredBy := TreeResolve.requiredBy reason, invalid := ← m.invalid.get}
     | _ =>
       if err.errorCode == Reify.stale.code then l.fail init Reify.stale
+      else if err.errorCode == "EAUDITTYPE" then
+        l.fail init ⟨"",err.stderr⟩ true {exception := some "TypeError"}
       else if let some msg ← t.denied.get then
         l.fail init ⟨"ESTRICTALLOWSCRIPTS",Config.redact msg⟩
       else if let some error ← t.child.get then
