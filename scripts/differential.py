@@ -1,5 +1,7 @@
 """Compare vnpm with a temporary export of the pinned npm commit, offline."""
 
+import ast
+import inspect
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -274,7 +276,35 @@ def run_version(base, argv):
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def preflight(program, namespace):
+    """Detect import shadowing and call-shape errors before the first fixture."""
+    tree = ast.parse(program)
+    bindings = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            names = [item.asname or item.name for item in node.names]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names = [node.name]
+        else:
+            continue
+        for name in names:
+            if name.startswith("check_"):
+                if name in bindings:
+                    raise ValueError(f"{name} bound twice at lines {bindings[name]} and {node.lineno}")
+                bindings[name] = node.lineno
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+            continue
+        name = call.func.id
+        if name.startswith("check_"):
+            try:
+                inspect.signature(namespace[name]).bind(*call.args, **{kw.arg: kw.value for kw in call.keywords})
+            except (KeyError, TypeError) as error:
+                raise ValueError(f"{name} at line {call.lineno} cannot be called as written") from error
+
+
 def main():
+    preflight(Path(__file__).read_text(), globals())
     subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
