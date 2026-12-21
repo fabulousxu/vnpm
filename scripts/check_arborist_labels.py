@@ -88,8 +88,24 @@ def existing(npm, root):
         c, reply = job("", data=data)
         args = f"{CMD} --dry-run --save --loglevel=silly {flags}"
         trials.append((Case(args, files=c.files, dirs=(MODULES,)), reply))
-    for i, c, issues, a, b in online(npm, root, trials, normalizer(npm, Repair)):
+    if len(trials) != 48:
+        raise AssertionError(len(trials))
+    # JS starts reify before ending audit. Parse functions eagerly in these
+    # previews, retaining all raw timing assertions and two stock VM controls.
+    previews(npm, root, trials, eager=True)
+    previews(npm, root / "default-engine", [trials[2], trials[22]], eager=False)
+    return len(trials)
+
+
+def previews(npm, root, trials, *, eager):
+    results = online(npm, root, trials, normalizer(npm, Repair), eager=eager)
+    if len(results) != len(trials):
+        raise AssertionError((len(results), len(trials)))
+    for i, c, issues, a, b in results:
         dest = root / f"registry-{i}"
+        engines = [(dest / label / "engine").read_text().split() for label in ("js", "lean")]
+        if ("--no-lazy" in engines[0]) != eager or "--no-lazy" in engines[1]:
+            raise AssertionError(engines)
         final = requests(dest, "1.0.0", c.args)
         before = initial(c, dest)
         linked = "--install-strategy=linked" in c.args
@@ -102,9 +118,6 @@ def existing(npm, root):
         entries = json.loads(files[target][2])["packages"]
         if ("" in entries) != linked or entries["node_modules/p"]["version"] != final:
             raise AssertionError((dest, c.args, entries))
-    if len(trials) != 48:
-        raise AssertionError(len(trials))
-    return len(trials)
 
 
 def mismatches():
@@ -179,4 +192,4 @@ def check_labels(npm):
     totals = labels(npm, root)
     saved = existing(npm, root / "preview")
     rejected = guards(npm, root / "names")
-    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves, {rejected} rejected replacements at {root}.")
+    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves + 2 default VM, {rejected} rejected replacements at {root}.")

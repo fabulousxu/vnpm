@@ -96,7 +96,7 @@ def web_cases():
             yield Case(f"ideal --quiet --add={name} {cmd}", files=SIMPLE), route(package(name))
 
 
-def registry_pair(npm, item, root, normalize=None, retries=0):
+def registry_pair(npm, item, root, normalize=None, retries=0, *, eager=False):
     i, (case, response) = item
     dest = root / f"registry-{i}"
     outputs, requests = [], []
@@ -105,11 +105,14 @@ def registry_pair(npm, item, root, normalize=None, retries=0):
         args = [*words, "--registry="+server.url, f"--fetch-retries={retries}"]
         files = {k: v.replace("{URL}", server.url) if isinstance(v, str) else v for k, v in case.files.items()}
         command = replace(case, args=args, files=files)
-        for label, cli in (("js", ["node", "--no-global-search-paths", npm/"workspaces/arborist/bin/index.js"]),
+        js = ["node", *(["--no-lazy"] if eager else []), "--no-global-search-paths",
+              npm / "workspaces/arborist/bin/index.js"]
+        for label, cli in (("js", js),
                            ("lean", [BIN/"vnpm-arborist"])):
             start = len(server.requests)
             result = run(command, Path(td)/"fixture", cli, [server.server.server_port])
             result.archive(dest / label)
+            (dest / label / "engine").write_text(shlex.join(map(str, cli)))
             (dest / label / "http").write_text(repr(server.requests[start:]))
             requests.append(server.requests[start:])
             if normalize is None:
@@ -127,9 +130,12 @@ def registry_pair(npm, item, root, normalize=None, retries=0):
     return i, case, issues, *outputs
 
 
-def online(npm, root, samples, normalize=None, retries=0):
+def online(npm, root, samples, normalize=None, retries=0, *, eager=False):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
-        return list(pool.map(lambda item: registry_pair(npm, item, root, normalize, retries), enumerate(samples)))
+        def run_one(item):
+            return registry_pair(npm, item, root, normalize, retries, eager=eager)
+
+        return list(pool.map(run_one, enumerate(samples)))
 
 
 def global_failure(npm, case, js, lean):
@@ -173,6 +179,7 @@ def workspace(npm, case, dest, measured=Measured):
                                                ("lean", [BIN / "vnpm-arborist"], "../p", 7)):
             result = run(case, root, command)
             result.archive(dest / label)
+            (dest / label / "engine").write_text(shlex.join(map(str, command)))
             actual = measured(result).normalize()
             if actual[:2] != (0, f"resolved {count} deps in <time>s\n".encode()):
                 raise AssertionError((case, label, actual))

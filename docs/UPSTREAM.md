@@ -283,3 +283,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - `scripts/check_api_registry.py` 在私有网络中使用两个本机端口和模拟凭据，原始请求、响应结果及日志保存在 `.lake/build/differential/registry-http-*/http-trace.jsonl`。仅 HTTP 日志第三个参数的耗时字段替换为统一标记，通知文本中的毫秒数保留。140 组逐项对照及 32 组保护连续跑过 4 轮。
 - 新增用例初稿将 `/test/-/org/example/user` 的相对跳转 `../../outside` 当成离开目录。实际目标为 `/test/-/outside`。保留原跳转，对照原版验证同凭据时可跟随，另设独立凭据时验证拒绝，并增加 `../../../../outside` 出界断言。
+
+### Arborist 预演的重叠计时
+
+- 两次完整差分在 `scripts/check_arborist_labels.py` 的预演 2 和 22 上失败，均为 JS 端原始的 `Repair.validate`。前者 `audit` 57,674,286 ns 加 `reify` 19,075,569 ns 大于 `bin:audit:script` 76,566,482 ns，后者 64,844,654 加 20,005,203 大于 84,634,284。两次均保留本次失败和独立重跑记录。第一组原样重复 1,024 次有两次触发同一断言。
+- 固定提交的 `workspaces/arborist/lib/arborist/index.js:287–288` 在结束 audit 计时前调用 `this.reify(options)`。后者在 `lib/arborist/reify.js:119` 启动计时，再遇到第一次 await。独立给 96 个原版进程订阅 proc-log 的 time 事件，全部观察到先启动 reify 再结束 audit，重叠 744,869 至 850,810 ns。两个阶段本来就有重叠，外层还有创建 Arborist 等工作。不能把耗时不等式解释为互不重叠的证明。
+- 在 Node 24.21.0 启用 `--no-lazy` 将函数解析提前，48 个保存预演按 32 轮重跑，1,536 次差分都通过。单独测量 96 次仍有 117,939 至 172,687 ns 重叠。默认差分仅给这 48 个 JS 进程使用该 VM 选项，记录实际引擎命令，另以默认引擎再跑两项发生过失败的输入。所有原有输出、HTTP、文件与时间断言保持不变。仍有调度引起原断言失败的可能。
