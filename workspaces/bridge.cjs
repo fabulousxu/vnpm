@@ -102,4 +102,4 @@ const call = (method, args) => new Promise((resolve, reject) => {
   child.stdin.end(raw)
 })
 
-module.exports = { callSync, call, unpack }
+module.exports = { callSync, call, unpack, binary, maxBuffer, options, problem, request, response }

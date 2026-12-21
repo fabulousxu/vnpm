@@ -267,6 +267,28 @@ def hooks : IO Unit := do
       .arr [.str "--no-replace-objects",.str "status",.str "--porcelain=v1",.str "-uno"] do
     throw (IO.userError "git version probes")
 
+def binary : IO Unit := do
+  for n in [0,1,255,256,65535,65536,16777215,16777216,4294967295] do
+    let dims : Wire.Sizes := ⟨n,4294967295 - n⟩
+    let .ok parsed := Wire.parse (Wire.header dims) | throw (IO.userError "header length")
+    unless parsed == dims do throw (IO.userError "big endian lengths")
+  let raw := (Json.arr [.str "vnpm/1",.str "archive.verify",.null]).render.toUTF8
+  let data := ByteArray.mk #[0,13,10,255,0]
+  for (s,tailBytes) in [(Wire.Sizes.mk raw.size 4,ByteArray.empty), (⟨raw.size,6⟩,.empty),
+      (⟨raw.size,5⟩,data),(⟨raw.size + 1,5⟩,.empty)] do
+    let .error e := Wire.check s raw data tailBytes | throw (IO.userError "truncated or extra binary data")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "invalid framing error")
+  let .ok p ← Runtime.ApiWire.dispatch "archive.verify" .null data | throw (IO.userError "binary digest")
+  let .ok checked ← Runtime.ApiWire.dispatch "archive.verify" p.metadata data |
+    throw (IO.userError "digest match")
+  unless checked.body == data && p.metadata == checked.metadata do throw (IO.userError "binary response")
+  for (method,field) in [("archive.verify",Json.str "sha256-invalid"),
+      ("archive.verify",.str "not-a-hash"),("archive.verify",.num 7),
+      ("archive.manifest",.null),("archive.manifest",.bool true),("unknown",.null)] do
+    let .error e ← Runtime.ApiWire.dispatch method field data | throw (IO.userError "invalid archive")
+    unless (Wire.outgoing Runtime.Archive.limit (.error e)).body.isEmpty do
+      throw (IO.userError "error payload")
+
 def run : IO Unit := do
   values
   graphs
@@ -280,5 +302,6 @@ def run : IO Unit := do
   version
   documents
   hooks
+  binary
 
 end Tests.Api

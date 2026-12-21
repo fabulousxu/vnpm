@@ -1,0 +1,53 @@
+import Vnpm.Api.Archive
+import Vnpm.Runtime.Archive
+import Vnpm.Runtime.Digest
+
+namespace Vnpm.Runtime.ApiWire
+
+open Vnpm.Api Wire
+
+def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
+  match Api.Archive.algorithm claim with
+  | .error e => return .error e
+  | .ok alg => return Api.Archive.checked claim body (← measure alg body)
+
+def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
+  match method, data with
+  | "archive.verify", .null => verifyBytes none body
+  | "archive.verify", .str sri => verifyBytes (some sri) body
+  | "archive.verify", _ => return .error invalid
+  | "archive.manifest", .null =>
+    match ← Runtime.Archive.manifest body with
+    | .ok pkg => return .ok {metadata := pkg}
+    | .error message => return .error {message, code := "TAR_BAD_ARCHIVE"}
+  | "archive.manifest", _ => return .error invalid
+  | _, _ => return .error unknown
+
+def read (stream : IO.FS.Stream) (size : Nat) : IO ByteArray := do
+  let mut raw := ByteArray.empty
+  for _ in [:size] do
+    if size ≤ raw.size then break
+    let chunk ← stream.read (min 65536 (size - raw.size)).toUSize
+    if chunk.isEmpty then break
+    raw := raw ++ chunk
+  return raw
+
+def receive (stream : IO.FS.Stream) : IO Reply := do
+  let .ok sizes := parse (← read stream 8).toList | return .error invalid
+  if let .error e := bounded Runtime.Archive.limit sizes then return .error e
+  let metadata ← read stream sizes.json
+  let body ← read stream sizes.body
+  match check sizes metadata body (← stream.read 1) with
+  | .error e => return .error e
+  | .ok (method,data) => dispatch method data body
+
+def main : IO UInt32 := do
+  let parts := outgoing Runtime.Archive.limit (← receive (← IO.getStdin))
+  let stdout ← IO.getStdout
+  stdout.write (header ⟨parts.metadata.size,parts.body.size⟩).toByteArray
+  stdout.write parts.metadata
+  stdout.write parts.body
+  stdout.flush
+  return 0
+
+end Vnpm.Runtime.ApiWire

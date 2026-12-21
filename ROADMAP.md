@@ -1733,3 +1733,9 @@
 - [libnpmversion](workspaces/libnpmversion/lib/index.js) 传递调用者的原始对象，按 Lean 的决定执行钩子、清单更新、可选锁更新和本地 Git 操作。未写成锁或未获 Git 许可时不添加锁。版本脚本以受信任的调用方工程为边界，沿用 `ignoreScripts`，调用前应确认脚本和 Git 钩子的来源。
 - [公开入口](scripts/js/version-live.cjs)核对 212 组含 82 组失败，另有 4 组脚本改写、删除、替换或硬链接清单后 vnpm 保留现场。原版会继续覆盖。读取快照对调用者自行构造的包对象没有先前磁盘内容的保证。[96 组 Git 对照](scripts/check_api_git.py)含 42 组失败，比较 stdout、stderr、进程退出、脚本、文件、状态、索引、引用与完整对象库。
 - 原版 TAP 8 个文件，适配器 TAP 8 个原文件及 4 个新增文件，检查 9 次导入、16 个文件摘要和 17 个 JS 文件的四项 100% 覆盖。细节见[上游地图](docs/UPSTREAM.md)。未实际签名或执行外部仓库钩子。JS 文件、Git、进程与异步对象行为仍需运行验证。
+
+### P11.12d.4a 归档字节协议
+
+- 开发入口 `vnpm-api --binary` 接收[两个大端长度、一个 JSON 信封和原始字节](Vnpm/Api/Wire.lean)。元数据上限 64 MiB，内容上限 512 MiB，逐段读取，拒绝截断和尾随字节。[JS 桥](workspaces/binary.cjs)使用校验后返回的字节，避免把调用者可继续改写的原始缓冲区用作校验结果。
+- [归档检查](Vnpm/Runtime/ApiWire.lean)通过已有摘要接口计算或对照最强 SRI，也可直接读取包清单。[13 条定理](Vnpm/Proofs/ApiWire.lean)覆盖编码、大小、帧完整性、失败时无二进制数据、成功时字节和已校验输入一致。摘要实现、进程 I/O 和流的结束由运行时保证。
+- [二进制对照](scripts/js/binary.cjs)含 264 次成功、130 次拒绝、17 个无效请求和 6 次与原版归档清单的比较，包含多项 SRI、六种算法、NUL、非 UTF-8、跨缓冲区和大于 16 MiB 的输入。

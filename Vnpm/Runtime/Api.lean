@@ -1,3 +1,4 @@
+import Vnpm.Runtime.ApiWire
 import Vnpm.Api.FundingTree
 import Vnpm.Runtime.ApiFunding
 import Vnpm.Api.TreeOptions
