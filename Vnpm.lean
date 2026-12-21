@@ -46,6 +46,7 @@ import Vnpm.Proofs.BundlePayload
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
+import Vnpm.Proofs.GitRemote
 import Vnpm.Proofs.Bundles
 import Vnpm.Proofs.Doctor
 import Vnpm.Proofs.DiffPlan

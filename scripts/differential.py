@@ -172,6 +172,7 @@ from check_run import check_run
 from check_workspace_update import check_workspace_update
 from check_version import change_cases, list_cases
 from check_git_source import check_git_source
+from check_git_remote import check_git_remote
 from check_git import check_git
 from check_env import check_env
 from check_spec import check_registry, check_specs
@@ -394,6 +395,7 @@ def main():
         check_doctor(npm, env, local_bin, isolated_env)
         doctor_tls.result()
         git_source.result()
+        check_git_remote(npm, env, local_bin, isolated_env)
         check_fetch(npm, BIN / "dataProbe")
         check_submit(npm, BIN / "dataProbe")
         check_publish(npm, env, BIN / "dataProbe")

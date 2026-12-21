@@ -2,6 +2,7 @@ import Vnpm.Archive.GitTree
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.Git
+import Vnpm.Runtime.GitRemote
 
 namespace Vnpm.Runtime.GitSource
 
@@ -34,17 +35,17 @@ private def text (cfg : Layers) (bytes : ByteArray) : Run String := do
   let some s := String.fromUTF8? bytes | throw (commandError cfg "EGIT" "Expected UTF-8 Git metadata")
   return s
 
-def commit (cl : Client) (dir : String) (g : Package.Spec.Git) (name : Option String) :
-    Run Package.GitSource.Id := do
+private def selectRef (cl : Client) (g : Package.Spec.Git) (name : Option String) (refs : List Ref) :
+    Run String := do
   let cfg := cl.cfg
-  let mut refs := []
-  if g.attrs.range.isSome then
-    let data ← text cfg (← runGit cfg dir #["show-ref", "--head", "--dereference"])
-    refs := (data.splitOn "\n").filterMap readRef
   let opts := Registry.ReleasePolicy.direct cfg (← DiskCache.clock) cl.platform.node
   let ref ← match requested g name refs opts with
     | .ok ref => pure ref
     | .error err => throw (selectionFailure cfg err)
+  if !safeRef ref then throw (commandError cfg "EGIT" "Invalid Git revision")
+  return ref
+
+def commit (cfg : Layers) (dir ref : String) : Run Package.GitSource.Id := do
   if !safeRef ref then throw (commandError cfg "EGIT" "Invalid Git revision")
   let raw ← runGit cfg dir #["rev-parse", "--verify", "-q", "--end-of-options", ref ++ "^{commit}"] none (some ref)
   let some sha := id? (← text cfg raw).trimAscii.toString |
@@ -59,25 +60,23 @@ structure Snapshot where
   blobs : Array Blob
   files : Files
 
-/-- The manifest path never comes from a checkout. Only request its blob
-    for metadata, and use a bounded batch of all regular blobs for packing. -/
-def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Snapshot := do
+private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
+    (select : List Ref → Run String) (subdir dir : String) (selected : Option String) :
+    Run Snapshot := do
   let cfg := cl.cfg
-  if let some d := Registry.SourcePolicy.check cfg spec root then
-    throw (RegistryError.describe cfg d.code d.summary d.detail)
-  let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
-  let some dir := localRepo g |
-    throw (commandError cfg "ENOTSUP" "Only local git+file URLs are supported")
-  let some subdir := folder g.attrs | throw (commandError cfg "EGIT" "Invalid Git subdirectory")
-  let prepareFirst := cl.command != "cache" || g.attrs.range.isNone
-  if prepareFirst then cl.prepareArchive
   let path := System.FilePath.mk dir
   unless (← (path / ".git").pathExists) || ((← (path / "objects").isDir) && (← (path / "HEAD").pathExists)) do
     throw (commandError cfg "EGIT" ("Not a local Git repository: " ++ dir))
-  -- manifest() resolves ranges during the clone without a package name.
-  -- cache add first resolves the named spec, before opening a temporary cache.
-  let sha ← commit cl dir g (if cl.command == "cache" then spec.request.name else none)
-  if !prepareFirst then cl.prepareArchive
+  let ref ← match selected with
+    | some ref => pure ref
+    | none => do
+      let mut refs := []
+      if g.attrs.range.isSome then
+        let data ← text cfg (← runGit cfg dir #["show-ref", "--head", "--dereference"])
+        refs := (data.splitOn "\n").filterMap readRef
+      select refs
+  let sha ← commit cfg dir ref
+  if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
   let data ← text cfg (← runGit cfg dir #["ls-tree", "-rlz", "--full-tree", sha.text, "--"])
   let .ok all := records subdir data | throw (commandError cfg "EGIT" "Invalid or unsupported Git tree")
   let blobs := if pack then all else all.filter (·.name == "package.json")
@@ -94,6 +93,20 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Sna
     | .ok doc => pure doc
   let pkg := manifest g sha (Package.Normalize.withBins doc.content)
   return ⟨doc, pkg, blobs, files⟩
+
+/-- The manifest path never comes from a checkout. Only request its blob
+    for metadata, and use a bounded batch of all regular blobs for packing. -/
+def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Snapshot := do
+  let cfg := cl.cfg
+  if let some d := Registry.SourcePolicy.check cfg spec root then
+    throw (RegistryError.describe cfg d.code d.summary d.detail)
+  let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
+  let some subdir := folder g.attrs | throw (commandError cfg "EGIT" "Invalid Git subdirectory")
+  -- cache add resolves the named spec before opening a temporary cache.
+  let select := selectRef cl g (if cl.command == "cache" then spec.request.name else none)
+  let mode := Package.GitRemote.route (cfg.flag "offline") g
+  if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
+  GitRemote.withStore cl g select (readStore cl pack g select subdir)
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=
   match spec.source with

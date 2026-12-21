@@ -34,6 +34,7 @@ import Tests.Isolated
 import Tests.BundlePayload
 import Tests.Dependencies
 import Tests.GitSource
+import Tests.GitRemote
 import Tests.Bundles
 import Tests.Doctor
 import Tests.Writer
@@ -292,6 +293,7 @@ def main : IO Unit := do
   Tests.BundlePayload.run
   Tests.Dependencies.run
   Tests.GitSource.run
+  Tests.GitRemote.run
   Tests.DiffFiles.run
   Tests.Packlist.run
   Tests.Writer.run

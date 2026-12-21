@@ -1,4 +1,5 @@
 import Vnpm.Config.CI
+import Vnpm.Package.GitRemote
 import Vnpm.Registry.Proxy
 import Vnpm.Registry.Submit
 import Vnpm.Runtime.Payload
@@ -34,6 +35,7 @@ structure Client where
   headers : Headers
   notices : IO.Ref (Std.HashSet String)
   proxy : Registry.Proxy.Settings
+  gitRefs : IO.Ref Package.GitRemote.Cache
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -46,7 +48,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef []⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone
