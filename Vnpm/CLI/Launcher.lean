@@ -51,6 +51,8 @@ def sourceRoot? (root : String) : Option String := do
   guard (root.endsWith "/.lake/build")
   return Path.parent (Path.parent root)
 
+def verifiedScript (entry handler : Bool) : Bool := entry && handler
+
 def scriptRoots (root : String) := root :: (sourceRoot? root).toList
 
 /-- npm_execpath must work with both direct execution and `node "$npm_execpath"`

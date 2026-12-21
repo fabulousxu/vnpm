@@ -2,7 +2,7 @@
 
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 
 const nativePath = name => {
   const file = name + (process.platform === 'win32' ? '.exe' : '')
@@ -26,7 +26,21 @@ const execute = (file, args) => {
 
 const run = name => {
   try {
-    execute(nativePath(name), process.argv.slice(2))
+    const file = nativePath(name)
+    const ExitHandler = require('../lib/cli/exit-handler.js')
+    const handler = new ExitHandler()
+    const child = spawn(file, process.argv.slice(2), { stdio: 'inherit' })
+    let error
+    const signals = process.platform === 'win32' ? [] : ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']
+    const forward = signal => {
+      if (child.exitCode === null && child.signalCode === null) child.kill(signal)
+    }
+    for (const signal of signals) process.on(signal, forward)
+    child.on('error', err => { error = err })
+    child.once('close', (status, signal) => {
+      for (const name of signals) process.removeListener(name, forward)
+      handler.exit(status, signal, error)
+    })
   } catch (error) {
     console.error('vnpm: ' + error.message)
     process.exitCode = 1

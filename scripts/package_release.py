@@ -94,6 +94,7 @@ def stage(app, source, docs, *, package=None):
         raise ValueError(f"linked installation directory {app}")
     write_json(app / "package.json", package if package is not None else manifest())
     copy(ROOT / "index.js", app / "index.js")
+    copy(ROOT / "lib/cli/exit-handler.js", app / "lib/cli/exit-handler.js")
     if {key for key, _ in files(ROOT / "bin")} != TOOLS:
         raise ValueError("review the launcher inventory")
     for key in sorted(TOOLS):

@@ -28,7 +28,11 @@ def installedVersion (root : String) : IO String := do
   return CLI.Launcher.version pkg
 
 def scriptEntry (root : String) : IO String := do
-  let verified ← (scriptRoots root).filterM launcher
+  let verified ← (scriptRoots root).filterM fun path => do
+    let entry ← launcher path
+    let handler ← matchesFile (FilePath.mk path / "lib" / "cli" / "exit-handler.js")
+      (include_str "../../lib/cli/exit-handler.js")
+    return verifiedScript entry handler
   return script root verified
 
 def resolve (cfg : Config.Layers) (paths : Config.Paths) (own : String)

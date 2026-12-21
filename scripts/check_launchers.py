@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -18,7 +19,8 @@ NODE = ["node", "--no-global-search-paths"]
 
 def stage(root):
     shutil.copytree(ROOT / "bin", root / "bin")
-    for name in ("index.js", "package.json"):
+    (root / "lib/cli").mkdir(parents=True)
+    for name in ("index.js", "package.json", "lib/cli/exit-handler.js"):
         shutil.copy2(ROOT / name, root / name)
     for name in NATIVE:
         shutil.copy2(BIN / name, root / "bin" / name)
@@ -304,6 +306,45 @@ def versioned(tmp):
     return count
 
 
+def exit_handler(npm, tmp):
+    """Exercise process supervision also while the installation is being retired."""
+    from check_signals import relay
+    app = tmp / "retirable"
+    stage(app)
+    entry = app / "bin/npm-cli.js"
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        for code in (0, 23, 127):
+            relay(npm, entry, isolated_env, sig, code, "test --silent", direct=True)
+    path = tmp / "process"
+    for finish, code in (("exit 0",0), ("exit 23",23), ("kill -TERM $$",-signal.SIGTERM)):
+        retired = tmp / "retired"
+        body = 'mv "$ACTIVE" "$OLD" && echo complete; '+finish
+        pkg = json.dumps({"name":"retire-test","scripts":{"test":body}})
+        case = Case(["test","--silent"],files={"project/package.json":pkg},
+                    env={"ACTIVE":str(app),"OLD":str(retired)})
+        result = run(path, case, command(app,"npm-cli.js"))
+        if result[:3] != (code, b"complete\n", b"") or app.exists() or not retired.is_dir():
+            raise AssertionError(("retirement",code,result))
+        retired.rename(app)
+    handler = app/"lib/cli/exit-handler.js"
+    content = handler.read_bytes()
+    pkg = json.dumps({"name":"path-test","scripts":{"test":'printf "%s" "$npm_execpath"'}})
+    case = Case(["test","--silent"],files={"project/package.json":pkg})
+    for change in ("intact", "changed", "missing", "linked"):
+        if change == "changed":
+            handler.write_bytes(content+b"\n// replaced\n")
+        if change == "missing":
+            handler.unlink()
+        if change == "linked":
+            handler.symlink_to(ROOT/"lib/cli/exit-handler.js")
+        native = app / "bin/vnpm"
+        expected = entry if change == "intact" else native
+        result = run(path, case, [native])
+        if result[:3] != (0,os.fsencode(expected),b""):
+            raise AssertionError(("npm_execpath",change,result))
+    print("Exit handler: 6 forwarded signals, 3 retired installs and 4 script entry checks passed.")
+
+
 def check_launchers(npm):
     with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         tmp = Path(tmp)
@@ -320,6 +361,7 @@ def check_launchers(npm):
         node_gyp(tmp)
         safety = check_selection(app, tmp)
         failures(tmp)
+        exit_handler(npm,tmp)
         print(f"Launchers: {count} CLI and module cases match. {safety} prefix selections "
               "and 2 missing-binary checks passed. Verified paired shims and node-gyp dispatch.")
 
