@@ -1,0 +1,7 @@
+{
+  "name": "libnpmteam",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmteam",
+  "main": "lib/index.js"
+}

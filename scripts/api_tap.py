@@ -11,11 +11,13 @@ import subprocess
 import sys
 import tempfile
 
-from reference import BIN, ROOT
+from api_runtime import EXPECTED, digest, install
+from reference import BIN, ROOT, export_reference
 from upstream import full_reference, workspace_test
 
 
-SUITES = {"libnpmfund": {"test/index.js": "../lib/index.js"}}
+REGISTRY = ("libnpmorg", "libnpmteam")
+SUITES = {name: {"test/index.js": "../lib/index.js"} for name in ("libnpmfund", *REGISTRY)}
 
 
 def sources(directory):
@@ -56,6 +58,14 @@ def run(target, node, env, name):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         tracked[dest] = hashlib.sha256(src.read_bytes()).digest()
+    if name in REGISTRY:
+        runtime = BIN.parent / "lib/vnpm-registry"
+        dest = staging / runtime.relative_to(ROOT)
+        if digest(runtime) != EXPECTED:
+            raise AssertionError("unexpected registry runtime")
+        shutil.copytree(runtime, dest)
+        if digest(dest) != EXPECTED:
+            raise AssertionError("registry runtime did not copy intact")
     adapter = staging / "workspaces" / name / entry
     route = {"workspace": str(workspace), "entry": entry, "adapter": str(adapter),
              "evidence": str(evidence)}
@@ -63,7 +73,8 @@ def run(target, node, env, name):
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
     print(f"Routing {name} tests to {adapter}", flush=True)
     added = []
-    for suite in ("bridge", name):
+    shared_tests = ("registry", "stream", "membership") if name in REGISTRY else ()
+    for suite in ("bridge", *shared_tests, name):
         source = ROOT / "scripts/js" / f"tap-{suite}.cjs"
         dest = workspace / "test" / f"vnpm-{suite}.js"
         if dest.exists():
@@ -77,8 +88,8 @@ def run(target, node, env, name):
     except subprocess.CalledProcessError:
         missing_branches(workspace)
         raise
-    for file, digest in tracked.items():
-        if hashlib.sha256(file.read_bytes()).digest() != digest:
+    for file, expected_digest in tracked.items():
+        if hashlib.sha256(file.read_bytes()).digest() != expected_digest:
             raise AssertionError(f"adapter differs: {file}")
     if before != sources(workspace):
         raise AssertionError(f"changed upstream {name} tests, fixtures or snapshots")
@@ -98,6 +109,10 @@ if __name__ == "__main__":
         os.execv("/bin/bash", ["bash", str(ROOT / "scripts/loopback.sh"), sys.executable,
                                 str(Path(__file__).resolve()), *sys.argv[1:]])
     with tempfile.TemporaryDirectory(prefix="vnpm-api-tap-") as temp:
+        if any(name in REGISTRY for name in args.names):
+            source = Path(temp) / "runtime-source"
+            export_reference(source)
+            install(source, BIN.parent)
         target, node, env = full_reference(Path(temp))
         for name in args.names:
             run(target, node, env, name)

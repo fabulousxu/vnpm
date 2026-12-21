@@ -289,3 +289,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 两次完整差分在 `scripts/check_arborist_labels.py` 的预演 2 和 22 上失败，均为 JS 端原始的 `Repair.validate`。前者 `audit` 57,674,286 ns 加 `reify` 19,075,569 ns 大于 `bin:audit:script` 76,566,482 ns，后者 64,844,654 加 20,005,203 大于 84,634,284。两次均保留本次失败和独立重跑记录。第一组原样重复 1,024 次有两次触发同一断言。
 - 固定提交的 `workspaces/arborist/lib/arborist/index.js:287–288` 在结束 audit 计时前调用 `this.reify(options)`。后者在 `lib/arborist/reify.js:119` 启动计时，再遇到第一次 await。独立给 96 个原版进程订阅 proc-log 的 time 事件，全部观察到先启动 reify 再结束 audit，重叠 744,869 至 850,810 ns。两个阶段本来就有重叠，外层还有创建 Arborist 等工作。不能把耗时不等式解释为互不重叠的证明。
 - 在 Node 24.21.0 启用 `--no-lazy` 将函数解析提前，48 个保存预演按 32 轮重跑，1,536 次差分都通过。单独测量 96 次仍有 117,939 至 172,687 ns 重叠。默认差分仅给这 48 个 JS 进程使用该 VM 选项，记录实际引擎命令，另以默认引擎再跑两项发生过失败的输入。所有原有输出、HTTP、文件与时间断言保持不变。仍有调度引起原断言失败的可能。
+
+### 组织与团队的公开库
+
+- 运行 `python3 scripts/upstream.py workspace libnpmfund libnpmorg libnpmteam` 和 `python3 scripts/api_tap.py libnpmfund libnpmorg libnpmteam`。适配器多了桥接、请求、传输、流和包专用测试。两边独立通过，保留原有测试入口和覆盖率。首次接入时脚本局部变量遮蔽摘要函数，已修正。第一轮 org 原断言通过，覆盖率 99.22/98.91/96.61/99.72 未达标，新增针对遗漏路径的测试后两包均达标。
+- 新增测试发现非缓存请求可进入 Node HTTP 层，再由离线 agent 拒绝，nock 拦截早于该 agent。现先通过相同版本 CachePolicy 预检，再保留实际 agent 保护。模拟器的损坏 gzip 产生空 Buffer，minipass-fetch 在手动重定向时也会转义尖括号。新增原始 provider 注入覆盖读取失败和未转义地址的原断言，同时在 nock 下检查两个经过转换的结果。注入的重定向体使用与网络一致的 Minipass，避免字符串体没有 resume 方法。
+- 独立 319 组回环对照和 28 组保护连续运行四轮。初稿将汉字组织名的团队变更当成可发送请求，原版因 `npm-scope` 不是合法 HTTP 头值而在连接前报 TypeError。保留四项原输入并分别加上合法头值、团队名仍为汉字的成功请求。仅实际 HTTP 耗时字段统一，原始记录在 `.lake/build/differential/membership-live-*/membership.jsonl`。
+- 给预演添加引擎记录时，独立的 workspace 对照分支第一次误用了 registry_pair 的局部变量 `cli`，导致 `NameError`。两份含该行的完整差分记录保留。已改为实际运行的 `command`，重新验证工作区、标签和完整差分。

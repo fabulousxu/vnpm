@@ -3,6 +3,7 @@
 import json
 import subprocess
 
+from check_api_registry import private_api_check
 from reference import ROOT
 from test_ports import guard
 
@@ -17,3 +18,7 @@ def check_membership_plan(npm, env):
     if report != {"count": 1705, "errors": 268, "guards": 18}:
         raise AssertionError(report)
     print(f"JS membership request plans: {report}.")
+
+
+def check_membership_live(npm):
+    private_api_check(npm, "membership-live", "membership.jsonl", {"direct": 319, "protection": 28})

@@ -2,7 +2,7 @@
 
 const { gzipSync } = require('node:zlib')
 const { callSync } = require('./bridge.cjs')
-const { fetch, FetchError, NotCachedError } = require('./provider.cjs')
+const { fetch, CachePolicy, FetchError, NotCachedError } = require('./provider.cjs')
 const { prepare } = require('./registry-options.cjs')
 
 class HttpErrorBase extends Error {}
@@ -100,7 +100,11 @@ const exchange = async (plan, opts, body, start) => {
       minTimeout: opts.fetchRetryMintimeout, maxTimeout: opts.fetchRetryMaxtimeout },
   }
   for (let hops = 0; ; hops++) {
-    const res = await fetch(url, { ...settings, method, body })
+    const init = { ...settings, method, body }
+    if (offline && !CachePolicy.storable(new fetch.Request(url, init), init)) {
+      throw new NotCachedError(url)
+    }
+    const res = await fetch(url, init)
     if (res.status >= 300 && res.status < 400) {
       let next
       try {

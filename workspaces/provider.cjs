@@ -34,6 +34,7 @@ verify(root)
 const library = name => require(join(root, 'node_modules', name))
 module.exports = {
   fetch: library('make-fetch-happen'),
+  CachePolicy: library('make-fetch-happen/lib/cache/policy.js'),
   FetchError: library('minipass-fetch').FetchError,
   NotCachedError: library('make-fetch-happen/lib/cache/errors.js').NotCachedError,
   Parser: library('jsonparse'),

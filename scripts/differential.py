@@ -219,7 +219,7 @@ from check_arborist_query import check_queries as check_arborist_queries
 from check_api_values import check_api_values
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
-from check_api_membership import check_membership_plan
+from check_api_membership import check_membership_plan, check_membership_live
 from check_api_registry import check_api_registry, check_api_http, check_api_stream
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
@@ -289,7 +289,9 @@ def main():
         check_api_registry(npm)
         check_api_http(npm)
         check_api_stream(npm, env)
-        subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund"], cwd=ROOT, check=True)
+        check_membership_live(npm)
+        subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam"],
+                       cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)
