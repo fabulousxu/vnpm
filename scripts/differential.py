@@ -178,6 +178,7 @@ from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
+from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
 
@@ -223,7 +224,7 @@ def run_version(base, argv):
 
 
 def main():
-    subprocess.run(["lake", "build", "vnpm", "vnpx", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)
         npm = base / "npm"
@@ -326,10 +327,12 @@ def main():
         check_script_data(npm, env, BIN / "dataProbe")
         check_allow_scripts(npm, env, BIN / "dataProbe")
         check_install_events(npm, env, BIN / "dataProbe")
+        check_launchers(npm)
         # Identical installation root keeps absolute paths in the help footer byte-comparable.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
         shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")
+        check_cases("Locale-sensitive help", list(launcher_help_cases()), npm, local_bin, isolated_env)
         check_matrix(npm, env, local_bin)
         check_install_cli(npm, local_bin, isolated_env)
         check_reify(npm, local_bin, isolated_env)

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ -n "${npm_config_node_gyp:-}" ]; then
+  exec node "$npm_config_node_gyp" "$@"
+fi
+exec node "$(dirname -- "$0")/../../node_modules/node-gyp/bin/node-gyp.js" "$@"

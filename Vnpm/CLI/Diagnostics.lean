@@ -37,9 +37,11 @@ def commandError (cfg : Layers) (code summary : String) : Result :=
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
     exitCode := 1, errorCode := code }
 
+def defaultUnicode (cfg : Layers) := cfg.read .defaults "unicode" == some (.flag true)
+
 def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") : Result :=
   let intro := if reason.isEmpty then "" else reason ++ "\n\n"
-  commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent)
+  commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent (unicode := defaultUnicode cfg))
 
 private def known (key : String) : Bool := Id.run do
   if (kinds.lookup key).isSome || ["npm-version", "global-prefix", "local-prefix"].contains key then

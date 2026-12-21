@@ -1,4 +1,5 @@
 import Vnpm.Config.CI
+import Vnpm.Runtime.Launcher
 import Vnpm.Runtime.Posix
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Node
@@ -59,9 +60,7 @@ def environment (loaded : Loaded) (state : Session) : IO (Except Result Environm
     | .error why => return .error (commandError cfg "" why)
     | .ok facts => pure facts
   let platform := { node := facts.versions.text "node", os := facts.platform, arch := facts.arch : Platform }
-  let path ← IO.appPath
-  let npmBin := if path.fileName == some "vnpx" then
-    (path.parent.getD "." / "vnpm").toString else path.toString
+  let npmBin ← Launcher.scriptEntry loaded.ctx.appRoot
   let env := commandEnv loaded.ctx loaded.exportConfig cfg loaded.paths npmBin state.command platform
     (CI.agent loaded.ctx.env)
   state.base.set (some (env,facts.parallelism))

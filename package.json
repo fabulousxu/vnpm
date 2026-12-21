@@ -1,0 +1,14 @@
+{
+  "name": "vnpm",
+  "version": "0.1.0",
+  "description": "Formal Verified NPM, a Lean 4 implementation of npm and npx",
+  "private": true,
+  "main": "index.js",
+  "bin": {
+    "vnpm": "bin/npm-cli.js",
+    "vnpx": "bin/npx-cli.js"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}

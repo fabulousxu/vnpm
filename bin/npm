@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -eu
+source_file=$0
+while [[ -L "$source_file" ]]; do
+  parent=$(cd -P -- "$(dirname -- "$source_file")" && pwd)
+  source_file=$(readlink -- "$source_file")
+  [[ $source_file = /* ]] || source_file=$parent/$source_file
+done
+base=$(cd -P -- "$(dirname -- "$source_file")" && pwd)
+if [[ -f "$base/npm-cli.js" ]]; then
+  exec node "$base/npm-cli.js" "$@"
+fi
+node_exe=node
+if [[ -x "$base/node.exe" ]]; then
+  node_exe=$base/node.exe
+elif [[ -x "$base/node" ]]; then
+  node_exe=$base/node
+fi
+shim=$base/node_modules/vnpm/bin/npm-shim.js
+case ${OSTYPE:-} in
+  cygwin*|msys*) shim=$(cygpath -w "$shim") ;;
+  linux*) if [[ $node_exe = *.exe ]] && command -v wslpath >/dev/null; then shim=$(wslpath -w "$shim"); fi ;;
+esac
+exec "$node_exe" "$shim" npm "$@"

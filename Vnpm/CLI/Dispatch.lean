@@ -59,7 +59,7 @@ def Result.prepend (r : Result) (messages : String) : Result :=
 def overview (loaded : Loaded) : Result :=
   let cfg := loaded.config
   .output <| Usage.overview (cfg.string "userconfig") loaded.ctx.appRoot (cfg.flag "long")
-    (cfg.string "viewer" == "browser")
+    (cfg.string "viewer" == "browser") (unicode := defaultUnicode cfg)
 
 private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let cfg := loaded.config
@@ -153,7 +153,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
     let initial := validation ++
       (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
     match routed : route (cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)) doc raw args.command.tail with
-    | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
+    | .help target parent => return ⟨.done (.output (Usage.command target parent (unicode := defaultUnicode cfg))), initial⟩
     | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
     | .run target rest =>
       if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then

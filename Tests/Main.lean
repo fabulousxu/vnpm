@@ -110,6 +110,7 @@ import Tests.Edit
 import Tests.Auth
 import Tests.Editor
 import Tests.Validation
+import Tests.Launcher
 import Tests.Query
 import Tests.Pkg
 import Tests.Normalize
@@ -204,6 +205,7 @@ def main : IO Unit := do
   Tests.Auth.run
   Tests.Editor.run
   Tests.Validation.run
+  Tests.Launcher.run
   Tests.Query.run
   Tests.Pkg.run
   Tests.Normalize.run

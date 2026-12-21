@@ -33,7 +33,12 @@ namespace Usage
 def flags (doc : CommandDoc) : List OptionDoc :=
   (doc.options.getD []).filterMap fun id => optionDocs.find? (·.ref == id)
 
-private def optionSummary (defs : List OptionDoc) : String := Id.run do
+/-- The usage of a boolean describes how to change the original default.
+    npm computes that default at startup, before overrides from .npmrc or argv. -/
+def spelling (unicode : Bool) (opt : OptionDoc) : String :=
+  if unicode && opt.key == "unicode" then "--no-unicode" else opt.usage
+
+private def optionSummary (defs : List OptionDoc) (unicode : Bool) : String := Id.run do
   let mut seen := []
   let mut lines := []
   let mut line := ""
@@ -42,8 +47,8 @@ private def optionSummary (defs : List OptionDoc) : String := Id.run do
     seen := opt.exclusive ++ seen
     let group := opt.exclusive.map fun key =>
       let found := (defs.find? (·.key == key)).orElse fun _ => optionDocs.find? (·.ref == key)
-      (found.map OptionDoc.usage).getD ""
-    let text := "[" ++ String.intercalate "|" (opt.usage :: group) ++ "]"
+      (found.map (spelling unicode)).getD ""
+    let text := "[" ++ String.intercalate "|" (spelling unicode opt :: group) ++ "]"
     if !line.isEmpty && line.length + text.length > 80 then
       lines := line :: lines
       line := ""
@@ -57,7 +62,8 @@ private def optionLines (opt : OptionDoc) : List String :=
     let required := if opt.required then " (required)" else ""
     ["  " ++ String.intercalate "|" names ++ required, "    " ++ opt.description, ""]
 
-def command (doc : CommandDoc) (parent := "") (descriptions := true) : String := Id.run do
+def command (doc : CommandDoc) (parent := "") (descriptions := true)
+    (unicode := false) : String := Id.run do
   let path := if parent.isEmpty then doc.name else parent ++ " " ++ doc.name
   let mut lines := [doc.description, "", "Usage:"] ++
     doc.forms.map (fun form => ("npm " ++ path ++ " " ++ form).trimAscii.toString)
@@ -71,7 +77,7 @@ def command (doc : CommandDoc) (parent := "") (descriptions := true) : String :=
       s!"Run \"npm {doc.name} <subcommand> --help\" for more info on a subcommand."]
   if doc.options.isSome then
     let defs := flags doc
-    lines := lines ++ ["", "Options:", optionSummary defs]
+    lines := lines ++ ["", "Options:", optionSummary defs unicode]
     if descriptions && !defs.isEmpty then
       lines := lines ++ [""] ++ defs.flatMap optionLines
   let aliases := ((catalog.find? (·.name == doc.name)).map Command.aliases).getD []
@@ -95,15 +101,16 @@ def names (columns : Option Nat := none) : String := Id.run do
       line := cmd.name
   return "\n    " ++ ((String.intercalate "\n    " (line :: lines).reverse).drop 2).toString
 
-def allCommands : String :=
+def allCommands (unicode := false) : String :=
   let width := catalog.foldl (fun n c => max n c.name.length) 0
   let separator := "\n" ++ spaces (width + 5)
   String.intercalate "\n" <| catalog.filterMap fun c => do
     let doc ← lookupDoc? "" c.name
     return "\n    " ++ c.name ++ spaces (width - c.name.length + 1) ++
-      (command doc "" false).replace "\n" separator
+      (command doc "" false unicode).replace "\n" separator
 
-def overview (userconfig root : String) (long browser : Bool) (columns : Option Nat := none) : String :=
+def overview (userconfig root : String) (long browser : Bool) (columns : Option Nat := none)
+    (unicode := false) : String :=
   let suffix := if browser then " (in a browser)" else ""
   String.intercalate "\n" [
     "npm <command>", "", "Usage:", "",
@@ -115,7 +122,7 @@ def overview (userconfig root : String) (long browser : Bool) (columns : Option 
     "npm -l             display usage info for all commands",
     "npm help <term>    search for help on <term>" ++ suffix,
     "npm help npm       more involved overview" ++ suffix,
-    "", "All commands:", if long then allCommands else names columns, "",
+    "", "All commands:", if long then allCommands unicode else names columns, "",
     "Specify configs in the ini-formatted file:", "    " ++ userconfig,
     "or on the command line via: npm <command> --key=value", "",
     "More configuration info: npm help config", "Configuration fields: npm help 7 config", "",

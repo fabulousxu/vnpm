@@ -248,7 +248,8 @@
 - [x] P11.3 在配置加载路径逐项比较选项值、类型、取反、重复和位置参数。
 - [x] P11.4 扩展命令行的 Unicode 空白、数字键与数值表示、时间和参数分隔符边界。
 - [x] P11.5 建立上游根与工作区原测、文档和冒烟测试的[独立基线](docs/UPSTREAM.md#p11-隔离回归)。仍保留两个联网冒烟文件的失败。
-- [ ] P11.6 交付源码与可重定位安装的 npm、npx、Node、Shell 入口。
+- [x] P11.6 交付源码与可重定位安装的 npm、npx、Node、Shell 入口。
+- [ ] P11.7 缩减原生运行时依赖，构建离线可重定位的 Linux 安装包，进行双向安装和冒烟回归。
 - [ ] P11 交付、命令和选项矩阵、原测追踪、性能与跨平台复核。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -1302,3 +1303,9 @@
 
 - [验证入口](scripts/upstream.py)用[仅回环的临时网络](scripts/loopback.sh)覆盖全部 16 个上游工作区，另做模板检查。根 129 个文件、15 个工作区共 104 个文件以及 17 组 lint、postlint 通过。Arborist 需要[本地注册表夹具](scripts/upstream_registry.py)。文档构建后的 29 个搜索与查看器场景在两侧匹配。
 - 第 16 个工作区 smoke-tests 的七个文件通过五个，原版两个联网文件中三项安装在断网时失败。保留原断言和退出状态，详见[复现与限制](docs/UPSTREAM.md#p11-隔离回归)。这些上游 TAP 结果不计入 vnpm 的命令通过数。
+
+### P11.6 入口与全局布局
+
+- [Node、Bash、cmd、PowerShell 和 node-gyp 入口](bin) 与 [Node 模块](index.js)只负责定位和调用。开发树先执行 `lake build`，可以直接 `node .`、`bin/npm`、`bin/npx`。安装时公开 `vnpm` 和 `vnpx` 两个名称，不替换系统命令。Node 在可用时调用 execve，否则同步转发退出状态。导入顶层 JS 模块按上游抛出 API 移除错误。
+- [选择器](Vnpm/CLI/Launcher.lean)与[七条定理](Vnpm/Proofs/Launcher.lean)限制全局候选与生命周期入口。项目指定的 prefix、userconfig、globalconfig 不得更换可执行文件。只允许受信前缀下的 vnpm，拒绝重定向到别处的子目录、链接文件和不匹配的引导代码。[文件检查](Vnpm/Runtime/Launcher.lean)假定安装目录和用户选择的前缀受信且检查后未被替换。孤立的原生文件不提供可被 Node 加载的 npm_execpath。
+- [启动器测试](scripts/check_launchers.py)覆盖 244 个模块和 CLI 用例、48 个前缀选择、2 个缺失二进制错误、node-gyp 两条路径及三组脚本内容对称性，另有 60 个语言环境帮助用例。修复了 `ls -h` 等根据启动时的 Unicode 默认值切换选项拼写的问题。Bash 在 Linux 验证了相对链接、同目录 node、node.exe 及 PATH 三种布局。cmd 与 PowerShell 仍待实际平台验证。
