@@ -14,7 +14,7 @@ class Reply:
 
 
 class Registry:
-    def __init__(self, route, tls=None, *, accept_order=False):
+    def __init__(self, route, tls=None, *, accept_order=False, listener=None):
         self.route = route
         self.requests = []
         self.errors = []
@@ -64,7 +64,18 @@ class Registry:
         # prefetch order, dispatch in accept order so Python worker threads
         # cannot race to record two already queued requests in reverse.
         server = HTTPServer if accept_order else ThreadingHTTPServer
-        self.server = server(("127.0.0.1", 0), Handler)
+        if listener is None:
+            self.server = server(("127.0.0.1", 0), Handler)
+        else:
+            address = listener.getsockname()
+            if address[0] != "127.0.0.1" or not tls:
+                raise ValueError("expected a private TLS listener")
+            self.server = server(address, Handler, bind_and_activate=False)
+            self.server.socket.close()
+            self.server.socket = listener
+            self.server.server_name, self.server.server_port = address
+            self.server.request_queue_size = 256
+            self.server.server_activate()
         if tls is not None:
             self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         scheme = "https" if tls is not None else "http"

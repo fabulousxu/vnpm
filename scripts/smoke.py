@@ -1,6 +1,8 @@
 """Exercise vnpm with all upstream smoke files, unchanged, inside a private network."""
 
 import argparse
+from contextlib import nullcontext
+import smoke_registry
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ import tempfile
 
 import package_release as release
 from reference import ROOT, isolated_env
-from upstream import launcher_env, validate_links
+from upstream import full_reference, launcher_env, validate_links, workspace_test
 
 
 def fixed_inputs(directory):
@@ -48,10 +50,16 @@ for (const [name, entry] of Object.entries(files)) {
     return tests
 
 
-def run(mode):
+def run(mode, fixtures=False):
     release.require_loopback()
     with tempfile.TemporaryDirectory(prefix="vnpm-smoke-") as temp:
         base = Path(temp)
+        if mode == "original":
+            reference, node, env = full_reference(base)
+            ctx = smoke_registry.endpoint(reference, env) if fixtures else nullcontext(env)
+            with ctx as test_env:
+                workspace_test(reference, node, test_env, "smoke-tests", fixtures=False)
+            return
         source, reference = release.prepare(base)
         package = release.manifest()
         metadata = json.loads((source / "package.json").read_bytes())
@@ -104,8 +112,10 @@ def run(mode):
                 if actual != want:
                     raise AssertionError((actual, want))
         # Use the candidate for the outer workspace as well as the test children.
-        result = subprocess.run([driver, ".", "test", "--ignore-scripts", "--workspace", "smoke-tests"],
-                                cwd=app, env=env, timeout=1500, stdout=subprocess.PIPE)
+        ctx = smoke_registry.endpoint(reference, env) if fixtures else nullcontext(env)
+        with ctx as test_env:
+            result = subprocess.run([driver, ".", "test", "--ignore-scripts", "--workspace", "smoke-tests"],
+                                    cwd=app, env=test_env, timeout=1500, stdout=subprocess.PIPE)
         sys.stdout.buffer.write(result.stdout)
         sys.stdout.buffer.flush()
         for name, digest in pinned.items():
@@ -120,8 +130,13 @@ def run(mode):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["development", "packed"])
+    parser.add_argument("mode", choices=["original", "development", "packed"])
+    parser.add_argument("--fixture-registry", action="store_true")
     args = parser.parse_args()
-    release.isolate()
-    subprocess.run(["lake", "build", *release.NATIVE], cwd=ROOT, check=True)
-    run(args.mode)
+    if args.fixture_registry:
+        smoke_registry.isolate()
+    else:
+        release.isolate()
+    if args.mode != "original":
+        subprocess.run(["lake", "build", *release.NATIVE], cwd=ROOT, check=True)
+    run(args.mode, args.fixture_registry)

@@ -198,3 +198,17 @@ bash scripts/loopback.sh python3 scripts/upstream.py check-docs
 原版 `lib/utils/log-file.js` 异步清理 `_logs`。在临时 cache 下创建六个满足规则的旧日志，执行 `get tag --logs-max=0`。一次原始 CLI 在两个删除操作完成后退出，限制为 1 和 2 时也只完成两个。进程不保证等待最后一次删除。
 
 [日志回归](../scripts/check_trace.py)保留五种限制下未修改运行时的真实退出检查，断言删除只能从最旧文件开始且不能超过可删除数。另以 `test/fixtures/mock-npm.js` 的 `load` 等待点运行相同五组输入，通过临时 preloader 等待 `unrefPromises`，保留退出码、全部输出和文件树的精确比较。vnpm 在命令开始前完成安全清理。普通日志差分不加载此 preloader。
+
+### P11 冒烟的回环注册表
+
+在 vnpm 根目录运行以下命令。三次独立运行保留了 7 个文件中的全部断言，当前均预期退出非零，剩余两项失败见上文的大安装依赖。
+
+```sh
+python3 scripts/smoke.py --fixture-registry original
+python3 scripts/smoke.py --fixture-registry development
+python3 scripts/smoke.py --fixture-registry packed
+```
+
+仅本次测试的 user、mount 和 net 命名空间可见临时 hosts、只用 files 的主机解析、127.0.0.1:443 和测试证书。创建监听套接字后先丢弃能力，再运行构建和测试。子命令的环境由冒烟框架独立构造，Node preloader 在新环境未指定 cafile 时仅添加临时证书路径。不修改测试、命令参数或请求。服务要求一次元数据请求和一次归档请求，核对 Host、无凭据和上游已有的 SHA-1 归档摘要。缺包不会转发到公网。
+
+首次将 cafile 写入临时包的内置 npmrc，导致原版 `test/npm-replace-global.js` 的目录断言额外看到一个 npmrc。这是 `lib/utils/reify-finish.js` 规定的全局 npm 内置配置传递。移除该注入后直接用子进程环境指明 CA，三种布局都恢复了对原始文件树的校验。
