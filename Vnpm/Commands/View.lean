@@ -11,7 +11,9 @@ def directory (cfg : Layers) (path source : String) : IO (Except HttpClient.Pack
   let raw ← match ← readDocument cfg path with
     | .error e => return .error {result := e}
     | .ok doc => pure doc.content
-  let pkg ← normalizedPackage path raw
+  let pkg ← match ← normalizeChecked path raw with
+    | .ok pkg => pure pkg
+    | .error msg => return .error {result := commandError cfg "" msg}
   let tag := cfg.string "tag"
   let version := pkg.text "version" "undefined"
   let tags := Json.obj ((pkg.get? "version").toList.map (tag, ·))
@@ -24,13 +26,14 @@ def directory (cfg : Layers) (path source : String) : IO (Except HttpClient.Pack
 def loadData (cl : Client) (spec : Package.Spec.Result) : IO (Except HttpClient.PackageError Packument) := do
   if let some d := Registry.SourcePolicy.check cl.cfg spec true then
     return .error {result := RegistryError.describe cl.cfg d.code d.summary d.detail}
-  if let some (target, _) := spec.registryTarget? then return ← cl.preferOnline.packument target
-  if let .git _ := spec.source then return ← cl.gitManifest spec true true
-  if let .remote url := spec.source then return ← cl.preferOnline.remoteManifest spec url true
-  if let .path localPath := spec.source then
-    if localPath.archive then return ← cl.fileManifest localPath true
-    return ← directory cl.cfg localPath.fetch localPath.save
-  return .error {result := .failure s!"vnpm: view does not yet support {spec.type} sources"}
+  match spec.source with
+  | .registry _ => cl.preferOnline.packument spec.request
+  | .alias target _ => cl.preferOnline.packument target
+  | .git _ => cl.gitManifest spec true true
+  | .remote url => cl.preferOnline.remoteManifest spec url true
+  | .path path =>
+    if path.archive then cl.fileManifest path true
+    else directory cl.cfg path.fetch path.save
 
 structure Output where
   stdout : String := ""

@@ -177,6 +177,7 @@ from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
+from check_matrix import check_matrix
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
 
 
@@ -327,6 +328,7 @@ def main():
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
         shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")
+        check_matrix(npm, env, local_bin)
         check_install_cli(npm, local_bin, isolated_env)
         check_reify(npm, local_bin, isolated_env)
         check_links(npm, local_bin, isolated_env)

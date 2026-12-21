@@ -95,6 +95,9 @@ def cases():
 
 
 def local_cases():
+    for value in ('null', '0', 'false', 'true', '123', '"hi"', '""', '[]', '{}'):
+        for flags in ('', ' --json'):
+            yield Case('view ./other' + flags, files={'project/other/package.json': value})
     for cmd in ["view", "view . --json", "view .@1 name", "view --global", "view p --json",
                 "view p@1.0.0", "view @scope/p", "view 'pkg@bad tag'", "view @bad", "view . --ws",
                 "view file:../missing --allow-directory=none", "view ../missing --json", "view --json --silent"]:

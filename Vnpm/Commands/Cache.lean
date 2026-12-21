@@ -143,28 +143,32 @@ def verifyCache (loaded : Loaded) : IO Result := do
   let stats ← DiskCache.verifyAll root
   return .output (stats.report path ((← DiskCache.clock) - start).toNat)
 
+private def addRegistry (cl : HttpClient.Client) (target : Package.Spec.Request) : IO Result := do
+  let packet ← match ← cl.manifest target with
+    | .error e => return e.result
+    | .ok packet => pure packet
+  let blob ← match ← cl.registryTarball target packet.data with
+    | .error e => return {e.result with stderr := packet.notice ++ e.result.stderr}
+    | .ok blob => pure blob
+  let notice := packet.notice ++ blob.notice
+  match ← cl.manifest target true with
+  | .error e => return {e.result with stderr := notice ++ e.result.stderr}
+  | .ok second => return {stderr := notice ++ second.notice}
+
 def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := do
   if let some d := Registry.SourcePolicy.check cl.cfg spec true then
     return RegistryError.describe cl.cfg d.code d.summary d.detail
-  if let some (target, _) := spec.registryTarget? then
-    let packet ← match ← cl.manifest target with
-      | .error e => return e.result
-      | .ok packet => pure packet
-    let blob ← match ← cl.registryTarball target packet.data with
-      | .error e => return {e.result with stderr := packet.notice ++ e.result.stderr}
-      | .ok blob => pure blob
-    let notice := packet.notice ++ blob.notice
-    match ← cl.manifest target true with
-    | .error e => return {e.result with stderr := notice ++ e.result.stderr}
-    | .ok second => return {stderr := notice ++ second.notice}
-  if let .remote url := spec.source then
+  match spec.source with
+  | .registry _ => addRegistry cl spec.request
+  | .alias target _ => addRegistry cl target
+  | .remote url =>
     match ← cl.remoteTarball spec url with
     | .error e => return e.result
     | .ok first =>
       match ← cl.remoteManifest spec url with
       | .error e => return {e.result with stderr := first.notice ++ e.result.stderr}
       | .ok packet => return {stderr := first.notice ++ packet.notice}
-  if let .path file := spec.source then
+  | .path file =>
     if file.archive then
       match ← cl.fileTarball file with
       | .error e => return e.result
@@ -174,13 +178,12 @@ def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := 
         | .ok packet => return {stderr := first.notice ++ packet.notice}
     -- cache.add calls pacote.tarball.stream without a tree or Arborist.
     return commandError cl.cfg "" "DirFetcher requires either a tree or an Arborist constructor to pack"
-  if let .git _ := spec.source then
+  | .git _ =>
     match ← cl.gitManifest spec true with
     | .error err => return err.result
     | .ok packet =>
       let err := commandError cl.cfg "" "GitFetcher requires an Arborist constructor to pack a tarball"
       return {err with stderr := packet.notice ++ err.stderr}
-  return .failure s!"vnpm: cache add does not yet support {spec.type} sources"
 
 def add (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config

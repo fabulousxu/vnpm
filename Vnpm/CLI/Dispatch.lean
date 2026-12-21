@@ -1,3 +1,4 @@
+import Vnpm.Proofs.Dispatch
 import Vnpm.Runtime.DevEngines
 import Vnpm.Commands.Run
 import Vnpm.Commands.InstallScripts
@@ -65,63 +66,61 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let docs ← readDocuments loaded.ctx.appRoot
   return HelpSearch.result terms docs (cfg.flag "long") (cfg.string "color" == "always")
 
-private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
+private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
   let cfg := loaded.config
-  match doc.path with
-  | "install" | "ci" | "update" | "uninstall" | "prune" | "dedupe" | "find-dupes" =>
-    InstallCommand.run loaded doc args
-  | "install-test" | "install-ci-test" => InstallTest.run loaded doc args
-  | "run" | "start" | "stop" | "test" | "restart" => RunCommand.run loaded doc args
-  | "install-scripts" | "approve-scripts" | "deny-scripts" => InstallScripts.run loaded doc args
-  | "rebuild" => RebuildCommand.run loaded doc args
-  | "deprecate" | "undeprecate" => DeprecateCommand.run loaded doc args
-  | "dist-tag" => DistTagCommand.run loaded doc args
-  | "pack" => PackCommand.run loaded args
-  | "stage list" | "stage view" | "stage approve" | "stage reject" | "stage download" => StageCommand.run loaded doc args
-  | "whoami" => WhoamiCommand.run loaded
-  | "logout" => LogoutCommand.run loaded
-  | "login" => LoginCommand.run loaded
-  | "token" => TokenCommand.run loaded doc args
-  | "profile" => ProfileCommand.run loaded doc args
-  | "audit" => AuditCommand.run loaded doc args
-  | "org" | "team" => MembershipCommand.run loaded doc args
-  | "access" => AccessCommand.run loaded doc args
-  | "owner" => OwnerCommand.run loaded doc args
-  | "trust github" | "trust gitlab" | "trust circleci" | "trust list" | "trust revoke" =>
-    TrustCommand.run loaded doc raw
-  | "unpublish" => UnpublishCommand.run loaded doc args
-  | "publish" | "stage publish" => PublishCommand.run loaded doc args
-  | "exec" => ExecCommand.run loaded doc args
-  | "explore" => BrowseCommand.explore loaded doc args
-  | "edit" => BrowseCommand.edit loaded doc args
-  | "link" => LinkCommand.run loaded doc args
-  | "patch" => PatchCommand.run loaded doc args
-  | "get" | "set" | "config" => ConfigCommand.run loaded doc args
-  | "init" => InitCommand.run loaded doc args
-  | "explain" => ExplainCommand.run loaded doc args
-  | "query" => QueryCommand.run loaded doc args
-  | "cache" => CacheCommand.run loaded doc args
-  | "ping" => Ping.run loaded
-  | "view" => ViewCommand.run loaded args
-  | "search" => SearchCommand.run loaded args
-  | "outdated" => OutdatedCommand.run loaded args
-  | "diff" => DiffCommand.run loaded doc args
-  | "doctor" => DoctorCommand.run loaded args
-  | "sbom" => SbomCommand.run loaded doc
-  | "bugs" => PackageUrlCommand.run loaded .bugs args
-  | "docs" => PackageUrlCommand.run loaded .docs args
-  | "repo" => PackageUrlCommand.run loaded .repo args
-  | "fund" => Fund.run loaded args
-  | "ls" | "ll" => ListCommand.run loaded doc args
-  | "pkg" => Pkg.run loaded doc args
-  | "version" => VersionCommand.run loaded doc args
-  | "completion" => complete loaded args
-  | "root" => return .output (loaded.paths.modules cfg.isGlobal)
-  | "prefix" => return .output (loaded.paths.base cfg.isGlobal)
-  | "help-search" =>
+  match handler with
+  | .install => InstallCommand.run loaded doc args
+  | .installTest => InstallTest.run loaded doc args
+  | .script => RunCommand.run loaded doc args
+  | .installScripts => InstallScripts.run loaded doc args
+  | .rebuild => RebuildCommand.run loaded doc args
+  | .deprecate => DeprecateCommand.run loaded doc args
+  | .distTag => DistTagCommand.run loaded doc args
+  | .pack => PackCommand.run loaded args
+  | .stage => StageCommand.run loaded doc args
+  | .whoami => WhoamiCommand.run loaded
+  | .logout => LogoutCommand.run loaded
+  | .login => LoginCommand.run loaded
+  | .token => TokenCommand.run loaded doc args
+  | .profile => ProfileCommand.run loaded doc args
+  | .audit => AuditCommand.run loaded doc args
+  | .membership => MembershipCommand.run loaded doc args
+  | .access => AccessCommand.run loaded doc args
+  | .owner => OwnerCommand.run loaded doc args
+  | .trust => TrustCommand.run loaded doc raw
+  | .unpublish => UnpublishCommand.run loaded doc args
+  | .publish => PublishCommand.run loaded doc args
+  | .exec => ExecCommand.run loaded doc args
+  | .explore => BrowseCommand.explore loaded doc args
+  | .edit => BrowseCommand.edit loaded doc args
+  | .link => LinkCommand.run loaded doc args
+  | .patch => PatchCommand.run loaded doc args
+  | .config => ConfigCommand.run loaded doc args
+  | .init => InitCommand.run loaded doc args
+  | .explain => ExplainCommand.run loaded doc args
+  | .query => QueryCommand.run loaded doc args
+  | .cache => CacheCommand.run loaded doc args
+  | .ping => Ping.run loaded
+  | .view => ViewCommand.run loaded args
+  | .searchRegistry => SearchCommand.run loaded args
+  | .outdated => OutdatedCommand.run loaded args
+  | .diff => DiffCommand.run loaded doc args
+  | .doctor => DoctorCommand.run loaded args
+  | .sbom => SbomCommand.run loaded doc
+  | .bugs => PackageUrlCommand.run loaded .bugs args
+  | .docs => PackageUrlCommand.run loaded .docs args
+  | .repo => PackageUrlCommand.run loaded .repo args
+  | .fund => Fund.run loaded args
+  | .listing => ListCommand.run loaded doc args
+  | .pkg => Pkg.run loaded doc args
+  | .version => VersionCommand.run loaded doc args
+  | .completion => complete loaded args
+  | .root => return .output (loaded.paths.modules cfg.isGlobal)
+  | .prefixPath => return .output (loaded.paths.base cfg.isGlobal)
+  | .helpSearch =>
     if args.isEmpty then return usageError cfg doc
     search loaded args
-  | "help" =>
+  | .help =>
     let (sect, topics) := Help.topics args
     if topics.isEmpty then return overview loaded
     if let [raw] := topics then
@@ -129,12 +128,11 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List Str
       if let some page := Help.select sect raw pages then
         return ← view cfg (Help.viewer cfg loaded.ctx.appRoot page)
     search loaded topics
-  | name => return .failure s!"vnpm: command '{name}' is not implemented"
 
 inductive Action where
   | done (result : Result)
   | unknown (raw : String)
-  | command (target : CommandDoc) (args : List String) (cfg : Layers)
+  | command (handler : Handler) (target : CommandDoc) (args : List String) (cfg : Layers)
 
 structure Decision where
   action : Action
@@ -143,23 +141,26 @@ structure Decision where
 private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let raw := args.command.head?.getD ""
   if raw.isEmpty then return { action := .done { overview loaded with exitCode := 1 } }
-  let some name := resolve? raw | return { action := .unknown raw }
-  let some doc := lookupDoc? "" name |
-    return { action := .done (.failure s!"vnpm: missing command descriptor '{name}'") }
-  let (validation, checked) := validateCommand loaded doc
-  let cfg ← match checked with
-    | .ok validated => pure validated
-    | .error err => return ⟨.done err, validation⟩
-  if let some err := workspaceConflict? cfg then return ⟨.done err, validation⟩
-  let initial := validation ++
-    (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
-  match route (cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)) doc raw args.command.tail with
-  | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
-  | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
-  | .run target rest =>
-    if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
-      return ⟨.done err, initial⟩
-    return ⟨.command target rest cfg, initial⟩
+  match resolved : resolve? raw with
+  | none => return { action := .unknown raw }
+  | some name =>
+    let doc := (lookupDoc? "" name).get (resolved_doc resolved)
+    let (validation, checked) := validateCommand loaded doc
+    let cfg ← match checked with
+      | .ok validated => pure validated
+      | .error err => return ⟨.done err, validation⟩
+    if let some err := workspaceConflict? cfg then return ⟨.done err, validation⟩
+    let initial := validation ++
+      (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
+    match routed : route (cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)) doc raw args.command.tail with
+    | .help target parent => return ⟨.done (.output (Usage.command target parent)), initial⟩
+    | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
+    | .run target rest =>
+      if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
+        return ⟨.done err, initial⟩
+      have lookup : lookupDoc? "" name = some doc := (Option.some_get _).symm
+      let handler := (handler? target.path).get (route_has_handler lookup routed)
+      return ⟨.command handler target rest cfg, initial⟩
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
@@ -187,7 +188,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String) : IO Result := 
     | .unknown raw => do
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
-    | .command target rest cfg => do
+    | .command handler target rest cfg => do
       let loaded := {loaded with config := cfg}
       let review ← Runtime.DevEngines.before loaded
       if review.exitCode != 0 then return review.prepend decision.messages
@@ -199,7 +200,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String) : IO Result := 
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
-      return ← runCommand loaded target rest raw
+      return ← runCommand handler loaded target rest raw
   return result.prepend decision.messages
 
 end Vnpm.CLI
