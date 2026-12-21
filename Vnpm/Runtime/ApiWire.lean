@@ -1,5 +1,6 @@
 import Vnpm.Api.Archive
 import Vnpm.Api.PackDigest
+import Vnpm.Api.PackReceipt
 import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.ApiStore
 import Vnpm.Runtime.Archive
@@ -16,6 +17,11 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "pack.inspect", .null =>
+    return PackReceipt.inspect (← Runtime.Archive.manifest body) (← measure .sha512 body)
+  | "pack.release", .str receipt =>
+    return PackReceipt.release receipt body (← measure .sha512 body)
+  | "pack.inspect", _ | "pack.release", _ => return .error invalid
   | "pack.verify", _ =>
     match PackDigest.plan data with
     | .error e => return .error e

@@ -61,25 +61,30 @@ const load = async (entry, opts, claim, transfer) => {
 
 // Inspect the first copy in memory. Never extract library tar entries
 // onto disk or act on scripts declared by those entries.
-const manifest = async (entry, opts, transfer) => {
+const manifest = async (entry, opts, obtain) => {
   await begin(opts)
-  const first = await load(entry, opts, opts.integrity, transfer)
-  const { metadata } = await send('archive.manifest', null, first)
-  return { pkg: metadata, claim: first.integrity, resolved: first.resolved }
+  const first = await obtain(entry, opts)
+  const { metadata: [pkg, pin] } = await send('pack.inspect', null, first)
+  return { pkg, pin, claim: first.integrity, resolved: first.resolved }
 }
 
-const finish = async (entry, opts, info, transfer) => {
+const finish = async (entry, opts, info, obtain) => {
   const next = await follow(info.resolved, opts, entry.registry)
   const [early, main, late] = await steps(entry, false)
   if (early.length || main.length !== 1 || main[0] !== 'archive') {
     throw problem('EAPIPROTOCOL', 'Unexpected download actions')
   }
-  const data = await load(next, opts, info.claim, transfer)
+  const payload = await obtain(next, { ...opts, integrity: info.claim })
+  // The first copy may have no public integrity field. Use a local
+  // measurement to bind it to the second copy without changing the API.
+  const { body, metadata } = await send('pack.release', info.pin, payload)
+  const { integrity, resolved, from } = payload
+  const data = Object.assign(body, { integrity, resolved, from })
   for (const event of late) {
     if (event !== 'write') {
       throw problem('EAPIPROTOCOL', 'Unexpected download action')
     }
-    await store.write(data, info.pkg, opts.packDestination, opts.dryRun)
+    await store.write(data, info.pkg, opts.packDestination, opts.dryRun, metadata)
   }
   return data
 }

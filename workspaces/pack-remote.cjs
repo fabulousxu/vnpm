@@ -60,8 +60,6 @@ const collect = async (stream, limit = capacity) => {
 }
 
 // A remote without a cache or a claim need not emit an integrity event.
-// Keep the local measurement separately even when the public value is null.
-const measured = new WeakMap()
 const transfer = async (entry, opts, integrity) => {
   const { prepared, options } = await prepare(entry.target, opts, entry.scope)
   const res = await sendPrepared(prepared, options)
@@ -69,7 +67,6 @@ const transfer = async (entry, opts, integrity) => {
   res.body.on('integrity', hash => { emitted = String(hash) })
   const bytes = await collect(res.body)
   const data = await source.verified(bytes, entry.fetch, entry.from, integrity || emitted, options)
-  measured.set(data, data.integrity)
   if (!emitted && !integrity) {
     data.integrity = null
   }
@@ -82,4 +79,7 @@ const fetch = async (entry, opts, scope = null) => {
   return download.load(prepared, opts, opts.integrity, transfer)
 }
 
-module.exports = { locate, prepare, collect, fetch, transfer, measured }
+const build = async (entry, opts) =>
+  download.finish(entry, opts, await download.manifest(entry, opts, fetch), fetch)
+
+module.exports = { locate, prepare, collect, fetch, transfer, build }

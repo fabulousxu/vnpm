@@ -256,3 +256,4 @@ import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest
 import Vnpm.Proofs.ApiPackFetch
 import Vnpm.Proofs.ApiPackRemote
+import Vnpm.Proofs.ApiPackReceipt

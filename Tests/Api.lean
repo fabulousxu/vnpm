@@ -426,6 +426,24 @@ def packRemote : IO Unit := do
   for raw in [data (.str "abc") "sha1", data .null "unsupported", .null] do
     let .error _ ← Runtime.Api.dispatch "pack.remote" raw | throw (IO.userError "invalid remote plan")
 
+def packReceipt : IO Unit := do
+  let bytes := "file".toUTF8
+  let first ← Runtime.measure .sha512 bytes
+  let .ok out := PackReceipt.inspect (.ok (.obj [])) first |
+    throw (IO.userError "archive receipt")
+  unless out.metadata == .arr [.obj [],.str first.digest] && out.body.isEmpty do
+    throw (IO.userError "unexpected receipt")
+  let .ok data ← Runtime.ApiWire.dispatch "pack.release" (.str first.digest) bytes |
+    throw (IO.userError "archive changed")
+  unless data.body == bytes && data.metadata == .str first.render do throw (IO.userError "release")
+  for (method,arg,code) in [("pack.inspect",Json.null,"TAR_BAD_ARCHIVE"),
+      ("pack.inspect",.str "other","EAPIPROTOCOL"),("pack.release",.null,"EAPIPROTOCOL"),
+      ("pack.release",.str "","EAPIPROTOCOL"),("pack.release",.str first.digest,"EINTEGRITY")] do
+    let .error e ← Runtime.ApiWire.dispatch method arg "other".toUTF8 |
+      throw (IO.userError "invalid archive receipt")
+    unless e.code == code && (Wire.outgoing 256 (.error e)).body.isEmpty do
+      throw (IO.userError "rejected receipt leaked data")
+
 def run : IO Unit := do
   values
   graphs
@@ -446,5 +464,6 @@ def run : IO Unit := do
   packDigest
   packFetch
   packRemote
+  packReceipt
 
 end Tests.Api
