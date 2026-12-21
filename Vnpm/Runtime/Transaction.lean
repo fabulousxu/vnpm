@@ -146,14 +146,40 @@ def Session.restoreFiles (s : Session) (writes : List Write) : IO Unit := do
     if w.expected.isNone then s.retire w.rel
   s.write (writes.filterMap (·.inverse?))
 
-def Session.rollback (s : Session) : IO Unit := do
-  for a in recover (← s.journal.get) do perform s.root a
+/-- The inverse log may interleave removal of new files with restoration
+    of old files. Classify completed actions without reordering the log. -/
+structure Elapsed where
+  cleanup : Nat := 0
+  restore : Nat := 0
+  deriving BEq
+
+def restoring (staging : String) : Action → Bool
+  | .move src _ => src.startsWith (staging ++ "/")
+  | _ => false
+
+def Elapsed.add (t : Elapsed) (staging : String) (a : Action) (ns : Nat) : Elapsed :=
+  if restoring staging a then {t with restore := t.restore + ns}
+  else {t with cleanup := t.cleanup + ns}
+
+/-- No logging callback can preempt recovery. Notify only once all
+    journaled actions and the private staging cleanup have succeeded. -/
+def Session.rollback (s : Session) : IO Elapsed := do
+  let mut dt := ({} : Elapsed)
+  let mut start ← IO.monoNanosNow
+  for a in recover (← s.journal.get) do
+    perform s.root a
+    let endTime ← IO.monoNanosNow
+    dt := dt.add s.staging a (endTime - start)
+    start := endTime
+  IO.FS.removeDirAll (s.root / s.staging)
+  return {dt with cleanup := dt.cleanup + ((← IO.monoNanosNow) - start)}
 
 /-- Rename and backup within one filesystem. This does not offer crash
     recovery or isolation from concurrent directory substitutions. If a
     rollback fails, preserve all remaining backups for manual recovery. -/
 def withSession (root : FilePath) (f : Session → IO α)
-    (before : Action → IO Unit := fun _ => pure ()) (reject : α → Bool := fun _ => false) : IO α := do
+    (before : Action → IO Unit := fun _ => pure ()) (reject : α → Bool := fun _ => false)
+    (recovered : Nat → Nat → IO Unit := fun _ _ => pure ()) : IO α := do
   requireRoot root
   let name := ".vnpm-" ++ (← uuid)
   let dir := root / name
@@ -163,20 +189,18 @@ def withSession (root : FilePath) (f : Session → IO α)
     IO.setAccessRights dir {user := {read := true, write := true, execution := true}}
     f s
   catch cause =>
-    try
-      s.rollback
-      IO.FS.removeDirAll dir
-    catch recovery =>
-      throw (IO.userError s!"{cause}\nRollback failed: {recovery}\nBackups retained in {dir}")
+    let dt ← try s.rollback
+      catch recovery =>
+        throw (IO.userError s!"{cause}\nRollback failed: {recovery}\nBackups retained in {dir}")
+    recovered dt.cleanup dt.restore
     throw cause
   -- A structured command failure carries streams and status that must
   -- survive rollback intact. Do not catch a failed rollback a second time.
   if reject value then
-    try
-      s.rollback
-      IO.FS.removeDirAll dir
-    catch recovery =>
-      throw (IO.userError s!"Rollback failed: {recovery}\nBackups retained in {dir}")
+    let dt ← try s.rollback
+      catch recovery =>
+        throw (IO.userError s!"Rollback failed: {recovery}\nBackups retained in {dir}")
+    recovered dt.cleanup dt.restore
     return value
   try IO.FS.removeDirAll dir
   catch err => throw (IO.userError s!"Install committed, cleanup failed in {dir}: {err}")

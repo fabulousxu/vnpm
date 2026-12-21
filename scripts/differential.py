@@ -202,6 +202,7 @@ from check_arborist_registry import check_registry_install as check_arborist_reg
 from check_arborist_integrity import check_integrity as check_arborist_integrity
 from check_arborist_policy import check_strict as check_arborist_policy
 from check_arborist_hooks import check_hooks as check_arborist_hooks
+from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
 from check_launchers import check_launchers, help_cases as launcher_help_cases
@@ -277,6 +278,7 @@ def main():
         check_arborist_policy(npm)
         check_arborist_hooks(npm)
         check_arborist_rejections(npm)
+        check_arborist_timing(npm)
         check_arborist_errors(npm)
         check_workspace_api(npm, env)
         check_json(npm, env, BIN / "dataProbe")

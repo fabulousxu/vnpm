@@ -87,8 +87,8 @@ class Reification(Transfer):
     patterns = (*Transfer.patterns, archive)
 
 
-def collect(npm, root, tests):
-    normalize = normalizer(npm, Reification)
+def collect(npm, root, tests, measured=Reification):
+    normalize = normalizer(npm, measured)
 
     def one(item):
         i, case = item

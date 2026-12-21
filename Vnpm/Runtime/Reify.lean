@@ -21,6 +21,7 @@ structure Observer where
   notify : Resolver.Progress.Observer IO := Resolver.Progress.ignore
   start : String → IO Unit := fun _ => pure ()
   stop : String → IO Unit := fun _ => pure ()
+  recovered : Nat → Nat → IO Unit := fun _ _ => pure ()
   running : Node → String → Json → IO Unit := fun _ _ _ => pure ()
   build : BuildScripts.Observer := {}
   unpackFailure : HttpClient.PackageError → IO Unit := fun _ => pure ()

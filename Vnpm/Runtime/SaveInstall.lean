@@ -46,6 +46,15 @@ def policy (s : Scheduled) : Save.Policy :=
     save := ctx.settings.save, useLock := ctx.config.useLock
     updated := ctx.change.updateAll || !ctx.change.update.isEmpty }
 
+/-- The project save phase is distinct from an unconditional hidden
+    metadata refresh, including when there were no changes to write. -/
+def saving (p : Save.Policy) := p.project && (p.save || p.updated)
+
+def saveWrites (s : Scheduled) (tx : Transaction.Session) (writes : List Transaction.Write) : IO Unit := do
+  if saving (policy s) then s.ctx.observer.start "reify:save"
+  tx.write writes
+  if saving (policy s) then s.ctx.observer.stop "reify:save"
+
 def manifestWrite (snap : Snapshot) (node : Node) : Except Graph.Error (Option Transaction.Write) := do
   let rel := Location.join node.location "package.json"
   let old ← snap.content rel
@@ -133,7 +142,7 @@ def lockOnly (s : Scheduled) (snap : Snapshot) (tree : Tree) : IO Outcome := do
     Transaction.withSession snap.root fun tx => do
       snap.check
       clean tx s.cleanup
-      tx.write job.writes
+      saveWrites s tx job.writes
     return outcome
   catch error => return .error (attach (commandError s.ctx.cfg "EINSTALL" error.toString) updated.messages)
 

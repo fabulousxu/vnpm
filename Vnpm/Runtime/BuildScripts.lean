@@ -205,7 +205,16 @@ def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
   if let some e ← stages b plan.before then return some e
   let failed ← b.failed.get
   let bins := plan.bins.filter (fun n => !failed.contains n.location && !failed.contains n.target)
-  if !bins.isEmpty then b.linkBins bins
+  if !bins.isEmpty then
+    -- A shared conflict-free dispatch owns the destinations. Track the
+    -- participating packages over that batch, including their wait.
+    let labels := (bins.filter (fun n => Package.Update.truthy (n.pkg.get "bin"))).map
+      (fun n => "build:link:" ++ n.location)
+    if !labels.isEmpty then b.observer.start "build:link"
+    for label in labels do b.observer.start label
+    b.linkBins bins
+    for label in labels do b.observer.stop label
+    if !labels.isEmpty then b.observer.stop "build:link"
   stages b plan.after
 
 def review (b : Builder) (o : Settings) (items : List Item) (links : Bool) :

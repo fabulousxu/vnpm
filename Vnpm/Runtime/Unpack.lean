@@ -39,8 +39,10 @@ def directory (s : Reify.Scheduled) (path label : String) (claim : Option String
     | .error r => throw {code := "EPREPARE",result := r}
     | .ok pair => pure pair
   client.prepareArchive
+  s.ctx.observer.start "arborist:ctor"
   if let .error e ← Extension.check path {} then fatal (commandError cfg e.code e.message)
   let opts : Packlist.Options := {globalIgnore := ← DiffSource.globalIgnore cfg}
+  s.ctx.observer.stop "arborist:ctor"
   let data ← match ← Pack.directory path doc pkg opts s.tree.opts.home with
     | .error err => fatal (commandError cfg "" err)
     | .ok data => pure data

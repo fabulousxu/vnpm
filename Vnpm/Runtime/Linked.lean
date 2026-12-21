@@ -21,16 +21,25 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     (logical : Tree) : IO Reify.Outcome := do
   let cfg := s.ctx.cfg
   let only := cfg.flag "package-lock-only"
+  let obs := s.ctx.observer
+  if !only then obs.start "reify:retireShallow"
   let todo ← match tasks l p.changes with
     | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
     | .ok tasks => pure tasks
   let retained ← match tasks l p.retainedLinks with
     | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
     | .ok tasks => pure tasks
-  Transaction.withSession snap.root (reject := Reify.rejected) fun tx => do
-    let staged ← match ← (Reify.prepareFiles s tx).run with
+  if !only then
+    obs.stop "reify:retireShallow"
+    obs.start "reify:createSparse"
+  Transaction.withSession snap.root (reject := Reify.rejected) (recovered := obs.recovered) fun tx => do
+    let staged ← if only then pure ({} : Reify.Staged) else do
+      obs.stop "reify:createSparse"
+      match ← (prepare s tx l p).run with
       | .error e => return .error (Reify.attach e s.messages)
-      | .ok data => pure data
+      | .ok data =>
+        obs.start "reify:unretire"
+        pure data
     let s := {s with messages := s.messages ++ staged.notes, plan.ignored := s.plan.ignored.union staged.failed}
     let present := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
       todo.any (fun t => t.item.path.startsWith "node_modules/")
@@ -38,13 +47,17 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     Reify.clean tx s.cleanup
     let built ← if only then pure (Built.mk staged.failed l logical) else do
       publish tx l todo staged
-      s.ctx.observer.start "reify:build"
+      obs.stop "reify:unretire"
+      obs.start "reify:build"
       match ← build s tx l p todo retained staged with
       | .error err => return .error (Reify.attach err s.messages)
       | .ok result =>
-        s.ctx.observer.stop "reify:build"
+        obs.stop "reify:build"
         pure result
-    if !only then StoreCleanup.run tx (sweep l (filterFor s.ctx))
+    if !only then
+      obs.start "reify:trash"
+      StoreCleanup.run tx (sweep l (filterFor s.ctx))
+      obs.stop "reify:trash"
     let s := {s with plan.ignored := s.plan.ignored.union built.failed}
     let job := do
       let cache ← hidden built.cache (cfg.flag "omit-lockfile-registry-resolved")
@@ -54,7 +67,7 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
       | .ok job => pure job
     let report := finish {s with messages := s.messages ++ job.messages} p job.tree
     if Reify.rejected report then return report
-    tx.write job.writes
+    Reify.saveWrites s tx job.writes
     return report
 
 def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outcome := do

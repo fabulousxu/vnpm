@@ -56,6 +56,40 @@ def buildBins (tx : Transaction.Session) (l : Layout) (items : List Item) : IO U
 def active (staged : Reify.Staged) (e : Item) :=
   !staged.failed.contains e.origin && !staged.failed.contains e.owner
 
+/-- Compute each link relative to its final slot, while keeping the
+    symlink itself under private staging until every package is ready.
+    Workspace-only links participate in the diff but get no disk slot. -/
+def stageLinks (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Plan) :
+    IO (Graph.Map String) := do
+  let mut links := {}
+  for e in p.changes.reverse do
+    let some target := e.target | continue
+    let timer := "reifyNode:" ++ e.path
+    s.ctx.observer.start timer
+    let rel := Path.relative (Path.parent (Path.absolute tx.root.toString e.path))
+      (Path.absolute tx.root.toString target)
+    if e.physical then
+      unless permittedWrite l e do throw (IO.userError ("Unsafe linked install destination: " ++ e.path))
+      let path ← tx.fresh
+      symlink rel (tx.root / path)
+      links := links.insert e.path path
+    s.ctx.observer.stop timer
+  return links
+
+def prepare (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Plan) :
+    ExceptT Result IO Reify.Staged := do
+  let obs := s.ctx.observer
+  obs.start "reify:loadBundles"
+  let nodes := Install.RegistrySource.queue s.tree s.plan
+  let paths := p.changes.foldl (fun (m : Graph.Map String) e =>
+    if e.target.isSome then m else m.insert e.origin e.path) {}
+  obs.stop "reify:loadBundles"
+  obs.start "reify:unpack"
+  let links ← stageLinks s tx l p
+  let files ← Reify.prepareNodes s tx nodes {links} paths
+  obs.stop "reify:unpack"
+  return files
+
 def publish (tx : Transaction.Session) (l : Layout) (todo : List (Task l)) (staged : Reify.Staged) :
     IO Unit := do
   let items := (todo.map (·.item)).filter (active staged)
@@ -67,11 +101,8 @@ def publish (tx : Transaction.Session) (l : Layout) (todo : List (Task l)) (stag
       tx.ensure (String.intercalate "/" (e.path.splitOn "/").dropLast)
       tx.retire e.path
   for e in items do
-    let path ← if let some target := e.target then do
-        let rel := Path.relative (Path.parent (Path.absolute tx.root.toString e.path))
-          (Path.absolute tx.root.toString target)
-        let path ← tx.fresh
-        symlink rel (tx.root / path)
+    let path ← if e.target.isSome then do
+        let some path := staged.links[e.path]? | throw (IO.userError ("Missing staged link: " ++ e.path))
         pure path
       else do
         let some data := staged.packages[e.origin]? | throw (IO.userError ("Missing staged store file: " ++ e.path))

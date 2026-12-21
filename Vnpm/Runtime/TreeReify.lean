@@ -50,6 +50,9 @@ def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
    build := TreeScripts.observer m t.denied t.child
+   recovered := fun cleanup restore => do
+     m.listener.timing "reify:rollback:createSparse" cleanup
+     m.listener.timing "reify:rollback:retireShallow" restore
    unpackFailure := fun e => t.unpackError.set (some e)
    running := fun n event script => m.listener.emit .info (TreeScripts.message n event script none)
    settled := fun result => do

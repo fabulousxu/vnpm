@@ -60,7 +60,15 @@ private def checkJournal (size : Nat) : IO Unit := do
         let n := (← trace.get).size
         trace.modify (·.push a)
         if n == i then throw (IO.userError "journal interruption")
-      withSession root (before := intercept) (reject := fun _ => true) fun tx => do
+      let start ← IO.monoNanosNow
+      let reports ← IO.mkRef 0
+      let recovered := fun (cleanup restore : Nat) => do
+        let elapsed := (← IO.monoNanosNow) - start
+        check (cleanup + restore ≤ elapsed) "rollback timing overrun"
+        restored root
+        reports.modify (· + 1)
+      withSession root (before := intercept) (reject := fun _ => true)
+          (recovered := recovered) fun tx => do
         let result ← (performBatch tx).toBaseIO
         match result with
         | .ok _ => check (i == size) "expected journal interruption"
@@ -70,6 +78,7 @@ private def checkJournal (size : Nat) : IO Unit := do
         check (called.length == min (i+1) size) "unexpected number of attempts"
         check (done.toList == called.take i) "journal must record only completed actions"
         check (recover done == ((called.take i).reverse.map Action.inverse)) "wrong rollback order"
+      check ((← reports.get) == 1) "expected a single report after rollback"
       restored root
       check ((← IO.FS.readFile (temp / "outside")) == "original") "journal changed link target"
 
@@ -78,6 +87,7 @@ def run : IO Unit := do
   IO.FS.withTempDir fun temp => do
     let root ← prepare temp
     withSession root performBatch (before count 1000)
+      (recovered := fun _ _ => throw (IO.userError "rollback after successful commit"))
     check ((← read? root "package.json") == some "new") "manifest"
     check ((← read? root "package-lock.json") == some "lock") "new lock"
     check ((← read? root "node_modules/@scope/pkg/index.js") == some "installed") "new package"
@@ -89,6 +99,22 @@ def run : IO Unit := do
   let size ← count.get
   check (size == 7) "unexpected operation count"
   checkJournal size
+  for structured in [true, false] do
+    IO.FS.withTempDir fun temp => do
+      let root ← prepare temp
+      let calls ← IO.mkRef 0
+      let report := fun (_ _ : Nat) => do
+        restored root
+        calls.modify (· + 1)
+        throw (IO.userError "observer failure")
+      let op := fun tx => do
+        performBatch tx
+        unless structured do throw (IO.userError "install failed")
+      let .error e ← (withSession root op (reject := fun _ => true) (recovered := report)).toBaseIO |
+        throw (IO.userError "observer failure went unreported")
+      check (e.toString.contains "observer failure") e.toString
+      check ((← calls.get) == 1) "observer failure caused a second rollback"
+      restored root
   IO.FS.withTempDir fun temp => do
     let root ← prepare temp
     let result ← withSession root (reject := fun r => r.1 != 0) fun tx => do

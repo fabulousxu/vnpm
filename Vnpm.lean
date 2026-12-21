@@ -11,6 +11,7 @@ import Vnpm.Proofs.ArboristPolicy
 import Vnpm.Proofs.TreeScripts
 import Vnpm.Proofs.RepeatedGrants
 import Vnpm.Proofs.ArboristRejection
+import Vnpm.Proofs.InstallTiming
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard

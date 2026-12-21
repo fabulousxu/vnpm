@@ -15,6 +15,7 @@ def prepareLink (tx : Transaction.Session) (tree : Tree) (node : Node) : IO Stri
   return path
 
 structure Staged where
+  links : Graph.Map String := {}
   packages : Graph.Map Unpack.Unpacked := {}
   notes : String := ""
   failed : Locations := {}
@@ -28,7 +29,7 @@ def deprecated (cfg : Layers) (n : Node) : String :=
   else ""
 
 def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
-    (initial : Staged := {}) : ExceptT Result IO Staged := do
+    (initial : Staged := {}) (physical : Graph.Map String := {}) : ExceptT Result IO Staged := do
   let cfg := s.ctx.cfg
   let mask ← Extract.processMask
   let mut state := initial
@@ -37,11 +38,13 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   for job in ← Unpack.batch s nodes do
     let node := job.node
     let warning := deprecated s.ctx.cfg node
-    if node.isLink then
-      state := {state with notes := state.notes ++ warning}
-      continue
-    let timer := "reifyNode:" ++ node.location
+    let timer := "reifyNode:" ++ physical[node.location]?.getD node.location
     s.ctx.observer.start timer
+    if node.isLink then
+      let path ← prepareLink tx s.tree node
+      state := {state with links := state.links.insert node.location path, notes := state.notes ++ warning}
+      s.ctx.observer.stop timer
+      continue
     match ← (Unpack.stageJob s tx job mask).run with
     | .ok data =>
       state := {state with packages := state.packages.insert node.location data
@@ -88,8 +91,10 @@ def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO 
     shadow one of the previously hoisted packages. -/
 def prepareTree (s : Scheduled) (tx : Transaction.Session) :
     ExceptT Result IO (Scheduled × Staged × BundlePlan.Report) := do
+  s.ctx.observer.start "reify:loadBundles"
   let sources := (RegistrySource.queue s.tree s.plan).filter BundlePayload.declared
   if sources.isEmpty then
+    s.ctx.observer.stop "reify:loadBundles"
     let s ← quick s s.tree
     return (s,← prepareFiles s tx,⟨{tree := s.tree},s.plan⟩)
   let staged ← prepareNodes s tx sources
@@ -99,6 +104,7 @@ def prepareTree (s : Scheduled) (tx : Transaction.Session) :
   let plan := BundlePayload.actions report.inventory report.plan
   let rest := (RegistrySource.queue report.inventory.tree plan).filter fun n =>
     !staged.packages.contains n.location && !staged.failed.contains n.location
+  s.ctx.observer.stop "reify:loadBundles"
   let s ← quick s report.inventory.tree
   return (s,← unpack s tx rest staged,report)
 
@@ -121,7 +127,10 @@ def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List
     let path ← match task.edit.desired? with
       | none => pure none
       | some node =>
-        if node.isLink then some <$> prepareLink tx s.tree node
+        if node.isLink then
+          match staged.links[node.location]? with
+          | some link => pure (some link)
+          | none => some <$> prepareLink tx s.tree node
         else pure (staged.packages[task.location]?.map (·.staged))
     let job ← match task.assign path with
       | .error e => throw (IO.userError e.message)
@@ -162,7 +171,7 @@ def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
   let ancient := state.loaded && decide (Lockfile.numericVersion (state.originalVersion.getD .null) < 2)
   let items ← BuildScripts.items tree active opts ancient
   let refreshed := Lifecycle.Build.refresh tree items
-  if opts.ignore then
+  if opts.ignore && !(s.ctx.session.client.profile matches .arborist _) then
     linkBins active
     return .ok (staged.failed,refreshed)
   if let some e ← BuildScripts.executeItems builder opts items then return .error e
@@ -175,6 +184,8 @@ def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
 
 def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
   let cfg := s.ctx.cfg
+  let obs := s.ctx.observer
+  obs.start "reify:retireShallow"
   let todo ← match writeTasks s s.plan with
     | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
     | .ok todo => pure todo
@@ -185,10 +196,14 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
     let build := todo.filterMap (·.edit.desired?) ++ Install.Rebuild.retained s.tree s.solution.result.inert s.plan
     if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then
       return .error (attach conflict s.messages)
-    return ← Transaction.withSession snap.root (reject := rejected) fun tx => do
+    obs.stop "reify:retireShallow"
+    obs.start "reify:createSparse"
+    return ← Transaction.withSession snap.root (reject := rejected) (recovered := obs.recovered) fun tx => do
+      obs.stop "reify:createSparse"
       let (s,staged,expanded) ← match ← (prepareTree s tx).run with
         | .error e => return .error (attach e s.messages)
         | .ok data => pure data
+      obs.start "reify:unretire"
       let inventory := expanded.inventory
       let tree := inventory.tree
       let s := {s with plan := expanded.plan}
@@ -222,11 +237,12 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
           else Runtime.GlobalLayout.build scope tree nodes
         Script.diagnostic s.messages
         pending.set ""
-        s.ctx.observer.start "reify:build"
+        obs.stop "reify:unretire"
+        obs.start "reify:build"
         let (failed,updated) ← match ← buildTree s scope inventory queue staged linkBins with
           | .error err => return .error err
           | .ok failed => pure failed
-        s.ctx.observer.stop "reify:build"
+        obs.stop "reify:build"
         -- Optional failures shrink the visible tree and its hidden lock.
         -- The project lock keeps the complete platform-independent graph.
         let final := {s with plan.ignored := s.plan.ignored.union failed}
@@ -237,8 +253,10 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
           | .ok job => pure job
         let outcome := finish {final with messages := job.messages} job.tree
         if rejected outcome then return outcome
+        obs.start "reify:trash"
         BundlePlan.clean tx inventory
-        tx.write job.writes
+        obs.stop "reify:trash"
+        saveWrites s tx job.writes
         return outcome
       if linking then
         return ← LinkBins.withScope tx tree bins s.ctx.linkRoots publish rejected
