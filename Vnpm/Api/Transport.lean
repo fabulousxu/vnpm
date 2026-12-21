@@ -69,6 +69,18 @@ def destination (registry path : String) : Except Error (URL × URL) :=
     | some scope,some dest => if Submit.under scope dest then .ok (scope,dest) else .error badUrl
     | _,_ => .error badUrl
 
+/-- A known archive URL can carry a query. Preserve the full URL for
+    transport and apply exactly the same path and origin test as for
+    relative API calls. The selected registry itself must have no query. -/
+def endpoint (registry path : String) (absolute : Bool) : Except Error (URL × URL) :=
+  if absolute then
+    if registry.contains '?' || registry.contains '#' then .error badUrl
+    else
+      match Address.parse registry, Address.parse path with
+      | some scope,some dest => if Submit.under scope dest then .ok (scope,dest) else .error badUrl
+      | _,_ => .error badUrl
+  else destination registry path
+
 inductive Policy where
   | local | preferOffline | preferOnline | normal
   deriving DecidableEq, Repr
@@ -98,7 +110,7 @@ def Prepared.json (p : Prepared) :=
 
 def prepare (data : Json) : Except Error Prepared := do
   let registry ← pick data
-  let (scope,dest) ← destination registry (data.text "path")
+  let (scope,dest) ← endpoint registry (data.text "path") (populated data "absolute")
   let fields := (data.get "fields").items.filterMap Json.string?
   let auth := select fields (populated data "force") dest
   let mode := policy (populated data "offline") (populated data "preferOffline") (populated data "preferOnline")

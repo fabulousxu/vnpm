@@ -2,7 +2,7 @@
 
 const { gzipSync } = require('node:zlib')
 const { callSync } = require('./bridge.cjs')
-const { fetch, CachePolicy, FetchError, NotCachedError } = require('./provider.cjs')
+const { fetch, getAgent, CachePolicy, FetchError, NotCachedError } = require('./provider.cjs')
 const { prepare } = require('./registry-options.cjs')
 
 class HttpErrorBase extends Error {}
@@ -115,10 +115,18 @@ const exchange = async (plan, opts, body, start) => {
       }
       if (next) {
         res.body.resume()
-        if (method !== next[1]) {
-          body = null
-          delete headers['content-length']
+        // The provider forwards the preceding Request's normalized
+        // Headers, including the connection policy added by the agent.
+        const replay = new fetch.Headers(settings.headers)
+        if (!replay.has('connection')) {
+          const selected = getAgent(url, { ...init, signal: undefined })
+          replay.set('connection', selected ? 'keep-alive' : 'close')
         }
+        if (res.status === 303 || method !== next[1]) {
+          body = null
+          replay.delete('content-length')
+        }
+        settings.headers = Object.fromEntries(replay)
         ;[url, method] = next
         continue
       }
@@ -139,7 +147,10 @@ const exchange = async (plan, opts, body, start) => {
 }
 
 function send (path, options) {
-  const plan = prepare(path, options)
+  return sendPrepared(prepare(path, options), options)
+}
+
+function sendPrepared (plan, options) {
   const { headers } = plan
   let { body } = options
   if (body) {
@@ -165,4 +176,4 @@ function send (path, options) {
   return Promise.resolve().then(run)
 }
 
-module.exports = { send }
+module.exports = { send, sendPrepared }

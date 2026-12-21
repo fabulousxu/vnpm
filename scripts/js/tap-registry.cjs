@@ -116,6 +116,11 @@ t.test('OTP and redirects', async t => {
   mock.get('/p').reply(307, '', { location: '/q' })
   mock.get('/q').reply(300, 'done')
   t.equal(await (await send('/x', { ...options, method: 'POST' })).text(), 'done')
+  for (const extra of [{ agent: false }, { headers: { Connection: 'close' } }]) {
+    mock.get('/first').reply(302, '', { location: '/second' })
+    mock.get('/second').matchHeader('connection', 'close').reply(200, 'forwarded')
+    t.equal(await (await send('/first', { ...options, ...extra })).text(), 'forwarded')
+  }
 })
 
 t.test('non-storable offline request, invalid body and non-canonical targets', async t => {
@@ -131,6 +136,12 @@ t.test('non-storable offline request, invalid body and non-canonical targets', a
       if (init.cache === 'only-if-cached') {
         return init.agent.addRequest()
       }
+      if (url.endsWith('/persistent')) {
+        return new real.Response(new provider.Minipass().end(), { url, status: 307, headers: { location: '/next' } })
+      }
+      if (url.endsWith('/next')) {
+        return new real.Response(new provider.Minipass().end(init.headers.connection), { url, status: 200 })
+      }
       if (url.endsWith('/-/org')) {
         const response = new real.Response('', { url, status: 401, statusText: 'Unauthorized' })
         response.buffer = async () => { throw new Error('broken gzip') }
@@ -139,9 +150,14 @@ t.test('non-storable offline request, invalid body and non-canonical targets', a
       return new real.Response(new provider.Minipass().end(), { url, status: 302, headers: { location: '/<>not-canonical' } })
     }
     raw.Request = real.Request
+    raw.Headers = real.Headers
     delete require.cache[file]
     provider.fetch = raw
     const { send } = require(file)
+    // The upstream disable-agent preload delegates to the actual selector
+    // for proxy settings. This in-process provider never opens a connection.
+    const persistent = { ...options, agent: {}, proxy: 'http://127.0.0.1:9' }
+    t.equal(await (await send('/persistent', persistent)).text(), 'keep-alive')
     await t.rejects(send('/-/org', options), { code: 'E401', body: null, pkgid: undefined })
     await t.rejects(send('/x', options), { code: 'ERR_INVALID_URL' })
     await t.rejects(send('/no-network', { ...options, cache: t.testdir(), offline: true }),

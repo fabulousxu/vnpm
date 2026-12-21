@@ -84,6 +84,22 @@ theorem confined (registry path : String) (scope target : URL)
     · cases h
   · cases h
 
+theorem endpoint_confined (registry path : String) (absolute : Bool) (scope target : URL)
+    (h : endpoint registry path absolute = .ok (scope,target)) :
+    Submit.under scope target = true ∧ sameOrigin scope target = true := by
+  cases absolute
+  · exact confined _ _ _ _ h
+  simp only [endpoint,ite_true] at h
+  split at h
+  · cases h
+  split at h
+  · split at h
+    · rename_i safe
+      cases h
+      exact ⟨safe,(Bool.and_eq_true_iff.mp safe).1⟩
+    · cases h
+  · cases h
+
 theorem prepared_target (data : Json) (p : Prepared) (ok : prepare data = .ok p) :
     Submit.under p.base p.target = true ∧ sameOrigin p.base p.target = true := by
   simp only [prepare,bound_success] at ok
@@ -91,7 +107,7 @@ theorem prepared_target (data : Json) (p : Prepared) (ok : prepare data = .ok p)
   split at result
   · contradiction
   · cases result
-    exact confined registry _ scope dest placed
+    exact endpoint_confined registry _ _ scope dest placed
 
 theorem offline_cache_only (earlier later cache : Bool) (method : String) :
     permit (policy true earlier later) method cache = true ↔

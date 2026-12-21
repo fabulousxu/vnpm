@@ -396,6 +396,36 @@ def packFetch : IO Unit := do
     let .error _ := PackFetch.record "sha1-a sha512-x" "test".toUTF8 hashes |
       throw (IO.userError "unverified cache write")
 
+def packRemote : IO Unit := do
+  let site := "https://registry.example:8443/r/"
+  let key := "//registry.example:8443/r/:"
+  let hints := Json.obj [("method",.str "DELETE"),("force",.bool true),
+    ("fields",.arr [.str (key ++ "_authToken"),.str "_authToken"]),
+    ("offline",.bool true),("cache",.bool false)]
+  let route := fun raw => request "pack.route" (.arr [.str site,.str raw,hints])
+  let .arr [.bool true,_,allowed] ← route (site ++ "p.tgz?x=1") | throw (IO.userError "remote route")
+  unless allowed.text "method" == "GET" && allowed.get "permit" == .bool false &&
+      allowed.get "auth" == .arr [.str key,.str "bearer",.bool false] do
+    throw (IO.userError "absolute download")
+  for url in ["https://registry.example/r/a","https://registry.example:8443/other/a",
+    "http://registry.example:8443/r/a",site ++ "%2e%2e/a"] do
+    let .arr [.bool false,input,p] ← route url | throw (IO.userError "crossed scope")
+    unless input.get "fields" == .arr [] && p.get "auth" == .null && p.get "permit" == .bool false do
+      throw (IO.userError "foreign authority")
+  for path in ["file:/etc/test", "http://user:pass@example.test/a", "http://h:99999/", "/relative"] do
+    let .error e ← Runtime.Api.dispatch "pack.route" (.arr [.str site,.str path,hints]) |
+      throw (IO.userError "unsafe transport")
+    unless e.code == "ERR_INVALID_URL" do throw (IO.userError "unsafe URL error")
+  let url := "https://registry.npmjs.org/a/-/pkg.tgz?x=1"
+  let data := fun claim alg => Json.arr [.str url,.str "p",.str site,.str "npmjs",.str "",claim,.str alg]
+  let info ← request "pack.remote" (data (.str "sha1-hash") "sha512")
+  unless info.text "resolved" == "https://registry.example:8443/a/-/pkg.tgz" &&
+      info.text "algorithm" == "sha1" && info.text "spec" == "p@" ++ url &&
+      (info.get "headers").text "pacote-integrity" == "sha1-hash" do
+    throw (IO.userError "mirror archive request")
+  for raw in [data (.str "abc") "sha1", data .null "unsupported", .null] do
+    let .error _ ← Runtime.Api.dispatch "pack.remote" raw | throw (IO.userError "invalid remote plan")
+
 def run : IO Unit := do
   values
   graphs
@@ -415,5 +445,6 @@ def run : IO Unit := do
   packOrder
   packDigest
   packFetch
+  packRemote
 
 end Tests.Api

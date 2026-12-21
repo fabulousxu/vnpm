@@ -80,7 +80,10 @@ const applyAuth = (plan, source, headers) => {
 const prepare = (path, opts) => {
   const source = config(opts)
   const input = hints(path, opts, source)
-  const plan = callSync('registry.plan', input)
+  return configure(opts, source, input, callSync('registry.plan', input))
+}
+
+const configure = (opts, source, input, plan) => {
   const target = new URL(plan.url)
   if (target.href !== plan.url) {
     throw Object.assign(new TypeError('Ambiguous registry URL'), { code: 'ERR_INVALID_URL' })
@@ -108,4 +111,4 @@ const prepare = (path, opts) => {
   return { ...plan, url: format(target), headers, tls, input }
 }
 
-module.exports = { prepare }
+module.exports = { prepare, config, hints, configure }
