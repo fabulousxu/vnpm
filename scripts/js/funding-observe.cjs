@@ -59,4 +59,4 @@ function observe (call, opts) {
   }
 }
 
-module.exports = { observe }
+module.exports = { observe, capture }

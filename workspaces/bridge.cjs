@@ -2,7 +2,7 @@
 
 // Development-only transport to the adjacent Lean build. There is no
 // package-manager lookup and no executable selected by caller input.
-const { spawnSync } = require('node:child_process')
+const { spawnSync, execFile } = require('node:child_process')
 const { resolve } = require('node:path')
 const { TextDecoder } = require('node:util')
 
@@ -36,6 +36,10 @@ const response = bytes => {
   } catch {
     throw problem('EAPIPROTOCOL', 'Invalid vnpm API response')
   }
+  return unpack(frame)
+}
+
+const unpack = frame => {
   if (!Array.isArray(frame) || frame.length !== 3 || frame[0] !== version ||
       typeof frame[1] !== 'boolean') {
     throw problem('EAPIPROTOCOL', 'Invalid vnpm API response')
@@ -76,4 +80,26 @@ const callSync = (method, args) => {
   return response(child.stdout)
 }
 
-module.exports = { callSync }
+// The async calls have the same size and exit checks as the sync path.
+// Wait for close so a broken pipe cannot mask an executable lookup error.
+const call = (method, args) => new Promise((resolve, reject) => {
+  const raw = request(method, args)
+  let writeError
+  const child = execFile(binary, [], { ...options(), encoding: 'buffer' }, (err, stdout, stderr) => {
+    if (err) {
+      return reject(typeof err.code === 'string' ? err : problem('EAPIPROCESS', 'vnpm API process failed'))
+    }
+    if (writeError || stderr.length) {
+      return reject(writeError || problem('EAPIPROCESS', 'vnpm API process failed'))
+    }
+    try {
+      resolve(response(stdout))
+    } catch (error) {
+      reject(error)
+    }
+  })
+  child.stdin.on('error', error => { writeError = error })
+  child.stdin.end(raw)
+})
+
+module.exports = { callSync, call, unpack }

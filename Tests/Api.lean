@@ -55,8 +55,20 @@ def graphs : IO Unit := do
     let .error err ← Runtime.Api.dispatch "fund.readTree" arg | throw (IO.userError "malformed graph")
     unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bad graph accepted")
 
+def actual : IO Unit := do
+  let fields := [("funding",Json.str "https://support.test/"),("name",.str "abc"),("version",.str "1")]
+  let pkg := Json.obj ([("token",.str "private")] ++ fields ++ [("scripts",.obj [])])
+  unless Runtime.ApiFunding.fields pkg == fields do throw (IO.userError "funding properties")
+  for path in ["", "relative", "/bad/../path", "/dir/./file", "/dir/\x00data"] do
+    let .error e ← Runtime.Api.dispatch "fund.read" (.obj [("path",.str path)]) |
+      throw (IO.userError "invalid API paths")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "wrong path error")
+  let e := Runtime.ApiFunding.graphError "/dir" ⟨"","must provide string spec"⟩
+  unless e.name == "TypeError" && e.code.isEmpty do throw (IO.userError "funding graph failure")
+
 def run : IO Unit := do
   values
   graphs
+  actual
 
 end Tests.Api

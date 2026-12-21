@@ -159,7 +159,7 @@ def lint_all(target, node, env):
     print("Upstream lint-all and postlint passed.")
 
 
-def workspace_test(target, node, env, name, *, fixtures=False):
+def workspace_test(target, node, env, name, *, fixtures=False, coverage_entry=None, added=()):
     path = name if name in ("docs", "mock-globals", "mock-registry", "smoke-tests") else f"workspaces/{name}"
     directory = target / path
     if not re.fullmatch(r"[a-z0-9-]+", name) or not (directory / "package.json").is_file():
@@ -183,11 +183,21 @@ def workspace_test(target, node, env, name, *, fixtures=False):
     lines = result.stdout.splitlines()
     plans = [int(line[3:]) for line in lines if re.fullmatch(rb"1\.\.[0-9]+", line)]
     files = [line for line in lines if re.match(rb"^ok [0-9]+ - test/", line)]
-    if (not files or plans != [len(files)] or WORKSPACE_PLANS.get(name) != len(files) or
+    paths = [line.split(b" - ", 1)[1].split(b" #")[0].decode() for line in files]
+    extensions = [path for path in paths if path in added]
+    if (not files or plans != [len(files)] or WORKSPACE_PLANS.get(name) != len(files) - len(extensions) or
+            sorted(extensions) != sorted(added) or
             b"SKIP no tests found" in result.stdout):
         raise RuntimeError(f"incomplete {name} TAP report: plans={plans!r}, files={len(files)}")
+    if coverage_entry is not None:
+        pattern = rb"^\s*" + re.escape(coverage_entry.encode()) + rb"\s*\|\s*([0-9.]+)"
+        rows = [match for line in lines if (match := re.match(pattern, line))]
+        if not rows or any(float(row[1]) != 100 for row in rows) or not any(
+                re.match(rb"^All files(?:\s*\|\s*100){4}\s*\|", line) for line in lines):
+            raise RuntimeError(f"missing TAP coverage for {name}/{coverage_entry}")
     validate_links(target)
-    print(f"Upstream {name} TAP passed ({len(files)} files).", flush=True)
+    subject = "vnpm adapter" if coverage_entry is not None else "Upstream"
+    print(f"{subject} {name} TAP passed ({len(files)} files).", flush=True)
 
 
 def main():

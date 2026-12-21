@@ -109,7 +109,7 @@ def addAncestors (opts : Graph.Options) (input : Scan) : IO (Except Graph.Error 
         scan ← scanAt opts (Location.dependency loc d.name) scan 512
   return .error ⟨"", "installed graph observation limit exceeded"⟩
 
-def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error Tree) := do
+def scanTree (opts : Graph.Options) (packages : Json) (ignoreMissing := false) : IO (Except Graph.Error Tree) := do
   let mut scan ← scanAt opts "" {} 512
   let some root := scan.nodes[0]? | return .error ⟨"", "missing root"⟩
   let opts ← match ← graphMembers opts root.pkg with
@@ -122,6 +122,7 @@ def scanTree (opts : Graph.Options) (packages : Json) : IO (Except Graph.Error T
     | .ok values => pure values
   if let some changed := nodes then
     scan := changed.foldl Scan.add {}
+  if ignoreMissing then return Graph.Actual.build opts scan.nodes.toList packages
   match ← addAncestors opts scan with
   | .error e => return .error e
   | .ok complete => return Graph.Actual.build opts complete.nodes.toList packages
@@ -139,15 +140,19 @@ def inventoryOrder (tree : Tree) : Tree :=
 
 end Actual
 
+structure Actual.Observer where
+  lock : Lockfile.State → IO Unit := fun _ => pure ()
+  virtual : IO Unit := pure ()
+
 def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false)
     (forDiff := false) (inventory := false) (bare := false)
-    (ready : IO Unit := pure ()) :
+    (ready : IO Unit := pure ()) (observe : Actual.Observer := {}) (ignoreMissing := false) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
   let opts := {opts with root := path.toString}
   let scan : Json → IO (Except Graph.Error Tree) := fun data => do
-    let tree ← Actual.scanTree opts data
+    let tree ← Actual.scanTree opts data ignoreMissing
     return if inventory then tree.map Actual.inventoryOrder
       else if forDiff then tree.map Actual.forDiff else tree
   ready
@@ -156,7 +161,9 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
     match ← loadLock opts.root opts.home {hidden := true} with
     | .error e => return .error e
     | .ok state =>
+      observe.lock state
       if state.loaded then
+        observe.virtual
         let (pkg, err) ← Actual.readManifest opts.root
         let root := Graph.Actual.observed opts "" "" pkg err
         match ← graphMembers opts root.pkg with
@@ -164,6 +171,6 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
         | .ok options => return Cached.build options state root (← linkManifests options state)
   match ← loadLock opts.root opts.home lockOptions with
   | .error e => return .error e
-  | .ok state => scan state.packages
+  | .ok state => observe.lock state *> scan state.packages
 
 end Vnpm.Runtime

@@ -131,4 +131,4 @@ function readTree (tree, opts) {
   return materialize(input, callSync('fund.readTree', encode(input, opts?.countOnly)))
 }
 
-module.exports = { readTree, encode, materialize }
+module.exports = { readTree, capture, encode, materialize }

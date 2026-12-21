@@ -1,0 +1,7 @@
+{
+  "name": "libnpmfund",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmfund",
+  "main": "lib/index.js"
+}

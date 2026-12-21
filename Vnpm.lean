@@ -239,3 +239,4 @@ import Vnpm.Runtime.Arborist
 import Vnpm.Runtime.Api
 import Vnpm.Proofs.ApiFunding
 import Vnpm.Proofs.FundingTree
+import Vnpm.Proofs.ApiFundingRead
