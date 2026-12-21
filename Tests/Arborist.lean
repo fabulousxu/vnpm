@@ -2,6 +2,7 @@ import Lean.Data.Json
 import Vnpm.Arborist.Printable
 import Vnpm.Arborist.Save
 import Vnpm.Arborist.Log
+import Vnpm.Arborist.Query
 
 namespace Tests.Arborist
 
@@ -13,6 +14,34 @@ def probe (s : String) : Lean.Json := Id.run do
   let .ok (.arr [.str cwd,.str home,.arr words]) := Json.parse s | return .null
   let .ok opts := Options.parse {config with cwd, home} (words.filterMap Json.string?) | return .null
   return .str opts.json.render
+
+def inventory (s : String) : Lean.Json := Id.run do
+  let .ok (.arr rows) := Json.parse s | return .null
+  let nodes := rows.map fun row =>
+    Graph.Node.create "/tmp/inventory" (row.text "location") (row.get "package")
+  let report := Graph.Inventory.fields.map fun field =>
+    let idx := Graph.Inventory.build field nodes
+    let groups := idx.keys.map fun key =>
+      Json.arr [.arr key.toList, .arr ((idx.query key).map fun n => .str n.location)]
+    (field.label, Json.arr groups)
+  return .str (Json.obj report).render
+
+def queries : IO Unit := do
+  let a := Graph.Node.create "/project" "node_modules/a"
+    (.obj [("licences", .arr [.obj [("type", .str "MIT")], .str "ignored"])])
+  let b := Graph.Node.create "/project" "node_modules/b" (.obj [("license",.str "ISC")])
+  let c := Graph.Node.create "/project" "node_modules/c"
+    (.obj [("licence",.str "MIT"), ("funding",.obj [("url", .str "test")])])
+  let d := Graph.Node.create "/project" "node_modules/d" (.obj [])
+  let nodes := [b,d,c,a]
+  unless Query.listing (Query.counts nodes) == "2 MIT\n1 ISC\n1 undefined" &&
+      (Query.queryLicense nodes (.str "MIT")).map (·.name) == ["c","a"] &&
+      (Query.queryLicense nodes (.str "undefined")).map (·.name) == ["d"] &&
+      (Query.queryFunding nodes (some (.str "c"))).map (·.name) == ["c"] &&
+      (Query.queryFunding nodes (some (.str "a"))).isEmpty do
+    throw (IO.userError "Inventory order, metadata and selection")
+  let .ok opts := Options.parse config ["license",".","ISC"] | throw (IO.userError "query")
+  unless Query.operand opts == some (.str "ISC") do throw (IO.userError "positional query")
 
 def diagnostics : IO Unit := do
   let .ok opts := Options.parse config ["actual", "--quiet", "--save-hidden", "--timing=always"] |
@@ -42,6 +71,7 @@ def diagnostics : IO Unit := do
 
 def run : IO Unit := do
   diagnostics
+  queries
   let .ok o := Options.parse config ["--command=license","--path=~/src","MIT","--quiet","--logs"] |
     throw (IO.userError "Arborist options")
   unless o.args == ["MIT"] && o.loglevel == "warn" && o.timing == .bool false &&

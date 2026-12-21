@@ -191,6 +191,7 @@ from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
 from check_arborist import check_options as check_arborist_options
 from check_arborist_cli import check_arborist_cli
+from check_arborist_query import check_queries as check_arborist_queries
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -253,6 +254,7 @@ def main():
         check_options(npm, env, BIN / "argvProbe")
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
+        check_arborist_queries(npm, env)
         check_workspace_api(npm, env)
         check_json(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")

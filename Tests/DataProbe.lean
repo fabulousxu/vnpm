@@ -220,6 +220,7 @@ def main (args : List String) : IO Unit := do
     | ["diffPatch"] => pure Tests.Diff.patchProbe
     | ["doctor"] => pure Tests.Doctor.probe
     | ["arboristOptions"] => pure Tests.Arborist.probe
+    | ["arboristInventory"] => pure Tests.Arborist.inventory
     | ["gitHosted"] => pure Tests.GitHosted.probe
     | ["gitRefs"] => pure Tests.GitSource.probe
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)

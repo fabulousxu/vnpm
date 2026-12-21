@@ -2,6 +2,7 @@ import Vnpm.Arborist.Printable
 import Vnpm.Runtime.Config
 import Vnpm.Runtime.Cache
 import Vnpm.Runtime.TreeSave
+import Vnpm.Runtime.TreeQuery
 
 namespace Vnpm.Runtime.TreeDoctor
 
@@ -22,6 +23,8 @@ def readTree (cmd : Command) (l : TreeLog.Listener) (ctx : Config.Context)
   let _ ← l.timer "arborist:ctor" ctor
   let mut pending := true
   try
+    if cmd == .license || cmd == .funding then
+      return ← TreeQuery.run l cmd opts lock start script
     let snapshot ← match ← TreeSave.capture cmd o opts lock with
       | .error e => return ← l.fail start e
       | .ok snap => pure snap

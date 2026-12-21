@@ -275,7 +275,10 @@
 - [x] P11.11e 复核配置、清单与缓存文件写入的[目标及观察到的原始内容](docs/PROOFS.md#p1111e-文件写入)。
 - [x] P11.12a 生成[工作区导出表](docs/WORKSPACES.md)，核对 Arborist 诊断参数解析。
 - [x] P11.12b 建立独立的 Arborist 诊断入口，核对实际树、虚拟树和日志。
-- [ ] P11.12c 核对 Arborist 资助、许可证、理想树、写入与审计。
+- [x] P11.12c.1 核对 Arborist 资助、许可证与五类只读索引。
+- [ ] P11.12c.2 核对 Arborist 理想树、选项和保存结果。
+- [ ] P11.12c.3 核对 Arborist reify 和 prune 的安装、预演、清理和写入。
+- [ ] P11.12c.4 核对 Arborist 审计与修复。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
 - [ ] P11.13 复核启动器与其他平台，重跑安装分发和冒烟测试。
 - [ ] P11 交付、命令和选项矩阵、原测追踪、性能与跨平台复核。
@@ -1441,3 +1444,10 @@
 - [展示](Vnpm/Arborist/Printable.lean)使用实际依赖图，按名称和位置分别排序。展开包、边、链接、覆盖、工作区和捆绑关系时共享访问集，重复引用只显示位置。嵌套超过 512 层显式报错。缺少普通锁时，`virtual` 保留 ENOLOCK。默认只读，`--save`、`--save-hidden` 和 `--logfile` 会触发[写入](Vnpm/Runtime/TreeSave.lean)。保存重用隐藏锁时不会切回项目锁。没有 node_modules 时不创建隐藏锁。保存可能同时更新已启用的非空 Yarn 索引。拒绝非规范项目根、目录链接、符号链接和多硬链接文件。仍假设单写者，多文件保存没有崩溃恢复。
 - [独立入口差分](scripts/check_arborist_cli.py)保留命令行、退出码、字节流、PID、时钟和目录内容到 `.lake/build/arborist-raw/`。对 382 组核验进程号、单调时钟上下限、毫秒与秒一致性后比较其余字节、文件和模式。另 72 组用独立 Node 进程取堆上限并验证上游专有日志、追加模式与日期文件名。17 组分别验证错误，12 组验证写入保护。没有在 Lean 中模拟 V8 堆、JS 调用栈及全局树访问未定义元数据的异常。尚未穷尽多计时器、坏链接、损坏锁和并发场景。
 - [12 条定理](Vnpm/Proofs/Arborist.lean)涉及日志阈值、选项类型、访问集、锁文件目标和隐藏投影。其余命令按 P11.12c 推进。
+
+### P11.12c.1 资助与许可证
+
+- [只读索引](Vnpm/Graph/Inventory.lean)由实际图或锁文件图构建，在位置之外支持 name、license、funding、realpath 和 packageName 五个字段。按插入顺序查询，缺失值与 null、字符串分别处理。兼容 licence、licenses 和 licences，数组取首项，对象按对应的 type 或 url 索引。尚未仿真 JS Map 的对象身份、删除及重新插入后的可变索引。
+- [查询](Vnpm/Arborist/Query.lean)和[读取](Vnpm/Runtime/TreeQuery.lean)先尝试原始版本至少为 2 的锁，失败或旧版时回退到磁盘。保留原来的日志级别、空行、计时、许可证计数及按数量和英语顺序排序的行为。资助查询按安装名匹配，信息写入 info 日志。区域排序沿用现有 ASCII 权重，未验证完整 ICU。
+- **上游位置参数缺陷**。原版把余下参数留在 bin._，两个命令读取的却是 arb._，普通位置参数调用会在 shift 处抛出 TypeError。vnpm 接受帮助文本中的 `license . MIT` 和 `funding . foo`。原版和 vnpm 都可用重复的 `--_=MIT --_=tail` 产生数组到达真实查询实现。保留 20 组未经改写的崩溃记录，另与原版数组用法交叉验证，单独记为兼容差异。
+- [对应 inventory.js 和两个命令的差分](scripts/check_arborist_query.py)包含 836 组索引、456 组 CLI 直接匹配和 84 组无锁回退时 JS 栈与 Lean 错误的分别断言。涉及磁盘回调顺序时双方用一个 libuv 工作线程。[11 条定理](Vnpm/Proofs/ArboristQuery.lean)约束索引查询与顺序筛选的等价、许可证优先级和计数、未声明许可证和资助筛选。
