@@ -27,6 +27,11 @@ def check_api_documents(npm):
                       {"direct": 383, "failed": 80, "contrasts": 5, "protection": 5})
 
 
+def check_version_live(npm):
+    private_api_check(npm, "version-live", "calls.jsonl",
+                      {"direct": 212, "failed": 82, "contrasts": 4, "protection": 0})
+
+
 def check_hook_env(npm):
     install(npm, BIN.parent)
     with tempfile.TemporaryDirectory(prefix="vnpm-api-child-") as td:

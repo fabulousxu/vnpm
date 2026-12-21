@@ -1727,3 +1727,9 @@
 - 从[固定提交提取进程依赖](scripts/child_runtime.py)，仅带 `@npmcli/promise-spawn`、`node-gyp` 的 21 个依赖及 vnpm 自己的入口脚本，使用前验证完整目录摘要。未安装到系统中。开发时用 `python3 scripts/child_runtime.py` 准备工作区。
 - JS 提取调用方的 PATH、包字段和词法父目录。[Lean 环境](Vnpm/Api/Hook.lean)复用 CLI 的字段展开、命令标识和搜索路径，保留相对目录的查找边界。[对照](scripts/js/hook-env.cjs)检查 408 份环境、10 条 Git 传输输入、3 种运行时损坏及敏感字段未进入子进程协议。此处未启动用户脚本。
 - [12 条定理](Vnpm/Proofs/ApiHook.lean)验证环境中固定字段、无关输入、父目录解析、绝对路径下与 CLI 的关系、Git 参数保留与探测范围。Node 的对象访问、POSIX 路径枚举及系统调用仍属信任边界。
+
+### P11.12d.3b.2 版本库入口与原版测试
+
+- [libnpmversion](workspaces/libnpmversion/lib/index.js) 传递调用者的原始对象，按 Lean 的决定执行钩子、清单更新、可选锁更新和本地 Git 操作。未写成锁或未获 Git 许可时不添加锁。版本脚本以受信任的调用方工程为边界，沿用 `ignoreScripts`，调用前应确认脚本和 Git 钩子的来源。
+- [公开入口](scripts/js/version-live.cjs)核对 212 组含 82 组失败，另有 4 组脚本改写、删除、替换或硬链接清单后 vnpm 保留现场。原版会继续覆盖。读取快照对调用者自行构造的包对象没有先前磁盘内容的保证。[96 组 Git 对照](scripts/check_api_git.py)含 42 组失败，比较 stdout、stderr、进程退出、脚本、文件、状态、索引、引用与完整对象库。
+- 原版 TAP 8 个文件，适配器 TAP 8 个原文件及 4 个新增文件，检查 9 次导入、16 个文件摘要和 17 个 JS 文件的四项 100% 覆盖。细节见[上游地图](docs/UPSTREAM.md)。未实际签名或执行外部仓库钩子。JS 文件、Git、进程与异步对象行为仍需运行验证。

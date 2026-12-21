@@ -159,7 +159,7 @@ def lint_all(target, node, env):
     print("Upstream lint-all and postlint passed.")
 
 
-def workspace_test(target, node, env, name, *, fixtures=False, coverage_entry=None, added=()):
+def workspace_test(target, node, env, name, *, fixtures=False, coverage_entry=None, added=(), adapter_map=None):
     path = name if name in ("docs", "mock-globals", "mock-registry", "smoke-tests") else f"workspaces/{name}"
     directory = target / path
     if not re.fullmatch(r"[a-z0-9-]+", name) or not (directory / "package.json").is_file():
@@ -171,6 +171,8 @@ def workspace_test(target, node, env, name, *, fixtures=False, coverage_entry=No
         env = launcher_env(target, env)
     else:
         args += ["--", "--jobs=6"]
+        if adapter_map is not None:
+            args.append("--coverage-map=" + str(adapter_map))
     context = nullcontext(env)
     if fixtures and name == "arborist":
         from upstream_registry import fixture_registry

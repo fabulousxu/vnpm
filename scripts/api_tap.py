@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 
+import child_runtime
 from api_runtime import EXPECTED, digest, install
 from reference import BIN, ROOT, export_reference
 from upstream import full_reference, workspace_test
@@ -18,7 +19,11 @@ from upstream import full_reference, workspace_test
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
 REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch")
-SUITES = {name: {"test/index.js": "../lib/index.js"} for name in ("libnpmfund", *REGISTRY)}
+SUITES = {name: [("test/index.js", "../lib/index.js")] for name in ("libnpmfund", *REGISTRY)}
+VERSION = ("commit", "enforce-clean", "index", "read-json", "retrieve-tag", "tag", "version", "version", "write-json")
+SUITES["libnpmversion"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in VERSION]
+CHILD = ("libnpmversion",)
+MOCKS = {"@npmcli/git": "git.cjs", "@npmcli/run-script": "run-script.cjs", "proc-log": "log.cjs"}
 
 
 def sources(directory):
@@ -67,14 +72,35 @@ def run(target, node, env, name):
         shutil.copytree(runtime, dest)
         if digest(dest) != EXPECTED:
             raise AssertionError("registry runtime did not copy intact")
+    if name in CHILD:
+        runtime = BIN.parent / "lib/vnpm-child"
+        dest = staging / runtime.relative_to(ROOT)
+        if digest(runtime) != child_runtime.EXPECTED:
+            raise AssertionError("unexpected process runtime")
+        shutil.copytree(runtime, dest)
+        if digest(dest) != child_runtime.EXPECTED:
+            raise AssertionError("process runtime did not copy intact")
     adapter = staging / "workspaces" / name / entry
-    route = {"workspace": str(workspace), "entry": entry, "adapter": str(adapter),
-             "evidence": str(evidence)}
+    entries = {request: str((adapter.parent.parent / "test" / request).resolve())
+               for _, request in SUITES[name]}
+    mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name in CHILD else {}
+    route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
+             "tests": list(dict(SUITES[name])), "mocks": mocks}
+    adapter_map = None
+    if name == "libnpmversion":
+        adapter_map = staging / "coverage.cjs"
+        shutil.copyfile(ROOT / "scripts/js/api-coverage.cjs", adapter_map)
+        for file in (adapter_map, workspace / "map.js"):
+            tracked[file] = hashlib.sha256(file.read_bytes()).digest()
+        coverage = target.parent / f"{name}-map.jsonl"
+        route["coverage"] = str(coverage)
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
     print(f"Routing {name} tests to {adapter}", flush=True)
     added = []
     shared_tests = ("registry", "stream") if name in REGISTRY else ()
+    if name in CHILD:
+        shared_tests += ("document", "child")
     if name in MEMBERSHIP:
         shared_tests += ("membership",)
     for suite in ("bridge", *shared_tests, name):
@@ -87,18 +113,28 @@ def run(target, node, env, name):
         before[test] = hashlib.sha256(source.read_bytes()).hexdigest()
         added.append(test)
     try:
-        workspace_test(target, node, passed, name, coverage_entry=Path(entry).name, added=added)
+        workspace_test(target, node, passed, name, coverage_entry=Path(entry).name, added=added,
+                       adapter_map=adapter_map)
     except subprocess.CalledProcessError:
         missing_branches(workspace)
         raise
+    if adapter_map:
+        mapping = [json.loads(line) for line in coverage.read_text().splitlines()]
+        if sorted(row["file"] for row in mapping) != sorted([*dict(SUITES[name]), *added]):
+            raise AssertionError(mapping)
+        for row in mapping:
+            source = row["file"].replace("test/", "lib/", 1)
+            expected = {source, f"vnpm-adapter/workspaces/{name}/{source}"}
+            if row["targets"] != [source] or not expected.issubset(row["include"]):
+                raise AssertionError(row)
     for file, expected_digest in tracked.items():
         if hashlib.sha256(file.read_bytes()).digest() != expected_digest:
             raise AssertionError(f"adapter differs: {file}")
     if before != sources(workspace):
         raise AssertionError(f"changed upstream {name} tests, fixtures or snapshots")
     calls = [json.loads(line) for line in evidence.read_text().splitlines()]
-    expected = [{"test": path, "request": request, "adapter": str(adapter)}
-                for path, request in SUITES[name].items()]
+    expected = [{"test": path, "request": request, "adapter": entries[request]}
+                for path, request in SUITES[name]]
     if sorted(calls, key=lambda call: call["test"]) != expected:
         raise AssertionError((calls, expected))
     print(f"Verified {len(calls)} vnpm imports and {len(before)} source digests: {before}", flush=True)
@@ -112,10 +148,13 @@ if __name__ == "__main__":
         os.execv("/bin/bash", ["bash", str(ROOT / "scripts/loopback.sh"), sys.executable,
                                 str(Path(__file__).resolve()), *sys.argv[1:]])
     with tempfile.TemporaryDirectory(prefix="vnpm-api-tap-") as temp:
-        if any(name in REGISTRY for name in args.names):
+        if any(name in (*REGISTRY, *CHILD) for name in args.names):
             source = Path(temp) / "runtime-source"
             export_reference(source)
-            install(source, BIN.parent)
+            if any(name in REGISTRY for name in args.names):
+                install(source, BIN.parent)
+            if any(name in CHILD for name in args.names):
+                child_runtime.install(source, BIN.parent)
         target, node, env = full_reference(Path(temp))
         for name in args.names:
             run(target, node, env, name)

@@ -37,7 +37,8 @@ PORTS = {
     "libnpmteam": ("Registry/Membership Commands/Membership Api/Membership Api/Transport Api/HttpReply Api/Stream",
                    "membership api_membership api_registry",
                    "团队和成员列表、变更。上游 edit 本身抛出未实现错误。"),
-    "libnpmversion": ("Commands/Version", "version", "版本计算、清单与锁文件、Git 和脚本。"),
+    "libnpmversion": ("Commands/Version Api/Version Api/Document Api/Hook", "version api_version api_git",
+                      "版本库入口、清单与锁文件、Git 及生命周期脚本。"),
 }
 MODELS = {
     "Node": ("Graph/Tree Graph/Validity Graph/Bundle", "graph actual", "节点与路径、有效性、捆绑关系。"),

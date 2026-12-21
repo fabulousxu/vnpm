@@ -311,3 +311,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 接入权限库时，保存标签的预演 4 在原版 Node 使用 `--no-lazy` 时仍出现 `audit` 与 `reify` 之和比 `bin:audit:script` 多 697,538 ns。相同快照的另一次全量回归在 `scripts/check_arborist_fix.py` 的用例 156 以默认 VM 多 37,717 ns。两条输入用提前解析的 VM 各跑 512 次，1023 次通过，一次预演 4 多 142,680 ns。另各 48 次观察开始和结束事件，96 次均出现重叠，范围 120,430 至 211,734 ns。保留原断言与独立失败记录，VM 选项无法消除调度差异。
 - 搜索库的首轮全量回归在失败修复 101 观察到普通布局中的脚本错误前，第二次审计 POST 的响应日志落在归档 GET 日志之后。两边请求本身、HTTP 顺序、文件、脚本失败与回滚一致。重复 1,024 次复现一次，在两端都延迟 25 ms 回送归档后 1,024 次通过。原 224 组严格检查保留，为 24 个普通布局的 info 脚本用例采用与 linked 相同的服务时序。另加 24 个无延迟用例，逐行检查 POST 位于缓存观察前、缓存与归档间或归档后，其余行及全部 HTTP 不得变化。
+
+### 版本库的 TAP 导入和覆盖率
+
+- 运行 `python3 scripts/upstream.py workspace libnpmversion` 验证 8 个原文件。单独运行 `python3 scripts/api_tap.py libnpmversion`，在导出树中按测试文件定位目标。原始 require-inject 解析的本地模块、Git、脚本和消息依赖对应到适配器模块，保持其注入和恢复缓存的行为。校验 9 次导入，其中 version.js 两次。额外测试包含实际脚本、信号、文件竞态和本地 Git。
+- 首次新增 Git 路径错误断言误以为 `git add nonexistent` 返回缺失引用错误。实测原版的 add 返回 128 和 GitUnknownError，`git ls-files --error-unmatch nonexistent` 返回 1 和 GitPathspecError。保留前一输入，加入后一输入，分别精确核对错误信息、退出码和 stderr。
+- 测试全通过后 TAP 曾报告 0 覆盖率。原版 `map.js` 将 test 文件映射到 lib 目录。适配器运行时用[扩展映射](../scripts/js/api-coverage.cjs)调用原函数，保留每条原映射并加入对应适配器和共享文件。校验每个文件的范围和映射摘要。实测 17 个 JS 文件的语句、分支、函数、行覆盖均为 100%。这不衡量 Lean 覆盖率或形式验证程度。
