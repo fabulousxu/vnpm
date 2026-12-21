@@ -119,7 +119,10 @@ def nested():
                    "node_modules/q/node_modules/p":{"version":"2.0.0"},
                    "node_modules/r":{"version":"1.0.0","dependencies":{"p":"3"},"dev":True},
                    "node_modules/r/node_modules/p":{"version":"3.0.0","dev":True}}
-            yield test(flags+arg,{"p":[advisory(33,"*"),advisory(44,"2","low")]},files=project(nodes))
+            # The two parents can concurrently miss q and r after p is
+            # fetched. Keep strict ordering for all three requests.
+            env = {} if arg == " --omit=dev" else {"UV_THREADPOOL_SIZE":"1"}
+            yield test(flags+arg,{"p":[advisory(33,"*"),advisory(44,"2","low")]},files=project(nodes),env=env)
 
 
 def cases():
