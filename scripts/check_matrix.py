@@ -196,16 +196,20 @@ def check_sources():
     expected = {"test/lib/commands/" + name for p in SCENARIOS if (name := test_file(p))}
     if set(files) != expected:
         raise AssertionError(f"unmapped upstream command files: {set(files) ^ expected}")
+    check_connected({sample.suite for sample in SCENARIOS.values()})
+    return len(files)
+
+
+def check_connected(suites):
     runner = ast.parse((ROOT / "scripts/differential.py").read_text())
     imports = {n.module: {a.asname or a.name for a in n.names}
                for n in runner.body if isinstance(n, ast.ImportFrom)}
     main = next(n for n in runner.body if isinstance(n, ast.FunctionDef) and n.name == "main")
     used = {n.id for n in ast.walk(main) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
-    for sample in SCENARIOS.values():
-        module = "check_" + sample.suite
+    for suite in suites:
+        module = "check_" + suite
         if not (ROOT / f"scripts/{module}.py").is_file() or not (imports.get(module, set()) & used):
             raise AssertionError(f"{module} is missing or disconnected from the default differential suite")
-    return len(files)
 
 
 def check_routes(npm, env):

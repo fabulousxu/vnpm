@@ -33,6 +33,7 @@ def export_reference(dest):
         "test/fixtures/sigstore", "workspaces/libnpmpublish/test/fixtures",
         "test/lib/commands/help-search.js", "test/lib/commands/audit.js", "workspaces/arborist/test/query-selector-all.js",
         ":(glob)workspaces/arborist/test/fixtures/*/yarn.lock",
+        "workspaces/arborist/bin",
         ":(glob)workspaces/*/lib/**", ":(glob)workspaces/*/package.json",
     ])
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:

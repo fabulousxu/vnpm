@@ -188,6 +188,8 @@ from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
+from check_workspace_api import check_workspace_api
+from check_arborist import check_options as check_arborist_options
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -248,6 +250,8 @@ def main():
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")
+        check_arborist_options(npm, env)
+        check_workspace_api(npm, env)
         check_json(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")
         check_inspect(npm, env, BIN / "dataProbe")

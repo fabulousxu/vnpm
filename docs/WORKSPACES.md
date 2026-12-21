@@ -1,0 +1,114 @@
+# 工作区公开接口核对
+
+参考 npm 提交 `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`。运行 `python3 scripts/check_workspace_api.py` 复查。实现或上游版本变更后人工核对映射，再用 `--write` 生成本页。
+
+检查在独立导出中加载每个包的 main，枚举字符串命名的自有属性、静态方法、访问器和项目原型成员。原型链到 Node EventEmitter、Object 或 Function 为止。排除标准函数元数据、构造器、符号键、运行时实例字段、深层导入和类型声明。Arborist.Arborist 与包入口是同一构造器，另有身份断言。
+
+**验收边界**。下表给出已有 Lean 行为和相关测试的查找入口。导出与列表一致只说明基线稳定。独立 JS 包调用、可变对象身份、事件监听、Promise、Stream 背压、错误对象和取消仍需逐接口验证。CLI 通过数与 JS 接口兼容数分开记录。
+
+| 工作区包 | 对应行为和源码 | 差分入口 |
+|---|---|---|
+| `@npmcli/arborist@10.0.5` | 实际树、虚拟树、放置、解包。另见下方模型。 [Runtime/Actual](../Vnpm/Runtime/Actual.lean)、[Runtime/Virtual](../Vnpm/Runtime/Virtual.lean)、[Resolver/Ideal](../Vnpm/Resolver/Ideal.lean)、[Resolver/Place](../Vnpm/Resolver/Place.lean)、[Runtime/Unpack](../Vnpm/Runtime/Unpack.lean) | [actual](../scripts/check_actual.py)、[ideal](../scripts/check_ideal.py)、[solve](../scripts/check_solve.py)、[reify](../scripts/check_reify.py) |
+| `@npmcli/config@11.2.1` | 加载与层优先级、校验、凭据和写回。未实现同名可变对象。 [Runtime/Config](../Vnpm/Runtime/Config.lean)、[Config/Layers](../Vnpm/Config/Layers.lean)、[Config/Auth](../Vnpm/Config/Auth.lean)、[Commands/Config](../Vnpm/Commands/Config.lean) | [config](../scripts/check_config.py)、[options](../scripts/check_options.py) |
+| `libnpmaccess@11.0.0` | 查询、可见性、MFA、团队权限。 [Registry/Access](../Vnpm/Registry/Access.lean)、[Commands/Access](../Vnpm/Commands/Access.lean) | [access](../scripts/check_access.py) |
+| `libnpmdiff@9.0.5` | 来源读取、文件筛选、比较和补丁文本。 [Runtime/Diff](../Vnpm/Runtime/Diff.lean)、[Commands/Diff](../Vnpm/Commands/Diff.lean) | [diff](../scripts/check_diff.py)、[diff_files](../scripts/check_diff_files.py)、[diff_cli](../scripts/check_diff_cli.py) |
+| `libnpmexec@11.0.6` | 可执行文件、本地与远端来源、交互与进程结果。 [Runtime/Exec](../Vnpm/Runtime/Exec.lean)、[Runtime/ExecInstall](../Vnpm/Runtime/ExecInstall.lean)、[Commands/Exec](../Vnpm/Commands/Exec.lean) | [exec_command](../scripts/check_exec_command.py)、[exec_sources](../scripts/check_exec_sources.py)、[exec_tty](../scripts/check_exec_tty.py) |
+| `libnpmfund@8.0.5` | 出资信息、合法性、遍历、按名称查询。 [Graph/Funding](../Vnpm/Graph/Funding.lean)、[Commands/Fund](../Vnpm/Commands/Fund.lean) | [fund](../scripts/check_fund.py) |
+| `libnpmorg@9.0.0` | 组织成员、角色和列表。 [Registry/Membership](../Vnpm/Registry/Membership.lean)、[Commands/Membership](../Vnpm/Commands/Membership.lean) | [membership](../scripts/check_membership.py) |
+| `libnpmpack@10.0.5` | 目录收集、归档、生命周期、远端与输出。 [Archive/Pack](../Vnpm/Archive/Pack.lean)、[Runtime/PackCommand](../Vnpm/Runtime/PackCommand.lean) | [pack](../scripts/check_pack.py)、[pack_cycle](../scripts/check_pack_cycle.py)、[pack_registry](../scripts/check_pack_registry.py) |
+| `libnpmpublish@12.0.1` | 发布文档、附件、版本撤回和删除。仅用合成服务测试。 [Registry/Publish](../Vnpm/Registry/Publish.lean)、[Commands/Publish](../Vnpm/Commands/Publish.lean)、[Commands/Unpublish](../Vnpm/Commands/Unpublish.lean) | [publish](../scripts/check_publish.py)、[publish_cli](../scripts/check_publish_cli.py)、[unpublish](../scripts/check_unpublish.py) |
+| `libnpmsearch@10.0.0` | 查询和筛选，流式交付待核对。 [Registry/Search](../Vnpm/Registry/Search.lean)、[Commands/Search](../Vnpm/Commands/Search.lean) | [search](../scripts/check_search.py) |
+| `libnpmteam@9.0.0` | 团队和成员列表、变更。上游 edit 本身抛出未实现错误。 [Registry/Membership](../Vnpm/Registry/Membership.lean)、[Commands/Membership](../Vnpm/Commands/Membership.lean) | [membership](../scripts/check_membership.py) |
+| `libnpmversion@9.0.0` | 版本计算、清单与锁文件、Git 和脚本。 [Commands/Version](../Vnpm/Commands/Version.lean) | [version](../scripts/check_version.py) |
+
+## Arborist 模型
+
+| 导出 | 对应行为和源码 | 差分入口 |
+|---|---|---|
+| `Node` | 节点与路径、有效性、捆绑关系。 [Graph/Tree](../Vnpm/Graph/Tree.lean)、[Graph/Validity](../Vnpm/Graph/Validity.lean)、[Graph/Bundle](../Vnpm/Graph/Bundle.lean) | [graph](../scripts/check_graph.py)、[actual](../scripts/check_actual.py) |
+| `Link` | 链接目标与路径，含继承自 Node 的成员。 [Graph/Tree](../Vnpm/Graph/Tree.lean)、[Runtime/Actual](../Vnpm/Runtime/Actual.lean) | [graph](../scripts/check_graph.py)、[actual](../scripts/check_actual.py) |
+| `Edge` | 边、来源、目标、满足性和问题分类。 [Graph/Tree](../Vnpm/Graph/Tree.lean)、[Graph/Dependency](../Vnpm/Graph/Dependency.lean)、[Graph/Validity](../Vnpm/Graph/Validity.lean) | [graph](../scripts/check_graph.py) |
+| `Shrinkwrap` | 锁文件读取、投影和写回。 [Lockfile/Load](../Vnpm/Lockfile/Load.lean)、[Lockfile/Rebuild](../Vnpm/Lockfile/Rebuild.lean)、[Runtime/SaveLock](../Vnpm/Runtime/SaveLock.lean) | [lock](../scripts/check_lock.py)、[lock_tree](../scripts/check_lock_tree.py)、[lock_save](../scripts/check_lock_save.py) |
+| `PackageExtensions` | 规则选择和包字段补充。 [Package/Extensions](../Vnpm/Package/Extensions.lean)、[Resolver/ExtensionRules](../Vnpm/Resolver/ExtensionRules.lean) | [package_extensions](../scripts/check_package_extensions.py) |
+| `NpmExtension` | 工程扩展经 Node 边界执行，仅用受控测试工程。 [Package/Transform](../Vnpm/Package/Transform.lean)、[Runtime/ExtensionModule](../Vnpm/Runtime/ExtensionModule.lean) | [module_install](../scripts/check_module_install.py)、[module_cycle](../scripts/check_module_cycle.py) |
+
+## 入口和成员
+
+### @npmcli/arborist
+
+入口 `workspaces/arborist/lib/index.js`，类型 `Class`。
+
+- `@npmcli/arborist` 的自有成员。Class 类型含 `Arborist`、`Edge`、`Link`、`Node`、`NpmExtension`、`PackageExtensions`、`Shrinkwrap`。
+- `@npmcli/arborist` 的原型。AsyncFunction 类型含 `audit`、`buildIdealTree`、`createIsolatedTree`、`dedupe`、`loadActual`、`loadVirtual`、`lockfileString`、`makeIdealGraph`、`prune`、`rebuild`、`reify`。Function 类型含 `addTracker`、`excludeWorkspacesDependencySet`、`finishTracker`、`workspaceDependencySet`、`workspaceNodes`。get 类型含 `explicitRequests`。
+- `Edge` 的自有成员。object 类型含 `errors`、`types`。
+- `Edge` 的原型。Function 类型含 `detach`、`explain`、`reload`、`satisfiedBy`、`toJSON`。get 类型含 `accept`、`bundled`、`dev`、`error`、`from`、`invalid`、`missing`、`name`、`optional`、`peer`、`peerLocal`、`prod`、`rawSpec`、`spec`、`to`、`type`、`valid`、`workspace`。
+- `Link` 的原型。Function 类型含 `addEdgeIn`、`addEdgeOut`、`assertRootOverrides`、`canDedupe`、`canReplace`、`canReplaceWith`、`deleteEdgeIn`、`explain`、`getBundler`、`inNodeModules`、`isDescendantOf`、`matches`、`querySelectorAll`、`recalculateOutEdgesOverrides`、`replace`、`replaceWith`、`resetDepFlags`、`resolve`、`satisfies`、`shouldOmit`、`toJSON`、`unsetDepFlags`、`updateOverridesEdgeInAdded`、`updateOverridesEdgeInRemoved`。GeneratorFunction 类型含 `ancestry`。get 类型含 `binPaths`、`depth`、`fsTop`、`global`、`globalTop`、`hasInstallScript`、`inBundle`、`inDepBundle`、`isFsTop`、`isLink`、`isProjectRoot`、`isRegistryDependency`、`isRoot`、`isTop`、`isWorkspace`、`overridden`、`packageName`、`pkgid`、`resolveParent`、`top`、`version`。get/set 类型含 `children`、`fsParent`、`meta`、`package`、`parent`、`resolved`、`root`、`target`、`workspaces`。
+- `Node` 的原型。Function 类型含 `addEdgeIn`、`addEdgeOut`、`assertRootOverrides`、`canDedupe`、`canReplace`、`canReplaceWith`、`deleteEdgeIn`、`explain`、`getBundler`、`inNodeModules`、`isDescendantOf`、`matches`、`querySelectorAll`、`recalculateOutEdgesOverrides`、`replace`、`replaceWith`、`resetDepFlags`、`resolve`、`satisfies`、`shouldOmit`、`toJSON`、`unsetDepFlags`、`updateOverridesEdgeInAdded`、`updateOverridesEdgeInRemoved`。GeneratorFunction 类型含 `ancestry`。get 类型含 `binPaths`、`depth`、`fsTop`、`global`、`globalTop`、`hasInstallScript`、`inBundle`、`inDepBundle`、`isFsTop`、`isLink`、`isProjectRoot`、`isRegistryDependency`、`isRoot`、`isTop`、`isWorkspace`、`overridden`、`packageName`、`pkgid`、`resolveParent`、`top`、`version`。get/set 类型含 `fsParent`、`meta`、`package`、`parent`、`root`、`target`、`workspaces`。
+- `NpmExtension` 的自有成员。Class 类型含 `NpmExtension`。Function 类型含 `discover`、`hasExtensionFile`、`hashFile`。string 类型含 `EXTENSION_POINT`。
+- `NpmExtension` 的原型。AsyncFunction 类型含 `load`。Function 类型含 `apply`。
+- `PackageExtensions` 的自有成员。Class 类型含 `PackageExtensions`。Function 类型含 `canonicalHash`、`canonicalStringify`、`parseSelector`、`rangeMatches`。object 类型含 `EXTENSION_FIELDS`。
+- `PackageExtensions` 的原型。Function 类型含 `apply`、`match`、`wouldMatch`。
+- `Shrinkwrap` 的自有成员。AsyncFunction 类型含 `reset`。Function 类型含 `load`、`metaFromNode`。get 类型含 `defaultLockfileVersion`、`keyOrder`。
+- `Shrinkwrap` 的原型。AsyncFunction 类型含 `load`。Function 类型含 `add`、`addEdge`、`checkYarnLock`、`commit`、`delete`、`get`、`inferFormattingOptions`、`reset`、`save`、`toJSON`、`toString`。get 类型含 `loadFiles`、`resetFiles`。
+
+### @npmcli/config
+
+入口 `workspaces/config/lib/index.js`，类型 `Class`。
+
+- `@npmcli/config` 的自有成员。Function 类型含 `getTypesFromDefinitions`。get 类型含 `typeDefs`。
+- `@npmcli/config` 的原型。AsyncFunction 类型含 `load`、`loadLocalPrefix`、`loadProjectConfig`、`save`。Function 类型含 `abbrevHandler`、`checkUnknown`、`clearCredentialsByURI`、`delete`、`find`、`get`、`getCredentialsByURI`、`getUnknownConfigs`、`getUnknownPositionals`、`invalidHandler`、`isDefault`、`loadBuiltinConfig`、`loadCLI`、`loadDefaults`、`loadEnv`、`loadGlobalConfig`、`loadGlobalPrefix`、`loadHome`、`loadUserConfig`、`logWarnings`、`parseField`、`queueWarning`、`removeUnknownPositional`、`removeWarning`、`repair`、`set`、`setCredentialsByURI`、`setEnvs`、`unknownHandler`、`validate`。get 类型含 `flat`、`list`、`loaded`、`prefix`、`valid`。
+
+### libnpmaccess
+
+入口 `workspaces/libnpmaccess/lib/index.js`，类型 `object`。
+
+- `libnpmaccess` 的自有成员。AsyncFunction 类型含 `getCollaborators`、`getPackages`、`getVisibility`、`removePermissions`、`setAccess`、`setMfa`、`setPermissions`。
+
+### libnpmdiff
+
+入口 `workspaces/libnpmdiff/lib/index.js`，类型 `AsyncFunction`。
+
+### libnpmexec
+
+入口 `workspaces/libnpmexec/lib/index.js`，类型 `AsyncFunction`。
+
+### libnpmfund
+
+入口 `workspaces/libnpmfund/lib/index.js`，类型 `object`。
+
+- `libnpmfund` 的自有成员。AsyncFunction 类型含 `read`。Function 类型含 `isValidFunding`、`normalizeFunding`、`readTree`。
+
+### libnpmorg
+
+入口 `workspaces/libnpmorg/lib/index.js`，类型 `object`。
+
+- `libnpmorg` 的自有成员。Function 类型含 `ls`、`rm`、`set`。
+- `ls` 的自有成员。Function 类型含 `stream`。
+
+### libnpmpack
+
+入口 `workspaces/libnpmpack/lib/index.js`，类型 `AsyncFunction`。
+
+### libnpmpublish
+
+入口 `workspaces/libnpmpublish/lib/index.js`，类型 `object`。
+
+- `libnpmpublish` 的自有成员。AsyncFunction 类型含 `publish`、`unpublish`。
+
+### libnpmsearch
+
+入口 `workspaces/libnpmsearch/lib/index.js`，类型 `Function`。
+
+- `libnpmsearch` 的自有成员。Function 类型含 `stream`。
+
+### libnpmteam
+
+入口 `workspaces/libnpmteam/lib/index.js`，类型 `object`。
+
+- `libnpmteam` 的自有成员。AsyncFunction 类型含 `destroy`、`rm`。Function 类型含 `add`、`create`、`edit`、`lsTeams`、`lsUsers`。
+- `lsTeams` 的自有成员。Function 类型含 `stream`。
+- `lsUsers` 的自有成员。Function 类型含 `stream`。
+
+### libnpmversion
+
+入口 `workspaces/libnpmversion/lib/index.js`，类型 `AsyncFunction`。

@@ -91,6 +91,7 @@ private def abbreviated (key full : String) : String :=
 structure Table where
   types : List (String × Kind) := kinds
   shorts : List (String × List String) := shorthands
+  abbreviations : Bool := false
 
 private def expand (table : Table) (key : String) : Except String (Option (List String)) := do
   if (table.types.lookup key).isSome then return none
@@ -100,6 +101,7 @@ private def expand (table : Table) (key : String) : Except String (Option (List 
       return some singles.flatten
   if (abbreviate? key (table.types.map Prod.fst)).isNone then
     if let some full := abbreviate? key (table.shorts.map Prod.fst) then
+      if table.abbreviations then return table.shorts.lookup full
       throw (abbreviated key full)
   return none
 
@@ -114,6 +116,8 @@ private def startFlag (table : Table) (st : Scan) (rawName : String) (hadEq : Bo
   let kind := table.types.lookup key
   if kind.isNone then
     if let some full := abbreviate? key (table.types.map Prod.fst) then
+      if table.abbreviations then
+        return {st with pending := some ⟨full, table.types.lookup full, negated, hadEq⟩}
       throw (abbreviated key full)
   return { st with pending := some ⟨key, kind, negated, hadEq⟩ }
 

@@ -57,11 +57,11 @@ def components (fields : List Nat) (iso : Bool) : Option Day := do
   guard (day.year ≤ 9999 && 1 ≤ day.month && day.month ≤ 12 && 1 ≤ day.day && day.day ≤ 31)
   return day
 
-def calendar (raw : String) : Option Day := do
+def calendar (raw : String) (legacy := false) : Option Day := do
   let s := if raw.startsWith "-" || raw.startsWith "+" then (raw.drop 1).toString else raw
   let parts := ((s.replace "." "-").replace "/" "-").splitOn "-"
   let head :: rest := parts | none
-  let iso := raw == String.intercalate "-" parts && head.length == 4 &&
+  let iso := !legacy && raw == String.intercalate "-" parts && head.length == 4 &&
     rest.all (·.length == 2)
   components (← parts.mapM String.toNat?) iso
 
@@ -82,8 +82,22 @@ def clock (raw : String) : Option (Int × Bool) := do
     return (← ReleaseTime.millis ("1970-01-02T00:00:00" ++ zone), !suffix.isEmpty)
   return (← ReleaseTime.millis ("1970-01-01T" ++ time ++ zone), !suffix.isEmpty)
 
+/-- nopt may consume another option as a Date argument. V8's legacy
+    reader ignores a leading non-calendar word before an equals sign.
+    Such a calendar date has no ISO default UTC zone. -/
+def assignment (input : String) : Option String := do
+  let [label, rest] := input.splitOn "=" | none
+  let pieces := (label.splitOn "-").filter (!·.isEmpty)
+  let calendarWords := ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
+  guard (!pieces.isEmpty && pieces.all (fun p => p.toList.all Char.isAlpha &&
+    !calendarWords.contains (p.take 3).toString))
+  guard (!rest.contains 'T')
+  return JS.trim rest
+
 def parse (raw : String) : Option Moment := do
   let s := (JS.trim raw).toUpper
+  let legacy := assignment s
+  let s := legacy.getD s
   let parts := (s.replace "T" " ").splitOn " "
   let date :: rest := parts | none
   -- Negative zero is not an ISO year. In a date with no time, V8 falls
@@ -97,7 +111,7 @@ def parse (raw : String) : Option Moment := do
     if s.contains 'T' || s.endsWith "Z" || rest.isEmpty then
       return .utc (← ReleaseTime.millis s)
   let endsUTC := date.endsWith "Z"
-  let day ← calendar (if endsUTC then (date.dropEnd 1).toString else date)
+  let day ← calendar (if endsUTC then (date.dropEnd 1).toString else date) legacy.isSome
   let (extra,absolute) ← match rest with
     | [] => pure (0, day.iso || endsUTC)
     | [time] =>

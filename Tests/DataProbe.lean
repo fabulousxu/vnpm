@@ -30,6 +30,7 @@ import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
 import Tests.GitHosted
+import Tests.Arborist
 import Tests.Doctor
 import Tests.Writer
 import Tests.Packlist
@@ -218,6 +219,7 @@ def main (args : List String) : IO Unit := do
     | ["platformChecks"] => pure Tests.PickProbe.platform
     | ["diffPatch"] => pure Tests.Diff.patchProbe
     | ["doctor"] => pure Tests.Doctor.probe
+    | ["arboristOptions"] => pure Tests.Arborist.probe
     | ["gitHosted"] => pure Tests.GitHosted.probe
     | ["gitRefs"] => pure Tests.GitSource.probe
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)
