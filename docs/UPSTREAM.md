@@ -317,3 +317,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 运行 `python3 scripts/upstream.py workspace libnpmversion` 验证 8 个原文件。单独运行 `python3 scripts/api_tap.py libnpmversion`，在导出树中按测试文件定位目标。原始 require-inject 解析的本地模块、Git、脚本和消息依赖对应到适配器模块，保持其注入和恢复缓存的行为。校验 9 次导入，其中 version.js 两次。额外测试包含实际脚本、信号、文件竞态和本地 Git。
 - 首次新增 Git 路径错误断言误以为 `git add nonexistent` 返回缺失引用错误。实测原版的 add 返回 128 和 GitUnknownError，`git ls-files --error-unmatch nonexistent` 返回 1 和 GitPathspecError。保留前一输入，加入后一输入，分别精确核对错误信息、退出码和 stderr。
 - 测试全通过后 TAP 曾报告 0 覆盖率。原版 `map.js` 将 test 文件映射到 lib 目录。适配器运行时用[扩展映射](../scripts/js/api-coverage.cjs)调用原函数，保留每条原映射并加入对应适配器和共享文件。校验每个文件的范围和映射摘要。实测 17 个 JS 文件的语句、分支、函数、行覆盖均为 100%。这不衡量 Lean 覆盖率或形式验证程度。
+
+### 版本与归档库回归期间的 Arborist 并行计时
+
+- 原版 `workspaces/arborist/lib/arborist/index.js` 的 audit 在 timeEnd 前调用 reify。默认 Node 模式下，本轮标签用例 161 以及修复用例 93、198、18 分别出现先前的计时和断言失败。两段相加比外层多 529,044、2,574,560、479,574 和 129,745 ns。程序和测试快照保留原断言分别复跑。
+- [独立时钟观察](../scripts/check_arborist_overlap.py)在额外原版进程中用 [time 事件订阅](../scripts/js/audit-clock.cjs)记录起止，未改时钟。对上述输入和修复 156 共 5 组分别使用正常和提前解析的 Node。10 次均出现 `start audit → start reify → end audit → end reify`，重叠分别为 477,105 至 1,029,205 和 117,772 至 149,649 ns。这些运行只检查原版，不能记作替代库通过。
+- 保留 [334 个修复](../scripts/check_arborist_fix.py)和 [192 个标签](../scripts/check_arborist_labels.py)对照及全部时间、文件和请求断言。在其中的预演或仅写锁且显示计时或写日志时，对 JS 进程使用 `--no-lazy`，实测涉及 106 和 64 条输入。新增默认引擎复查修复 18、93、156、198，标签 161 和先前的保存预演 4，保留原有预演 2、22 的默认对照。全部通过。调度差异仍可能触发该断言。
+- 另一次回归在修复失败 90 的 linked 日志中，原版归档 GET 与 `reifyNode:node_modules/p` 结束的先后发生变化。相同用例在原有和延迟归档响应 25 ms 的服务上各复跑 1,024 次均未重现。保留首次失败结论，未改这一断言或原有响应时序。

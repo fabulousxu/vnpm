@@ -207,22 +207,53 @@ def check_case(npm, dest, c, spec, flags, a, b):
     return "direct"
 
 
+def timed_repair(case):
+    # Upstream starts reify while audit is still on the stack. Limit the
+    # first-use compilation interval, keeping the duration checks unchanged.
+    flags = case.args.split()
+    return (("--dry-run" in flags or "--package-lock-only" in flags) and
+            ("--timing" in flags or "--logfile=logs/output.log" in flags or
+             ("--loglevel=silly" in flags and "--no-timing" not in flags)))
+
+
+def repair_runs(npm, root, trials, eager):
+    results = online(npm, root, trials, normalizer(npm, Repair), eager=eager)
+    if len(results) != len(trials):
+        raise AssertionError((len(results), len(trials)))
+    for i, c, *_ in results:
+        dest = root / f"registry-{i}"
+        expected = eager(c) if callable(eager) else eager
+        for label in ("js", "lean"):
+            engine = (dest / label / "engine").read_text().split()
+            if ("--no-lazy" in engine) != (label == "js" and expected):
+                raise AssertionError((c.args, label, engine))
+    return results
+
+
 def check_fix(npm):
     parent = BIN.parent / "arborist-raw"
     parent.mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="audit-fix-", dir=parent))
     cases = list(samples())
     counts = Counter()
-    for i, c, _, a, b in online(npm, root, [(c, route) for c, route, _, _ in cases], normalizer(npm, Repair)):
+    trials = [(c, route) for c, route, _, _ in cases]
+    for i, c, _, a, b in repair_runs(npm, root, trials, timed_repair):
         spec, flags = cases[i][2:]
         counts[check_case(npm, root / f"registry-{i}", c, spec, flags, a, b)] += 1
     if len(cases) != 334 or sum(counts.values()) != len(cases) or counts["disabled"] != 20 or counts["offline"] != 10:
         raise AssertionError(counts)
+    stock = root / "default-engine"
+    extra = [cases[i] for i in (18, 93, 156, 198)]
+    for i, c, _, a, b in repair_runs(npm, stock, [s[:2] for s in extra], False):
+        spec, flags = extra[i][2:]
+        if not timed_repair(c):
+            raise AssertionError(c.args)
+        check_case(npm, stock / f"registry-{i}", c, spec, flags, a, b)
     guarded = controls(npm, root / "controls")
     edited = stale(npm, root / "stale")
     if (guarded, edited) != (21, 12):
         raise AssertionError((guarded, edited))
-    print(f"Arborist audit --fix: {dict(counts)}, {guarded} restricted switches and {edited} edit races at {root}.")
+    print(f"Arborist audit --fix: {dict(counts)} + {len(extra)} default VM, {guarded} restricted switches and {edited} edit races at {root}.")
 
 
 def controls(npm, root):

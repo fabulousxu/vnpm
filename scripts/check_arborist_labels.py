@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from check_arborist_advisories import STYLES
-from check_arborist_fix import Repair, check_case, requests
+from check_arborist_fix import Repair, check_case, requests, repair_runs, timed_repair
 from check_arborist_ideal import online
 from check_arborist_log import normalizer
 from check_arborist_quick import posts
@@ -51,8 +51,18 @@ def samples():
 
 def labels(npm, root):
     trials = list(samples())
+    outcomes = check_metadata(npm, root, trials, timed_repair)
+    if not timed_repair(trials[161][0]):
+        raise AssertionError(trials[161][0])
+    check_metadata(npm, root / "default-engine", [trials[161]], False)
+    if sum(outcomes.values()) != 192:
+        raise AssertionError(outcomes)
+    return outcomes
+
+
+def check_metadata(npm, root, trials, eager):
     outcomes = Counter()
-    for i, c, issues, a, b in online(npm, root, [s[:2] for s in trials], normalizer(npm, Repair)):
+    for i, c, issues, a, b in repair_runs(npm, root, [s[:2] for s in trials], eager):
         mode, state, kind = trials[i][2:]
         dest = root / f"registry-{i}"
         outcome = check_case(npm, dest, c, "1.0.0", mode, a, b)
@@ -75,7 +85,7 @@ def labels(npm, root):
             found = {k for k in ("extraneous", "dev", "peer", "optional", "devOptional") if entry.get(k)}
             if found != expected:
                 raise AssertionError((dest, mode, state, kind, path, found, expected, issues))
-    if sum(outcomes.values()) != 192:
+    if sum(outcomes.values()) != len(trials):
         raise AssertionError(outcomes)
     return outcomes
 
@@ -93,7 +103,7 @@ def existing(npm, root):
     # JS starts reify before ending audit. Parse functions eagerly in these
     # previews, retaining all raw timing assertions and two stock VM controls.
     previews(npm, root, trials, eager=True)
-    previews(npm, root / "default-engine", [trials[2], trials[22]], eager=False)
+    previews(npm, root / "default-engine", [trials[2], trials[22], trials[4]], eager=False)
     return len(trials)
 
 
@@ -192,4 +202,4 @@ def check_labels(npm):
     totals = labels(npm, root)
     saved = existing(npm, root / "preview")
     rejected = guards(npm, root / "names")
-    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves + 2 default VM, {rejected} rejected replacements at {root}.")
+    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves + 4 default VM, {rejected} rejected replacements at {root}.")

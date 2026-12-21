@@ -133,7 +133,8 @@ def registry_pair(npm, item, root, normalize=None, retries=0, *, eager=False):
 def online(npm, root, samples, normalize=None, retries=0, *, eager=False):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         def run_one(item):
-            return registry_pair(npm, item, root, normalize, retries, eager=eager)
+            engine = eager(item[1][0]) if callable(eager) else eager
+            return registry_pair(npm, item, root, normalize, retries, eager=engine)
 
         return list(pool.map(run_one, enumerate(samples)))
 
