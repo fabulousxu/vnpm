@@ -89,10 +89,31 @@ def membership : IO Unit := do
     let .error err ← Runtime.Api.dispatch "membership.plan" arg | throw (IO.userError "invalid action")
     unless err.code == code do throw (IO.userError "registry validation error")
 
+def transport : IO Unit := do
+  let base := [("registry",Json.str "https://mirror.test/base/"),("path",.str "/-/org/team/user"),
+    ("fields",.arr [.str "//mirror.test/:_authToken",.str "//mirror.test/base:_auth",
+      .str "//mirror.test/base/-/org/team/user2:_authToken"])]
+  let send := fun extra => request "registry.plan" (.obj (base ++ extra))
+  let result ← send [("offline",.bool true),("method",.str "PUT"),("cache",.bool true)]
+  unless result.get "auth" == .arr [.str "//mirror.test/base:",.str "basic",.bool false] &&
+      result.get "permit" == .bool false && result.text "mode" == "only-if-cached" do
+    throw (IO.userError "credential prefix or offline write")
+  let cached ← send [("offline",.bool true),("cache",.bool true)]
+  unless cached.get "permit" == .bool true && cached.get "auth" == result.get "auth" do
+    throw (IO.userError "offline read")
+  let other ← send [("spec",.str "@w/a"),("registries",.obj [("@w:registry",.str "https://b.test/")])]
+  unless other.text "url" == "https://b.test/-/org/team/user" && other.get "auth" == .null do
+    throw (IO.userError "credential crossed scope")
+  for name in ["../", "%2e./", "%2E%2e/"] do
+    let raw := (Json.obj base).set "path" (.str ("/" ++ name ++ "elsewhere"))
+    let .error e ← Runtime.Api.dispatch "registry.plan" raw | throw (IO.userError "traversal")
+    unless e.code == "ERR_INVALID_URL" do throw (IO.userError "wrong registry path error")
+
 def run : IO Unit := do
   values
   graphs
   actual
   membership
+  transport
 
 end Tests.Api

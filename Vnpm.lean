@@ -241,3 +241,4 @@ import Vnpm.Proofs.ApiFunding
 import Vnpm.Proofs.FundingTree
 import Vnpm.Proofs.ApiFundingRead
 import Vnpm.Proofs.ApiMembership
+import Vnpm.Proofs.ApiTransport
