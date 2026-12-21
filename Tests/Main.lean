@@ -14,6 +14,7 @@ import Tests.Ci
 import Tests.InstallDiff
 import Tests.LockTree
 import Tests.Transaction
+import Tests.WriteGuard
 import Tests.Replacement
 import Tests.InstallSave
 import Tests.Materialize
@@ -271,6 +272,7 @@ def main : IO Unit := do
   Tests.InstallDiff.run
   Tests.LockTree.run
   Tests.Transaction.run
+  Tests.WriteGuard.run
   Tests.Replacement.run
   Tests.InstallSave.run
   Tests.Materialize.run

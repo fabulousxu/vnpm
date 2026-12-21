@@ -1,3 +1,4 @@
+import Vnpm.Proofs.WriteGuard
 import Vnpm.Proofs.Scalars
 import Vnpm.Proofs.ResolverRelations
 import Vnpm.Proofs.CanPlace
