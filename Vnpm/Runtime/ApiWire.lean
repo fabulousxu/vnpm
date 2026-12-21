@@ -1,4 +1,5 @@
 import Vnpm.Api.Archive
+import Vnpm.Api.PackDigest
 import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.ApiStore
 import Vnpm.Runtime.Archive
@@ -15,6 +16,10 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "pack.verify", _ =>
+    match PackDigest.plan data with
+    | .error e => return .error e
+    | .ok p => return PackDigest.check p body (← p.measure.mapM (measure · body))
   | "pack.save", _ => ApiStore.save data body
   | "pack.cached", _ => ApiStore.read data body
   | "pack.tar", _ => ApiPack.tar data body

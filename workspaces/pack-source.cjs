@@ -9,6 +9,7 @@ const { send } = require('./binary.cjs')
 const { read } = require('./document.cjs')
 const { prepare } = require('./tree-options.cjs')
 const { log } = require('./log.cjs')
+const { verify } = require('./pack-digest.cjs')
 
 const policies = opts => ({
   directory: opts.allowDirectory,
@@ -68,8 +69,8 @@ const compress = bytes => {
   return data
 }
 
-const verified = async (bytes, resolved, from, claim) => {
-  const packet = await send('archive.verify', claim, bytes)
+const verified = async (bytes, resolved, from, claim, opts) => {
+  const packet = await verify(bytes, claim, opts)
   return Object.assign(packet.body, { integrity: packet.metadata, resolved, from })
 }
 
@@ -99,7 +100,7 @@ const directory = async (dir, before, opts, session = {}) => {
   for (const warning of data.metadata) {
     log.warn(...warning)
   }
-  return verified(compress(data.body), dir, 'file:' + dir, opts.integrity ?? null)
+  return verified(compress(data.body), dir, 'file:' + dir, opts.integrity ?? null, opts)
 }
 
 const retry = async (from, integrity, load) => {

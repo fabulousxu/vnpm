@@ -16,3 +16,8 @@ def check_pack_store(npm):
 def check_pack_directory(npm):
     private_api_check(npm, "pack-live", "directory.jsonl",
                       {"direct": 251, "failed": 75, "writes": 43, "caches": 4, "protection": 2})
+
+
+def check_pack_digest(npm):
+    private_api_check(npm, "pack-digest", "digest.jsonl",
+                      {"direct": 688, "failed": 316, "protection": 6})

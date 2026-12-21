@@ -351,6 +351,23 @@ def packOrder : IO Unit := do
   for data in [Json.null,.arr [.bool true],.arr [.bool true,.bool true,.bool false,.num 0]] do
     let .error _ ← Runtime.Api.dispatch "pack.steps" data | throw (IO.userError "invalid pack schedule")
 
+def packDigest : IO Unit := do
+  let bytes := "archive".toUTF8
+  let sha1 ← Runtime.measure .sha1 bytes
+  let sha512 ← Runtime.measure .sha512 bytes
+  let invoke := fun claim size => Runtime.ApiWire.dispatch "pack.verify"
+    (.arr [Json.str claim,.arr [.str "sha512"],size]) bytes
+  let .ok p ← invoke sha1.render (.str "7") | throw (IO.userError "claim not verified")
+  unless p.metadata == .str (sha1.render ++ " " ++ sha512.render) && p.body == bytes do
+    throw (IO.userError "missing supplemental hash")
+  for (claim,size,code) in [(sha1.render,Json.str "6","EBADSIZE"),
+      (sha1.render ++ " sha512-notthis",.null,"EINTEGRITY"),("x-z",.null,"EINTEGRITY")] do
+    let .error e ← invoke claim size | throw (IO.userError "bad pack data accepted")
+    unless e.code == code do throw (IO.userError "wrong pack failure")
+  for x in [Json.null,.arr [.null,.arr [.str "unknown"],.null],
+      .arr [.bool true,.arr [],.null],.arr [.null,.arr [],.num 5]] do
+    let .error _ ← Runtime.ApiWire.dispatch "pack.verify" x bytes | throw (IO.userError "pack digest frame")
+
 def run : IO Unit := do
   values
   graphs
@@ -368,5 +385,6 @@ def run : IO Unit := do
   packing
   storage
   packOrder
+  packDigest
 
 end Tests.Api
