@@ -9,10 +9,13 @@ def suggest (xs : List Entry) :=
   let names := xs.map (fun e => e.display.1)
   "npm config set allow-scripts=" ++ String.intercalate "," names ++ " --location=user"
 
-def strictError (cfg : Layers) (rows : List String) (help : String) :=
+def strictText (rows : List String) (help : String) :=
   let heading := "--strict-allow-scripts: " ++ toString rows.length ++
     " package(s) have install scripts not covered by allowScripts:"
-  commandError cfg "ESTRICTALLOWSCRIPTS" (String.intercalate "\n" (heading :: rows ++ [help]))
+  String.intercalate "\n" (heading :: rows ++ [help])
+
+def strictError (cfg : Layers) (rows : List String) (help : String) :=
+  commandError cfg "ESTRICTALLOWSCRIPTS" (strictText rows help)
 
 def strict (cfg : Layers) (xs : List Entry) (oneOff := false) : Option Result := Id.run do
   if xs.isEmpty then return none
@@ -28,9 +31,7 @@ def strict (cfg : Layers) (xs : List Entry) (oneOff := false) : Option Result :=
       "`npm install-scripts deny`, or bypass this check with `--dangerously-allow-all-scripts`."
   return some (strictError cfg rows help)
 
-def late (cfg : Layers) (o : Settings) (xs : List Item) (links : Bool) : Option Result := Id.run do
-  let blocked := xs.filter (unreviewed o links)
-  if blocked.isEmpty then return none
+def lateText (blocked : List Item) (links : Bool) :=
   let name := fun (x : Item) =>
     let (n,v) := Lifecycle.ScriptIdentity.display x.identity x.target.name x.target.version
     (if n.isEmpty then x.target.location else n,v)
@@ -40,8 +41,13 @@ def late (cfg : Layers) (o : Settings) (xs : List Item) (links : Bool) : Option 
   let keys := (blocked.filterMap fun x => (Lifecycle.ScriptIdentity.sourceKey x.identity).map
     (fun key => "  " ++ (name x).1 ++ ": " ++ key)).eraseDups
   let sources := if keys.isEmpty then "" else "\nMatching source policy keys:\n" ++ String.intercalate "\n" keys
-  return some (strictError cfg rows ("Review the listed scripts and update the applicable " ++
-    "install-script policy before retrying." ++ sources))
+  strictText rows ("Review the listed scripts and update the applicable " ++
+    "install-script policy before retrying." ++ sources)
+
+def late (cfg : Layers) (o : Settings) (xs : List Item) (links : Bool) : Option Result := Id.run do
+  let blocked := xs.filter (unreviewed o links)
+  if blocked.isEmpty then return none
+  return some (commandError cfg "ESTRICTALLOWSCRIPTS" (lateText blocked links))
 
 def blockedMessage (xs : List Entry) : String :=
   toString xs.length ++ (if xs.length == 1 then " package had" else " packages had") ++

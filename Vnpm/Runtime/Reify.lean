@@ -22,6 +22,7 @@ structure Observer where
   start : String → IO Unit := fun _ => pure ()
   stop : String → IO Unit := fun _ => pure ()
   running : Node → String → Json → IO Unit := fun _ _ _ => pure ()
+  build : BuildScripts.Observer := {}
   unpackFailure : HttpClient.PackageError → IO Unit := fun _ => pure ()
   settled : Except Resolve.Failure Resolve.Solution → IO Unit := fun _ => pure ()
 

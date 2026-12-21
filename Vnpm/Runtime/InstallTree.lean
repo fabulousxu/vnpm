@@ -154,7 +154,8 @@ def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
   if cfg.flag "ignore-scripts" && !cfg.flag "bin-links" then return .ok (staged.failed,none)
   let failed ← IO.mkRef staged.failed
   let builder : BuildScripts.Builder := {
-    loaded := s.ctx.loaded, session := s.ctx.scripts, tree, failed, optional := true, linkBins }
+    loaded := s.ctx.loaded, session := s.ctx.scripts, tree, failed, optional := true, linkBins
+    observer := s.ctx.observer.build }
   let supplied := inventory.supplied.toList.filterMap (fun loc => (tree.node? loc).map (·.path))
   let opts := s.ctx.access.build cfg supplied
   let state := s.solution.state
@@ -221,9 +222,11 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
           else Runtime.GlobalLayout.build scope tree nodes
         Script.diagnostic s.messages
         pending.set ""
+        s.ctx.observer.start "reify:build"
         let (failed,updated) ← match ← buildTree s scope inventory queue staged linkBins with
           | .error err => return .error err
           | .ok failed => pure failed
+        s.ctx.observer.stop "reify:build"
         -- Optional failures shrink the visible tree and its hidden lock.
         -- The project lock keeps the complete platform-independent graph.
         let final := {s with plan.ignored := s.plan.ignored.union failed}

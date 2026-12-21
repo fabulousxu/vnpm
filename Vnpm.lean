@@ -7,6 +7,7 @@ import Vnpm.Proofs.ArboristReify
 import Vnpm.Proofs.Unpack
 import Vnpm.Proofs.CacheRepair
 import Vnpm.Proofs.ArboristSwitches
+import Vnpm.Proofs.ArboristPolicy
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard

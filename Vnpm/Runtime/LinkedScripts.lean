@@ -60,7 +60,7 @@ def build (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Pla
       !drop.contains e.origin && !drop.contains e.owner)
   let builder : BuildScripts.Builder := {
     loaded := s.ctx.loaded, session := s.ctx.scripts, tree
-    failed,optional := true,isolated := true,linkBins}
+    failed,optional := true,isolated := true,linkBins,observer := s.ctx.observer.build}
   if let some err ← BuildScripts.executeParts builder opts deps links then return .error err
   let drop ← failed.get
   -- All removal targets were already authorized as physical slots.

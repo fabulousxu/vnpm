@@ -38,9 +38,12 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     Reify.clean tx s.cleanup
     let built ← if only then pure (Built.mk staged.failed l logical) else do
       publish tx l todo staged
+      s.ctx.observer.start "reify:build"
       match ← build s tx l p todo retained staged with
       | .error err => return .error (Reify.attach err s.messages)
-      | .ok result => pure result
+      | .ok result =>
+        s.ctx.observer.stop "reify:build"
+        pure result
     if !only then StoreCleanup.run tx (sweep l (filterFor s.ctx))
     let s := {s with plan.ignored := s.plan.ignored.union built.failed}
     let job := do

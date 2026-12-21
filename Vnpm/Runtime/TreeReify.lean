@@ -42,10 +42,12 @@ structure Trace where
   monitor : TreeLog.Monitor
   resolved : IO.Ref (Option (Except Resolve.Failure Resolve.Solution))
   unpackError : IO.Ref (Option HttpClient.PackageError)
+  denied : IO.Ref (Option String)
 
 def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
+   build := {start := m.start, stop := m.stop, strict := fun msg => t.denied.set (some msg)}
    unpackFailure := fun e => t.unpackError.set (some e)
    running := fun n event script => m.listener.emit .info fun color =>
      let id := (n.pkg.get? "_id").bind Json.string?
@@ -67,7 +69,9 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) : IO UInt32 := do
       l.fail init reason.reason true {
         requiredBy := TreeResolve.requiredBy reason, invalid := ← m.invalid.get}
     | _ =>
-      match ← t.unpackError.get with
+      if let some msg ← t.denied.get then
+        l.fail init ⟨"ESTRICTALLOWSCRIPTS",Config.redact msg⟩
+      else match ← t.unpackError.get with
       | some issue =>
         if !issue.code.isEmpty && !issue.message.isEmpty then
           l.fail init ⟨issue.code,Config.redact issue.message⟩ true {mismatch := issue.mismatch}
@@ -101,7 +105,7 @@ def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lo
   if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
     return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
   let prior ← snapshot l.opts job.config.graph.root
-  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none⟩
+  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none⟩
   let job := {job with observer := t.observer (cmd == .prune)}
   if cmd != .prune then start t.monitor
   let done ← match ← Reify.reify job with

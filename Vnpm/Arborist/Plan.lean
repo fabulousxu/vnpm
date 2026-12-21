@@ -45,6 +45,7 @@ def switches (o : Options) : Bindings :=
    ("package-lock-only", .flag (o.flag "packageLockOnly")),
    ("ignore-scripts", .flag (o.flag "ignoreScripts")),
    ("offline", .flag (o.flag "offline")),
+   ("strict-allow-scripts", .flag (o.flag "strictAllowScripts")),
    ("dangerously-allow-all-scripts", .flag (grant (o.arb.get "dangerouslyAllowAllScripts"))),
    ("bin-links", .flag (defaultOn o "binLinks")),
    ("format-package-lock", .flag (defaultOn o "formatPackageLock")),

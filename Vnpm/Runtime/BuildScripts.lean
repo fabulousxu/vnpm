@@ -62,7 +62,13 @@ def run (loaded : Loaded) (state : Script.Session) (h : Hook) (isolated := false
   let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "") isolated
   invoke loaded state h.item.target h.event h.script extra
 
+structure Observer where
+  start : String → IO Unit := fun _ => pure ()
+  stop : String → IO Unit := fun _ => pure ()
+  strict : String → IO Unit := fun _ => pure ()
+
 structure Builder where
+  observer : Observer := {}
   loaded : Loaded
   session : Script.Session
   tree : Tree
@@ -134,12 +140,33 @@ def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
   if !bins.isEmpty then b.linkBins bins
   stages b plan.after
 
+def review (b : Builder) (o : Settings) (items : List Item) (links : Bool) :
+    IO (Option Result) := do
+  let some e := BuildLog.late b.loaded.config o items links | return none
+  b.observer.strict (BuildLog.lateText (items.filter (unreviewed o links)) links)
+  return some e
+
 def executeParts (b : Builder) (o : Settings) (deps links : List Item) : IO (Option Result) := do
+  let obs := b.observer
+  obs.start "build"
   -- Both strict checks must complete before the first dependency hook.
-  if let some e := BuildLog.late b.loaded.config o links true then return some e
-  if let some e := BuildLog.late b.loaded.config o deps false then return some e
-  if let some e ← perform b (batch o deps false) then return some e
-  perform b (batch o links true)
+  if let some e ← review b o links true then return some e
+  obs.start "build:deps"
+  obs.start "build:queue"
+  if let some e ← review b o deps false then return some e
+  let plan := batch o deps false
+  obs.stop "build:queue"
+  if let some e ← perform b plan then return some e
+  obs.stop "build:deps"
+  if !links.isEmpty then
+    obs.start "build:links"
+    obs.start "build:queue"
+    let linked := batch o links true
+    obs.stop "build:queue"
+    if let some e ← perform b linked then return some e
+    obs.stop "build:links"
+  obs.stop "build"
+  return none
 
 def executeItems (b : Builder) (o : Settings) (xs : List Item) : IO (Option Result) := do
   let (deps,links) := Build.split b.tree xs
