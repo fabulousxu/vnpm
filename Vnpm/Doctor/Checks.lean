@@ -101,6 +101,6 @@ def nodeKeys : List String := ["cache", "offline", "prefer-offline", "prefer-onl
 /-- The Node.js release index is independent of the registry, even when the
     caller has configured credentials under nodejs.org. -/
 def nodeConfig (cfg : Config.Layers) : Config.Layers :=
-  ⟨fun source => {bindings := (cfg.atSource source).bindings.filter (nodeKeys.contains ·.1)}⟩
+  {atSource := fun source => {bindings := (cfg.atSource source).bindings.filter (nodeKeys.contains ·.1)}}
 
 end Vnpm.Doctor

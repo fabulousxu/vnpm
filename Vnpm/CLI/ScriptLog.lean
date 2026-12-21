@@ -29,8 +29,7 @@ def failure (cfg : Layers) (dir shell script : String) (status : UInt32)
   let summary := "command failed"
   let json := Json.obj [("error", .obj [("code", .num status.toNat), ("summary", .str summary),
     ("detail", .str (String.intercalate "\n" (detail :: lines)))])]
-  let footer := if cfg.string "logs-max" == "0" then
-      line cfg "error" "" "Log files were not written due to the config logs-max=0" else ""
+  let footer := exitLog cfg
   { exitCode := status
     stdout := if cfg.flag "json" then json.render "  " ++ "\n" else ""
     stderr := line cfg "error" "code" (toString status) true ++ line cfg "error" "path" dir ++

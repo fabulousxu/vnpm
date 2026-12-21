@@ -10,9 +10,9 @@ def subject (s : Spec.Result) : String :=
   ((s.registryTarget?.map Prod.fst).getD s.request).name.getD ""
 
 def withoutCutoff (cfg : Layers) : Layers :=
-  ⟨fun s =>
+  { cfg with atSource := fun s =>
     let layer := cfg.atSource s
-    {layer with bindings := layer.bindings.filter fun (key,_) => key != "before" && key != "min-release-age"}⟩
+    {layer with bindings := layer.bindings.filter fun (key,_) => key != "before" && key != "min-release-age"} }
 
 def preferences (cfg : Layers) (s : Spec.Result) : Layers :=
   if s.type == "directory" then PackPlan.setFlag cfg "allow-directory" (.text "all")

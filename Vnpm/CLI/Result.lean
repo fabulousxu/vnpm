@@ -8,6 +8,8 @@ structure Result where
   exitCode : UInt32 := 0
   /-- Internal error identity is preserved even when silent or localized. -/
   errorCode : String := ""
+  /-- Retain command usage also for silent diagnostics, without capturing child streams. -/
+  errorUsage : Option String := none
   deriving BEq, Repr
 
 def Result.output (s : String) : Result := { stdout := s ++ "\n" }

@@ -181,7 +181,8 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let next := execute loaded args
   return { next with messages := messages ++ next.messages }
 
-def dispatch (loaded : Loaded) (args : Argv) (raw : List String) : IO Result := do
+def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
+    (nested : String → Nat → Nat → IO Unit := fun _ _ _ => pure ()) : IO Result := do
   let decision := prepare loaded args
   let result ← match decision.action with
     | .done result => pure result
@@ -200,6 +201,11 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String) : IO Result := 
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
+      if ["get", "set"].contains target.name && cfg.flag "timing" then
+        let start ← IO.monoMsNow
+        let r ← runCommand handler loaded target rest raw
+        nested "command:config" start (← IO.monoMsNow)
+        return r
       return ← runCommand handler loaded target rest raw
   return result.prepend decision.messages
 

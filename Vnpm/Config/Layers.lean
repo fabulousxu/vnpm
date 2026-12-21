@@ -24,13 +24,20 @@ structure Layer where
   path : Option String := none
   raw : Option String := none
 
+/-- This is the result of opening a file, never a config binding. -/
+inductive LogTarget where
+  | file (path : String)
+  | failed (dir : String)
+  deriving Repr, BEq
+
 structure Layers where
   atSource : Source → Layer := fun _ => {}
+  logTarget : Option LogTarget := none
 
 namespace Layers
 
 def set (config : Layers) (source : Source) (layer : Layer) : Layers :=
-  ⟨fun s => if s = source then layer else config.atSource s⟩
+  { config with atSource := fun s => if s = source then layer else config.atSource s }
 
 def read (config : Layers) (source : Source) (key : String) : Option Value :=
   (config.atSource source).bindings.lookup key

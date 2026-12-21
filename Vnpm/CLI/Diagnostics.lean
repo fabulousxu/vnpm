@@ -25,17 +25,28 @@ def jsonError (code summary : String) (detail : String := "") : String :=
   let fields := Json.put "detail" (.str detail) fields
   (Json.obj [("error", .obj fields)]).render "  " ++ "\n"
 
-def exitLog (cfg : Layers) : String :=
-  if cfg.string "logs-max" == "0" then
-      logLines cfg "error" "Log files were not written due to the config logs-max=0"
+def exitMessage (cfg : Layers) : String :=
+  match cfg.logTarget with
+  | some (.file path) => "A complete log of this run can be found in: " ++ path
+  | some (.failed dir) =>
+    "Log files were not written due to an error writing to the directory: " ++ dir ++
+      "\nYou can rerun the command with `--loglevel=verbose` to see the logs in your terminal"
+  | none =>
+    let limit := ((cfg.get "logs-max").map Value.render).getD "10"
+    if limit == "0" || limit.startsWith "-" then
+      "Log files were not written due to the config logs-max=" ++ limit
     else ""
+
+def exitLog (cfg : Layers) : String :=
+  let message := exitMessage cfg
+  if message.isEmpty then "" else logLines cfg "error" message
 
 def commandError (cfg : Layers) (code summary : String) : Result :=
   let key := paint (cfg.string "color" == "always") "94" "39" "code"
   let codeLine := if code.isEmpty then "" else logLines cfg "error" (key ++ " " ++ code)
   { stdout := if cfg.flag "json" then jsonError code summary else ""
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
-    exitCode := 1, errorCode := code }
+    exitCode := 1, errorCode := code, errorUsage := if code == "EUSAGE" then some summary else none }
 
 def defaultUnicode (cfg : Layers) := cfg.read .defaults "unicode" == some (.flag true)
 

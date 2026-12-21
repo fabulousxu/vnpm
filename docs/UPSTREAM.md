@@ -192,3 +192,9 @@ bash scripts/loopback.sh python3 scripts/upstream.py check-docs
 ### lint 与 postlint
 
 运行 `node . run lint-all` 触发根及全部 16 个工作区的 lint、postlint。首次移除临时克隆的 origin 后，template-oss 无法获得仓库地址，推断默认分支为 main，要求修改 package.json 和 CI 文件。没有采纳这些改动。复验用两份 `--no-hardlinks` 临时克隆提供 Git 索引和本地远端，默认分支 latest 固定为基线提交，保留参考仓库的 release 分支名。upstream URL 只提供项目名称，Git 限定 file 协议，并在无外网的命名空间内执行。17 组全部通过，最后检查了与基线的 Git 差异。
+
+### P11 日志的退出时序
+
+原版 `lib/utils/log-file.js` 异步清理 `_logs`。在临时 cache 下创建六个满足规则的旧日志，执行 `get tag --logs-max=0`。一次原始 CLI 在两个删除操作完成后退出，限制为 1 和 2 时也只完成两个。进程不保证等待最后一次删除。
+
+[日志回归](../scripts/check_trace.py)保留五种限制下未修改运行时的真实退出检查，断言删除只能从最旧文件开始且不能超过可删除数。另以 `test/fixtures/mock-npm.js` 的 `load` 等待点运行相同五组输入，通过临时 preloader 等待 `unrefPromises`，保留退出码、全部输出和文件树的精确比较。vnpm 在命令开始前完成安全清理。普通日志差分不加载此 preloader。
