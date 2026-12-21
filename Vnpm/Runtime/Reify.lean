@@ -4,6 +4,7 @@ import Vnpm.Lifecycle.Reify
 import Vnpm.CLI.InstallScriptsLog
 import Vnpm.Install.Output
 import Vnpm.Runtime.InstallAudit
+import Vnpm.Audit.Repair
 import Vnpm.Runtime.Manifests
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Install.Diagnostics
@@ -30,6 +31,8 @@ structure Context where
   observed : Option Tree := none
   hasPackage : Bool := false
   checked : InstallAudit.Check := none
+  prior : Option Audit.Analysis := none
+  audited : Option Tree := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
@@ -177,7 +180,7 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     | .error e => return .error (attach (← diagnostic ctx e) (Install.Command.initial cfg ctx.cmd))
     | .ok t => observed := some t
   let proposed ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
-    ctx.change {} session.prefetch allow
+    ctx.change {} session.prefetch allow ctx.audited
   let initial := Install.Command.initial cfg ctx.cmd ++ (← session.journal.get).notices
   let sol ← match proposed with
     | .error e =>
@@ -237,9 +240,13 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
 
 def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
   let c := s.ctx
+  if c.dry then
+    if let some state := c.prior then
+      return {s with ctx.checked := some (.ok (Audit.Repair.preview state tree))}
+    return s
   if !QuickAudit.enabled c.display c.cmd c.hasPackage c.dry c.access.oneOff then return s
   let (answer,notices) ← InstallAudit.run c.loaded.ctx.nodeExe c.session.client tree
-    c.change.workspaces (c.cmd == "audit")
+    c.change.workspaces (c.cmd == "audit") (← c.session.journal.get).documents
   return {s with ctx.checked := answer,messages := s.messages ++ notices}
 
 def pruneTargets (s : Scheduled) (tree : Tree) : Except Graph.Error (List Node) := do
@@ -295,6 +302,10 @@ def report (ctx : Context) (completed : Completed) : IO Result := do
     completed.plan summary elapsed ctx.dry
   match output with
   | .error err => return attach err (completed.messages ++ members)
-  | .ok r => return {r with stderr := completed.messages ++ members ++ InstallScriptsLog.message cfg pending}
+  | .ok r =>
+    let r := {r with stderr := completed.messages ++ members ++ InstallScriptsLog.message cfg pending}
+    if ctx.cmd == "audit" then
+      if let some audit := audit then return Audit.Repair.conclude cfg audit r
+    return r
 
 end Vnpm.Runtime.Reify

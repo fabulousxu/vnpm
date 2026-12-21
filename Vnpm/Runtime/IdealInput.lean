@@ -62,7 +62,8 @@ def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
 
 /-- buildIdealTree supplies an explicit root to both loaders. A root
     without package.json can still be used for explicit additions. -/
-def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Seed) := do
+def read (opts : Options) (change : Requests.Change) (audited : Option Tree := none) :
+    IO (Except Graph.Error Seed) := do
   let graph := opts.graph
   if graph.global then
     if let .error e := Global.validate change then return .error e
@@ -86,7 +87,12 @@ def read (opts : Options) (change : Requests.Change) : IO (Except Graph.Error Se
   let origin := source opts change state.loaded
   let records ← match origin with
     | .empty => pure (Tree.build graph [Node.create graph.root "" pkg])
-    | .virtual => virtual graph pkg state
+    | .virtual =>
+      -- audit fix begins with an already loaded virtual tree. Its root
+      -- includes the name inferred from the directory when absent.
+      if let some t := audited then
+        if t.opts.root == graph.root then pure (.ok t) else virtualFrom graph state
+      else virtual graph pkg state
     | .actual => do
       let actual ← if load then loadActual graph opts.lock else Actual.scanTree graph .null
       pure <| do

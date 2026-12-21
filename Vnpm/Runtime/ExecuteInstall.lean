@@ -6,7 +6,7 @@ namespace Vnpm.Runtime.Reify
 
 open CLI
 
-def reify (ctx : Context) : IO Outcome := do
+def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let cfg := ctx.cfg
   if cfg.isGlobal then
     if let .error e := Global.validate ctx.change then return .error (commandError cfg e.code e.message)
@@ -14,7 +14,11 @@ def reify (ctx : Context) : IO Outcome := do
       try GlobalLayout.prepare ctx.config.graph.root
       catch e => return .error (commandError cfg "EINSTALL" e.toString)
   let snapshot ← if ctx.dry then pure none else do
-    match ← (Reify.capture ctx).toBaseIO with
+    if let some snap := prior then
+      match ← snap.check.toBaseIO with
+      | .error _ => return .error (commandError cfg "EAUDITSTALE" "Project changed during audit")
+      | .ok _ => pure (some snap)
+    else match ← (Reify.capture ctx).toBaseIO with
     | .error err => return .error (commandError cfg "EINSTALL" err.toString)
     | .ok snap => pure (some snap)
   let p ← match ← Reify.resolve ctx with
@@ -70,12 +74,12 @@ def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
 
 /-- A named npm link can require two separate reifications. Root hooks
     observe the committed tree. A failure after commit does not undo it. -/
-def execute (ctx : Context) : IO Result := do
+def execute (ctx : Context) (prior : Option Snapshot := none) : IO Result := do
   let ctx ← match ← configure ctx with
     | .error e => return e
     | .ok ctx => pure ctx
   if let .error err ← RootScripts.run ctx .beforeResolve then return err
-  let outcome ← reify ctx
+  let outcome ← reify ctx prior
   match outcome with
   | .error err => return err
   | .ok done =>

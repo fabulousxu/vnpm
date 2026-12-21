@@ -6,11 +6,18 @@ namespace Vnpm.Resolver
 
 open Graph Package
 
+structure Replacement where
+  location : String
+  name : String
+  version : String
+  deriving Repr, BEq
+
 structure Settings where
   placement : Place.Options := {}
   explicit : List EdgeId := []
   preferDedupe : Bool := false
   vulnerable : Node → Bool := fun _ => false
+  replacements : List Replacement := []
   save : Bool := true
   requested : Bool := false
   follow : Bool := false

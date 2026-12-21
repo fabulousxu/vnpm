@@ -107,7 +107,7 @@ theorem dependencies (s : Analysis) (p c : Evidence) (h : p.name ≠ c.name)
 theorem contains_installed (s : Analysis) (e : Evidence) (n : Node)
     (h : s.entries[n.packageName]? = some e) (mem : n ∈ e.nodes) :
     s.vulnerable n = true := by
-  have : e.nodes.any (·.location == n.location) = true := List.any_eq_true.mpr ⟨n,mem,by simp⟩
+  have : e.nodes.any (fun old => old.location == n.location && old.version == n.version) = true := List.any_eq_true.mpr ⟨n,mem,by simp⟩
   simp [vulnerable,h,this]
 
 theorem report_permutation (t : Tree) (s : Analysis) :

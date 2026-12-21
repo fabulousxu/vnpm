@@ -126,7 +126,7 @@ def report (t : Tree) (s : Analysis) := Report.fromTree t (s.items.map (Evidence
 
 def vulnerable (s : Analysis) (n : Node) : Bool :=
   s.entries[n.packageName]?.any fun e =>
-    e.nodes.any (·.location == n.location) ||
+    e.nodes.any (fun old => old.location == n.location && old.version == n.version) ||
       (!n.version.isEmpty && e.reasons.any (fun a => a.test n.version))
 
 end Analysis

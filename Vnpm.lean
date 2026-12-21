@@ -173,6 +173,7 @@ import Vnpm.Proofs.AuditBulk
 import Vnpm.Proofs.Advisory
 import Vnpm.Proofs.AuditGraph
 import Vnpm.Proofs.QuickAudit
+import Vnpm.Proofs.AuditRepair
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

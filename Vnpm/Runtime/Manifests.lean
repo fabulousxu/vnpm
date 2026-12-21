@@ -28,9 +28,10 @@ structure Session where
   client : Client
   now : Int
   journal : IO.Ref Journal
+  avoid : Graph.Map String := {}
 
 def start (client : Client) : IO Session :=
-  return ⟨client, ← DiskCache.clock, ← IO.mkRef {}⟩
+  return {client, now := ← DiskCache.clock, journal := ← IO.mkRef {}}
 
 def Session.failure (s : Session) (e : Graph.Error) (details : CLI.Result) (notice := "")
     (packageId : Option String := none) :
@@ -56,6 +57,7 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
     IO (Except Graph.Error Json) := do
   let c := s.client
   let opts ← localCutoff (options c target s.now)
+  let opts := {opts with avoid := s.avoid[target.name.getD ""]?.getD ""}
   let full := full || opts.before.isSome
   let req := packumentRequest c.cfg target full
   let key := (if full then "full:" else "corgi:") ++ req.url

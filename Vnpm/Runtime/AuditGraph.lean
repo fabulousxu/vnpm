@@ -7,6 +7,7 @@ open Config Graph Registry HttpClient RegistryAPI Vnpm.Audit CLI
 
 structure Cache where
   docs : Map Json := {}
+  documents : Map Json := {}
   computed : Map Advisory := {}
   queued : Locations := {}
 
@@ -29,8 +30,13 @@ def document (session : Session) (name : String) : Run Json := do
   if let some pack := (← session.cache.get).docs[name]? then return pack
   let some req := requested session.groups name |
     throw (commandError session.cl.cfg "EAUDIT" "Refusing a package outside the audit request")
-  let pack ← match ← session.cl.packument req false with
+  let full := (Registry.ReleasePolicy.cutoff session.cl.cfg 0).isSome
+  let request := HttpClient.packumentRequest session.cl.cfg req full
+  let k := (if full then "full:" else "corgi:") ++ request.url
+  let previous := (← session.cache.get).documents[k]?
+  let pack ← if let some doc := previous then pure doc else match ← session.cl.packument req full with
     | .ok packet => do
+      session.cache.modify fun c => {c with documents := c.documents.insert k packet.data}
       log packet.notice
       pure packet.data
     | .error error => do
@@ -103,13 +109,18 @@ def walk (s : Session) (analysis : Analysis) (pending : Array Advisory) : Nat �
       for p in parents do next ← dependent s next a p
     walk s state next n
 
-def analyze (cl : Client) (scope : Bulk.Scope) (entries : List (String × Json)) : Run Analysis := do
-  if entries.isEmpty then return {}
-  let s : Session := ⟨cl,scope,Bulk.index scope,← DiskCache.clock,← IO.mkRef {}⟩
+def evaluate (cl : Client) (scope : Bulk.Scope) (entries : List (String × Json))
+    (documents : Map Json := {}) : Run (Analysis × Map Json) := do
+  if entries.isEmpty then return ({},documents)
+  let s : Session := ⟨cl,scope,Bulk.index scope,← DiskCache.clock,← IO.mkRef {documents}⟩
   let mut pending := #[]
   for (name,src) in entries do
     pending ← enqueue s pending (← compute s name src none)
   let result ← walk s {} pending (scope.tree.order.length + 1)
-  return result.connect
+  return (result.connect,(← s.cache.get).documents)
+
+def analyze (cl : Client) (scope : Bulk.Scope) (entries : List (String × Json))
+    (documents : Map Json := {}) : Run Analysis := do
+  return (← evaluate cl scope entries documents).1
 
 end Vnpm.Runtime.AuditGraph

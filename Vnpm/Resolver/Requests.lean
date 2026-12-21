@@ -124,6 +124,17 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
       tree := next
       warnings := warnings ++ notes
       explicit := explicit ++ (specs.filter (!·.1.isEmpty)).map (fun r => (loc, r.1))
+  -- A forced audit fix is specific to one project root or workspace.
+  -- It cannot use the shared additions list above.
+  for patch in settings.replacements do
+    let some target := tree.node? patch.location |
+      throw ⟨"EWORKSPACES","Missing project " ++ patch.location⟩
+    if !(target.isRoot || target.workspace) || !(tree.edgesOut target.location).any (·.name == patch.name) then
+      throw ⟨"EAUDIT","Refusing to change an undeclared project dependency"⟩
+    let (next,notes) ← ExceptT.mk (pure (edit tree target {} [(patch.name,patch.version)]))
+    tree := next
+    warnings := warnings ++ notes
+    explicit := explicit ++ [(patch.location,patch.name)]
   let names := if change.updateAll then [] else change.update
   let settings := {settings with requested := change.mutates, explicit, placement.updateNames := names}
   return ⟨tree, settings, warnings, missingName⟩

@@ -98,9 +98,9 @@ def withModule (seed : IdealInput.Seed) (s : Settings) (fetch : Candidate.Fetch 
 def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits := {})
     (prefetch : List Candidate.Request → IO Unit := fun _ => pure ())
-    (allowUnusedPatches := false) :
+    (allowUnusedPatches := false) (audited : Option Tree := none) :
     IO (Except Failure Solution) := do
-  match ← IdealInput.read opts change with
+  match ← IdealInput.read opts change audited with
   | .error e => return .error (failure e)
   | .ok seed =>
     let proposed ← withModule seed s fetch ctx change limits prefetch
