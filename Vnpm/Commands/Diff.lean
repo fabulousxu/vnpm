@@ -55,12 +55,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (paths : List String) : IO Result :
     | .ok c => pure c
     | .error err => return commandError cfg err.code err.message
   let session ← Script.session "diff"
-  -- diff is not a project install. Do not let install-only command line
-  -- grants lift an explicit refusal in the project manifest.
-  let localCfg := [Source.cli,.env].foldl (fun config src =>
-    let layer := config.atSource src
-    config.set src {layer with bindings := layer.bindings.filter (·.1 != "allow-scripts")}) cfg
-  let entries ← match ← Review.configure {loaded with config := localCfg} with
+  let entries ← match ← Review.packing loaded with
     | .ok grants => pure grants.entries
     | .error err => return err
   let mut stdout := ""

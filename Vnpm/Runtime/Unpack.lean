@@ -75,7 +75,9 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
     else directory s file.fetch spec.format claim
   | .git _ =>
     if claim.isSome then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
-    ExceptT.mk (client.gitTarball spec s.ctx.loaded.ctx.nodeExe {globalIgnore := ← DiffSource.globalIgnore cfg} direct)
+    let access := Lifecycle.Prepare.policy cfg ⟨s.tree.opts.root,s.tree.opts.home⟩ s.ctx.access.grants.entries
+    ExceptT.mk (client.gitTarball spec ⟨s.ctx.loaded,s.ctx.scripts,access⟩
+      {globalIgnore := ← DiffSource.globalIgnore cfg} direct)
   | .remote url => InstallDownload.remote s n spec url claim
   | .registry (.version _) => InstallDownload.byVersion s spec claim
   | _ => fatal (commandError cfg "EINVALIDTREE" "Unrecognized package location")

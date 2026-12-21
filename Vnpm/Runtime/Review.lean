@@ -13,6 +13,14 @@ def configure (loaded : Loaded) (skipProject := false) : IO (Except Result Allow
   let ctx : Package.Spec.Context := ⟨loaded.paths.localPrefix,loaded.ctx.home⟩
   return (AllowScripts.resolve ctx cfg pkg skipProject).mapError (commandError cfg "EALLOWSCRIPTS")
 
+/-- Packing and diff are not project installs. Recover the persistent
+    policy independently, so command-local grants cannot erase a denial. -/
+def packing (loaded : Loaded) : IO (Except Result AllowScripts.Resolution) :=
+  let cfg := [Source.cli,.env].foldl (fun config src =>
+    let layer := config.atSource src
+    config.set src {layer with bindings := layer.bindings.filter (·.1 != "allow-scripts")}) loaded.config
+  configure {loaded with config := cfg}
+
 def warnings (cfg : Layers) (policy : AllowScripts.Resolution) :=
   String.join (policy.warnings.map (Install.Command.warning cfg "install-scripts"))
 

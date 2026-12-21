@@ -80,10 +80,7 @@ def globalIgnore (cfg : Layers) : IO String := do
   | .error (.noFileOrDirectory ..) => return ""
   | .error e => throw e
 
-structure Scripts where
-  loaded : Loaded
-  session : Script.Session
-  access : Lifecycle.Prepare.Policy
+abbrev Scripts := GitPrepare.Context
 
 def directory (cl : Client) (scripts : Scripts) (dir home : String) (doc : Package.Document) (pkg : Json) :
     Run (Array Vnpm.Archive.Entry) := do
@@ -120,7 +117,7 @@ def read (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Sc
     throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
   let tar ← match resolved.source with
     | .path file => checked (← cl.fileTarball file)
-    | .git _ => checked (← cl.gitTarball resolved scripts.loaded.ctx.nodeExe {globalIgnore := ← globalIgnore cfg})
+    | .git _ => checked (← cl.gitTarball resolved scripts {globalIgnore := ← globalIgnore cfg})
     | .remote url =>
       let digest ← if m.spec.registry then
           match Registry.Download.registry cfg m.spec.request m.pkg with
@@ -173,7 +170,14 @@ def pair (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Sc
       pure (a,← prepare scripts top right)
   let fetch := read cl ctx top scripts
   match first,second with
-  | .ok a,.ok b => return (← fetch a,← fetch b)
+  | .ok a,.ok b =>
+    -- libnpmdiff starts both tarballs. An already prepared directory
+    -- completes its cache write while the Git install is still running.
+    if let .git _ := a.spec.source then
+      if (sourceDir top b).isSome && !scripts.access.ignore && Lifecycle.GitPrepare.required a.pkg then
+        let right ← fetch b
+        return (← fetch a, right)
+    return (← fetch a,← fetch b)
   | .error e,.ok m | .ok m,.error e =>
     -- Node ignores SIGPIPE, so run-script keeps the process alive for
     -- the signal grace period. A ready local peer finishes its cache write.

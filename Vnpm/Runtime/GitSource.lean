@@ -3,6 +3,7 @@ import Vnpm.Runtime.Pack
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.Git
 import Vnpm.Runtime.GitRemote
+import Vnpm.Runtime.GitPrepare
 
 namespace Vnpm.Runtime.GitSource
 
@@ -112,11 +113,7 @@ private def originOf (cfg : Layers) (g : Package.Spec.Git) (dir : String) : Run 
   | .ok (.fetch u) => return .remote u
   | .error _ => throw (commandError cfg "EGIT" "Invalid repository origin")
 
-structure Snapshot where
-  doc : Package.Document
-  pkg : Json
-  blobs : Array Blob
-  files : Files
+abbrev Snapshot := GitPrepare.Snapshot
 
 private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
     (select : List Ref → Run String) (subdir dir : String) (selected : Option String) :
@@ -166,11 +163,6 @@ def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=
   | .git g => String.join (g.attrs.warnings.map (warnTar cfg "npm-package-arg"))
   | _ => ""
 
-def preparation (pkg : Json) : Bool :=
-  Package.Update.truthy (pkg.get "workspaces") ||
-    ["postinstall", "build", "preinstall", "install", "prepack", "prepare"].any
-      (fun key => Package.Update.truthy ((pkg.get "scripts").get key))
-
 end Vnpm.Runtime.GitSource
 
 namespace Vnpm.Runtime.HttpClient
@@ -186,23 +178,18 @@ def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false
     let data := if asDocument then Package.GitSource.document (cl.cfg.string "tag") s.pkg else s.pkg
     return .ok ⟨data, notice⟩
 
-def Client.gitTarball (cl : Client) (spec : Package.Spec.Result) (node : String)
+def Client.gitTarball (cl : Client) (spec : Package.Spec.Result) (scripts : GitPrepare.Context)
     (opts : Packlist.Options := {}) (root := false) : IO (Except PackageError Tarball) := do
   let cfg := cl.cfg
   let mut notice := GitSource.notice cfg spec
   let s ← match ← (GitSource.read cl spec root true).run with
     | .error e => return .error (tarError e notice)
     | .ok snapshot => pure snapshot
-  let fail := fun msg => tarError (commandError cfg "ENOTSUP" msg) notice
-  if !cfg.flag "ignore-scripts" && GitSource.preparation s.pkg then
-    return .error (fail "Git preparation requires lifecycle support")
-  if !(s.pkg.get "bundleDependencies").items.isEmpty then
-    return .error (fail "Bundling dependencies from a Git tree is not supported")
-  let (entries, warnings) ← match GitTree.prepare s.doc s.pkg s.blobs s.files opts with
-    | .error msg => return .error (tarError (commandError cfg "" msg) notice)
+  let files ← match ← GitPrepare.run scripts cl s opts with
+    | .error e => return .error (tarError e notice)
     | .ok result => pure result
-  for (key, msg) in warnings do notice := notice ++ warnTar cfg key msg
-  let bytes ← match ← Pack.tarball node entries with
+  for (key, msg) in files.warnings do notice := notice ++ warnTar cfg key msg
+  let bytes ← match ← Pack.tarball scripts.loaded.ctx.nodeExe files.entries with
     | .error msg => return .error (tarError (commandError cfg "TAR_BAD_ARCHIVE" msg) notice)
     | .ok data => pure data
   let hash ← measure .sha512 bytes
