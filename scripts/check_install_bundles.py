@@ -111,6 +111,16 @@ def registries():
 
 
 def sequences():
+    # During global replacement Arborist moves aside the old archive
+    # before checking the new bundle's bin paths (reify.js, diff.js).
+    leaf = sample("b", True)
+    nested = {"b": {**sample("b"), "dependencies": {"q": "*"}}, "b/node_modules/q": sample("q", True)}
+    for children, extra in [({"b": leaf}, {}), (nested, {}),
+                            ({"b": leaf}, {"package/node_modules/.bin/run": "echo bundled\n"})]:
+        for scope, option in product(["", " -g"], ["", " --no-bin-links", " --no-rebuild-bundle"]):
+            data = bundle_fixture(children, extra=extra)
+            cmd = "i ./p.tgz" + scope + option
+            yield route(), install("i", data), [(cmd, None), (cmd, None), ("rm p" + scope + option, None)]
     for kind in ["plain","transitive","bin","scripts","missing"]:
         cmds = ["i p","i","ci","i --dry-run","i --package-lock-only","prune","rm p"]
         yield registry_bundle(kind),install("i",files({"":APP})),[(cmd+" --maxsockets=1",None) for cmd in cmds]

@@ -113,12 +113,16 @@ def prepare (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO (Exce
     (!Install.Command.dedupe cmd && Install.save cfg cmd)
   return result.map fun ctx => {ctx with observed}
 
-def missingBins (actual ideal : Tree) : IO Locations := do
+def missingBins (actual ideal : Tree)
+    (view : String → String → Option String := fun _ path => some path) : IO Locations := do
   let mut missing : Locations := {}
   for n in ideal.all do
     if !actual.nodes.contains n.location then continue
     for (path, _) in Install.Command.binFiles ideal n do
-      if !(← (System.FilePath.mk path).pathExists) then
+      let some observed := view n.location path | do
+        missing := missing.insert n.location
+        break
+      if !(← (System.FilePath.mk observed).pathExists) then
         missing := missing.insert n.location
         break
   return missing

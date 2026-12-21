@@ -11,7 +11,8 @@ structure Report where
 
 /-- Recompute the diff after discovering real children. Keep the full diff
     for reporting, but no owned child may become a separate fetch. -/
-def update (s : Reify.Scheduled) (packets : List Packet) (complete := false) :
+def update (s : Reify.Scheduled) (packets : List Packet) (complete := false)
+    (mounts : Mounts := {}) :
     IO (Except Graph.Error Report) := do
   let cfg := s.ctx.cfg
   let inventory ← match BundlePayload.attach s.tree packets complete with
@@ -21,7 +22,7 @@ def update (s : Reify.Scheduled) (packets : List Packet) (complete := false) :
   if cfg.flag "package-lock-only" || inventory.supplied.isEmpty then return .ok ⟨inventory,s.plan⟩
   let options : Install.Diff.Options := {
     inert := s.solution.result.inert, omitted := s.ctx.settings.omitted
-    missingBins := ← Reify.missingBins s.actual tree
+    missingBins := ← Reify.missingBins s.actual tree (binView mounts)
     patches := s.solution.patches
     filterNodes := Command.filters cfg s.actual tree s.ctx.change s.solution.prepared.settings }
   return do
@@ -78,10 +79,15 @@ def complete (s : Reify.Scheduled) : IO (Except Result Report) := do
 def expanded (s : Reify.Scheduled) (tx : Transaction.Session) (sources : List Node)
     (packages : Graph.Map Unpack.Unpacked) : IO (Except Graph.Error Report) := do
   let mut packets := #[]
+  let mut mounts : Mounts := {}
   for n in sources do
     let some info := packages[n.location]? | continue
-    packets := packets.push (← BundleScan.packet s.tree.opts n (tx.root / info.staged))
-  update s packets.toList
+    let stage := tx.root / info.staged
+    let packet ← BundleScan.packet s.tree.opts n stage
+    for member in packet.contents do
+      mounts := mounts.insert member.node.location (n.path, stage.toString)
+    packets := packets.push packet
+  update s packets.toList (mounts := mounts)
 
 def clean (tx : Transaction.Session) (inv : Inventory) : IO Unit := do
   for loc in inv.removed do

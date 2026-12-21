@@ -250,7 +250,8 @@
 - [x] P11.5 建立上游根与工作区原测、文档和冒烟测试的[独立基线](docs/UPSTREAM.md#p11-隔离回归)。仍保留两个联网冒烟文件的失败。
 - [x] P11.6 交付源码与可重定位安装的 npm、npx、Node、Shell 入口。
 - [x] P11.7 从原生入口移除编译器依赖，单独验证 JSON 标量解析与精确十进制运算。
-- [ ] P11.8 构建离线可重定位的 Linux 安装包，进行双向安装和冒烟回归。
+- [x] P11.8a 修复带内置依赖的全局重装中旧链接遮蔽新包的问题。
+- [ ] P11.8b 构建离线可重定位的 Linux 安装包，进行双向安装和冒烟回归。
 - [ ] P11 交付、命令和选项矩阵、原测追踪、性能与跨平台复核。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -1316,3 +1317,9 @@
 - Lean 4.37.1 在传递导入 `Lean` 模块时生成调用 `lean_initialize` 的 C 代码。生产路径使用 [Std 的 Parsec 与有序 JSON](Vnpm/Data/Json.lean)、[字符串转义](Vnpm/Data/Escape.lean)和[十进制数](Vnpm/Data/Decimal.lean)后只需要 `lean_initialize_runtime_module`。原生 vnpm、vnpx、vnpm-prefix 在本机 x86-64 合计从约 414 MiB 降至 44.4 MiB，测试程序仍直接导入 Lean 的 JSON 模块用于对照。
 - [十条定理](Vnpm/Proofs/Scalars.lean)验证比较与十进制交叉相乘等价，毫秒偏移取整、指数移动与范围上限，以及 UTF-16 代理对的合法性、标量范围与唯一性。负指数很大时无需为比较、显示或取整构造对应的 10 的幂。
 - [7,754 个 JSON 输入](scripts/check_data.py)对照 Node，覆盖可表示的 BMP 字符、全部高代理区间各三个样本、错误转义和科学计数法。[Lean 单测](Tests/Json.lean)另与原解析器比较 132 个数字和 361 个转义组合。孤立 UTF-16 代理项仍替换成 U+FFFD。保留十进制精度，未模拟 IEEE 754 双精度的溢出、下溢和全部舍入行为。
+
+### P11.8a 重装内置依赖
+
+- 用完整 vnpm 包自更新时，原版会在移开旧目录、解开新包后判断子包的 bin 是否存在。vnpm 延迟交换目录，原先读到了旧链接，导致变更报告漏项，且 `--no-rebuild-bundle` 会漏建链接。
+- [安装观察](Vnpm/Runtime/BundlePlan.lean)按包位置只读新解包目录。[构建队列](Vnpm/Install/BundlePayload.lean)加入已变更的内置子包，仍排除独立下载和替换。[新增定理](Vnpm/Proofs/BundlePayload.lean)证明其他包路径保持不变、映射受限于选定目录的安全后缀，且增加的构建项都来自未忽略的内置变更。
+- [54 个新增步骤](scripts/check_install_bundles.py)对照 npm，交叉检查本地和全局安装、重装、删除、直接和嵌套的内置依赖、归档中已有文件及两个关闭选项。

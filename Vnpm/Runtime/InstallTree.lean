@@ -182,7 +182,8 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
       let todo ← match writeTasks s physical with
         | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
         | .ok todo => pure todo
-      let build := todo.filterMap (·.edit.desired?) ++ Install.Rebuild.retained tree s.solution.result.inert physical
+      let build := todo.filterMap (·.edit.desired?) ++ BundlePayload.buildOnly inventory s.plan ++
+        Install.Rebuild.retained tree s.solution.result.inert physical
       let queue := Install.Rebuild.expand tree build (cfg.flag "rebuild-bundle")
       let bins := if cfg.flag "bin-links" then queue.filter (!staged.failed.contains ·.location) else []
       let patches := Resolver.Patches.dropRecords s.solution.patches.byLocation staged.unpatched.toList

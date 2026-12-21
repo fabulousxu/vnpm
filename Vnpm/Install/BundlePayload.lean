@@ -82,6 +82,26 @@ def attach (t : Tree) (packets : List Packet) (complete := false) : Except Graph
     (tree.flagsAt loc).extraneous && (Bundle.bundler tree loc).isNone)
   return {tree,supplied,removed,dropped}
 
+/-- Reify reads the bin paths of unpacked bundle members in the new
+    directory. The original installation is still intact in our transaction. -/
+abbrev Mounts := Graph.Map (String × String)
+
+def binView (mounts : Mounts) (loc path : String) : Option String := do
+  let some (dest,stage) := mounts[loc]? | return path
+  guard (path.startsWith (dest ++ "/node_modules/"))
+  let rel := (path.drop (dest.length + 1)).toString
+  guard (BinLinks.safe rel)
+  return stage ++ "/" ++ rel
+
+/-- An already materialized child can still need a link or a build,
+    even when expansion to all unchanged bundle members was disabled. -/
+def buildOnly (inventory : Inventory) (p : Diff.Plan) : List Node :=
+  p.changes.toList.filterMap fun c => do
+    let .change _ desired := c.edit | none
+    guard (inventory.supplied.contains desired.location)
+    guard (!p.ignored.contains desired.location)
+    return desired
+
 /-- Only new non-bundled changes are individual install operations.
     The enclosing archive publishes its own children as one directory. -/
 def independent (inventory : Inventory) (change : Diff.Change) :=
