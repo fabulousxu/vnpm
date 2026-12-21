@@ -1,4 +1,5 @@
-import Vnpm.Api.PackStore
+import Vnpm.Api.PackFetch
+import Vnpm.Runtime.Archive
 import Vnpm.Runtime.PackOutput
 import Vnpm.Runtime.ApiFunding
 import Vnpm.Runtime.Cache
@@ -53,9 +54,45 @@ def read (input : Json) (body : ByteArray) : IO Wire.Reply := do
   if let .error e := location root then return .error e
   try
     unless ← safeParents root do return .error (failure root .unsafePath)
-    match ← DiskCache.read root sri with
+    match ← DiskCache.read root sri none (some Runtime.Archive.limit) with
     | .error e => return .error (Api.Archive.failure e)
     | .ok checked => return .ok ⟨.str checked.measured.render,checked.data⟩
   catch e => return .error {code := "EIO",message := e.toString}
+
+/-- File and remote manifest readers use a temporary cache directory,
+    even when content caching is not requested. No tar entry is written. -/
+def beginCache (data : Json) : IO Result := do
+  let .str root := data | return .error invalid
+  if let .error e := location root then return .error e
+  try
+    unless ← safeParents root do return .error (failure root .unsafePath)
+    DiskCache.prepare root
+    let _ ← DiskCache.directory root ["tmp"] true
+    return .ok .null
+  catch e => return .error {code := "EIO",message := e.toString}
+
+def record (input : Json) (bytes : ByteArray) : IO Wire.Reply := do
+  let .arr [.str dir,.str origin,.str claim,measurements] := input | return .error invalid
+  let (root,key) ← match cache dir origin with
+    | .ok (.cache root key) => pure (root,key)
+    | .ok _ => return .error invalid
+    | .error e => return .error e
+  let plan ← match PackDigest.plan measurements with
+    | .error e => return .error e
+    | .ok p => pure p
+  let actual ← plan.measure.mapM (measure · bytes)
+  if let .error e := PackDigest.check plan bytes actual then return .error e
+  match PackFetch.record claim bytes actual with
+  | .error e => return .error e
+  | .ok item =>
+    try
+      unless ← safeParents root do return .error (failure root .unsafePath)
+      let written ← DiskCache.store root item.payload.data item.primary.alg
+      if written != item.primary then return .error (Api.Archive.failure Integrity.invalid)
+      DiskCache.insert root {
+        key, integrity := item.index, time := ← DiskCache.clock
+        size := some item.payload.data.size}
+      return .ok {metadata := .str item.index}
+    catch e => return .error {code := "EIO",message := e.toString}
 
 end Vnpm.Runtime.ApiStore

@@ -368,6 +368,34 @@ def packDigest : IO Unit := do
       .arr [.bool true,.arr [],.null],.arr [.null,.arr [],.num 5]] do
     let .error _ ← Runtime.ApiWire.dispatch "pack.verify" x bytes | throw (IO.userError "pack digest frame")
 
+def packFetch : IO Unit := do
+  let data := fun path policy registry => Json.arr [.str path,
+    .obj [("file",.str policy),("remote",.str policy)],.bool registry]
+  let a ← request "pack.follow" (data "/a.tgz" "all" false)
+  let b ← request "pack.follow" (data "https://host/b.tgz" "none" true)
+  unless a.text "from" == "file:/a.tgz" && a.get "hooks" == .bool false &&
+      b.text "type" == "remote" do throw (IO.userError "resolved archive")
+  for (args,code) in [
+    (data "/a.tgz" "root" false,"EALLOWFILE"),(data "/a.tgz" "all" true,"EPACKUNSAFE"),
+    (data "file:./a.tgz" "all" false,"EPACKUNSAFE"),(data "/pkg" "all" false,"EPACKUNSAFE"),
+    (data "https://host/b.tgz" "root" false,"EALLOWREMOTE"),(.null,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch "pack.follow" args | throw (IO.userError "resolved source accepted")
+    unless e.code == code do throw (IO.userError "resolved policy")
+  unless (← request "pack.lookup" (.arr [.bool true,.str "sha512-h"])) ==
+      .arr [.bool false,.str "sha512-h"] &&
+    (← request "pack.miss" (.str "EIO")) == .arr [.bool false,.bool false] do
+    throw (IO.userError "cache lookup")
+  let first : Integrity.Hash := ⟨.sha1,"a",""⟩
+  let strong : Integrity.Hash := ⟨.sha512,"b",""⟩
+  let actual := [first,strong]
+  let .ok task := PackFetch.record "sha512-b?opt" "test".toUTF8 actual |
+    throw (IO.userError "cache measurement")
+  unless task.primary == first && task.payload.measured == strong && task.index == "sha1-a sha512-b" do
+    throw (IO.userError "cache metadata")
+  for hashes in [[],[first],actual] do
+    let .error _ := PackFetch.record "sha1-a sha512-x" "test".toUTF8 hashes |
+      throw (IO.userError "unverified cache write")
+
 def run : IO Unit := do
   values
   graphs
@@ -386,5 +414,6 @@ def run : IO Unit := do
   storage
   packOrder
   packDigest
+  packFetch
 
 end Tests.Api

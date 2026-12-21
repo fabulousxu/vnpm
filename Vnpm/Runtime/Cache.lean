@@ -72,8 +72,8 @@ def entries (root : FilePath) : IO Index := do
         result := Cache.index (← readIndex file.path) result
   return result
 
-def read (root : FilePath) (sri : String) (size : Option Nat := none) :
-    IO (Except Integrity.Error Verified) := do
+def read (root : FilePath) (sri : String) (size : Option Nat := none)
+    (limit : Option Nat := none) : IO (Except Integrity.Error Verified) := do
   let expected := Integrity.parse sri
   let some alg := strongest expected | return .error invalid
   let mut error : Integrity.Error := ⟨"ENOENT", "No matching content found for " ++ sri⟩
@@ -81,6 +81,9 @@ def read (root : FilePath) (sri : String) (size : Option Nat := none) :
     if hash.alg != alg then continue
     let some parts := content hash | continue
     let some path ← pathFor root parts | continue
+    if let some cap := limit then
+      if (← path.metadata).byteSize.toNat > cap then
+        return .error ⟨"EAPISIZE", "Cached content exceeds size limit"⟩
     let bytes ← IO.FS.readBinFile path
     if let some wanted := size then
       if wanted != 0 && wanted != bytes.size then
@@ -135,7 +138,8 @@ def store (root : FilePath) (data : ByteArray) (alg := Algorithm.sha512) : IO Ha
   let _ ← directory root ["tmp"] true
   let some path ← pathFor root parts true | throw (IO.userError "missing cache directory")
   if (← type? path).isSome then
-    if (← IO.FS.readBinFile path) == data then return h
+    if (← path.metadata).byteSize.toNat == data.size then
+      if (← IO.FS.readBinFile path) == data then return h
   let stage := root / "tmp" / (← uuid)
   let handle ← IO.FS.Handle.mk stage .writeNew
   try

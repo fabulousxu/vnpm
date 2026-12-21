@@ -17,10 +17,14 @@ const failure = error => {
   return error
 }
 
-const verify = async (bytes, claim, opts = {}) => {
+const measurements = (claim, opts = {}) => {
   const size = typeof opts.size === 'number' ? String(opts.size) : null
   const algorithms = opts.algorithms || ['sha512']
-  const data = [claim == null ? null : String(claim), algorithms, size]
+  return [claim == null ? null : String(claim), algorithms, size]
+}
+
+const verify = async (bytes, claim, opts) => {
+  const data = measurements(claim, opts)
   try {
     return await send('pack.verify', data, bytes)
   } catch (error) {
@@ -28,4 +32,4 @@ const verify = async (bytes, claim, opts = {}) => {
   }
 }
 
-module.exports = { verify }
+module.exports = { verify, measurements }

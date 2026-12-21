@@ -39,7 +39,7 @@ const build = async (entry, opts) => {
         tarball = await source.directory(path, before, { ...opts, integrity }, session)
         break
       case 'cache':
-        await store.put(tarball, opts.cache)
+        await store.record(tarball, opts.cache, integrity, opts)
         break
       case 'write':
         await store.write(tarball, first, opts.packDestination, opts.dryRun)

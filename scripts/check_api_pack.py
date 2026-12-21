@@ -18,6 +18,11 @@ def check_pack_directory(npm):
                       {"direct": 251, "failed": 75, "writes": 43, "caches": 4, "protection": 2})
 
 
+def check_pack_file(npm):
+    private_api_check(npm, "pack-file", "file.jsonl", {"direct": 339, "failed": 120, "writes": 33,
+                                                     "contrasts": 36, "protection": 8})
+
+
 def check_pack_digest(npm):
     private_api_check(npm, "pack-digest", "digest.jsonl",
                       {"direct": 688, "failed": 316, "protection": 6})
