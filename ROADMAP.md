@@ -1739,3 +1739,9 @@
 - 开发入口 `vnpm-api --binary` 接收[两个大端长度、一个 JSON 信封和原始字节](Vnpm/Api/Wire.lean)。元数据上限 64 MiB，内容上限 512 MiB，逐段读取，拒绝截断和尾随字节。[JS 桥](workspaces/binary.cjs)使用校验后返回的字节，避免把调用者可继续改写的原始缓冲区用作校验结果。
 - [归档检查](Vnpm/Runtime/ApiWire.lean)通过已有摘要接口计算或对照最强 SRI，也可直接读取包清单。[13 条定理](Vnpm/Proofs/ApiWire.lean)覆盖编码、大小、帧完整性、失败时无二进制数据、成功时字节和已校验输入一致。摘要实现、进程 I/O 和流的结束由运行时保证。
 - [二进制对照](scripts/js/binary.cjs)含 264 次成功、130 次拒绝、17 个无效请求和 6 次与原版归档清单的比较，包含多项 SRI、六种算法、NUL、非 UTF-8、跨缓冲区和大于 16 MiB 的输入。
+
+### P11.12d.4b.1 目录归档与来源选择
+
+- [来源方案](Vnpm/Api/Pack.lean)解析包名、别名、Git、URL 与本地来源，区分显式目录与后继请求。[目录接口](Vnpm/Runtime/ApiPack.lean)复用 CLI 的规范化、实际树、捆绑覆盖检查、忽略规则与 tar 写入。调用方提供的树和非空项目扩展会被拒绝。
+- [JS 适配层](workspaces/pack-source.cjs)保留包对象的换行与缩进 Symbol，用 Node zlib 进行可移植 gzip 压缩并当场解压对照，交回 Lean 做摘要。[707 组对照](scripts/js/pack-source.cjs)包含 176 组失败，110 个实际归档逐字节、属性和日志相符，另有 8 组独立防护。网络来源在此只检查计划。
+- [11 条定理](Vnpm/Proofs/ApiPack.lean)检查来源许可、钩子范围、输出名、捆绑拒绝条件与名单、tar 上限及可读回内容。目录扫描假设文件树稳定，尚未覆盖调用方脚本、缓存或写盘。

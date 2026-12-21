@@ -1,4 +1,5 @@
 import Vnpm.Api.Archive
+import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.Digest
 
@@ -13,6 +14,7 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "pack.tar", _ => ApiPack.tar data body
   | "archive.verify", .null => verifyBytes none body
   | "archive.verify", .str sri => verifyBytes (some sri) body
   | "archive.verify", _ => return .error invalid

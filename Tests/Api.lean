@@ -289,6 +289,29 @@ def binary : IO Unit := do
     unless (Wire.outgoing Runtime.Archive.limit (.error e)).body.isEmpty do
       throw (IO.userError "error payload")
 
+def packing : IO Unit := do
+  let source := fun value ignore write => Json.arr [.str "/root/p",.str "/home",.str value,
+    .obj [("directory",.str "none"),("remote",.str "none")],.bool ignore,.bool write]
+  let here ← request "pack.plan" (source "file:." false true)
+  let file ← request "pack.plan" (source "../a.tgz" false true)
+  let noScripts ← request "pack.plan" (source "." true false)
+  unless here.text "fetch" == "/root/p" && here.get "hooks" == .bool true &&
+      file.get "hooks" == .bool false && file.text "fetch" == "/root/a.tgz" &&
+      noScripts.get "hooks" == .bool false && noScripts.get "write" == .bool false do
+    throw (IO.userError "library pack source")
+  let .error blocked ← Runtime.Api.dispatch "pack.plan" (source "https://example.test/a" false false)
+    | throw (IO.userError "remote allowed")
+  unless blocked.code == "EALLOWREMOTE" do throw (IO.userError "source policy")
+  let .ok target := Api.Pack.destination (.obj [("name",.str "@x/y/z")]) |
+    throw (IO.userError "filename")
+  unless target.text == "x-y-z-undefined.tgz" do throw (IO.userError "pack separators")
+  for args in [Json.null,.arr [.str "relative",.obj [],.bool true],.arr [.str "/a",.null,.bool false]] do
+    let .error _ ← Runtime.Api.dispatch "pack.manifest" args | throw (IO.userError "manifest shape")
+  let fields := Json.arr [.str "/none",.obj [],.str "/none",.arr [],.str ""]
+  let .error e ← Runtime.ApiWire.dispatch "pack.tar" fields "x".toUTF8 |
+    throw (IO.userError "pack accepted nonempty input")
+  unless e.code == invalid.code do throw (IO.userError "pack protocol")
+
 def run : IO Unit := do
   values
   graphs
@@ -303,5 +326,6 @@ def run : IO Unit := do
   documents
   hooks
   binary
+  packing
 
 end Tests.Api
