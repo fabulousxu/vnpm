@@ -262,3 +262,4 @@ import Vnpm.Proofs.ApiPackPick
 import Vnpm.Proofs.ApiPackClaims
 import Vnpm.Proofs.ApiPackRegistry
 import Vnpm.Proofs.ApiPackTrust
+import Vnpm.Proofs.ApiPackAttest

@@ -1,6 +1,11 @@
 'use strict'
 
 const { createPublicKey } = require('node:crypto')
+const { join } = require('node:path')
+const { homedir } = require('node:os')
+const { sendPrepared } = require('./registry.cjs')
+const { hints, configure, config } = require('./registry-options.cjs')
+const { metadata } = require('./packument.cjs')
 const { call, problem } = require('./bridge.cjs')
 
 // Pacote associates keys with exactly this host and pathname, including
@@ -39,4 +44,41 @@ const verify = async (registry, pkg, time, input, opts) => {
   }
 }
 
-module.exports = { verify, keys, publicKey }
+const attest = async (registry, pkg, wanted, input, opts) => {
+  const descriptor = { url: pkg.dist.attestations.url }
+  const subject = [pkg.name, pkg.version, pkg._resolved, wanted, input, descriptor]
+  const source = config(opts)
+  const [inherit, request, plan] = await call('pack.attestationRoute',
+    [subject, registry, opts.strictSSL !== false, hints('', opts, source)])
+  if (!inherit) {
+    throw problem('EUNSAFEURL', 'Invalid registry attestation endpoint')
+  }
+  const options = { ...opts, integrity: null, method: 'GET', body: undefined, ignoreBody: false }
+  const response = await sendPrepared(configure(options, source, request, plan), options)
+  const body = await metadata(response)
+  const ids = new Set()
+  if (Array.isArray(body?.attestations)) {
+    for (const item of body.attestations) {
+      const id = item?.bundle?.dsseEnvelope?.signatures?.[0]?.keyid
+      if (id) {
+        ids.add(id)
+      }
+    }
+  }
+  const ring = keys(registry, opts).filter(item => ids.delete(item.keyid)).map(publicKey)
+  const cache = opts.tufCache || join(homedir(), '.npm', '_tuf')
+  try {
+    const checked = await call('pack.attestations', [subject, body, ring, cache, !!opts.offline])
+    if (checked !== true) {
+      throw problem('EVERIFIER', 'Unexpected attestation result')
+    }
+  } catch (error) {
+    if (error.code === 'EATTESTATIONVERIFY' && error.keyid === null) {
+      error.keyid = undefined
+    }
+    throw error
+  }
+  return body.attestations
+}
+
+module.exports = { verify, attest, keys, publicKey }

@@ -50,10 +50,12 @@ def check_api_registry(npm):
         print(f"JS registry options: {stats}. Three invalid provider layouts rejected.")
 
 
-def private_api_check(npm, module, trace, expected):
+def private_api_check(npm, module, trace, expected, *, fixture=None):
     artifacts = ROOT / ".lake/build/differential"
     artifacts.mkdir(exist_ok=True, parents=True)
     work = Path(tempfile.mkdtemp(prefix=module + "-", dir=artifacts))
+    if fixture is not None:
+        (work / 'fixture.json').write_text(json.dumps(fixture))
     command = ["bash", ROOT / "scripts/loopback.sh", "node", "--no-global-search-paths",
                ROOT / "scripts/js" / (module + ".cjs"), npm]
     proc = subprocess.run(command, cwd=work, env=isolated_env(work), capture_output=True, timeout=180)

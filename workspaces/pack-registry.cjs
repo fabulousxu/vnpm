@@ -52,21 +52,20 @@ const inspect = async (entry, doc, opts, registry) => {
   if (opts.verifySignatures) {
     await trust.verify(registry, pkg, doc.time?.[pkg.version], input, opts)
   }
-  if (claim) {
-    if (dist.signatures) {
-      pkg._signatures = dist.signatures
-    }
-    if (dist.attestations) {
-      pkg._attestations = dist.attestations
-    }
+  if (claim && dist.signatures) {
+    pkg._signatures = dist.signatures
+  }
+  if (dist.attestations && opts.verifyAttestations) {
+    const bundles = await trust.attest(registry, pkg, entry.rawSpec, input, opts)
+    pkg._attestations = dist.attestations
+    pkg._attestationBundles = bundles
+  } else if (claim && dist.attestations) {
+    pkg._attestations = dist.attestations
   }
   return { pkg, claim, input, resolved }
 }
 
 const manifest = async (entry, opts) => {
-  if (opts.verifyAttestations) {
-    throw problem('ENOTSUP', 'Registry verification requested but unavailable')
-  }
   const ticket = await request(entry, opts, !!opts.verifySignatures)
   const doc = await read(ticket, opts)
   const result = await inspect(entry, doc, opts, ticket.registry)

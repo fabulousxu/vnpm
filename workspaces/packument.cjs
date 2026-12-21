@@ -67,4 +67,4 @@ const read = async (ticket, opts) => {
   }
 }
 
-module.exports = { request, read }
+module.exports = { request, read, metadata }

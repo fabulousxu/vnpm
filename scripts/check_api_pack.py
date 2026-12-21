@@ -1,6 +1,12 @@
 """Pack library stages against the isolated pinned JavaScript library."""
 
+import json
+
 from check_api_registry import private_api_check
+from check_audit_signatures import fixture
+from reference import BIN
+import signed_repository as tuf
+from sigstore_runtime import install
 
 
 def check_pack_source(npm):
@@ -67,3 +73,17 @@ def check_pack_signatures(npm):
     private_api_check(npm, "pack-signatures", "signatures.jsonl",
                       {"direct": 184, "failed": 70, "signed": 90, "unsigned": 24, "contrasts": 4,
                        "protection": 24})
+
+
+def attest_material(npm):
+    install(npm, BIN.parent)
+    repository = tuf.signed(npm, {"trusted_root.json": tuf.seed(npm, "trusted_root.json")})
+    keys = json.loads(tuf.seed(npm, "registry.npmjs.org%2Fkeys.json"))["keys"]
+    return {"repository": repository, "keys": keys,
+            "dist": {name: fixture(npm, name) for name in ("sigstore", "tuf-js")}}
+
+
+def check_pack_attestations(npm):
+    private_api_check(npm, "pack-attestations", "attestations.jsonl",
+                      {"direct": 88, "failed": 46, "verified": 38, "contrasts": 12, "protection": 18},
+                      fixture=attest_material(npm))

@@ -561,6 +561,33 @@ def packTrust : IO Unit := do
       input (.arr [.null,.obj [("integrity",.str "sha512-xyz")],.bool true]),.null] do
     let .error _ := PackTrust.read value | throw (IO.userError "invalid registry signature request")
 
+def packAttest : IO Unit := do
+  let uri := "https://registry.test/r/"
+  let path := "-/npm/v1/attestations/p@1.0.0"
+  let source := "https://foreign.test/r/" ++ path ++ "?other=arg#ignored"
+  let measured ← Runtime.measure .sha512 "payload".toUTF8
+  let claim := Json.arr [.null,.obj [("integrity",.str measured.render)],.bool true]
+  let data := fun evidence address => Json.arr [.str "p",.str "1.0.0",.str (uri ++ "p.tgz"),
+    .str "1.0.0",evidence,.obj [("url",.str address)]]
+  let input := fun subject => Json.arr [subject,.str uri,.bool true,.obj []]
+  let raw := data claim source
+  let .arr [.bool true,req,plan] ← request "pack.attestationRoute" (input raw) |
+    throw (IO.userError "attestation route")
+  unless plan.text "url" == uri ++ path && req.text "method" == "GET" do
+    throw (IO.userError "attestation endpoint")
+  for s in [data claim (uri ++ "outside"),data (.arr [.null,.obj [],.bool true]) source,.null] do
+    let .error _ := PackAttest.route (input s) | throw (IO.userError "unsafe attestation")
+  let .ok subject := PackAttest.read raw | throw (IO.userError "attestation subject")
+  unless PackAttest.exact subject && subject.metadata.integrity == some measured.render do
+    throw (IO.userError "unbound attestation")
+  let .error bad := PackAttest.prepare (.arr [raw,.obj [("attestations",.arr [])],.arr [],
+      .str "/home/u/cache",.bool true]) | throw (IO.userError "empty proof")
+  unless bad.code == "EATTESTATIONSUBJECT" do throw (IO.userError "attestation failure")
+  for (path,allowed) in [("/home/u",false),("/home/u/.npm/_tuf",true),("/home/ux/cache",false),
+      ("/home/u/p/trust",false),("/home/u/.npm/../other",false),("cache",false)] do
+    unless PackAttest.permitted "/home/u" "/home/u/p" path == allowed do
+      throw (IO.userError "trust roots")
+
 def run : IO Unit := do
   values
   graphs
@@ -587,5 +614,6 @@ def run : IO Unit := do
   claims
   registryPack
   packTrust
+  packAttest
 
 end Tests.Api

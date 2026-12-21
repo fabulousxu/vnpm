@@ -76,8 +76,17 @@ async function run () {
     try {
       if (input.op === 'tuf') return await tuf(input)
       const options = {tufCachePath:input.cache,tufForceCache:true}
+      // Force-cache alone may refresh missing or expired metadata. The
+      // pinned TUF fetcher uses global fetch for every remote request.
+      let missed = false
+      if (input.offline) {
+        options.retry = 0
+        globalThis.fetch = async () => { missed = true; throw new Error('Offline TUF cache miss') }
+      }
       if (input.key) options.keySelector = () => '-----BEGIN PUBLIC KEY-----\n'+input.key+'\n-----END PUBLIC KEY-----'
-      await library('sigstore').verify(input.bundle,options)
+      try { await library('sigstore').verify(input.bundle,options) }
+      catch (e) { if (!missed) throw e }
+      if (missed) return {ok:true,failure:{code:'ENOTCACHED',message:'Offline TUF cache miss'}}
       return {ok:true,verified:true}
     } catch (e) {
       return {ok:true,failure:failure(e)}
@@ -140,8 +149,9 @@ def targets (ctx : Context) (cache : String) (names : List String) (retry : Json
   invoke ctx (.obj [("op",.str "tuf"),("cache",.str cache),("targets",.arr (names.map Json.str)),
     ("retry",retry),("timeout",.num timeout)])
 
-def verifyAudit (ctx : Context) (cache : String) (bundle : Json) (key : Option String) :=
-  invoke ctx (.obj [("op",.str "verify-audit"),("cache",.str cache),("bundle",bundle),
+def verifyAudit (ctx : Context) (cache : String) (bundle : Json) (key : Option String)
+    (offline := false) :=
+  invoke ctx (.obj [("op",.str "verify-audit"),("offline",.bool offline),("cache",.str cache),("bundle",bundle),
     ("key",(key.map Json.str).getD .null)])
 
 def verify (ctx : Context) (bundle : Json) : IO (Except String Unit) := do
