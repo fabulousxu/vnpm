@@ -72,9 +72,11 @@ def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
     ctx.observer.running root event cmd
     let timer := "reify:run:" ++ event
     ctx.observer.start timer
-    let result ← BuildScripts.invoke ctx.loaded ctx.scripts root event cmd
+    let result ← BuildScripts.executeHook ctx.loaded ctx.scripts root event cmd
     ctx.observer.stop timer
-    if let some e := result then return some e
+    if let some e := result.result cfg then
+      ctx.observer.build.rejected root event cmd result false
+      return some e
   return none
 
 /-- A named npm link can require two separate reifications. Root hooks

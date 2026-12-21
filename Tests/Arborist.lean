@@ -196,7 +196,26 @@ def hooks : IO Unit := do
       !Lifecycle.LinkedBuild.includeRoot {bypass := true} true &&
       !Lifecycle.LinkedBuild.includeRoot {} false do throw (IO.userError "linked root bypass")
 
+def rejection : IO Unit := do
+  let body := "echo script"
+  let n := Graph.Node.create "/project" "node_modules/p" (.obj [("_id",.str "p@1")])
+  let status := Runtime.Script.Failure.status n.path "sh" body 7
+  let token := "npm_" ++ String.ofList (List.replicate 36 'A')
+  let some issue := Runtime.TreeScripts.problem n "install" (.str body)
+    ⟨some status,some (token, "err")⟩ false | throw (IO.userError "missing failure")
+  let diagnostic := Log.failure "/project" ⟨"",issue.message⟩ false {script := issue.fields}
+  unless !diagnostic.contains token && diagnostic.contains "stdout: 'npm_***'" &&
+      diagnostic.contains "stderr: 'err'" && diagnostic.contains "pkgid: 'p@1'" &&
+      diagnostic.contains "code: 7" && diagnostic.contains "signal: null" do
+    throw (IO.userError "script failure reporting or redaction")
+  let kill := Runtime.Script.Failure.signal n.path "sh" body "SIGTERM"
+  let some signal := Runtime.TreeScripts.problem n "install" (.str body) ⟨some kill,none⟩ true |
+    throw (IO.userError "dropped termination")
+  unless signal.message == "process terminated" && signal.fields == [("signal",some (.str "SIGTERM"))] do
+    throw (IO.userError "signal vs. optional command failure")
+
 def run : IO Unit := do
+  rejection
   hooks
   for (values, ok) in [(["true","true"], true), (["true","true","true"],true),
       (["false","false"],false), (["false","true"],false), (["true","no","true"],false),

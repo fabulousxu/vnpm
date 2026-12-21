@@ -44,11 +44,12 @@ structure Trace where
   resolved : IO.Ref (Option (Except Resolve.Failure Resolve.Solution))
   unpackError : IO.Ref (Option HttpClient.PackageError)
   denied : IO.Ref (Option String)
+  child : IO.Ref (Option TreeScripts.Problem)
 
 def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
-   build := TreeScripts.observer m t.denied
+   build := TreeScripts.observer m t.denied t.child
    unpackFailure := fun e => t.unpackError.set (some e)
    running := fun n event script => m.listener.emit .info (TreeScripts.message n event script none)
    settled := fun result => do
@@ -57,7 +58,7 @@ def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
        TreeResolve.notes m.listener sol.after
        if pruning then start m}
 
-def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) : IO UInt32 := do
+def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false) : IO UInt32 := do
   let m := t.monitor
   let l := m.listener
   let status ← match ← t.resolved.get with
@@ -68,14 +69,29 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) : IO UInt32 := do
     | _ =>
       if let some msg ← t.denied.get then
         l.fail init ⟨"ESTRICTALLOWSCRIPTS",Config.redact msg⟩
+      else if let some error ← t.child.get then
+        l.fail init ⟨"",error.message⟩ (!signaled) {script := error.fields}
       else match ← t.unpackError.get with
       | some issue =>
         if !issue.code.isEmpty && !issue.message.isEmpty then
           l.fail init ⟨issue.code,Config.redact issue.message⟩ true {mismatch := issue.mismatch}
         else l.fail init ⟨err.errorCode, err.stderr.trimAscii.toString⟩
       | none => l.fail init ⟨err.errorCode, err.stderr.trimAscii.toString⟩
-  m.report
+  unless signaled do m.report
   return status
+
+/-- For a signaled foreground dependency, complete rollback and the
+    rejection diagnostic before re-raising. Project hooks after commit
+    are outside the filesystem signal handler. -/
+def execute (t : Trace) (init : Nat) (job : Reify.Context) : IO (Except UInt32 Reify.Completed) :=
+  Script.withCleanup job.scripts fun scripts => do
+    match ← Reify.reify {job with scripts} with
+    | .ok done => return .ok done
+    | .error err =>
+      let pending ← match scripts.delayed with
+        | some ref => ref.get
+        | none => pure none
+      return .error (← t.failed init err pending.isSome)
 
 def display (l : TreeLog.Listener) (ctx : Config.Context) (init elapsed : Nat)
     (prior : Option Prior) (sol : Resolve.Solution) (done : Reify.Completed) : IO UInt32 := do
@@ -102,11 +118,11 @@ def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lo
   if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
     return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
   let prior ← snapshot l.opts job.config.graph.root
-  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none⟩
+  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none⟩
   let job := {job with observer := t.observer (cmd == .prune)}
   if cmd != .prune then start t.monitor
-  let done ← match ← Reify.reify job with
-    | .error err => return ← t.failed init err
+  let done ← match ← execute t init job with
+    | .error code => return code
     | .ok result => pure result
   if let some e ← Reify.onChanges job done then return ← t.failed init e
   t.monitor.stop "reify"

@@ -92,6 +92,7 @@ structure Observer where
   strict : String → IO Unit := fun _ => pure ()
   launching : Hook → IO Unit := fun _ => pure ()
   completed : Hook → Execution → IO Unit := fun _ _ => pure ()
+  rejected : Node → String → Json → Execution → Bool → IO Unit := fun _ _ _ _ _ => pure ()
 
 structure Builder where
   observer : Observer := {}
@@ -109,14 +110,32 @@ def terminated (cfg : Layers) (session : Script.Session) : IO (Option Result) :=
       return some (BuildLog.terminated cfg (Lifecycle.Process.signalName n))
   return none
 
-def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) := do
-  if error.isSome && b.optional then
-    let loc := if b.isolated then h.item.target.location else h.item.node.location
-    if let some failed := Install.Retention.dropOnError b.tree (← b.failed.get) loc then
-      if let some failure ← terminated b.loaded.config b.session then return some failure
-      b.failed.set failed
-      return none
-  return error
+inductive Disposition where
+  | abort (err : Result) (interrupted : Bool)
+  | omitBranch (drop : Locations)
+
+/-- Required failures keep the actual child error. A pending foreground
+    signal also aborts a build that could have dropped the whole branch. -/
+def disposition (tree : Tree) (prior : Locations) (loc : String) (optional : Bool)
+    (error : Result) (termination : Option Result) : Disposition :=
+  match if optional then Install.Retention.dropOnError tree prior loc else none with
+  | none => .abort error false
+  | some drop =>
+    match termination with
+    | some failure => .abort failure true
+    | none => .omitBranch drop
+
+def check (b : Builder) (h : Hook) (result : Execution) : IO (Option Result) := do
+  let some error := result.result b.loaded.config | return none
+  let loc := if b.isolated then h.item.target.location else h.item.node.location
+  let signal ← terminated b.loaded.config b.session
+  match disposition b.tree (← b.failed.get) loc b.optional error signal with
+  | .abort failure interrupted =>
+    b.observer.rejected h.item.target h.event h.script result interrupted
+    return some failure
+  | .omitBranch drop =>
+    b.failed.set drop
+    return none
 
 def phase (h : Hook) := "build:run:" ++ h.event
 /-- The JS proxy has no location field at the root. Other non-link
@@ -133,7 +152,7 @@ def launch (b : Builder) (h : Hook) : IO Unit := do
 
 def finished (b : Builder) (h : Hook) (outcome : Execution) : IO (Option Result) := do
   b.observer.completed h outcome
-  let pending ← check b h (outcome.result b.loaded.config)
+  let pending ← check b h outcome
   if pending.isNone then b.observer.stop (timer h)
   return pending
 

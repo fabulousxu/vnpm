@@ -55,6 +55,7 @@ structure Context where
   invalid : Option (Nat × String) := none
   exception : Option String := none
   mismatch : Option (String × Integrity.Hash) := none
+  script : List (String × Option Json) := []
 
 def requester (owner : Option String) : Json.Fields :=
   match owner with
@@ -90,6 +91,11 @@ def errorFields (path : String) (err : Graph.Error) (extra : Context) : Json.Fie
 def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) (brief := false) : String :=
   let base := extra.exception.getD (errorName err.code) ++ ": " ++ err.message
   let rows := (errorFields path err extra).map fun (k,v) => "  " ++ k ++ ": " ++ value v color
+  let rows := rows ++ extra.script.map fun (name, item) =>
+    let text := match item with
+      | none => value none color
+      | some v => (render color 1 v (if brief then 2 else 10)).text
+    "  " ++ name ++ ": " ++ text
   let rows := if err.code == "EJSONPARSE" then
       rows ++ (extra.invalid.map fun (_, msg) => "  systemError: SyntaxError: " ++ msg).toList
     else rows
