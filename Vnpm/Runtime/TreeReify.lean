@@ -1,5 +1,6 @@
 import Vnpm.Arborist.Preview
 import Vnpm.Runtime.TreeResolve
+import Vnpm.Runtime.TreeScripts
 import Vnpm.Runtime.ExecuteInstall
 
 namespace Vnpm.Runtime.TreeReify
@@ -47,13 +48,9 @@ structure Trace where
 def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
-   build := {start := m.start, stop := m.stop, strict := fun msg => t.denied.set (some msg)}
+   build := TreeScripts.observer m t.denied
    unpackFailure := fun e => t.unpackError.set (some e)
-   running := fun n event script => m.listener.emit .info fun color =>
-     let id := (n.pkg.get? "_id").bind Json.string?
-     let desc := id.getD (Inspect.value none color)
-     let cmd := script.string?.getD (Inspect.value (some script) color 10)
-     "run " ++ desc ++ " " ++ event ++ " " ++ Config.redact cmd
+   running := fun n event script => m.listener.emit .info (TreeScripts.message n event script none)
    settled := fun result => do
      t.resolved.set (some result)
      if let .ok sol := result then
@@ -89,7 +86,7 @@ def display (l : TreeLog.Listener) (ctx : Config.Context) (init elapsed : Nat)
     return ← l.fail init ⟨"", "Cannot read properties of null (reading 'location')"⟩ false
       {exception := some "TypeError"}
   | .print target =>
-    for edit in Preview.visible done.plan do l.emit .info (Preview.describe (Preview.forDisplay done.tree edit))
+    for edit in Preview.visible done.plan do l.emit .info (Preview.display l.opts done.tree edit)
     if let some p := prior then
       unless target == some p.target do throw (IO.userError "Mismatched preview snapshot")
       savePreview l ctx.cwd p sol done.tree

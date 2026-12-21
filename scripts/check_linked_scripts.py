@@ -46,6 +46,16 @@ def cases():
                              extra={key: "#!/bin/sh\r\nexit 4\n"}, **kw)
 
 
+def linked_root():
+    events = (*EVENTS, "predependencies", "dependencies", "postdependencies")
+    for cmd in ("i", "up", "prune", "ci", "dedupe"):
+        for options in ("", "--foreground-scripts", "--ignore-scripts", "--package-lock-only",
+                        "--dry-run", "--no-bin-links", "--strict-allow-scripts"):
+            for shape in ({}, {"workspace": True}, {"link": True}):
+                yield dcase(f"{cmd} --install-strategy=linked --dangerously-allow-all-scripts {options}",
+                            r={"scripts": {k: META for k in events}}, scripts={}, locked=cmd == "ci", **shape)
+
+
 def gyp_and_workspace():
     for flags, policy in product(["", " --foreground-scripts", " --ignore-scripts", " --strict-allow-scripts"],
                                  [None, ALLOW, DENY]):
@@ -153,7 +163,8 @@ def rounds(npm, binary, isolated_env):
 
 
 def check_linked_scripts(npm, binary, isolated_env):
-    data = [*cases(), *gyp_and_workspace(), *gyp_sources(), *extra_queries(), *groups(), *marker_cases()]
+    data = [*cases(), *gyp_and_workspace(), *gyp_sources(), *extra_queries(), *groups(), *marker_cases(),
+            *linked_root()]
 
     def compare(item):
         i, case = item

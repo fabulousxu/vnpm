@@ -25,6 +25,16 @@ def forDisplay (tree : Graph.Tree) : Edit → Edit
     else .add n
   | e => e
 
+/-- Linked previews use the physical diff even for a tree-only workspace
+    link. The proxy never set its resolved field in the empty case. -/
+def display (o : Options) (tree : Graph.Tree) (e : Edit) (color : Bool) : String :=
+  if !o.flag "global" && o.arb.text "installStrategy" == "linked" then
+    match e with
+    | .add n => if n.resolved.isEmpty then "ADD " ++ n.location ++ " " ++ Inspect.value none color
+      else describe e color
+    | _ => describe e color
+  else describe (forDisplay tree e) color
+
 def visible (plan : Plan) : List Edit :=
   (plan.visits.map (·.edit)).filter fun e => !e.node.location.isEmpty
 

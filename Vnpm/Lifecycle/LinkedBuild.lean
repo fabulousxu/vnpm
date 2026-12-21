@@ -35,6 +35,12 @@ def sharesScripts (origin : Node) : Bool :=
   | .obj _ => true
   | _ => false
 
+/-- The isolated root proxy participates in the dependency build. It
+    has no registry or file identity to grant via an allow-list. Only
+    the explicit global bypass can opt in to these additional hooks. -/
+def includeRoot (opts : Build.Settings) (global : Bool) :=
+  !global && opts.bypass && !opts.ignore
+
 def split (rows : List (Kind × Build.Item)) : List Build.Item × List Build.Item :=
   let (links,deps) := rows.partition fun r => linkPhase r.1
   let ordered := fun (rs : List (Kind × Build.Item)) => Collate.sortBy (rs.map Prod.snd) (·.node.path)

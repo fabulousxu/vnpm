@@ -1,6 +1,8 @@
 import Lean.Data.Json
 import Vnpm.Arborist.Timers
 import Vnpm.Runtime.Unpack
+import Vnpm.Runtime.TreeScripts
+import Vnpm.Lifecycle.LinkedBuild
 import Vnpm.Arborist.Preview
 import Vnpm.Arborist.Plan
 import Vnpm.Arborist.Printable
@@ -173,7 +175,29 @@ def cacheRequests : IO Unit := do
       !Runtime.Unpack.eligible false false false "file:/archive" none do
     throw (IO.userError "Cache stream eligibility")
 
+def hooks : IO Unit := do
+  let cfg : Config.Layers := {}
+  let i : Lifecycle.Invocation :=
+    {dir := "/app",pkg := .obj [],event := "install",script := "echo here"}
+  let e := i.env "/npm" [("npm_lifecycle_event","outside"), ("npm_package_json","old")]
+  unless e.lookup "npm_lifecycle_event" == some "install" &&
+      e.lookup "npm_package_json" == some "/app/package.json" do
+    throw (IO.userError "lifecycle environment")
+  let capture := fun s => Runtime.BuildScripts.captured cfg i ⟨s," test \n".toUTF8," warn ".toUTF8⟩
+  let result := fun s => Runtime.TreeScripts.outcome (capture s)
+  unless (capture (.exited 0)).lines.isEmpty && (capture (.exited 2)).lines == ["test","warn"] &&
+      result (.exited 255) == some (.num 255,.null) &&
+      result (.signaled 15) == some (.null,.str "SIGTERM") &&
+      result (.failed 2) == some (.str "ENOENT",.null) &&
+      result (.failed 22) == none && ((capture (.failed 22)).result cfg).isSome do
+    throw (IO.userError "script results")
+  unless Lifecycle.LinkedBuild.includeRoot {bypass := true} false &&
+      !Lifecycle.LinkedBuild.includeRoot {bypass := true, ignore := true} false &&
+      !Lifecycle.LinkedBuild.includeRoot {bypass := true} true &&
+      !Lifecycle.LinkedBuild.includeRoot {} false do throw (IO.userError "linked root bypass")
+
 def run : IO Unit := do
+  hooks
   cacheRequests
   previews
   let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",

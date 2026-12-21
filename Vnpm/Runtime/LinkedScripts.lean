@@ -52,6 +52,12 @@ def build (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Pla
         logical := logical.insert entry.origin updated
     rows := rows.push (entry.kind,{item with target})
   let (deps,links) := Lifecycle.LinkedBuild.split rows.toList
+  let deps ← if Lifecycle.LinkedBuild.includeRoot opts tree.opts.global then do
+      let some root := tree.node? "" |
+        return .error (commandError cfg "EINVALIDTREE" "Missing project root")
+      let target ← BuildScripts.hydrate {root with resolved := "", integrity := ""} root.path false
+      pure (Lifecycle.Build.item tree idx opts root target :: deps)
+    else pure deps
   let failed ← IO.mkRef staged.failed
   let linkBins := fun (batch : List Node) => do
     let selected := Std.HashSet.ofList (batch.map (·.location))

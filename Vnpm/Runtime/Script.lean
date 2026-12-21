@@ -28,15 +28,28 @@ def standard (text : String) : IO Unit := do
   stream.putStr text
   stream.flush
 
+inductive Caller where
+  | npm
+  | direct (notice : String → IO Unit)
+
+/-- The direct Arborist CLI has no npm.config.load() export step. -/
+def Caller.environment (caller : Caller) (loaded : Loaded) (bin command : String)
+    (platform : Platform) : Environment :=
+  match caller with
+  | .npm => commandEnv loaded.ctx loaded.exportConfig loaded.config loaded.paths bin command platform
+      (CI.agent loaded.ctx.env)
+  | .direct _ => loaded.ctx.env
+
 structure Session where
   command : String
   pending : IO.Ref String
   seen : IO.Ref (List String)
   base : IO.Ref (Option (Environment × Nat))
   delayed : Option (IO.Ref (Option Nat)) := none
+  caller : Caller := .npm
 
 def session (command : String) : IO Session := do
-  return ⟨command, ← IO.mkRef "", ← IO.mkRef [], ← IO.mkRef none, none⟩
+  return ⟨command, ← IO.mkRef "", ← IO.mkRef [], ← IO.mkRef none, none, .npm⟩
 
 /-- Let transaction handlers unwind before reproducing a fatal child signal. -/
 def withCleanup (state : Session) (work : Session → IO α) (reifying := false) : IO α := do
@@ -48,21 +61,22 @@ def withCleanup (state : Session) (work : Session → IO α) (reifying := false)
       unless reifying && Lifecycle.Process.trapped number do Posix.propagate number
 
 private def announce (state : Session) (cfg : Layers) (line : String) : IO Unit := do
+  if let .direct notice := state.caller then return ← notice line
   unless ["verbose", "silly"].contains (cfg.string "loglevel") do
     if (← state.seen.get).contains line then return
     state.seen.modify (line :: ·)
   diagnostic (ScriptLog.notice cfg line)
 
 def environment (loaded : Loaded) (state : Session) : IO (Except Result Environment) := do
-  let cfg := loaded.config
   if let some (e,_) ← state.base.get then return .ok e
   let facts ← match ← nodeInfo loaded.ctx with
-    | .error why => return .error (commandError cfg "" why)
+    | .error why => return .error (commandError loaded.config "" why)
     | .ok facts => pure facts
   let platform := { node := facts.versions.text "node", os := facts.platform, arch := facts.arch : Platform }
-  let npmBin ← Launcher.scriptEntry loaded.ctx.appRoot
-  let env := commandEnv loaded.ctx loaded.exportConfig cfg loaded.paths npmBin state.command platform
-    (CI.agent loaded.ctx.env)
+  let npmBin ← match state.caller with
+    | .npm => Launcher.scriptEntry loaded.ctx.appRoot
+    | .direct _ => pure ""
+  let env := state.caller.environment loaded npmBin state.command platform
   state.base.set (some (env,facts.parallelism))
   return .ok env
 

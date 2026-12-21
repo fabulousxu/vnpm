@@ -36,7 +36,8 @@ def prepare (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock 
       prune := cmd == .prune || Plan.enabled (o.arb.get "prune")
       follow := o.flag "follow"
       workspacePaths := cmd != .ideal && job.settings.workspacePaths}
-    return .ok {job with session.client := client, settings}
+    let caller := Script.Caller.direct (fun line => l.message .notice ("run " ++ Config.redact line))
+    return .ok {job with session.client := client, settings, scripts.caller := caller}
 
 structure Prior where
   project : Option String

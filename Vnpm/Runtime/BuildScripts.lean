@@ -32,40 +32,66 @@ def items (tree : Tree) (nodes : List Node) (o : Settings) (ancient := false) : 
     items := item tree idx o node target :: items
   return items.reverse
 
-def background (cfg : Layers) (inv : Invocation) (env : Environment) : IO (Option Result) := do
+/-- Keep structured failure information until the caller has observed the
+    result. Only failed background commands carry captured output. -/
+structure Execution where
+  failure : Option Script.Failure := none
+  captured : Option (String × String) := none
+
+def Execution.lines (e : Execution) : List String :=
+  match e.captured with
+  | some (out,err) => [out,err].filter (!·.isEmpty)
+  | none => []
+
+def Execution.result (e : Execution) (cfg : Layers) : Option Result :=
+  e.failure.map fun failure =>
+    match failure with
+    | .status dir shell cmd code => ScriptLog.failure cfg dir shell cmd code e.lines
+    | .signal dir shell cmd sig => ScriptLog.signalFailure cfg dir shell cmd sig e.lines
+    | other => other.result cfg
+
+def internal (e : Result) : Execution := {failure := some (.internal e)}
+
+def captured (cfg : Layers) (inv : Invocation) (r : Posix.Output) : Execution := Id.run do
   let shell := Script.shellName cfg
-  let r ← Posix.capture inv.dir shell ["-c",inv.command] env
-  if r.status == .exited 0 then return none
-  let output := [r.stdout,r.stderr].map fun bytes => SemVer.trim (Utf8.decode bytes)
-  let lines := output.filter (!·.isEmpty)
-  return some <| match r.status with
-    | .exited code => ScriptLog.failure cfg inv.dir shell inv.command code.toUInt32 lines
-    | .signaled n => ScriptLog.signalFailure cfg inv.dir shell inv.command (Lifecycle.Process.signalName n) lines
-    | .failed 2 => ScriptLog.missing cfg inv.dir shell
-    | .failed errno => commandError cfg "ESPAWN" s!"spawn {shell}: errno {errno}"
+  let failure : Script.Failure ← match r.status with
+    | .exited 0 => return {}
+    | .exited code => pure (.status inv.dir shell inv.command code.toUInt32)
+    | .signaled n => pure (.signal inv.dir shell inv.command (Lifecycle.Process.signalName n))
+    | .failed 2 => pure (.missing inv.dir shell)
+    | .failed errno => return internal (commandError cfg "ESPAWN" s!"spawn {shell}: errno {errno}")
+  let trim := fun bytes => SemVer.trim (Utf8.decode bytes)
+  return {failure := some failure, captured := some (trim r.stdout,trim r.stderr)}
+
+def executeHook (loaded : Loaded) (state : Script.Session) (n : Node) (event : String) (cmd : Json)
+    (extra : Environment := []) : IO Execution := do
+  let cfg := loaded.config
+  if cfg.flag "foreground-scripts" then
+    match ← Script.invoke loaded state n.path n.pkg event cmd [] extra with
+    | .ok _ => return {}
+    | .error e => return {failure := some e}
+  let .str script := cmd | return internal (commandError cfg "" "cmd.trim is not a function")
+  let base ← match ← Script.environment loaded state with
+    | .ok env => pure env
+    | .error e => return internal e
+  let inv : Invocation := {dir := n.path,pkg := n.pkg,event,script,extra}
+  let env := inv.env loaded.ctx.appRoot base
+  return captured cfg inv (← Posix.capture inv.dir (Script.shellName cfg) ["-c",inv.command] env)
 
 def invoke (loaded : Loaded) (state : Script.Session) (n : Node) (event : String) (cmd : Json)
     (extra : Environment := []) : IO (Option Result) := do
-  let cfg := loaded.config
-  if cfg.flag "foreground-scripts" then
-    match ← Script.run loaded state n.path n.pkg event cmd [] extra with
-    | .ok _ => return none
-    | .error e => return some e
-  let .str script := cmd | return some (commandError cfg "" "cmd.trim is not a function")
-  let base ← match ← Script.environment loaded state with
-    | .ok env => pure env
-    | .error e => return some e
-  let inv : Invocation := {dir := n.path,pkg := n.pkg,event,script,extra}
-  background cfg inv (inv.env loaded.ctx.appRoot base)
+  return (← executeHook loaded state n event cmd extra).result loaded.config
 
-def run (loaded : Loaded) (state : Script.Session) (h : Hook) (isolated := false) : IO (Option Result) := do
+def run (loaded : Loaded) (state : Script.Session) (h : Hook) (isolated := false) : IO Execution := do
   let extra := Build.env h.item ((loaded.ctx.env.lookup "NODE_PATH").getD "") isolated
-  invoke loaded state h.item.target h.event h.script extra
+  executeHook loaded state h.item.target h.event h.script extra
 
 structure Observer where
   start : String → IO Unit := fun _ => pure ()
   stop : String → IO Unit := fun _ => pure ()
   strict : String → IO Unit := fun _ => pure ()
+  launching : Hook → IO Unit := fun _ => pure ()
+  completed : Hook → Execution → IO Unit := fun _ _ => pure ()
 
 structure Builder where
   observer : Observer := {}
@@ -92,7 +118,26 @@ def check (b : Builder) (h : Hook) (error : Option Result) : IO (Option Result) 
       return none
   return error
 
-private abbrev Job := Task (Except IO.Error (Hook × Option Result))
+def phase (h : Hook) := "build:run:" ++ h.event
+/-- The JS proxy has no location field at the root. Other non-link
+    subjects use the physical location, not the logical policy key. -/
+def location (h : Hook) :=
+  if h.item.node.isRoot then "undefined"
+  else if h.item.node.isLink then h.item.target.location else h.item.node.location
+
+def timer (h : Hook) := phase h ++ ":" ++ location h
+
+def launch (b : Builder) (h : Hook) : IO Unit := do
+  b.observer.start (timer h)
+  b.observer.launching h
+
+def finished (b : Builder) (h : Hook) (outcome : Execution) : IO (Option Result) := do
+  b.observer.completed h outcome
+  let pending ← check b h (outcome.result b.loaded.config)
+  if pending.isNone then b.observer.stop (timer h)
+  return pending
+
+private abbrev Job := Task (Except IO.Error (Hook × Execution))
 
 /-- Only child execution runs concurrently. Commit failures in the parent
     and drain every started job before crossing a phase or moving any files. -/
@@ -107,6 +152,7 @@ def parallel (b : Builder) (hooks : List Hook) (limit : Nat) : IO (Option Result
       waiting := tail
       let failed ← b.failed.get
       if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
+      launch b h
       let task ← IO.asTask (prio := .dedicated) do
         return (h, ← run b.loaded b.session h b.isolated)
       jobs := task :: jobs
@@ -115,13 +161,14 @@ def parallel (b : Builder) (hooks : List Hook) (limit : Nat) : IO (Option Result
     jobs := pending
     let outcome ← match finished with
       | .error e => pure (some (commandError b.loaded.config "ESPAWN" e.toString))
-      | .ok (h,error) => check b h error
+      | .ok (h,result) => BuildScripts.finished b h result
     if first.isNone then first := outcome
   return first
 
 def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
   for wave in waves do
-    if wave.isEmpty then continue
+    let first :: _ := wave | continue
+    b.observer.start (phase first)
     if !b.loaded.config.flag "foreground-scripts" && wave.length > 1 then
       if let .error err ← Script.environment b.loaded b.session then return some err
       let cpus := ((← b.session.base.get).map Prod.snd).getD 1
@@ -130,7 +177,9 @@ def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
       for h in wave do
         let failed ← b.failed.get
         if failed.contains h.item.target.location || failed.contains h.item.node.location then continue
-        if let some err ← check b h (← run b.loaded b.session h b.isolated) then return some err
+        launch b h
+        if let some err ← finished b h (← run b.loaded b.session h b.isolated) then return some err
+    b.observer.stop (phase first)
   return none
 
 def perform (b : Builder) (plan : Batch) : IO (Option Result) := do
