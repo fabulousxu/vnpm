@@ -1,4 +1,4 @@
-import Vnpm.Package.GitRemote
+import Vnpm.Package.GitModule
 import Vnpm.Runtime.Tarball
 
 namespace Vnpm.Runtime.GitRemote
@@ -63,5 +63,49 @@ def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
     ExceptT.mk <| IO.FS.withTempDir fun path => do
       let path ← IO.FS.realPath path
       (load cl u path select use).run
+
+private def checkedDir (path : FilePath) : IO Bool := do
+  let .ok info ← path.symlinkMetadata.toBaseIO | return false
+  return info.type == .dir
+
+/-- No .git file pointing to a different checkout, redirected directory,
+    or alternates file underneath an implicitly selected local repository. -/
+private def childDirectory (path : FilePath) : IO Bool := do
+  let .ok real ← (IO.FS.realPath path).toBaseIO | return false
+  if path != real then return false
+  let git := path / ".git"
+  let store ← match ← git.symlinkMetadata.toBaseIO with
+    | .ok info => if info.type == .dir then pure git else return false
+    | .error (.noFileOrDirectory ..) => pure path
+    | _ => return false
+  unless ← checkedDir (store / "objects") do return false
+  for name in ["HEAD", "config"] do
+    let .ok info ← (store / name).symlinkMetadata.toBaseIO | return false
+    unless info.type == .file do return false
+  let .error (.noFileOrDirectory ..) ← (store / "commondir").symlinkMetadata.toBaseIO | return false
+  let .ok root ← (IO.FS.realPath (store / "objects")).toBaseIO | return false
+  if root != store / "objects" then return false
+  match ← (store / "objects" / "info" / "alternates").symlinkMetadata.toBaseIO with
+  | .error (.noFileOrDirectory ..) => return true
+  | _ => return false
+
+/-- A submodule has an exact ID in the parent tree, so a new advertised
+    branch list is neither required nor permitted to select a different ID. -/
+def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.Origin)
+    (use : String → Run α) : Run α := do
+  let cfg := cl.cfg
+  match child with
+  | .disk anchor dir =>
+    unless Package.GitModule.validDisk anchor dir && (← childDirectory dir) do
+      throw (commandError cfg "EGIT" "Invalid local submodule directory")
+    use dir
+  | .remote u =>
+    if cfg.flag "offline" then throw (commandError cfg "ENOTCACHED" "Cannot fetch Git submodule in offline mode")
+    unless admissible u do throw (commandError cfg "EGIT" "Unsupported Git submodule URL")
+    ExceptT.mk <| IO.FS.withTempDir fun path => do
+      let path ← IO.FS.realPath path
+      match ← transfer cfg u path false with
+      | .error err => return .error err
+      | .ok _ => (use (path / "store").toString).run
 
 end Vnpm.Runtime.GitRemote

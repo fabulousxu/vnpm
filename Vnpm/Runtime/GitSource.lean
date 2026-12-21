@@ -1,4 +1,4 @@
-import Vnpm.Archive.GitTree
+import Vnpm.Archive.GitModules
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.Git
@@ -54,6 +54,64 @@ def commit (cfg : Layers) (dir ref : String) : Run Package.GitSource.Id := do
     throw (commandError cfg "EGITCHECKOUT" s!"Commit mismatch: expected SHA {ref} and cloned HEAD {sha.text}")
   return sha
 
+open Package.GitModule Vnpm.Archive.GitModules
+
+private def gitResult {α : Type} (cfg : Layers) (value : Except String α) : Run α :=
+  match value with
+  | .error msg => throw (commandError cfg "EGIT" msg)
+  | .ok v => pure v
+
+private def readBatch (cfg : Layers) (dir : String) (blobs : Array Blob) : Run Files := do
+  if blobs.isEmpty then return {}
+  let input := String.join (blobs.toList.map fun b => b.hash.text ++ "\n")
+  let bytes ← runGit cfg dir #["cat-file", "--batch"] (some input.toUTF8)
+  gitResult cfg (decode blobs bytes)
+
+private def childPlan (cfg : Layers) (dir : String) (origin : Origin) (mount : String)
+    (config : Blob) (links : Array Link) : Run (Array Child) := do
+  let contents ← readBatch cfg dir #[config]
+  let some raw := contents[".gitmodules"]? | throw (commandError cfg "EGIT" "Missing submodule config")
+  if raw.data.contains 0 then throw (commandError cfg "EGIT" "Invalid submodule config")
+  let data ← text cfg (← runGit cfg dir #["config","--no-includes","--null","--file","-","--list"] (some raw))
+  let urls ← gitResult cfg (mapping data)
+  links.mapM fun item => do
+    let some child := plan origin mount urls item | throw (commandError cfg "EGIT" "Unsafe or missing submodule")
+    return child
+
+private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
+    (prior : Vnpm.Archive.GitModules.Bundle) (dir : String) (node : Child) :
+    Run Vnpm.Archive.GitModules.Bundle := do
+  let cfg := cl.cfg
+  let data ← text cfg (← runGit cfg dir #["ls-tree", "-rlz", "--full-tree", node.commit.text, "--"])
+  let tree ← gitResult cfg (layout data)
+  let entries := tree.regular.filterMap (select subdir node.mount pack)
+  let config := tree.regular.find? (·.name == ".gitmodules")
+  let size := if tree.links.isEmpty then 0 else (config.map (·.size)).getD 0
+  let some left := prior.balance.reserve (batchSize entries + size) tree.links.size |
+    throw (commandError cfg "EFBIG" "Git object or submodule limit exceeded")
+  let files ← readBatch cfg dir entries
+  let mut next ← gitResult cfg (Vnpm.Archive.GitModules.append {prior with balance := left} entries files)
+  if tree.links.isEmpty then return next
+  let some config := config | throw (commandError cfg "EGIT" "Missing .gitmodules")
+  if size > 1048576 then throw (commandError cfg "EFBIG" "Git submodule configuration is too large")
+  match depth with
+  | 0 => throw (commandError cfg "EFBIG" "Git submodule recursion limit exceeded")
+  | fuel + 1 =>
+    for child in ← childPlan cfg dir node.origin node.mount config tree.links do
+      let state := next
+      next ← GitRemote.withPinned cl child.origin fun repo => do
+        let _ ← commit cfg repo child.commit.text
+        walk cl subdir pack fuel state repo child
+    return next
+
+private def originOf (cfg : Layers) (g : Package.Spec.Git) (dir : String) : Run Origin := do
+  match Package.GitRemote.route (cfg.flag "offline") g with
+  | .ok (.localStore _) =>
+    let real := (← IO.FS.realPath dir).toString
+    return .disk (Config.Path.parent real) real
+  | .ok (.fetch u) => return .remote u
+  | .error _ => throw (commandError cfg "EGIT" "Invalid repository origin")
+
 structure Snapshot where
   doc : Package.Document
   pkg : Json
@@ -77,15 +135,10 @@ private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
       select refs
   let sha ← commit cfg dir ref
   if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
-  let data ← text cfg (← runGit cfg dir #["ls-tree", "-rlz", "--full-tree", sha.text, "--"])
-  let .ok all := records subdir data | throw (commandError cfg "EGIT" "Invalid or unsupported Git tree")
-  let blobs := if pack then all else all.filter (·.name == "package.json")
-  if batchSize blobs > Runtime.Archive.limit then throw (commandError cfg "EFBIG" "Git blob size limit exceeded")
-  let input := String.join (blobs.toList.map fun b => b.hash.text ++ "\n")
-  let bytes ← runGit cfg dir #["cat-file", "--batch"] (some input.toUTF8)
-  let files ← match decode blobs bytes with
-    | .error msg => throw (commandError cfg "EGIT" msg)
-    | .ok files => pure files
+  let root : Child := ⟨← originOf cfg g dir, "", sha⟩
+  let contents ← walk cl subdir pack 12 {balance := ⟨Runtime.Archive.limit, 128⟩} dir root
+  let blobs := contents.blobs
+  let files := contents.files
   let source := Graph.Location.join (Graph.Location.join dir subdir) "package.json"
   let some raw := files["package.json"]? | throw (CLI.PackageError.missing cfg source)
   let doc ← match Package.decode source (Utf8.decode raw) with

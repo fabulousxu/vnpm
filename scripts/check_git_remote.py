@@ -29,21 +29,21 @@ def execute(npm, binary, isolated_env, server, cert, protocol, root, key, comman
         env.update(npm_config_cafile=str(cert), GIT_SSL_CAINFO=str(cert))
     case = Case(args, env={**env, **(extra or {})},
                 files={"project/package.json": '{"name":"here","version":"1.2.3"}', **(files or {})})
-    port = (server if protocol == "git" else server.server).server_port
+    ports = [] if server is None else [(server if protocol == "git" else server.server).server_port]
     label = "vnpm" if lean else "npm"
     program = [binary] if lean else reference_command(npm, args)
     if drain and not lean:
         program[1:1] = ["--require", Path(__file__).with_name("git_drain.cjs").resolve()]
     root.mkdir()
     cwd, env = fixture(case, root, isolated_env)
-    offset = len(server.requests)
+    offset = 0 if server is None else len(server.requests)
     start = time.time_ns() // 1_000_000
-    proc = subprocess.run(guard([port], [*program, *args]), cwd=cwd, env=env, capture_output=True, timeout=40)
+    proc = subprocess.run(guard(ports, [*program, *args]), cwd=cwd, env=env, capture_output=True, timeout=40)
     end = time.time_ns() // 1_000_000
     tree = snapshot(root)
     raw = BIN.parent / "git-source-raw" / f"{key}-{label}"
     raw.mkdir(exist_ok=True, parents=True)
-    requests = server.requests[offset:]
+    requests = [] if server is None else server.requests[offset:]
     (raw / "requests").write_text(repr(requests))
     if any("index-v5/" in k for k in tree):
         tree = normalize_cache(tree, raw, start, end, pacote=True)
