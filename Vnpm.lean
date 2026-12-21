@@ -198,3 +198,5 @@ import Vnpm.Proofs.PackSource
 import Vnpm.Proofs.Download
 import Vnpm.Proofs.Credentials
 import Vnpm.Proofs.Proxy
+import Vnpm.CLI.Entry
+import Vnpm.Runtime.SaveLock

@@ -229,6 +229,7 @@ def run_version(base, argv):
 
 
 def main():
+    subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)

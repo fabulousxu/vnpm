@@ -159,10 +159,16 @@ run_cmd do
 open Lean in
 run_cmd do
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
-  for (name, info) in (← getEnv).constants do
-    if (`Vnpm).isPrefixOf name then
+  let env ← getEnv
+  for (name, info) in env.constants do
+    -- Private names begin with _private. Module ownership also covers
+    -- auxiliary declarations and definitions outside the public namespace.
+    let owned := match env.getModuleIdxFor? name with
+      | some idx => (`Vnpm).isPrefixOf env.header.moduleNames[idx.toNat]!
+      | none => false
+    if (`Vnpm).isPrefixOf name || owned then
       if info.isAxiom then throwError "Unexpected project axiom {name}"
-      if info.isTheorem then
+      if info.isTheorem || owned then
         for dependency in ← collectAxioms name do
           unless allowed.contains dependency do
             throwError "{name} depends on unexpected axiom {dependency}"
