@@ -86,9 +86,9 @@ def registry_cases():
                  "--diff=p --diff=1", "--diff=1 --diff=p", "--diff=1 --diff=1.0.0",
                  "--diff=p@1 --diff=q@1", "--diff=p@1 --diff=q@1 --diff-name-only"]:
         for flags in ["", " --json", " --offline"]:
-            # Two offline cache misses race before either client makes any HTTP request.
-            # Preserve the first-spec error and require its complete text.
-            env = {"UV_THREADPOOL_SIZE": "1"} if flags == " --offline" and "--diff=q@1" in args else {}
+            # Two packument cache lookups race before the first HTTP request
+            # (or the first offline error). Keep checking the full sequence.
+            env = {"UV_THREADPOOL_SIZE": "1"} if "--diff=q@1" in args else {}
             yield Case("diff " + args + flags, files=base, env=env), package_route()
     for flags in ["", "--json", "--allow-remote=none", "--allow-remote=root"]:
         yield Case("diff --diff={URL}file.tgz --diff=./new " + flags, files=base), package_route()

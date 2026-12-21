@@ -72,6 +72,10 @@ def pair(npm, binary, isolated_env, i, d):
             root.mkdir()
             env = isolated_env(root)
             env.update(server.env())
+            if d.get("extensions"):
+                # The original and injected edges start concurrent cache
+                # lookups. Keep the exact request ordering assertion.
+                env["UV_THREADPOOL_SIZE"] = "1"
             if "tz" in d:
                 env["TZ"] = d["tz"]
             env["npm_config_user_agent"] = "vnpm-arborist-test"
