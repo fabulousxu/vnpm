@@ -54,7 +54,7 @@ def labels(npm, root):
     outcomes = check_metadata(npm, root, trials, timed_repair)
     if not timed_repair(trials[161][0]):
         raise AssertionError(trials[161][0])
-    check_metadata(npm, root / "default-engine", [trials[161]], False)
+    check_metadata(npm, root / "default-engine", [trials[161], trials[97]], False)
     if sum(outcomes.values()) != 192:
         raise AssertionError(outcomes)
     return outcomes
@@ -101,9 +101,9 @@ def existing(npm, root):
     if len(trials) != 48:
         raise AssertionError(len(trials))
     # JS starts reify before ending audit. Parse functions eagerly in these
-    # previews, retaining all raw timing assertions and two stock VM controls.
+    # previews, retaining all raw timing assertions and stock VM controls.
     previews(npm, root, trials, eager=True)
-    previews(npm, root / "default-engine", [trials[2], trials[22], trials[4]], eager=False)
+    previews(npm, root / "default-engine", [trials[2], trials[22], trials[4], trials[46]], eager=False)
     return len(trials)
 
 
@@ -114,8 +114,9 @@ def previews(npm, root, trials, *, eager):
     for i, c, issues, a, b in results:
         dest = root / f"registry-{i}"
         engines = [(dest / label / "engine").read_text().split() for label in ("js", "lean")]
-        if ("--no-lazy" in engines[0]) != eager or "--no-lazy" in engines[1]:
-            raise AssertionError(engines)
+        for flag in ("--no-lazy", "--single-threaded"):
+            if (flag in engines[0]) != eager or flag in engines[1]:
+                raise AssertionError(engines)
         final = requests(dest, "1.0.0", c.args)
         before = initial(c, dest)
         linked = "--install-strategy=linked" in c.args
@@ -202,4 +203,4 @@ def check_labels(npm):
     totals = labels(npm, root)
     saved = existing(npm, root / "preview")
     rejected = guards(npm, root / "names")
-    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves + 4 default VM, {rejected} rejected replacements at {root}.")
+    print(f"Arborist repair labels: {dict(totals)}, {saved} preview saves + 6 default VM, {rejected} rejected replacements at {root}.")

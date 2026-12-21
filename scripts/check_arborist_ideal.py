@@ -105,7 +105,7 @@ def registry_pair(npm, item, root, normalize=None, retries=0, *, eager=False):
         args = [*words, "--registry="+server.url, f"--fetch-retries={retries}"]
         files = {k: v.replace("{URL}", server.url) if isinstance(v, str) else v for k, v in case.files.items()}
         command = replace(case, args=args, files=files)
-        js = ["node", *(["--no-lazy"] if eager else []), "--no-global-search-paths",
+        js = ["node", *(["--no-lazy", "--single-threaded"] if eager else []), "--no-global-search-paths",
               npm / "workspaces/arborist/bin/index.js"]
         for label, cli in (("js", js),
                            ("lean", [BIN/"vnpm-arborist"])):

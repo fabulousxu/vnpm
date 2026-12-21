@@ -208,12 +208,12 @@ def check_case(npm, dest, c, spec, flags, a, b):
 
 
 def timed_repair(case):
-    # Upstream starts reify while audit is still on the stack. Limit the
-    # first-use compilation interval, keeping the duration checks unchanged.
+    # Upstream starts reify while audit is still on the stack, even on a
+    # real install. Limit first-use compilation and concurrent VM work on
+    # the cases that report timing, keeping every duration check unchanged.
     flags = case.args.split()
-    return (("--dry-run" in flags or "--package-lock-only" in flags) and
-            ("--timing" in flags or "--logfile=logs/output.log" in flags or
-             ("--loglevel=silly" in flags and "--no-timing" not in flags)))
+    return ("--timing" in flags or "--logfile=logs/output.log" in flags or
+            ("--loglevel=silly" in flags and "--no-timing" not in flags))
 
 
 def repair_runs(npm, root, trials, eager):
@@ -225,8 +225,9 @@ def repair_runs(npm, root, trials, eager):
         expected = eager(c) if callable(eager) else eager
         for label in ("js", "lean"):
             engine = (dest / label / "engine").read_text().split()
-            if ("--no-lazy" in engine) != (label == "js" and expected):
-                raise AssertionError((c.args, label, engine))
+            for flag in ("--no-lazy", "--single-threaded"):
+                if (flag in engine) != (label == "js" and expected):
+                    raise AssertionError((c.args, label, engine))
     return results
 
 
@@ -243,7 +244,7 @@ def check_fix(npm):
     if len(cases) != 334 or sum(counts.values()) != len(cases) or counts["disabled"] != 20 or counts["offline"] != 10:
         raise AssertionError(counts)
     stock = root / "default-engine"
-    extra = [cases[i] for i in (18, 93, 156, 198)]
+    extra = [cases[i] for i in (18, 93, 156, 198, 6, 24, 94)]
     for i, c, _, a, b in repair_runs(npm, stock, [s[:2] for s in extra], False):
         spec, flags = extra[i][2:]
         if not timed_repair(c):

@@ -27,7 +27,7 @@ def observe(npm, dest, sample, eager):
     with Registry(route, accept_order=True) as service, tempfile.TemporaryDirectory(dir=npm.parent) as td:
         args = shlex.split(case.args) + ["--registry=" + service.url, "--fetch-retries=0"]
         files = {k: v.replace("{URL}", service.url) if isinstance(v, str) else v for k, v in case.files.items()}
-        cli = ["node", *(["--no-lazy"] if eager else []), "--no-global-search-paths", "--require",
+        cli = ["node", *(["--no-lazy", "--single-threaded"] if eager else []), "--no-global-search-paths", "--require",
                ROOT / "scripts/js/audit-clock.cjs", npm / "workspaces/arborist/bin/index.js"]
         data = run(replace(case, args=args, files=files), Path(td) / "fixture", cli, [service.server.server_port])
         data.archive(dest)
@@ -55,9 +55,9 @@ def check_overlap(npm):
     parent.mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="clock-", dir=parent))
     repairs = list(samples())
-    inputs = [repairs[i] for i in (18, 93, 156, 198)] + [list(labels())[161]]
+    inputs = [repairs[i] for i in (18, 93, 156, 198, 6, 24, 94)] + [list(labels())[i] for i in (161, 97)]
     for eager in (False, True):
         spans = [observe(npm, root / f"{int(eager)}-{i}", entry, eager) for i, entry in enumerate(inputs)]
-        if len(spans) != 5 or min(spans) <= 0:
+        if len(spans) != 9 or min(spans) <= 0:
             raise AssertionError(spans)
         print(f"Arborist upstream only, eager={eager}, audit/reify overlap in ns {spans}, raw data in {root}.")
