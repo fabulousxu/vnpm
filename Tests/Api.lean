@@ -312,6 +312,26 @@ def packing : IO Unit := do
     throw (IO.userError "pack accepted nonempty input")
   unless e.code == invalid.code do throw (IO.userError "pack protocol")
 
+def storage : IO Unit := do
+  let pkg := Json.obj [("name",.str "@q/a\\b/c"),("version",.str "1.0.0")]
+  let .ok (.file dir file) := PackStore.file "/dest" pkg (.bool false) |
+    throw (IO.userError "explicit pack write")
+  unless dir == "/dest" && file.text == "q-a-b-c-1.0.0.tgz" do throw (IO.userError "pack path")
+  let .ok (.cache path key) := PackStore.cache "/cache" "file:/foo" |
+    throw (IO.userError "pack cache")
+  unless path == "/cache" && key == "pacote:tarball:file:/foo" do throw (IO.userError "pack cache key")
+  for dry in [Json.null,.str "false",.num 0,.bool true,.arr []] do
+    let .error _ := PackStore.file "/dest" pkg dry | throw (IO.userError "implicit pack write")
+  for path in ["relative","/root/..","/","/cache/./dir","/x\x00"] do
+    let .error _ := PackStore.cache path "tarball" | throw (IO.userError "unsafe cache location")
+  let data := "hello".toUTF8
+  let hash ← Runtime.measure .sha512 data
+  let task := PackStore.Target.cache "/cache" key
+  let .error e := PackStore.commit task "sha512-wrong" data hash | throw (IO.userError "written unchecked")
+  unless e.code == "EINTEGRITY" do throw (IO.userError "pack digest error")
+  let .ok job := PackStore.commit task hash.render data hash | throw (IO.userError "pack digest refused")
+  unless job.payload.data == data do throw (IO.userError "pack digest payload")
+
 def run : IO Unit := do
   values
   graphs
@@ -327,5 +347,6 @@ def run : IO Unit := do
   hooks
   binary
   packing
+  storage
 
 end Tests.Api
