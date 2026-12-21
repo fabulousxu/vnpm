@@ -155,7 +155,8 @@
 - [x] P5 嵌套 Git 子模块的固定提交、来源边界与归档。
 - [x] P5 / P8 Git 准备、脚本授权、嵌套安装和循环限制。
 - [x] P5 无准备脚本的 Git 捆绑依赖和目录型 bin。
-- [ ] P5 托管 Git。
+- [x] P5 五种公开托管 Git 的身份、引用与固定提交归档。
+- [ ] P5 私有 Git、SSH 和复杂检出语义。
 - [x] P6 依赖集合、替换、去重和 CanPlaceDep 判断。
 - [x] P6 PlaceDep 放置、替换、冲突和待重算集合。
 - [x] P6 版本和父级限定的覆盖规则、传递与冲突检测。
@@ -757,6 +758,13 @@
 - [目录索引](Vnpm/Archive/GitBins.lean)只查看所选提交及子模块中可见的相对路径，按上游 glob 顺序折叠同名项。保留 `directories.bin` 尾斜杠对清单字段的影响，文件查找独立使用规范路径。目录可建立命令链接，仅普通文件参与首行和权限修复。不处理隐藏路径、越界路径及任意符号链接目标。
 - `bundleDependencies` 或 `bundledDependencies` 声明的依赖可通过受控临时目录收集，包含传递依赖、过滤和 bin 文件。无准备步骤或忽略脚本时不执行嵌套安装。[四条定理](Vnpm/Proofs/GitBins.lean)覆盖显式字段优先、相对路径、隐藏项和子项去重。
 - [101 项差分](scripts/check_git_bins.py)覆盖清单、打包、安装、嵌套路径、同名文件、链接和忽略脚本。一次运行中 95 项直接一致，另 6 项原版有临时克隆残留，完成清理后全部匹配。另复查命令链接 136 项、重复操作 27 步和拒绝 6 项不安全目标。
+
+### P5 公开托管 Git
+
+- [来源与保存](Vnpm/Package/GitHosted.lean)区分 GitHub、GitLab、Gist、Bitbucket、SourceHut 的快捷名、原始 HTTPS 形式、锁文件中的 SSH/HTTPS 身份和实际读取路径。读取使用无凭据 HTTPS，检查提供方、域名、项目和展开后的完整地址。SourceHut 的 `https` 是托管地址，但写入的 `git+https` 再解析时是普通 Git 地址。
+- [固定归档](Vnpm/Archive/GitArchive.lean)仅接受通过远端检查且指定 40 或 64 位小写十六进制提交的来源。[下载](Vnpm/Runtime/GitArchive.lean)使用原 HTTP 缓存和离线判定，不附加注册表凭据、证书、代理或跟随重定向。404 和非归档响应回到原仓库读取，路径不安全或超限则拒绝。固定来源的 `view`、`cache add` 保留 pacote 缺少 Arborist 构造器的失败行为。
+- 托管平台提供的归档依赖 HTTPS 和提供方正确性，不从 tar 数据重建 Git 提交。提交 ID 不能充当该 tar 的 SRI。上游诊断中的“跳过 Git 完整性检查”仅适用于取回原始数据这一层。若锁文件或清单给出了重打包结果的摘要，vnpm 会在写入包缓存、提取和交付前核对它。**2 项差异**。模拟前两次为 1.2.0、第三次换成 1.0.0，原版成功打包和安装了替换内容，vnpm 均拒绝并保持项目不变。没有独立摘要的首次读取不能发现提供方持续返回错误内容。私有仓库、SSH 凭据、远端重定向和需在固定提交的清单探测时执行准备脚本的项目仍待复核。
+- [7 条身份定理](Vnpm/Proofs/GitHosted.lean)和 [4 条归档定理](Vnpm/Proofs/GitArchive.lean)覆盖地址、凭据、引用、目录范围及模式，重打包沿用 [capture 的完整性证明](Vnpm/Proofs/Download.lean)。[差分](scripts/check_git_hosted.py)在临时 user/mount/net 命名空间内用私有 TLS 端点、Git HTTP 后端及合成归档检查。162 项字段一致。315 项 CLI 一次运行 282 项直接一致，15 项有原版临时克隆残留，等待清理后文件树一致。另 18 项版本无匹配，原版重试 SSH 被测试环境拦截，vnpm 保留 `ETARGET`。额外 10 项检查包括替换、越界、重定向、令牌隔离和离线失败。未连接实际托管平台。
 
 ### P6 依赖关系和放置判定
 

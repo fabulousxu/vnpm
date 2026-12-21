@@ -133,7 +133,8 @@ def archive (c : Context) (m : Manifest) : Run Vnpm.Archive.Tarball := do
       let grants ← take (← Review.packing c.loaded)
       let access := Lifecycle.Prepare.policy cfg ⟨c.loaded.paths.localPrefix,c.loaded.ctx.home⟩ grants.entries
       let loaded := {c.loaded with config := foreground cfg}
-      checked (← cl.gitTarball resolved ⟨loaded,c.session,access⟩ {globalIgnore := ← globalIgnore cfg})
+      checked (← cl.gitTarball resolved ⟨loaded,c.session,access⟩ {globalIgnore := ← globalIgnore cfg}
+        (repacked := expected))
     | .remote url =>
       match Registry.Download.remote cfg resolved url with
       | .error err => throw (commandError cfg err.code err.message)

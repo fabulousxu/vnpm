@@ -62,15 +62,17 @@ def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored
 
 /-- Delay storing a new 200 response until the caller has validated
     the body. Revalidation only updates metadata for existing content. -/
-def Client.receive (cl : Client) (req : Request) : IO Outcome := do
-  if !req.cache then return ← cl.get req
+def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outcome := do
+  let send := fun input prior fresh =>
+    if anonymous then cl.publicGet input prior fresh else cl.get input prior fresh
+  if !req.cache then return ← send req none false
   let root := cl.cachePath
   let prior ← match ← cached root req with
     | .ok saved => pure saved
     | .error e => return .error e
   let conditional := validators ((prior.map (·.response.headers)).getD [])
   let next := {req with headers := req.headers ++ conditional}
-  let response ← cl.get next (prior.map (·.response)) (prior.any (·.isFresh))
+  let response ← send next (prior.map (·.response)) (prior.any (·.isFresh))
   match response with
   | .error failure =>
     if let some prev := prior then

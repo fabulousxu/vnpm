@@ -1,6 +1,7 @@
 import Vnpm.Registry.Pick
 import Vnpm.Archive.Tar
 import Vnpm.Package.Normalize
+import Vnpm.Package.GitHosted
 
 namespace Vnpm.Package.GitSource
 
@@ -38,8 +39,10 @@ def folder (attrs : GitAttributes) : Option String := do
   return value
 
 def resolved (g : Git) (sha : Id) : String :=
-  if g.attrs.commit == some sha.text then g.save
-  else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
+  let fixed := g.attrs.commit == some sha.text
+  match g.hosted with
+  | some h => GitHosted.pinned h sha.text fixed
+  | none => if fixed then g.save else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
 
 structure Ref where
   name : String
@@ -109,7 +112,7 @@ def verify (requested : String) (sha : Id) : Bool :=
   !validId requested || requested == sha.text
 
 def manifest (g : Git) (sha : Id) (pkg : Json) : Json :=
-  (pkg.set "_resolved" (.str (resolved g sha))).set "_from" (.str g.save)
+  (pkg.set "_resolved" (.str (resolved g sha))).set "_from" (.str (GitHosted.fromSpec g))
 
 def document (tag : String) (pkg : Json) : Json :=
   let version := pkg.text "version" "undefined"

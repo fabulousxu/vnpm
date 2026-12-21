@@ -40,7 +40,8 @@ def specification (pre : String) (parent child : Node) (e : Edge) (req : Spec.Re
   match req.source with
   | .git g =>
     let some repo := g.hosted | return g.save
-    if !repo.auth.isEmpty || repo.scheme == "https" then return repo.https
+    if !repo.auth.isEmpty || repo.scheme == "https" then
+      return "git+" ++ (repo.https.dropPrefix "git+").toString
     return repo.shortcut
   | .path file =>
     if e.kind == .workspace then return Dependencies.preferred pre child.version

@@ -49,6 +49,8 @@ import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.GitRemote
 import Vnpm.Proofs.GitModules
 import Vnpm.Proofs.GitBins
+import Vnpm.Proofs.GitHosted
+import Vnpm.Proofs.GitArchive
 import Vnpm.Proofs.GitPrepare
 import Vnpm.Proofs.Bundles
 import Vnpm.Proofs.Doctor

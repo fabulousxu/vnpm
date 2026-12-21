@@ -5,6 +5,7 @@ import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.Git
 import Vnpm.Runtime.GitRemote
 import Vnpm.Runtime.GitPrepare
+import Vnpm.Runtime.GitArchive
 
 namespace Vnpm.Runtime.GitSource
 
@@ -147,7 +148,7 @@ private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
     | .ok doc => pure doc
   let bins ← gitResult cfg (Vnpm.Archive.GitBins.discover doc.content contents.paths)
   let pkg := manifest g sha (Package.Normalize.withBins doc.content bins)
-  return ⟨doc, pkg, blobs, files⟩
+  return ⟨doc, pkg, blobs.map Blob.item, files, ""⟩
 
 /-- The manifest path never comes from a checkout. Only request its blob
     for metadata, and use a bounded batch of all regular blobs for packing. -/
@@ -156,12 +157,21 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Sna
   if let some d := Registry.SourcePolicy.check cfg spec root then
     throw (RegistryError.describe cfg d.code d.summary d.detail)
   let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
+  let g := Package.GitHosted.transport g
   let some subdir := folder g.attrs | throw (commandError cfg "EGIT" "Invalid Git subdirectory")
+  let pin := Vnpm.Archive.GitArchive.fixed g spec.request.name
+  let mut notice := ""
+  if let some fixed := pin then
+    cl.prepareArchive
+    match ← GitArchive.load cl g fixed subdir with
+    | .ready snapshot => return snapshot
+    | .fallback text => notice := text
   -- cache add resolves the named spec before opening a temporary cache.
   let select := selectRef cl g (if cl.command == "cache" then spec.request.name else none)
   let mode := Package.GitRemote.route (cfg.flag "offline") g
   if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
-  GitRemote.withStore cl g select (readStore cl pack g select subdir)
+  let snapshot ← GitRemote.withStore cl g select (readStore cl (pack || pin.isSome) g select subdir)
+  return {snapshot with notice}
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=
   match spec.source with
@@ -180,16 +190,39 @@ def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false
   match ← (GitSource.read cl spec root false).run with
   | .error e => return .error (tarError e notice)
   | .ok s =>
+    let notice := notice ++ s.notice
+    if let .git g := spec.source then
+      if (Vnpm.Archive.GitArchive.fixed g spec.request.name).isSome then
+        if ["view", "cache", "fund"].contains cl.command then
+          return .error (tarError (commandError cl.cfg ""
+            "GitFetcher requires an Arborist constructor to pack a tarball") notice)
+        let files ← match Vnpm.Archive.GitTree.prepare s.doc s.pkg s.blobs s.files with
+          | .ok (entries, _) => pure entries
+          | .error err => return .error (tarError (commandError cl.cfg "EGIT" err) notice)
+        let bytes ← match ← Pack.tarball cl.nodeExe files with
+          | .ok data => pure data
+          | .error err => return .error (tarError (commandError cl.cfg "TAR_BAD_ARCHIVE" err) notice)
+        let origin := s.pkg.text "_from"
+        let _ ← DiskCache.put cl.cachePath ("pacote:tarball:" ++ origin) bytes
+        let hash ← measure .sha512 bytes
+        return ← cl.readArchive ⟨.measured bytes hash, s.pkg.text "_resolved", origin, notice⟩ asDocument
     let data := if asDocument then Package.GitSource.document (cl.cfg.string "tag") s.pkg else s.pkg
     return .ok ⟨data, notice⟩
 
 def Client.gitTarball (cl : Client) (spec : Package.Spec.Result) (scripts : GitPrepare.Context)
-    (opts : Packlist.Options := {}) (root := false) : IO (Except PackageError Tarball) := do
+    (opts : Packlist.Options := {}) (root := false) (repacked : Option String := none) :
+    IO (Except PackageError Tarball) := do
   let cfg := cl.cfg
   let mut notice := GitSource.notice cfg spec
+  if repacked.isSome then
+    -- The provider's representation is not the npm package. Do not
+    -- advertise an npm integrity claim to Git or the provider.
+    let msg := "skipping integrity check for git dependency " ++ spec.fetch?.getD "null"
+    notice := notice ++ logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" msg)
   let s ← match ← (GitSource.read cl spec root true).run with
     | .error e => return .error (tarError e notice)
     | .ok snapshot => pure snapshot
+  notice := notice ++ s.notice
   let files ← match ← GitPrepare.run scripts cl s opts with
     | .error e => return .error (tarError e notice)
     | .ok result => pure result
@@ -197,9 +230,16 @@ def Client.gitTarball (cl : Client) (spec : Package.Spec.Result) (scripts : GitP
   let bytes ← match ← Pack.tarball scripts.loaded.ctx.nodeExe files.entries with
     | .error msg => return .error (tarError (commandError cfg "TAR_BAD_ARCHIVE" msg) notice)
     | .ok data => pure data
-  let hash ← measure .sha512 bytes
+  -- Enforce the actual lock/manifest claim on the repacked bytes,
+  -- before adding them to the package cache or extracting them.
+  let hash ← measure (Registry.Download.algorithm repacked) bytes
+  let payload ← match capture repacked bytes hash with
+    | .ok payload => pure payload
+    | .error cause =>
+      let err := Registry.Download.failure repacked hash bytes.size cause
+      return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
   let origin := s.pkg.text "_from"
   let _ ← DiskCache.put cl.cachePath ("pacote:tarball:" ++ origin) bytes
-  return .ok ⟨.measured bytes hash, s.pkg.text "_resolved", origin, notice⟩
+  return .ok ⟨payload, s.pkg.text "_resolved", origin, notice⟩
 
 end Vnpm.Runtime.HttpClient

@@ -74,7 +74,16 @@ def decode (blobs : Array Blob) (data : ByteArray) : Except String Files := do
     pos := b.endPos pos
   return out
 
-def inventory (blobs : Array Blob) (files : Files) (workspaces : Bool) : Packlist.Inventory := Id.run do
+/-- Files selected for packaging have no dependency on how the source
+    was fetched. A tar member has no verified Git object ID. -/
+structure Item where
+  name : String
+  mode : Nat
+  deriving Repr
+
+def Blob.item (b : Blob) : Item := ⟨b.name, b.mode⟩
+
+def inventory (blobs : Array Item) (files : Files) (workspaces : Bool) : Packlist.Inventory := Id.run do
   let mut result : Packlist.Inventory := {}
   let mut dirs : Std.HashSet String := {}
   for b in blobs do
@@ -94,7 +103,7 @@ def inventory (blobs : Array Blob) (files : Files) (workspaces : Bool) : Packlis
         result := {result with ignores := result.ignores.insert b.name (Utf8.decode bytes)}
   return result
 
-def prepare (doc : Package.Document) (pkg : Json) (blobs : Array Blob) (files : Files)
+def prepare (doc : Package.Document) (pkg : Json) (blobs : Array Item) (files : Files)
     (opts : Packlist.Options := {}) : Except String (Array Entry × List (String × String)) := do
   let ws := pkg.get "workspaces"
   let workspaces := !ws.items.isEmpty || !(ws.get "packages").items.isEmpty

@@ -20,7 +20,8 @@ def endpoint(server, protocol):
     return ("" if protocol == "git" else "git+") + server.url
 
 
-def execute(npm, binary, isolated_env, server, cert, protocol, root, key, command, lean, extra=None, files=None, drain=False):
+def execute(npm, binary, isolated_env, server, cert, protocol, root, key, command, lean, extra=None, files=None, drain=False,
+            *, protect=guard):
     args = shlex.split(command)
     env = {"GIT_ALLOW_PROTOCOL": protocol, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
            "npm_config_offline": "false", "npm_config_fetch_retries": "0", "npm_config_audit": "false",
@@ -38,7 +39,7 @@ def execute(npm, binary, isolated_env, server, cert, protocol, root, key, comman
     cwd, env = fixture(case, root, isolated_env)
     offset = 0 if server is None else len(server.requests)
     start = time.time_ns() // 1_000_000
-    proc = subprocess.run(guard(ports, [*program, *args]), cwd=cwd, env=env, capture_output=True, timeout=40)
+    proc = subprocess.run(protect(ports, [*program, *args]), cwd=cwd, env=env, capture_output=True, timeout=40)
     end = time.time_ns() // 1_000_000
     tree = snapshot(root)
     raw = BIN.parent / "git-source-raw" / f"{key}-{label}"

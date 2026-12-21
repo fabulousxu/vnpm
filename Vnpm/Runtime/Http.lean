@@ -36,6 +36,7 @@ structure Client where
   notices : IO.Ref (Std.HashSet String)
   proxy : Registry.Proxy.Settings
   gitRefs : IO.Ref Package.GitRemote.Cache
+  nodeExe : String
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -48,7 +49,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef []⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone
@@ -150,5 +151,16 @@ private def send (cl : Client) (req : Request) : IO Outcome := do
 def Client.get (cl : Client) (req : Request) (stored : Option Response := none)
     (fresh := false) : IO Outcome :=
   dispatch (mode cl.cfg) req.url stored fresh (fun _ => send cl (cl.prepare req))
+
+/-- A public archive never receives registry credentials, client keys,
+    proxy configuration or automatic redirects. -/
+def publicRequest (defaults : Headers) (req : Request) : Request :=
+  let headers := req.headers ++ defaults.filter fun (k, _) => (req.headers.lookup k).isNone
+  {req with headers := headers.filter fun (key, _) => !Registry.ResponseCache.sensitive key}
+
+def Client.publicGet (cl : Client) (req : Request) (stored : Option Response := none)
+    (fresh := false) : IO Outcome :=
+  dispatch (mode cl.cfg) req.url stored fresh (fun _ =>
+    attempt {cl with proxy := {}} (publicRequest cl.headers req) none)
 
 end Vnpm.Runtime.HttpClient

@@ -16,8 +16,9 @@ structure Context where
 structure Snapshot where
   doc : Package.Document
   pkg : Json
-  blobs : Array Blob
+  blobs : Array Item
   files : Files
+  notice : String
 
 abbrev Run := ExceptT Result IO
 

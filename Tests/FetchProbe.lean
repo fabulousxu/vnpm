@@ -14,7 +14,7 @@ def check (raw : String) : IO Lean.Json := do
   let cfg := Layers.set {} .cli {bindings}
   let defs := [("user-agent", "vnpm-test"), ("npm-auth-type", "web"), ("npm-command", "fetch-test"),
     ("accept", "*/*"), ("accept-encoding", "gzip,deflate"), ("connection", "keep-alive")]
-  let client : Client := ⟨cfg, "fetch-test", ⟨"24", "linux", "x64"⟩, defs, ← IO.mkRef {}, {}, ← IO.mkRef []⟩
+  let client : Client := ⟨cfg, "fetch-test", ⟨"24", "linux", "x64"⟩, defs, ← IO.mkRef {}, {}, ← IO.mkRef [], ""⟩
   let req : Request := {url := obj.text "url", headers := Registry.ResponseCache.headersOf obj "headers"}
   match ← client.fetch req with
   | .error e => return Lean.toJson ["error", e.code]

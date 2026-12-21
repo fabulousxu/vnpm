@@ -62,11 +62,19 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
   let client := s.ctx.session.client
   let cfg := client.cfg
   let spec ← InstallDownload.check s n spec direct
+  -- A resolved public Git commit can also be a generic HTTPS spec
+  -- after the hosted provider's canonical git+https URL is reparsed.
+  let pinnedGit := match spec.source with
+    | .git g => g.attrs.commit.any Package.GitSource.validId &&
+        ((Package.GitRemote.route false (GitHosted.transport g)).toOption.any fun
+          | .fetch _ => true
+          | _ => false)
+    | _ => false
   if let some digest := claim then
     if (Integrity.parse digest).isEmpty then
       fatal (commandError cfg Integrity.invalid.code Integrity.invalid.message)
     let linked := !cfg.isGlobal && cfg.string "install-strategy" == "linked"
-    if !linked && !cfg.flag "prefer-online" && !n.resolved.isEmpty then
+    if !linked && !pinnedGit && !cfg.flag "prefer-online" && !n.resolved.isEmpty then
       if let .ok bytes ← DiskCache.read client.cachePath digest then
         return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
   match spec.source with
@@ -74,10 +82,10 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
     if file.archive then ExceptT.mk (client.fileTarball file claim (some spec.format) true)
     else directory s file.fetch spec.format claim
   | .git _ =>
-    if claim.isSome then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
+    if claim.isSome && !pinnedGit then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
     let access := Lifecycle.Prepare.policy cfg ⟨s.tree.opts.root,s.tree.opts.home⟩ s.ctx.access.grants.entries
     ExceptT.mk (client.gitTarball spec ⟨s.ctx.loaded,s.ctx.scripts,access⟩
-      {globalIgnore := ← DiffSource.globalIgnore cfg} direct)
+      {globalIgnore := ← DiffSource.globalIgnore cfg} direct claim)
   | .remote url => InstallDownload.remote s n spec url claim
   | .registry (.version _) => InstallDownload.byVersion s spec claim
   | _ => fatal (commandError cfg "EINVALIDTREE" "Unrecognized package location")

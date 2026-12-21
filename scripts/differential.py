@@ -176,6 +176,7 @@ from check_git_remote import check_git_remote
 from check_git_modules import check_git_modules
 from check_git_prepare import check_git_prepare
 from check_git_bins import check_git_bins
+from check_git_hosted import check_git_hosted
 from check_git import check_git
 from check_env import check_env
 from check_spec import check_registry, check_specs
@@ -402,6 +403,7 @@ def main():
         check_git_modules(npm, env, local_bin, isolated_env)
         check_git_prepare(npm, env, local_bin, isolated_env)
         check_git_bins(npm, env, local_bin, isolated_env)
+        check_git_hosted(npm, env, local_bin)
         check_fetch(npm, BIN / "dataProbe")
         check_submit(npm, BIN / "dataProbe")
         check_publish(npm, env, BIN / "dataProbe")
