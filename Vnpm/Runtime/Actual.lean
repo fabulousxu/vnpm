@@ -10,7 +10,7 @@ open Graph Config
 
 namespace Actual
 
-def readManifest (dir : String) : IO (Json × Option Graph.Error) := do
+def readManifest (dir : String) (invalid : String → IO Unit := fun _ => pure ()) : IO (Json × Option Graph.Error) := do
   let path := System.FilePath.mk dir / "package.json"
   let failure := fun code msg => (Json.obj [], some (⟨code, msg⟩ : Graph.Error))
   let openError := fun code why =>
@@ -27,7 +27,9 @@ def readManifest (dir : String) : IO (Json × Option Graph.Error) := do
     | .error e => return failure "" e.toString
     | .ok raw =>
       match Package.decode path.toString raw with
-      | .error msg => return failure "EJSONPARSE" ("Invalid package.json: JSONParseError: " ++ msg)
+      | .error msg =>
+        invalid raw
+        return failure "EJSONPARSE" ("Invalid package.json: JSONParseError: " ++ msg)
       | .ok doc =>
         if !Package.Update.truthy doc.content then return failure "" "Can not normalize without content"
         match ← (normalizedPackage dir doc.content).toBaseIO with

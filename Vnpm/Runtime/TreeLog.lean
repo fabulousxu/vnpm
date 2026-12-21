@@ -64,9 +64,10 @@ def Listener.timer (l : Listener) (name : String) (start : Nat) : IO Nat := do
 structure Monitor where
   listener : Listener
   active : IO.Ref Timers.Active
+  invalid : IO.Ref (Option (Nat × String))
 
 def monitor (listener : Listener) : IO Monitor := do
-  return {listener, active := ← IO.mkRef []}
+  return {listener, active := ← IO.mkRef [], invalid := ← IO.mkRef none}
 
 def Monitor.start (m : Monitor) (name : String) : IO Unit := do
   match Timers.start (← m.active.get) name (← IO.monoNanosNow) with
@@ -85,6 +86,7 @@ def Monitor.observe (m : Monitor) : Resolver.Progress.Observer IO
   | .stop span => m.stop (Timers.label span)
   | .warning title text => m.listener.message .warn (title ++ " " ++ text)
   | .detail text => m.listener.message .silly text
+  | .malformed pos reason => m.invalid.set (some (pos,reason))
 
 def Monitor.report (m : Monitor) : IO Unit := do
   for (name, _) in ← m.active.get do
@@ -96,8 +98,9 @@ def Listener.finish (l : Listener) (start : Nat) (s : String) : IO UInt32 := do
   if l.opts.loglevel != "silent" then IO.println s
   return 0
 
-def Listener.fail (l : Listener) (start : Nat) (err : Graph.Error) (pending := true) : IO UInt32 := do
-  let report := Log.failure (l.opts.arb.text "path") err
+def Listener.fail (l : Listener) (start : Nat) (err : Graph.Error) (pending := true)
+    (extra : Log.Context := {}) : IO UInt32 := do
+  let report := fun color => Log.failure (l.opts.arb.text "path") err color extra
   l.emit .error report
   let _ ← l.timer (l.opts.timer "init") start
   if l.opts.loglevel != "silent" then IO.eprintln (report false)

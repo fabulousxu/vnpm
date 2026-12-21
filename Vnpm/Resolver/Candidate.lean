@@ -105,14 +105,14 @@ def workspace? (env : Environment) (edge : Edge) : Option Node := do
   guard (link.workspace && satisfies env.tree link edge)
   return link
 
-def failureNode (root name : String) (err : Graph.Error) : Node :=
-  {Node.create root (Location.dependency "" name) (.obj []) with error := some err}
+def failureNode (root name : String) (err : Graph.Error) (owner : String) : Node :=
+  {Node.create root (Location.dependency "" name) (.obj []) with error := some err, requiredBy := some owner}
 
 def fromManifest (root : String) (q : Request) (name : String)
     (doc : Json) : Node := Id.run do
   let pkg := Normalize.common doc true
   if (pkg.text "version").isEmpty && q.spec.registry then
-    return failureNode root name ⟨"EINCOMPLETEMANIFEST", "incomplete manifest for " ++ name ++ ", missing version"⟩
+    return failureNode root name ⟨"EINCOMPLETEMANIFEST", "incomplete manifest for " ++ name ++ ", missing version"⟩ q.owner
   let loc := Location.dependency "" name
   if q.link then
     let target := Config.Path.relative root (q.spec.fetch?.getD "")
@@ -124,7 +124,7 @@ def fromManifest (root : String) (q : Request) (name : String)
 def fetched (g : Group) (edge : Edge) (q : Request)
     (answer : Except Graph.Error Json) : Node :=
   match answer with
-  | .error err => failureNode g.source.realpath edge.name err
+  | .error err => failureNode g.source.realpath edge.name err q.owner
   | .ok doc => fromManifest g.source.realpath q edge.name doc
 
 def Group.insert (g : Group) (env : Environment) (n : Node) (required : Bool) :

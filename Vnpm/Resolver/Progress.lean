@@ -12,6 +12,7 @@ inductive Event where
   | stop (span : Span)
   | warning (heading text : String)
   | detail (text : String)
+  | malformed (position : Nat) (message : String)
   deriving Repr
 
 abbrev Observer (m : Type → Type) := Event → m Unit

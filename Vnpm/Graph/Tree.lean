@@ -38,6 +38,9 @@ structure Node where
   inStore : Bool := false
   dummy : Bool := false
   error : Option Error := none
+  /-- The requester of a failed fetch. Hoisting can place a failed node
+      above its requester, so its parent is not sufficient evidence. -/
+  requiredBy : Option String := none
   parent : Option String := none
   fsParent : Option String := none
   globalTop : Bool := false

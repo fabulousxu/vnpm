@@ -41,14 +41,48 @@ def timing (name : String) (ns : Nat) (color : Bool) : String :=
 def dangling (name : String) (color : Bool) : String :=
   "timeError " ++ (piece "Dangling timer:" "31" color).text ++ " " ++ name
 
-def failure (path : String) (err : Graph.Error) (color : Bool) : String :=
-  let base := "Error: " ++ err.message
+structure Context where
+  requiredBy : Option String := none
+  invalid : Option (Nat × String) := none
+
+def requester (owner : Option String) : Json.Fields :=
+  match owner with
+  | none => []
+  | some location => [("requiredBy", .str (if location.isEmpty then "." else location))]
+
+def errorName (code : String) : String :=
+  match code with
+  | "ENOTCACHED" => "NotCachedError"
+  | "ERMARGS" | "EUPDATEARGS" => "TypeError"
+  | "EJSONPARSE" => "JSONParseError"
+  | _ => "Error"
+
+def openHeader := "Could not read package.json: Error: ENOENT: no such file or directory, open '"
+
+/-- Extract only an entire, recognized file diagnostic. A path may itself
+    contain apostrophes, commas and whitespace. -/
+def fileInfo (root message : String) : String × String :=
+  if message.startsWith openHeader && message.endsWith '\'' then
+    ("open", ((message.drop openHeader.length).dropEnd 1).toString)
+  else ("lstat", root)
+
+def errorFields (path : String) (err : Graph.Error) (extra : Context) : Json.Fields :=
   let code := if err.code.isEmpty then [] else [("code", Json.str err.code)]
-  let rows := if err.code == "ENOENT" then
-    [("errno", Json.num (-2))] ++ code ++ [("syscall", .str "lstat"), ("path", .str path)]
+  let fields := if err.code == "ENOENT" then
+      let (op, file) := fileInfo path err.message
+      [("errno", Json.num (-2))] ++ code ++ [("syscall", .str op), ("path", .str file)]
+    else if err.code == "EJSONPARSE" then
+      (extra.invalid.map fun (pos, _) => ("position", Json.num ⟨pos,0⟩)).toList ++ code
     else code
+  fields ++ requester extra.requiredBy
+
+def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) : String :=
+  let base := errorName err.code ++ ": " ++ err.message
+  let rows := (errorFields path err extra).map fun (k,v) => "  " ++ k ++ ": " ++ value v color
+  let rows := if err.code == "EJSONPARSE" then
+      rows ++ (extra.invalid.map fun (_, msg) => "  systemError: SyntaxError: " ++ msg).toList
+    else rows
   if rows.isEmpty then base else
-    base ++ " {\n" ++ String.intercalate ",\n" (rows.map fun (k,v) =>
-      "  " ++ k ++ ": " ++ value v color) ++ "\n}"
+    base ++ " {\n" ++ String.intercalate ",\n" rows ++ "\n}"
 
 end Vnpm.Arborist.Log

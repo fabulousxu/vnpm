@@ -67,6 +67,10 @@ def printTree (l : TreeLog.Listener) (tree : Graph.Tree) : IO Unit := do
 def notes (l : TreeLog.Listener) (entries : Resolve.Notes) : IO Unit := do
   for (name, text) in entries do l.message .warn (name ++ " " ++ text)
 
+def requiredBy : Resolver.Ideal.Error → Option String
+  | .package f => f.node.bind (·.requiredBy)
+  | _ => none
+
 def ideal (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options)
     (start script : Nat) : IO UInt32 := do
   let job ← match ← prepare l ctx .ideal lock with
@@ -85,7 +89,9 @@ def ideal (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options
   m.stop "idealTree"
   match solved with
   | .error failure =>
-    let status ← l.fail start failure.rejection.error.reason
+    let reason := failure.rejection.error
+    let status ← l.fail start reason.reason true
+      {requiredBy := requiredBy reason, invalid := ← m.invalid.get}
     m.report
     return status
   | .ok sol =>

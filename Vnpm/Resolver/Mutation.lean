@@ -120,7 +120,8 @@ def clone (t : Tree) (target : String) (dep : Node) : Node :=
   let pkg := (dst.bind t.node?).map Node.pkg |>.getD dep.pkg
   let n := Node.create t.opts.root loc pkg dst
   {n with resolved := if dep.isLink then n.resolved else dep.resolved
-          error := dep.error, integrity := dep.integrity, extensionApplied := dep.extensionApplied,
+          error := dep.error, requiredBy := dep.requiredBy, integrity := dep.integrity,
+          extensionApplied := dep.extensionApplied,
           moduleApplied := dep.moduleApplied}
 
 def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : List EdgeId) :

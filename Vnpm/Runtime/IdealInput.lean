@@ -77,7 +77,9 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{graph.root}'"⟩
   let graph := {graph with root := real.toString}
   let (pkg, err) ← if graph.global then pure (Json.obj [("dependencies", .obj [])], none)
-    else Actual.readManifest graph.root
+    else Actual.readManifest graph.root fun raw =>
+      let (offset, reason) := JsonError.original raw
+      notify (.malformed offset reason)
   if let some e := err then
     if e.code == "EJSONPARSE" then return .error e
   let graph ← match ← graphMembers graph pkg with

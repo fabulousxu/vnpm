@@ -112,7 +112,17 @@ def timers : IO Unit := do
   let .error msg := o.check | throw (IO.userError "did not reject invalid constructor argument")
   unless msg == "Error: Invalid saveType unsupported" do throw (IO.userError msg)
 
+def failures : IO Unit := do
+  let file := "/tmp/a' folder/package.json"
+  let err : Graph.Error := ⟨"ENOENT", Log.openHeader ++ file ++ "'"⟩
+  unless Log.fileInfo "/project" err.message == ("open",file) &&
+      Log.fileInfo "/project" "missing" == ("lstat","/project") &&
+      Log.requester none == [] && Log.requester (some "") == [("requiredBy", .str ".")] &&
+      Log.requester (some "pkgs/a") == [("requiredBy", .str "pkgs/a")] do
+    throw (IO.userError "file operation and original workspace attribution")
+
 def run : IO Unit := do
+  failures
   timers
   plan
   diagnostics
