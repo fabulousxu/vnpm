@@ -296,3 +296,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 新增测试发现非缓存请求可进入 Node HTTP 层，再由离线 agent 拒绝，nock 拦截早于该 agent。现先通过相同版本 CachePolicy 预检，再保留实际 agent 保护。模拟器的损坏 gzip 产生空 Buffer，minipass-fetch 在手动重定向时也会转义尖括号。新增原始 provider 注入覆盖读取失败和未转义地址的原断言，同时在 nock 下检查两个经过转换的结果。注入的重定向体使用与网络一致的 Minipass，避免字符串体没有 resume 方法。
 - 独立 319 组回环对照和 28 组保护连续运行四轮。初稿将汉字组织名的团队变更当成可发送请求，原版因 `npm-scope` 不是合法 HTTP 头值而在连接前报 TypeError。保留四项原输入并分别加上合法头值、团队名仍为汉字的成功请求。仅实际 HTTP 耗时字段统一，原始记录在 `.lake/build/differential/membership-live-*/membership.jsonl`。
 - 给预演添加引擎记录时，独立的 workspace 对照分支第一次误用了 registry_pair 的局部变量 `cli`，导致 `NameError`。两份含该行的完整差分记录保留。已改为实际运行的 `command`，重新验证工作区、标签和完整差分。
+
+### 失败修复中的两条响应日志
+
+- 一次 HTTP 库相关改动的全量回归在 `scripts/check_arborist_repair_errors.py` 第 183 项失败。模拟 `audit --fix --max-sockets=1 --force --dangerously-allow-all-scripts --loglevel=info --install-strategy=linked --foreground-scripts` 的受控根 dependencies 钩子退出 7。两端都按第二次审计 POST、归档 GET 的顺序发出请求，但原版在 GET 后才打印 POST 响应。退出码、脚本、快照、HTTP 和其余行相同。
+- 同一输入重跑 1,024 次有 7 次倒序，仅设置单个 libuv 工作线程则有 9 次。两端的归档响应各加 25 ms 模拟传输延迟，1,024 次逐行比较均通过。给 24 个 linked 且为 info 级别的脚本失败案例使用这个服务时序，原有 224 项的全部比较与 27 项保护断言不变。
+- 另外保留 24 项无延迟实测，逐一核对错误栈、退出码、stdout、文件、完整请求序列和 POST 内容。stderr 记录整段原文并逐行核对两种到达顺序，只能是两条相邻的最终响应日志。两个套件独立计数，任意一项失败都会中止差分。

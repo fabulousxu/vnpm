@@ -7,6 +7,7 @@ from itertools import product
 import json
 from pathlib import Path
 import tempfile
+from time import monotonic, sleep
 
 from check_arborist_advisories import ANSI, GET, LOAD, PACK, TOTAL
 from check_arborist_fix import Repair
@@ -206,16 +207,67 @@ def retained_project(npm, root):
     return count
 
 
+def linked_info(case):
+    c, _, cause, _, layout = case
+    return "linked" in layout and "--loglevel=info" in c.args and cause != "broken"
+
+
+def delayed_archive(route):
+    """Model a tarball slower than the bulk endpoint, on both sides."""
+    def reply(url, method, path, headers, data):
+        packet = route(url, method, path, headers, data)
+        if method == "GET" and path.endswith(".tgz"):
+            start = monotonic()
+            sleep(0.025)
+            if monotonic() - start < 0.025:
+                raise AssertionError("short archive delay")
+        return packet
+    return reply
+
+
+def immediate(npm, root, cases):
+    """Additionally measure immediate delivery of both overlapping responses."""
+    selected = [row for row in cases if linked_info(row)]
+    counts = Counter()
+    for i, c, _, a, b in online(npm, root, [r[:2] for r in selected], normalizer(npm, Repair)):
+        dest = root / f"registry-{i}"
+        cause, kind = selected[i][2:4]
+        js, lean = [ast.literal_eval((dest / label / "http").read_text()) for label in ("js", "lean")]
+        required = cause == "root" or kind != "optional"
+        if (js != lean or [r[1] for r in js] != [BULK, "/p", "/p", BULK, "/p/-/p-1.1.0.tgz"] or
+                posts(js) != [{"p": ["1.0.0"]}, {"p": ["1.1.0"]}] or
+                a[:2] != b[:2] or a[0] != int(required) or a[3] != b[3]):
+            raise AssertionError((dest, c.args, js, lean, compare(a, b)))
+        err = script_frames(npm, c, a[2], "root" if cause == "root" else "child") if required else a[2]
+        left, right = err.splitlines(keepends=True), b[2].splitlines(keepends=True)
+        bulk = [n for n, r in enumerate(right) if r.startswith(b"<pid> http fetch POST 200 ")]
+        tar = [n for n, r in enumerate(right) if b"/p/-/p-1.1.0.tgz <ms>ms" in r]
+        if len(bulk) != 2 or tar != [bulk[1] + 1]:
+            raise AssertionError((dest, bulk, tar, right))
+        at = bulk[1]
+        if left == right:
+            counts["same"] += 1
+        elif left == right[:at] + [right[at+1], right[at]] + right[at+2:]:
+            counts["tarball first"] += 1
+        else:
+            raise AssertionError((dest, c.args, left, right))
+    if len(selected) != 24 or sum(counts.values()) != 24:
+        raise AssertionError(counts)
+    return dict(counts)
+
+
 def check_repair_errors(npm):
     parent = BIN.parent / "arborist-raw"
     parent.mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="repair-errors-", dir=parent))
     cases = list(trials())
     counts = Counter()
-    for i, c, _, a, b in online(npm, root, [s[:2] for s in cases], normalizer(npm, Repair)):
+    scheduled = [(s[0], delayed_archive(s[1]) if linked_info(s) else s[1]) for s in cases]
+    for i, c, _, a, b in online(npm, root, scheduled, normalizer(npm, Repair)):
         result = verify(npm, root / f"registry-{i}", c, a, b, *cases[i][2:])
         counts[result] += 1
+    simultaneous = immediate(npm, root / "immediate", cases)
     guarded = retained_project(npm, root)
     if sum(counts.values()) != 224 or counts["digest"] != 16 or guarded != 27:
         raise AssertionError((counts, guarded))
-    print(f"Arborist failed repairs: {dict(counts)}, {guarded} required script failures protected at {root}.")
+    print(f"Arborist failed repairs: {dict(counts)}, immediate {simultaneous}, {guarded} required script failures protected at {root}.")
