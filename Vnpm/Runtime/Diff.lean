@@ -35,7 +35,7 @@ structure Manifest where
   pkg : Json
   file : Option Package.Document := none
 
-def manifest (cl : Client) (spec : Package.Spec.Result) : Run Manifest := do
+def manifest (cl : Client) (spec : Package.Spec.Result) (full := false) : Run Manifest := do
   allow cl.cfg spec true
   let packet ← match spec.source with
     | .path path =>
@@ -44,11 +44,13 @@ def manifest (cl : Client) (spec : Package.Spec.Result) : Run Manifest := do
         match ← readDocument cl.cfg path.fetch with
         | .error e => throw e
         | .ok doc =>
-          let pkg ← normalizedPackage path.fetch doc.content
+          let pkg ← match ← normalizeChecked path.fetch doc.content with
+            | .ok pkg => pure pkg
+            | .error msg => throw (commandError cl.cfg "" msg)
           return ⟨spec, pkg.set "_resolved" (.str path.fetch), some doc⟩
     | .remote url => checked (← cl.remoteManifest spec url)
-    | .registry _ => checked (← cl.manifest spec.request)
-    | .alias target _ => checked (← cl.manifest target)
+    | .registry _ => checked (← cl.manifest spec.request full)
+    | .alias target _ => checked (← cl.manifest target full)
     | .git _ => checked (← cl.gitManifest spec true)
   note packet.notice
   return ⟨spec, packet.data, none⟩

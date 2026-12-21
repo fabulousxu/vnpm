@@ -13,11 +13,7 @@ def load (cfg : Layers) (dir : String) : IO (Except Result Json) := do
   let pkg ← match ← readDocument cfg dir with
     | .error e => return .error e
     | .ok doc => pure doc.content
-  if !Package.Update.truthy pkg then return .error (commandError cfg "" "Can not normalize without content")
-  match pkg with
-  | .arr _ | .obj _ => return .ok (← normalizedPackage dir pkg)
-  | _ => return .error (commandError cfg ""
-      ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString pkg))
+  return (← normalizeChecked dir pkg).mapError (commandError cfg "")
 
 def diagnostic (text : String) : IO Unit := do
   if text.isEmpty then return

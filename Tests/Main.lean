@@ -79,6 +79,7 @@ import Tests.QueryVuln
 import Tests.Signatures
 import Tests.RegistrySignature
 import Tests.SignatureTrust
+import Tests.PackageUrl
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -321,6 +322,7 @@ def main : IO Unit := do
   Tests.Signatures.run
   Tests.RegistrySignature.run
   Tests.SignatureTrust.run
+  Tests.PackageUrl.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

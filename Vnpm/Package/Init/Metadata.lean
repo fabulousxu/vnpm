@@ -1,4 +1,5 @@
 import Vnpm.Package.Init.Template
+import Vnpm.Package.Repository
 
 namespace Vnpm.Package.Init
 
@@ -50,20 +51,8 @@ def people (data : Json) : Json := Id.run do
     if let .arr items := data.get k then out := out.set k (.arr (items.map parsePerson))
   return out
 
-def bugsUrl (repo : Hosted.Repo) : Option String :=
-  let url := "https://" ++ repo.host ++ "/" ++ repo.project
-  match repo.provider with
-  | "sourcehut" => none
-  | "gist" => some url
-  | _ => some (url ++ "/issues")
-
-def docsUrl (repo : Hosted.Repo) : String :=
-  let url := "https://" ++ repo.host ++ "/" ++ repo.project
-  let branch := Uri.escape (repo.ref.dropPrefix "#").toString "\"#$%&+,/:;<=>?@[\\]^`{|}"
-  let extra := if branch.isEmpty then "" else "/" ++ branch
-  if repo.provider == "gist" then url ++ extra else
-    let tree := if repo.provider == "bitbucket" then "/src" else "/tree"
-    url ++ (if branch.isEmpty then "" else tree ++ extra) ++ "#readme"
+abbrev bugsUrl := Repository.bugsUrl
+abbrev docsUrl := Repository.docsUrl
 
 private def email (text : String) : Bool :=
   text.contains '@' && (text.dropWhile (· != '@')).contains '.'

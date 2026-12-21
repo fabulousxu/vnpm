@@ -113,10 +113,24 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
   | some .text | some .nullableText | some .strings | some .nullableStrings => return .text v.render
   | _ => return v
 
-/-- nopt tries Boolean before String for browser CLI operands.
-    Environment and file values retain the configured program name. -/
+private def browserFlag (v : Value) : Bool := Id.run do
+  let .text s := v | return toBoolean v
+  let digits := (s.drop 2).toString
+  if ["0x","0b","0o"].contains (s.take 2).toString.toLower && !digits.isEmpty &&
+      digits.toList.all (· == '0') then return false
+  if let .ok (.num n) := Lean.Json.parse s then return n.mantissa != 0
+  return toBoolean v
+
+def validateBrowser (v : Value) : Value :=
+  if v == .null then .null else .flag (browserFlag v)
+
+/-- nopt tests the Boolean alternative before String. Non-CLI values
+    retain the original spelling until the command validates config. -/
 def browserValue (src : Source) (key : String) (val : Value) : Value :=
-  if src == .cli && key == "browser" && val != .null then .flag (toBoolean val) else val
+  if src == .cli && key == "browser" then validateBrowser val else val
+
+def commandLayer (layer : Layer) : Layer :=
+  { layer with bindings := layer.bindings.map fun (k,v) => (k,if k == "browser" then validateBrowser v else v) }
 
 def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except String Value :=
   let val := browserValue src key (coerce (kinds.lookup key) key v)

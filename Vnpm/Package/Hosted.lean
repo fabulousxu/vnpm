@@ -108,7 +108,9 @@ def parse? (raw : String) : Option Repo := do
   let ref := String.intercalate "#" parts
   if !url.startsWith "." && !url.startsWith "/" && !url.endsWith "/" &&
       !url.contains '@' && !url.contains ':' && !url.toList.any SemVer.whitespace &&
-      (url.splitOn "/").length == 2 then
+      -- hosted-git-info searches for the first slash in the entire
+      -- input, while its second-slash check stops at the fragment.
+      ((url.splitOn "/").length == 2 || (!url.contains '/' && ref.contains '/')) then
     return ← shortcut "github" url ref
   let name := (url.takeWhile (· != ':')).toString
   if url.contains ':' && (providers.lookup name.toLower).isSome then

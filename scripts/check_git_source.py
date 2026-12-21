@@ -136,7 +136,7 @@ def pair(npm, binary, isolated_env, item, library_mode=False):
     i, args = item
     files = {"project/package.json": '{"name":"here","version":"1.2.3"}'}
     options = {"GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_NOSYSTEM": "1"}
-    if args.startswith("fund"):
+    if args.startswith(("fund","bugs ","docs ","repo ")):
         tools = ("git", "git-upload-pack", "basename", "sed", "uname", "tr", "cat", "grep", "mkdir", "pwd",
                  "sort", "cut", "head", "rm", "wc", "dirname", "expr", "touch", "printf", "test")
         links = {f"bin/{name}": shutil.which(name) for name in tools}

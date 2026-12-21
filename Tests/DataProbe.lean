@@ -2,6 +2,7 @@ import Tests.AllowScripts
 import Tests.Qr
 import Tests.AuditReport
 import Tests.Signatures
+import Tests.PackageUrl
 import Tests.RegistrySignature
 import Tests.Advisory
 import Vnpm.Registry.TokenCreate
@@ -249,6 +250,7 @@ def main (args : List String) : IO Unit := do
     | ["cidr"] => pure fun s => Lean.toJson (Vnpm.Cidr.parse s)
     | ["auditReport"] => pure Tests.AuditReport.probe
     | ["signatures"] => pure Tests.Signatures.probe
+    | ["packageUrl"] => pure Tests.PackageUrl.probe
     | ["advisory"] => pure Tests.Advisory.probe
     | ["qr"] => pure Tests.Qr.probe
     | ["tokenIds"] => pure fun s => Id.run do

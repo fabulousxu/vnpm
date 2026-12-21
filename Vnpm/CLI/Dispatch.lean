@@ -43,6 +43,7 @@ import Vnpm.Commands.Config
 import Vnpm.CLI.Command
 import Vnpm.CLI.Usage
 import Vnpm.CLI.Suggest
+import Vnpm.Commands.PackageUrl
 import Vnpm.Runtime.Manifest
 import Vnpm.Runtime.Docs
 import Vnpm.Runtime.Completion
@@ -107,6 +108,9 @@ private def runCommand (loaded : Loaded) (doc : CommandDoc) (args raw : List Str
   | "diff" => DiffCommand.run loaded doc args
   | "doctor" => DoctorCommand.run loaded args
   | "sbom" => SbomCommand.run loaded doc
+  | "bugs" => PackageUrlCommand.run loaded .bugs args
+  | "docs" => PackageUrlCommand.run loaded .docs args
+  | "repo" => PackageUrlCommand.run loaded .repo args
   | "fund" => Fund.run loaded args
   | "ls" | "ll" => ListCommand.run loaded doc args
   | "pkg" => Pkg.run loaded doc args

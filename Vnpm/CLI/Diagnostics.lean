@@ -125,7 +125,7 @@ def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layer
   for src in [Source.global, .user, .project, .env] do
     let (layer, lines) := Validation.clean ctx src (cfg.atSource src)
     messages := messages ++ String.join (lines.map (configWarning cfg))
-    cfg := cfg.set src layer
+    cfg := cfg.set src (Validation.commandLayer layer)
     if src != .env && (Auth.scope? (cfg.string "registry")).isNone then
       return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
   return (messages, .ok cfg)
