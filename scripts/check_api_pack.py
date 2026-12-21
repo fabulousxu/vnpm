@@ -51,3 +51,13 @@ def check_pack_pick(npm):
 def check_pack_claims(npm):
     private_api_check(npm, "pack-claims", "claims.jsonl",
                       {"direct": 353, "failed": 102, "verified": 251, "alternatives": 24, "protection": 57})
+
+
+def check_pack_metadata(npm):
+    private_api_check(npm, "pack-metadata", "metadata.jsonl",
+                      {"direct": 425, "failed": 5, "contrasts": 15, "protection": 29})
+
+
+def check_api_pack_registry(npm):
+    private_api_check(npm, "pack-registry", "registry.jsonl",
+                      {"direct": 396, "failed": 78, "writes": 100, "cross": 8, "contrasts": 7, "protection": 4})

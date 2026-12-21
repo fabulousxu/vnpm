@@ -521,6 +521,29 @@ def claims : IO Unit := do
   unless (← request "pack.merge" (args .null "notSRI" false)) == .null do
     throw (IO.userError "invented integrity field")
 
+def registryPack : IO Unit := do
+  let url := "https://registry.test/r/archive"
+  let dist := Json.obj [("tarball",.str url)]
+  let pkg := Json.obj [("name",.str "p"),("version",.str "1.0.0"),("dist",dist),
+    ("_resolved",.str "file:/unsafe"),("dependencies",.obj [("x",.str "*")]),
+    ("optionalDependencies",.obj [("x",.str "^1")]),("funding",.str "https://example.test/")]
+  let args := fun name value (keys : List String) => Json.arr [.str name,.str "^1",.null,value,.arr (keys.map Json.str)]
+  let found := ["1.0.0"]
+  let .arr [.str origin,.arr ops] ← request "pack.registry" (args "p" pkg found) |
+    throw (IO.userError "registry package")
+  unless origin == url && ops.contains (.arr [.str "drop",.str "dependencies",.str "x"]) &&
+      ops.contains (.arr [.str "erase",.str "dependencies"]) &&
+      ops.contains (.arr [.str "set",.str "_resolved",.str url]) do
+    throw (IO.userError "registry changes")
+  for payload in [args "p" pkg [],args "x" pkg found,args "p" (pkg.set "_id" (.str "q@1.0.0")) found,
+      args "p" pkg (found ++ ["1.2.0"])] do
+    let .error e ← Runtime.Api.dispatch "pack.registry" payload | throw (IO.userError "metadata conflict")
+    unless e.code == "EMANIFESTMISMATCH" do throw (IO.userError "manifest mismatch code")
+  for value in [Json.null,.obj [],.obj [("tarball",.str "/archive")],
+      .obj [("tarball",.str "file:/unsafe")],.obj [("tarball",.str "https://u:p@registry.test/r")]] do
+    let .error _ ← Runtime.Api.dispatch "pack.registry" (args "p" (pkg.set "dist" value) found) |
+      throw (IO.userError "invalid dist field")
+
 def run : IO Unit := do
   values
   graphs
@@ -545,5 +568,6 @@ def run : IO Unit := do
   packument
   packPick
   claims
+  registryPack
 
 end Tests.Api

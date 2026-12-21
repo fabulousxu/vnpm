@@ -6,6 +6,7 @@ const { call, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
 const source = require('./pack-source.cjs')
 const store = require('./pack-store.cjs')
+const { seal } = require('./pack-claims.cjs')
 const { steps } = require('./pack-directory.cjs')
 
 const cacheDir = opts => opts.cache ? resolve(opts.cache) : resolve(homedir(), '.npm/_cacache')
@@ -77,7 +78,9 @@ const finish = async (entry, opts, info, obtain) => {
   const payload = await obtain(next, { ...opts, integrity: info.claim })
   // The first copy may have no public integrity field. Use a local
   // measurement to bind it to the second copy without changing the API.
-  const { body, metadata } = await send('pack.release', info.pin, payload)
+  const { body, metadata } = entry.registry
+    ? await seal(info.input, payload)
+    : await send('pack.release', info.pin, payload)
   const { integrity, resolved, from } = payload
   const data = Object.assign(body, { integrity, resolved, from })
   for (const event of late) {

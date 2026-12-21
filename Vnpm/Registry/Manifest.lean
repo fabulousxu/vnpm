@@ -18,14 +18,19 @@ def integrity (dist : Json) : Option String := do
   guard (!raw.isEmpty)
   return "sha1-" ++ Binary.base64 (← Binary.unhex raw)
 
-def enrich (target : Spec.Request) (doc picked : Json) : Json := Id.run do
+def describe (target : Spec.Request) (times picked : Json) : Json := Id.run do
   let mut m := Normalize.common picked true
-  let time := (doc.get "time").get (m.text "version")
+  let time := times.get (m.text "version")
   if Update.truthy time then m := m.set "_time" time
   let dist := m.get "dist"
   if !Update.truthy dist then return m
   m := m.assign "_resolved" (dist.get? "tarball")
   m := m.set "_from" (.str (target.name.getD "undefined" ++ "@" ++ target.rawSpec))
+  return m
+
+def enrich (target : Spec.Request) (doc picked : Json) : Json := Id.run do
+  let mut m := describe target (doc.get "time") picked
+  let dist := m.get "dist"
   if let some sri := integrity dist then
     m := m.set "_integrity" (.str sri)
     for key in ["signatures", "attestations"] do
