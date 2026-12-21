@@ -302,3 +302,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 一次 HTTP 库相关改动的全量回归在 `scripts/check_arborist_repair_errors.py` 第 183 项失败。模拟 `audit --fix --max-sockets=1 --force --dangerously-allow-all-scripts --loglevel=info --install-strategy=linked --foreground-scripts` 的受控根 dependencies 钩子退出 7。两端都按第二次审计 POST、归档 GET 的顺序发出请求，但原版在 GET 后才打印 POST 响应。退出码、脚本、快照、HTTP 和其余行相同。
 - 同一输入重跑 1,024 次有 7 次倒序，仅设置单个 libuv 工作线程则有 9 次。两端的归档响应各加 25 ms 模拟传输延迟，1,024 次逐行比较均通过。给 24 个 linked 且为 info 级别的脚本失败案例使用这个服务时序，原有 224 项的全部比较与 27 项保护断言不变。
 - 另外保留 24 项无延迟实测，逐一核对错误栈、退出码、stdout、文件、完整请求序列和 POST 内容。stderr 记录整段原文并逐行核对两种到达顺序，只能是两条相邻的最终响应日志。两个套件独立计数，任意一项失败都会中止差分。
+
+### 搜索库返回的数组
+
+- 首次检查误把 4 条结果视为只有 4 个可枚举键。固定版本的 Minipass.collect 还在数组上建立自有属性 `dataLength`，对象模式下值为 0。现在同时断言数组长度为 4，按顺序有索引 0 到 3 和 `dataLength` 五个键，并检查数值、可配置和可写标志。所有公共库对照也增加数组长度比较。回跑 557 组解析、660 组搜索、319 组组织团队与 820 组权限对照及各自保护用例通过。

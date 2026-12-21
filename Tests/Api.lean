@@ -177,6 +177,22 @@ def access : IO Unit := do
     let .error e ← Runtime.Api.dispatch "access.plan" arg | throw (IO.userError "invalid permission")
     unless e.code == code do throw (IO.userError "unexpected access error")
 
+def search : IO Unit := do
+  let ask := fun keys sort => request "search.plan" (.arr [.arr keys,.str sort,.bool true])
+  let quality ← ask [.str "quality",.str "limit"] "quality"
+  let manual ← ask [.str "quality",.str "limit"] "custom"
+  let weighted := (quality.get "query").items
+  let options := (manual.get "query").items
+  unless quality.text "reply" == "detailed" && quality.text "path" == "/-/v1/search" &&
+      weighted.length == 6 && weighted[1]? == some (.arr [.str "size",.arr [.str "option",.str "limit"]]) &&
+      weighted[3]? == some (.arr [.str "quality",.arr [.str "literal",.num 1]]) &&
+      options[3]? == some (.arr [.str "quality",.arr [.str "option",.str "quality"]]) &&
+      options[4]? == some (.arr [.str "popularity",.arr [.str "literal",.num ⟨98,2⟩]]) do
+    throw (IO.userError "search filter slots")
+  for data in [Json.null,.arr [.arr [.num 3],.str "",.bool true],.arr [.arr [],.str "q",.null]] do
+    let .error err ← Runtime.Api.dispatch "search.plan" data | throw (IO.userError "invalid search plan")
+    unless err.code == "EAPIPROTOCOL" do throw (IO.userError "unexpected search error")
+
 def run : IO Unit := do
   values
   graphs
@@ -186,5 +202,6 @@ def run : IO Unit := do
   http
   streams
   access
+  search
 
 end Tests.Api

@@ -29,6 +29,8 @@ t.test('runtime checks and malformed slots', async t => {
   const fields = [['a', ['literal', 1]], ['b', ['argument', 1]], ['c', ['option', 'x']], ['d', ['missing']]]
   const built = applyRequest({ ...plan, body: fields }, [{ x: 'foo' }, 'bar'])
   t.same(built.options.body, { a: 1, b: 'bar', c: 'foo', d: undefined })
+  const search = applyRequest({ ...plan, query: fields }, [{ x: 2 }, 'q'])
+  t.same(search.options.query, { a: 1, b: 'q', c: 2, d: undefined })
   const read = { options: 0, body: [], method: null, query: null, scope: null, spec: null, reply: 'json' }
   t.same(applyRequest(read, [{}]).options, {})
   t.throws(() => applyRequest({ ...plan, body: [['key', ['bad']]] }, [{}]), /Invalid request slot/)

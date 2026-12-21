@@ -87,3 +87,7 @@ def check_api_stream(npm, env):
     if report != {"tested": 557, "bulk": 16384, "protection": 1}:
         raise AssertionError(report)
     print(f"JS registry stream: {report}.")
+
+
+def check_api_search(npm):
+    private_api_check(npm, "search-live", "search.jsonl", {"direct": 660, "protection": 16})

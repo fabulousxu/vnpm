@@ -17,7 +17,7 @@ from upstream import full_reference, workspace_test
 
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
-REGISTRY = (*MEMBERSHIP, "libnpmaccess")
+REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch")
 SUITES = {name: {"test/index.js": "../lib/index.js"} for name in ("libnpmfund", *REGISTRY)}
 
 

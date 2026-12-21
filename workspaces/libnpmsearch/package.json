@@ -1,0 +1,7 @@
+{
+  "name": "libnpmsearch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmsearch",
+  "main": "lib/index.js"
+}

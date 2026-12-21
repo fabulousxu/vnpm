@@ -12,15 +12,20 @@ open Config Package.Update
 
 def terms (args : List String) : List String := (args.map String.toLower).filter (!·.isEmpty)
 
+/-- CLI form fields and library query slots share the score policy.
+    An explicit sort mode overrides all three caller-provided weights. -/
+def scoring {α : Type} (sort : String) (number : Decimal → α)
+    (custom : String → Decimal → α) : List (String × α) :=
+  let (q,p,m) := match sort with
+    | "quality" => (number 1,number 0,number 0)
+    | "popularity" => (number 0,number 1,number 0)
+    | "maintenance" => (number 0,number 0,number 1)
+    | "optimal" => (number ⟨65,2⟩, number ⟨98,2⟩, number ⟨5,1⟩)
+    | _ => (custom "quality" ⟨65,2⟩, custom "popularity" ⟨98,2⟩, custom "maintenance" ⟨5,1⟩)
+  [("quality",q),("popularity",p),("maintenance",m)]
+
 def weights (fields : List (String × String)) : List (String × String) :=
-  let (q, p, m) := match Form.get fields "sortBy" "" with
-    | "quality" => ("1", "0", "0")
-    | "popularity" => ("0", "1", "0")
-    | "maintenance" => ("0", "0", "1")
-    | "optimal" => ("0.65", "0.98", "0.5")
-    | _ => (Form.get fields "quality" "0.65", Form.get fields "popularity" "0.98",
-        Form.get fields "maintenance" "0.5")
-  [("quality", q), ("popularity", p), ("maintenance", m)]
+  scoring (Form.get fields "sortBy" "") Decimal.render fun name d => Form.get fields name d.render
 
 def endpoint (cfg : Layers) (args : List String) : String :=
   let options := Form.parse (cfg.string "searchopts")

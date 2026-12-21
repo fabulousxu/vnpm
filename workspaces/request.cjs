@@ -11,6 +11,7 @@ const applyRequest = (plan, args) => {
       default: throw new Error('Invalid request slot')
     }
   }
+  const fields = list => Object.fromEntries(list.map(([key, slot]) => [key, value(slot)]))
   const options = { ...opts }
   if (plan.method !== null) {
     options.method = plan.method
@@ -19,10 +20,10 @@ const applyRequest = (plan, args) => {
     options.scope = plan.scope
   }
   if (plan.query !== null) {
-    options.query = plan.query
+    options.query = Array.isArray(plan.query) ? fields(plan.query) : plan.query
   }
   if (plan.body.length) {
-    options.body = Object.fromEntries(plan.body.map(([key, slot]) => [key, value(slot)]))
+    options.body = fields(plan.body)
   }
   if (plan.reply === 'ignore') {
     options.ignoreBody = true

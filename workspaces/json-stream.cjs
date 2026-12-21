@@ -71,7 +71,15 @@ class JSONStream extends Minipass {
       }
       if (action !== 'flush') {
         if (value != null) {
-          const result = this.#project(action, value, parser.key)
+          let result
+          try {
+            result = this.#project(action, value, parser.key)
+          } catch (error) {
+            // Never let malformed package metadata or a throwing mapper
+            // escape the response callback as an uncaught exception.
+            this.emit('error', error)
+            return
+          }
           if (result != null) {
             super.write(result)
           }

@@ -27,7 +27,11 @@ const shape = value => {
     const desc = Object.getOwnPropertyDescriptor(value, k)
     return [k, desc.configurable, desc.writable, shape(value[k])]
   })
-  return [proto === null ? null : proto.constructor.name, fields]
+  const description = [proto === null ? null : proto.constructor.name, fields]
+  if (Array.isArray(value)) {
+    description.push(value.length)
+  }
+  return description
 }
 
 const exportsOf = lib => {

@@ -61,3 +61,11 @@ t.test('a data handler may finish the containing array', async t => {
   parser.end()
   t.same(seen, ['last'])
 })
+
+t.test('errors during mapping are delivered to the caller', async t => {
+  const failure = new Error('mapper refused item')
+  const parser = new JSONStream('items', () => { throw failure })
+  const data = parser.collect()
+  parser.end('[123]')
+  await t.rejects(data, failure)
+})
