@@ -444,6 +444,33 @@ def packReceipt : IO Unit := do
     unless e.code == code && (Wire.outgoing 256 (.error e)).body.isEmpty do
       throw (IO.userError "rejected receipt leaked data")
 
+def packument : IO Unit := do
+  let base := "https://registry.example/path///"
+  let sites := Json.obj [("@s:registry",.str base)]
+  let input := Json.obj [("registry",.str "https://unused.test"),("registries",sites),
+    ("method",.str "POST"),("path",.str "file:./payload"),("offline",.bool true)]
+  let args := fun name version hints before full signing =>
+    Json.arr [.str name,.str version,hints,.bool before,.bool full,.bool signing]
+  let url := "https://registry.example/path/@s%2fname"
+  for before in [true,false] do
+    for full in [true,false] do
+      for signing in [true,false] do
+        let doc ← request "pack.document" (args "@s/name" "^1" input before full signing)
+        let key := (if before || full then "full:" else "corgi:") ++ url
+        let result := doc.get "plan"
+        let compact := !(before || full || signing)
+        let accept := (doc.get "headers").text "accept"
+        unless result.text "url" == url && doc.text "key" == key && doc.text "spec" == "@s/name@^1" &&
+            result.text "method" == "GET" && result.get "permit" == .bool false &&
+            ((doc.get "fallback" != .null) == compact) &&
+            accept == (if compact then Registry.Metadata.installDoc else "application/json") do
+          throw (IO.userError "metadata format or destination")
+  for (name,spec) in [("","*"), ("bad/name","*"), ("a","file:path"), ("p","npm:q"),
+      ("../a","*"), ("a","latest\x00")] do
+    let .error _ ← Runtime.Api.dispatch "pack.document" (args name spec input false false false) |
+      throw (IO.userError "invalid name or source")
+  let .error _ ← Runtime.Api.dispatch "pack.document" .null | throw (IO.userError "metadata envelope")
+
 def run : IO Unit := do
   values
   graphs
@@ -465,5 +492,6 @@ def run : IO Unit := do
   packFetch
   packRemote
   packReceipt
+  packument
 
 end Tests.Api

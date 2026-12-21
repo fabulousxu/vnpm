@@ -1,6 +1,7 @@
 import Vnpm.Runtime.ApiWire
 import Vnpm.Api.PackSteps
 import Vnpm.Api.PackRemote
+import Vnpm.Api.Packument
 import Vnpm.Api.FundingTree
 import Vnpm.Runtime.ApiFunding
 import Vnpm.Api.TreeOptions
@@ -30,6 +31,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "pack.document" => pure (Packument.plan data)
   | "pack.remote" => pure (PackRemote.plan data)
   | "pack.route" => pure (PackRemote.route data)
   | "pack.follow" => pure (PackFetch.resolved data)

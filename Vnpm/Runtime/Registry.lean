@@ -1,4 +1,5 @@
 import Vnpm.Registry.ReleasePolicy
+import Vnpm.Registry.Metadata
 import Vnpm.Runtime.Fetch
 import Vnpm.CLI.RegistryError
 import Vnpm.Registry.SourcePolicy
@@ -8,16 +9,8 @@ namespace Vnpm.Runtime.HttpClient
 
 open Config CLI Registry.Http
 
-def fullDoc := "application/json"
-def installDoc := "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"
-
 def packumentRequest (cfg : Layers) (target : Package.Spec.Request) (full : Bool) : Request :=
-  let base := ((registry cfg target.scope?).dropEndWhile (· == '/')).toString
-  let name := target.name.getD "undefined"
-  let url := base ++ "/" ++ target.escapedName?.getD "undefined"
-  let headers := [("pacote-version", "22.0.1"), ("pacote-req-type", "packument"),
-    ("pacote-pkg-id", "registry:" ++ name), ("accept", if full then fullDoc else installDoc)]
-  {url, headers, packageId := target.asString none none}
+  Registry.Metadata.request (registry cfg target.scope?) target full
 
 def invalidJson (res : Response) : String :=
   "invalid json response body at " ++ redact res.url ++ " reason: " ++ JsonError.describe res.text false

@@ -36,3 +36,8 @@ def check_pack_remote(npm):
 def check_pack_download(npm):
     private_api_check(npm, "pack-download", "download.jsonl",
                       {"direct": 234, "failed": 48, "writes": 57, "cross": 12, "contrasts": 8, "protection": 2})
+
+
+def check_packument(npm):
+    private_api_check(npm, "packument", "packument.jsonl",
+                      {"direct": 347, "failed": 90, "cross": 16, "contrasts": 2, "protection": 10})

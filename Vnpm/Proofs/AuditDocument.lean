@@ -45,6 +45,6 @@ theorem cache_formats_distinct (cfg : Layers) (r s : Package.Spec.Request) :
     documentKey cfg r true ≠ documentKey cfg s false := by
   intro h
   have head := congrArg (fun k : String => k.toList.head?) h
-  simp [documentKey, String.toList_append] at head
+  simp [documentKey, Metadata.key, String.toList_append] at head
 
 end Vnpm.Runtime.AuditGraph

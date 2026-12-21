@@ -35,7 +35,7 @@ inductive Document where
   | lookup (req : Package.Spec.Request) (full : Bool) (key : String) (hit : Option Json)
 
 def documentKey (cfg : Layers) (req : Package.Spec.Request) (full : Bool) :=
-  (if full then "full:" else "corgi:") ++ (HttpClient.packumentRequest cfg req full).url
+  Registry.Metadata.key (HttpClient.packumentRequest cfg req full).url full
 
 def select (cfg : Layers) (groups : Bulk.Groups) (c : Cache) (name : String) : Option Document := do
   if let some pack := c.docs[name]? then return .memo pack
