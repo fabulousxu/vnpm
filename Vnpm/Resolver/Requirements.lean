@@ -20,6 +20,9 @@ structure Settings where
   replacements : List Replacement := []
   save : Bool := true
   requested : Bool := false
+  /-- All nodes selected for applying requests enter the initial queue,
+      even when an operation only removes edges or changes nothing. -/
+  targets : List String := []
   follow : Bool := false
   prune : Bool := true
   loaded : Bool := false

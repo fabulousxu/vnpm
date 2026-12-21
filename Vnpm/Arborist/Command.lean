@@ -1,4 +1,5 @@
 import Vnpm.Arborist.Options
+import Vnpm.Package.Dependencies
 import Vnpm.Graph.Tree
 import Vnpm.Data.Inspect
 
@@ -45,6 +46,8 @@ def Options.check (o : Options) : Except String Lockfile.Options := do
     throw "TypeError: registry.replace is not a function"
   if o.flag "global" && !(o.arb.get "workspaces").items.isEmpty then
     throw "Error: Cannot operate on workspaces in global mode"
+  if o.flag "saveType" && (Package.Dependencies.SaveType.parse? (o.arb.text "saveType")).isNone then
+    throw ("Error: Invalid saveType " ++ Inspect.asString (o.arb.get "saveType"))
   let v := o.arb.get "lockfileVersion"
   match v with
   | .null => return {}

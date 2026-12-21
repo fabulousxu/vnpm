@@ -1,3 +1,4 @@
+import Vnpm.Resolver.Progress
 import Vnpm.Resolver.Verify
 import Vnpm.Resolver.Peers
 
@@ -71,10 +72,12 @@ def Work.next? (w : Work) (follow : Bool) : Option (Node × Work) := do
   let n :: rest := nodes.mergeSort (before w.tree) | none
   return (n, {w with pending := rest.map (·.location), seen := w.seen.insert n.location})
 
+def seeds (targets : List String) := ("" :: targets).eraseDups
+
 def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
   let reached ← Walk.reachable t [""]
   let mut work : Work := {
-    tree := t, pending := [""], conflicts := settings.placement.conflicts, changed := settings.requested }
+    tree := t, pending := seeds settings.targets, conflicts := settings.placement.conflicts, changed := settings.requested }
   for n in t.all do
     if !reached.contains n.location then continue
     let retry := (t.edgesOut n.location).any fun e =>
@@ -162,17 +165,32 @@ structure Limits where
     lockfiles. Resource exhaustion is distinct from a peer conflict. -/
 def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Candidate.Fetch m)
     (limits : Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ())
-    (transform : ModuleRules.Callback m := ModuleRules.skip) :
+    (transform : ModuleRules.Callback m := ModuleRules.skip) (notify : Progress.Observer m := Progress.ignore) :
     ExceptT Rejection m Result := do
+  liftM (notify (.start .build))
   let reject := fun e => Rejection.mk (.graph e) []
   let t ← ExceptT.mk (pure ((Overrides.applyProject tree true).mapError reject))
   let env ← ExceptT.mk (pure ((Candidate.Environment.create t s).mapError reject))
   let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
+  liftM (notify (.detail "idealTree buildDeps"))
   for _ in [:limits.steps] do
     let some (n, w) := work.next? s.follow | break
+    liftM (notify (.start (.node n.location)))
     work ← step env ⟨fetch,transform⟩ w n limits.peerDepth prefetch
+    liftM (notify (.stop (.node n.location)))
   if (work.next? s.follow).isSome then
     throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))
-  ExceptT.mk (pure ((finish work s).mapError work.reject))
+  liftM (notify (.stop .build))
+  liftM (notify (.start .flags))
+  -- Includes final verification of the adjusted dependency flags and
+  -- optional removals, including failures returned by checkPackages.
+  let checked := (finish work s).mapError work.reject
+  match checked with
+  | .ok r =>
+    liftM (notify (.stop .flags))
+    return r
+  | .error e =>
+    liftM (notify (.stop .flags))
+    throw e
 
 end Vnpm.Resolver.Ideal

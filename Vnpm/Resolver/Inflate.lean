@@ -1,3 +1,4 @@
+import Vnpm.Resolver.Progress
 import Vnpm.Resolver.Candidate
 
 namespace Vnpm.Resolver.Inflate
@@ -28,14 +29,17 @@ structure Result where
   warnings : List (String × String) := []
 
 def run {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (t : Tree)
-    (state : Lockfile.State) : ExceptT Graph.Error m Result := do
+    (state : Lockfile.State) (notify : Progress.Observer m := Progress.ignore) : ExceptT Graph.Error m Result := do
   if !needed state then return {tree := t}
+  liftM (notify (.start .inflate))
   let mut messages := announcement state
+  for (label, text) in messages do liftM (notify (.warning label text))
   let mut records := #[]
   for n in t.all do
     if n.isRoot || !n.location.startsWith "node_modules" then
       records := records.push n
       continue
+    liftM (notify (.start (.metadata n.location)))
     let id := wanted n
     let ctx := ⟨Config.Path.parent n.path, t.opts.home⟩
     let spec ← ExceptT.mk (pure ((Package.Spec.resolve ctx n.name id).mapError fun e => ⟨e.code, e.message⟩))
@@ -46,10 +50,13 @@ def run {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (t : Tree)
       let pkg := pkg.set "_id" (.str (pkg.text "name" ++ "@" ++ pkg.text "version"))
       records := records.push {n with pkg}
     | .error e =>
-      messages := messages ++ [(heading state, "Could not fetch metadata for " ++ n.name ++ "@" ++ id ++
-        " " ++ e.message)]
+      let msg := "Could not fetch metadata for " ++ n.name ++ "@" ++ id ++ " " ++ e.message
+      messages := messages ++ [(heading state, msg)]
+      liftM (notify (.warning (heading state) msg))
       records := records.push n
+    liftM (notify (.stop (.metadata n.location)))
   let tree ← ExceptT.mk (pure (Tree.build t.opts records.toList (.obj t.lock.toList)))
+  liftM (notify (.stop .inflate))
   return ⟨tree, messages⟩
 
 end Vnpm.Resolver.Inflate

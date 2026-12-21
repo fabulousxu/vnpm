@@ -1,3 +1,4 @@
+import Vnpm.Resolver.Progress
 import Vnpm.Resolver.Requests
 import Vnpm.Runtime.Actual
 import Vnpm.Runtime.Digest
@@ -62,13 +63,16 @@ def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
 
 /-- buildIdealTree supplies an explicit root to both loaders. A root
     without package.json can still be used for explicit additions. -/
-def read (opts : Options) (change : Requests.Change) (audited : Option Tree := none) :
+def validate (opts : Options) (change : Requests.Change) : Except Graph.Error Unit := do
+  if opts.graph.global then Global.validate change
+  Requests.validate ⟨opts.graph.root, opts.graph.home⟩ change
+
+def read (opts : Options) (change : Requests.Change) (audited : Option Tree := none)
+    (notify : Progress.Observer IO := Progress.ignore) :
     IO (Except Graph.Error Seed) := do
   let graph := opts.graph
-  if graph.global then
-    if let .error e := Global.validate change then return .error e
-  let ctx : Package.Spec.Context := ⟨graph.root, graph.home⟩
-  if let .error e := Requests.validate ctx change then return .error e
+  if let .error e := validate opts change then return .error e
+  notify (.start .init)
   let .ok real ← (IO.FS.realPath graph.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{graph.root}'"⟩
   let graph := {graph with root := real.toString}
@@ -94,7 +98,8 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
         if t.opts.root == graph.root then pure (.ok t) else virtualFrom graph state
       else virtual graph pkg state
     | .actual => do
-      let actual ← if load then loadActual graph opts.lock else Actual.scanTree graph .null
+      notify (.start .actual)
+      let actual ← loadActual graph opts.lock (bare := !load) (ready := notify (.stop .actual))
       pure <| do
         let t ← actual
         let rows := t.all.map fun n =>
@@ -115,6 +120,7 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
   let raw := (tree.node? "").bind (·.pkg.get? "packageExtensions")
   let hash ← raw.mapM fun raw => do
     return (← measure .sha512 (Package.Extensions.canonical raw).toUTF8).render
+  notify (.stop .init)
   return .ok ⟨tree, state, origin, loaded, load, hash⟩
 
 end Vnpm.Runtime.IdealInput

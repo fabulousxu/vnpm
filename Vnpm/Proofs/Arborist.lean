@@ -28,6 +28,8 @@ theorem Options.checked_lock {o : Options} {lock : Lockfile.Options} (ok : o.che
   split at ok
   · contradiction
   split at ok
+  · contradiction
+  split at ok
   · cases ok; exact ⟨rfl, .inl ⟨by assumption, rfl⟩⟩
   · rename_i n eq
     split at ok

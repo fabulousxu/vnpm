@@ -74,16 +74,25 @@ def ideal (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options
     | .ok job => pure job
   let prior ← snapshot l.opts job.config.graph.root
   let session := job.session
-  let beginResolve ← IO.monoNanosNow
+  let m ← TreeLog.monitor l
+  m.start "idealTree"
+  if let .error e := IdealInput.validate job.config job.change then
+    let status ← l.fail start e
+    m.report
+    return status
   let solved ← Resolve.run job.config job.settings session.fetch ⟨ctx.cwd,ctx.home⟩ job.change {}
-    session.prefetch (l.opts.flag "allowUnusedPatches")
-  let _ ← l.timer "idealTree" beginResolve
+    session.prefetch (l.opts.flag "allowUnusedPatches") (notify := m.observe)
+  m.stop "idealTree"
   match solved with
   | .error failure =>
-    notes l failure.notes
-    l.fail start failure.rejection.error.reason
+    let status ← l.fail start failure.rejection.error.reason
+    m.report
+    return status
   | .ok sol =>
-    notes l (sol.notes ++ sol.after)
+    unless (← m.active.get).isEmpty do
+      m.report
+      throw (IO.userError "Unfinished ideal tree operation")
+    notes l sol.after
     let tree := sol.result.tree
     let elapsed ← l.timer (l.opts.timer "script") script
     try

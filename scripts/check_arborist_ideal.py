@@ -158,7 +158,7 @@ def global_failure(npm, case, js, lean):
         raise AssertionError((js[2], lean[2]))
 
 
-def workspace(npm, case, dest):
+def workspace(npm, case, dest, measured=Measured):
     """Run the unmodified command, then reconstruct both trees using explicit manifests."""
     js = ["node", "--no-global-search-paths", npm / "workspaces/arborist/bin/index.js"]
     dest.mkdir()
@@ -170,7 +170,7 @@ def workspace(npm, case, dest):
                                                ("lean", [BIN / "vnpm-arborist"], "../p", 7)):
             result = run(case, root, command)
             result.archive(dest / label)
-            actual = Measured(result).normalize()
+            actual = measured(result).normalize()
             if actual[:2] != (0, f"resolved {count} deps in <time>s\n".encode()):
                 raise AssertionError((case, label, actual))
             # Allow no differences in the graph or lock bytes from the same
@@ -182,7 +182,7 @@ def workspace(npm, case, dest):
             control = replace(case, args=case.args.replace("--add=../p", ""), files=case.files | docs)
             explicit = run(control, root, js)
             explicit.archive(dest / (label + "-explicit"))
-            status, out, err, files = Measured(explicit).normalize()
+            status, out, err, files = measured(explicit).normalize()
             if "--loglevel=info" in case.args:
                 line = b"<pid> info   includeWorkspaceRoot: true,\n"
                 if err.count(line) != 1:

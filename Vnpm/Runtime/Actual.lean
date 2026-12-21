@@ -138,7 +138,8 @@ def inventoryOrder (tree : Tree) : Tree :=
 end Actual
 
 def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false)
-    (forDiff := false) (inventory := false) :
+    (forDiff := false) (inventory := false) (bare := false)
+    (ready : IO Unit := pure ()) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
@@ -147,7 +148,8 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
     let tree ← Actual.scanTree opts data
     return if inventory then tree.map Actual.inventoryOrder
       else if forDiff then tree.map Actual.forDiff else tree
-  if opts.global then return ← scan .null
+  ready
+  if bare || opts.global then return ← scan .null
   if Cached.allowed opts force then
     match ← loadLock opts.root opts.home {hidden := true} with
     | .error e => return .error e

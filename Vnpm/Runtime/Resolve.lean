@@ -34,19 +34,23 @@ structure Solution where
 def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     (fetch : Candidate.Fetch m) (ctx : Package.Spec.Context) (change : Requests.Change)
     (limits : Ideal.Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ())
-    (transform : ModuleRules.Callback m := ModuleRules.skip) :
+    (transform : ModuleRules.Callback m := ModuleRules.skip) (notify : Progress.Observer m := Progress.ignore) :
     ExceptT Failure m Solution := do
   let table ← ExceptT.mk (pure ((ExtensionRules.rules seed.tree).mapError (fun e => failure e)))
   let tree ← ExceptT.mk (pure ((ExtensionRules.refresh seed.tree table seed.state seed.extensionHash).mapError
     (fun e => failure e)))
-  let inflated ← (Inflate.run fetch tree seed.state).run
+  let inflated ← (Inflate.run fetch tree seed.state notify).run
   let i ← ExceptT.mk (pure (inflated.mapError (fun e => failure e)))
+  liftM (notify (.start .requests))
   let (change, selectNotes) := change.select i.tree
   let notes := i.warnings ++ selectNotes
+  for (k,v) in selectNotes do liftM (notify (.warning k v))
   let pending ← (Requests.prepare fetch i.tree (seed.configure s) ctx change).run
   let p ← ExceptT.mk (pure (pending.mapError (fun e => failure e notes)))
   let p := {p with settings.explicit := p.settings.explicit ++ Global.explicit p.tree change}
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))
+  for msg in p.warnings do liftM (notify (.warning "idealTree" msg))
+  liftM (notify (.stop .requests))
   let yarn := Lockfile.Yarn.parse seed.state.yarnRaw
   let pin : Candidate.Request → Except Graph.Error Candidate.Request := fun q => do
     if q.link || !q.full then return q
@@ -57,7 +61,7 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     | .ok request => fetch request
     | .error e => pure (.error e)
   let batch := fun requests => prefetch (List.filterMap (fun q => (pin q).toOption) requests)
-  let proposed ← (Ideal.run p.tree p.settings provider limits batch transform).run
+  let proposed ← (Ideal.run p.tree p.settings provider limits batch transform notify).run
   let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes []))
   return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
     ExtensionRules.notes table result.tree, {}, none⟩
@@ -76,7 +80,8 @@ private def warnings (tree : Tree) : IO Notes := do
     preventing a probe from seeding the shared manifest cache. -/
 def withModule (seed : IdealInput.Seed) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits)
-    (prefetch : List Candidate.Request → IO Unit) : IO (Except Failure Solution) := do
+    (prefetch : List Candidate.Request → IO Unit)
+    (notify : Progress.Observer IO := Progress.ignore) : IO (Except Failure Solution) := do
   let opts := seed.tree.opts
   let answer : Except Graph.Error (Except Failure Solution) ← ExtensionModule.withSession opts.root opts.extension opts.extensionHost fun session => do
     let callback : Bool → ModuleRules.Callback IO := fun memoize pkg =>
@@ -87,7 +92,7 @@ def withModule (seed : IdealInput.Seed) (s : Settings) (fetch : Candidate.Fetch 
     let tree ← match ← (ModuleRules.refresh seed.tree plan (callback false)).run with
       | .error e => return .error e
       | .ok tree => pure tree
-    let result ← (solve {seed with tree} s fetch ctx change limits prefetch (callback true)).run
+    let result ← (solve {seed with tree} s fetch ctx change limits prefetch (callback true) notify).run
     let .ok sol := result | return .ok result
     let after := sol.after ++ (← warnings sol.result.tree)
     return .ok (.ok {sol with initial := seed.tree, moduleHash := plan.hash, after})
@@ -98,12 +103,13 @@ def withModule (seed : IdealInput.Seed) (s : Settings) (fetch : Candidate.Fetch 
 def run (opts : IdealInput.Options) (s : Settings) (fetch : Candidate.Fetch IO)
     (ctx : Package.Spec.Context) (change : Requests.Change) (limits : Ideal.Limits := {})
     (prefetch : List Candidate.Request → IO Unit := fun _ => pure ())
-    (allowUnusedPatches := false) (audited : Option Tree := none) :
+    (allowUnusedPatches := false) (audited : Option Tree := none)
+    (notify : Progress.Observer IO := Progress.ignore) :
     IO (Except Failure Solution) := do
-  match ← IdealInput.read opts change audited with
+  match ← IdealInput.read opts change audited notify with
   | .error e => return .error (failure e)
   | .ok seed =>
-    let proposed ← withModule seed s fetch ctx change limits prefetch
+    let proposed ← withModule seed s fetch ctx change limits prefetch notify
     let .ok solution := proposed | return proposed
     let t := solution.result.tree
     let read := Runtime.Patches.reader t.opts.root

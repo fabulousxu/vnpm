@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Vnpm.Arborist.Timers
 import Vnpm.Arborist.Plan
 import Vnpm.Arborist.Printable
 import Vnpm.Arborist.Save
@@ -90,7 +91,29 @@ def plan : IO Unit := do
   let .error e := Plan.change o | throw (IO.userError "accepted invalid saveType")
   unless e.message == "Invalid saveType bad" do throw (IO.userError e.message)
 
+def timers : IO Unit := do
+  let .ok phases := Timers.start [] "idealTree" 7 | throw (IO.userError "start")
+  let .ok openTimers := Timers.start phases "idealTree:#root" 8 |
+    throw (IO.userError "nested start")
+  let .error _ := Timers.start openTimers "idealTree" 9 |
+    throw (IO.userError "concurrent start of the same timer")
+  let .error _ := Timers.stop openTimers "idealTree:#root" 6 |
+    throw (IO.userError "nonmonotone duration")
+  let .ok (elapsed, rest) := Timers.stop openTimers "idealTree:#root" 16 |
+    throw (IO.userError "nested stop")
+  unless elapsed == 8 && rest == phases do throw (IO.userError "wrong elapsed time")
+  let .error _ := Timers.stop rest "idealTree:#root" 17 |
+    throw (IO.userError "stopped a closed timer twice")
+  let .ok (elapsed, rest) := Timers.stop rest "idealTree" 17 |
+    throw (IO.userError "outer stop")
+  unless elapsed == 10 && rest.isEmpty do throw (IO.userError "pending timers")
+  let .ok o := Options.parse config ["ideal","--global","--save-type=unsupported"] |
+    throw (IO.userError "parse")
+  let .error msg := o.check | throw (IO.userError "did not reject invalid constructor argument")
+  unless msg == "Error: Invalid saveType unsupported" do throw (IO.userError msg)
+
 def run : IO Unit := do
+  timers
   plan
   diagnostics
   queries

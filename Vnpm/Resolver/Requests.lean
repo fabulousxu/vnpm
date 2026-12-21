@@ -22,6 +22,9 @@ def Change.mutates (c : Change) :=
 
 def Change.select (c : Change) (tree : Tree) : Change × List (String × String) := Id.run do
   if c.workspaces.isEmpty then return (c, [])
+  if tree.opts.workspaces.isEmpty then
+    let targets := if c.includeRoot then [""] else []
+    return ({c with targets}, [("workspaces", "filter set, but no workspaces present")])
   let mut targets := []
   let mut notes := []
   for name in c.workspaces do
@@ -151,7 +154,8 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
     warnings := warnings ++ notes
     explicit := explicit ++ [(patch.location,patch.name)]
   let names := if change.updateAll then [] else change.update
-  let settings := {settings with requested := change.mutates, explicit, placement.updateNames := names}
+  let settings := {settings with
+    requested := change.mutates, targets := change.targets, explicit, placement.updateNames := names}
   return ⟨tree, settings, warnings, missingName⟩
 
 end Vnpm.Resolver.Requests

@@ -1,4 +1,5 @@
 import Vnpm.Arborist.Log
+import Vnpm.Arborist.Timers
 import Vnpm.Runtime.Transaction
 
 namespace Vnpm.Runtime.TreeLog
@@ -51,11 +52,43 @@ def init (opts : Options) : IO Listener := do
   l.message .silly ("logfile " ++ path)
   return {l with file := some (← openLog path)}
 
-def Listener.timer (l : Listener) (name : String) (start : Nat) : IO Nat := do
-  let ns := (← IO.monoNanosNow) - start
+def Listener.timing (l : Listener) (name : String) (ns : Nat) : IO Unit := do
   if Package.Update.truthy l.opts.timing then
     l.emit .info (Log.timing name ns) (l.opts.timing == .str "always")
+
+def Listener.timer (l : Listener) (name : String) (start : Nat) : IO Nat := do
+  let ns := (← IO.monoNanosNow) - start
+  l.timing name ns
   return ns
+
+structure Monitor where
+  listener : Listener
+  active : IO.Ref Timers.Active
+
+def monitor (listener : Listener) : IO Monitor := do
+  return {listener, active := ← IO.mkRef []}
+
+def Monitor.start (m : Monitor) (name : String) : IO Unit := do
+  match Timers.start (← m.active.get) name (← IO.monoNanosNow) with
+  | .error msg => throw (IO.userError msg)
+  | .ok active => m.active.set active
+
+def Monitor.stop (m : Monitor) (name : String) : IO Unit := do
+  match Timers.stop (← m.active.get) name (← IO.monoNanosNow) with
+  | .error msg => throw (IO.userError msg)
+  | .ok (elapsed, active) =>
+    m.active.set active
+    m.listener.timing name elapsed
+
+def Monitor.observe (m : Monitor) : Resolver.Progress.Observer IO
+  | .start span => m.start (Timers.label span)
+  | .stop span => m.stop (Timers.label span)
+  | .warning title text => m.listener.message .warn (title ++ " " ++ text)
+  | .detail text => m.listener.message .silly text
+
+def Monitor.report (m : Monitor) : IO Unit := do
+  for (name, _) in ← m.active.get do
+    m.listener.emit .error (Log.dangling name)
 
 def Listener.finish (l : Listener) (start : Nat) (s : String) : IO UInt32 := do
   l.message .info s
