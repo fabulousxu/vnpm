@@ -83,14 +83,14 @@ def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
        TreeResolve.notes m.listener sol.after
        if pruning then start m}
 
-def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false) : IO UInt32 := do
+def Trace.failed (t : Trace) (session : Manifests.Session) (init : Nat) (err : CLI.Result)
+    (signaled := false) : IO UInt32 := do
   let m := t.monitor
   let l := m.listener
   let status ← match ← t.resolved.get with
     | some (.error failure) =>
-      let reason := failure.rejection.error
-      l.fail init reason.reason true {
-        requiredBy := TreeResolve.requiredBy reason, invalid := ← m.invalid.get}
+      let (reason,extra) ← TreeResolve.failure m session failure.rejection.error
+      l.fail init reason true extra
     | _ =>
       if err.errorCode == Reify.stale.code then l.fail init Reify.stale
       else if err.errorCode == "EAUDITTYPE" then
@@ -123,7 +123,7 @@ def execute (t : Trace) (init : Nat) (job : Reify.Context)
       let pending ← match scripts.delayed with
         | some ref => ref.get
         | none => pure none
-      return .error (← t.failed init err pending.isSome)
+      return .error (← t.failed job.session init err pending.isSome)
 
 def materialize (t : Trace) (init : Nat) (job : Reify.Context)
     (prior : Option Reify.Snapshot := none) :
@@ -131,7 +131,7 @@ def materialize (t : Trace) (init : Nat) (job : Reify.Context)
   let done ← match ← execute t init job prior with
     | .error code => return .error code
     | .ok result => pure result
-  if let some e ← Reify.onChanges job done then return .error (← t.failed init e)
+  if let some e ← Reify.onChanges job done then return .error (← t.failed job.session init e)
   t.monitor.stop "reify"
   let some (.ok sol) ← t.resolved.get | throw (IO.userError "Missing solver result")
   return .ok (sol,done)

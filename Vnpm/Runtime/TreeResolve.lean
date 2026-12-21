@@ -1,6 +1,7 @@
 import Vnpm.Arborist.Plan
 import Vnpm.Registry.FetchLog
 import Vnpm.Arborist.Printable
+import Vnpm.Arborist.AuditError
 import Vnpm.Runtime.TreeSave
 import Vnpm.Runtime.Reify
 
@@ -86,6 +87,21 @@ def requiredBy : Resolver.Ideal.Error → Option String
   | .package f => f.node.bind (·.requiredBy)
   | _ => none
 
+def safeDetail (d : Registry.Pick.Detail) : Registry.Pick.Detail :=
+  {d with name := AuditError.literal d.name, wanted := Config.redact d.wanted
+          versions := d.versions.map Config.redact, tags := d.tags.map (AuditError.safeBody 16)
+          defaultTag := Config.redact d.defaultTag}
+
+def failure (m : TreeLog.Monitor) (session : Manifests.Session) (cause : Resolver.Ideal.Error) :
+    IO (Graph.Error × Log.Context) := do
+  let e := cause.reason
+  let diag ← session.diagnostic? e
+  let selection := (diag.bind (·.selection)).map safeDetail
+  let message := if selection.isSome then
+      String.intercalate "\n" ((e.message.splitOn "\n").map AuditError.literal)
+    else e.message
+  return (⟨e.code,message⟩, {requiredBy := requiredBy cause, invalid := ← m.invalid.get, selection})
+
 def ideal (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options)
     (start script : Nat) : IO UInt32 := do
   let job ← match ← prepare l ctx .ideal lock with
@@ -104,9 +120,8 @@ def ideal (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options
   m.stop "idealTree"
   match solved with
   | .error failure =>
-    let reason := failure.rejection.error
-    let status ← l.fail start reason.reason true
-      {requiredBy := requiredBy reason, invalid := ← m.invalid.get}
+    let (reason,extra) ← TreeResolve.failure m job.session failure.rejection.error
+    let status ← l.fail start reason true extra
     m.report
     return status
   | .ok sol =>

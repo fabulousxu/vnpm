@@ -78,14 +78,17 @@ private def group (rows : List Piece) (indent : Nat) (numeric : Bool) : List Str
     else line := line ++ ", " ++ (if numeric then "" else pad)
   return lines.reverse
 
-def collection (rows : List Piece) (level : Nat) (array numeric : Bool) (tag := "") : Piece :=
+def collection (rows : List Piece) (level : Nat) (array numeric : Bool) (tag := "")
+    (omitted : Nat := 0) : Piece :=
   let (left, right) := if array then ("[", "]") else (tag ++ "{", "}")
   let indent := level * 2
   let depth := rows.foldl (fun n p => max n (p.depth + 1)) 0
   let width := rows.foldl (fun n p => n + p.width + 2) (2 + Utf16.length tag)
   let lines := if array then group rows indent numeric else rows.map Piece.text
-  if rows.isEmpty then piece (left ++ right)
-  else if depth ≤ 3 && lines.length == rows.length && width + indent + 9 ≤ 80 &&
+  let lines := if omitted == 0 then lines else
+      lines ++ ["... " ++ toString omitted ++ (if omitted == 1 then " more item" else " more items")]
+  if lines.isEmpty then piece (left ++ right)
+  else if omitted == 0 && depth ≤ 3 && lines.length == rows.length && width + indent + 9 ≤ 80 &&
       !lines.any (·.contains '\n') then
     ⟨left ++ " " ++ String.intercalate ", " lines ++ " " ++ right, width, depth⟩
   else

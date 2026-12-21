@@ -24,6 +24,7 @@ structure Error where
   code : String
   message : String
   kind : Option String := none
+  wanted : Option String := none
   deriving Repr, BEq
 
 structure Catalog where
@@ -113,12 +114,12 @@ def Catalog.inRange (c : Catalog) (text kind : String) : Except Error (Option Js
   if let some chosen := c.preferred text r then return some chosen
   let entries := c.available
   if entries.isEmpty then
-    throw ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind⟩
+    throw ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind, some text⟩
   let winner := best (entries.filterMap (c.candidate r))
   return winner.map (fun picked => c.decorate picked.manifest)
 
 def Catalog.spec (c : Catalog) (wanted : String) : Except Error Spec.Result :=
-  (Spec.resolve ⟨"/", "/"⟩ c.name wanted).mapError (fun e => ⟨e.code, e.message, none⟩)
+  (Spec.resolve ⟨"/", "/"⟩ c.name wanted).mapError (fun e => ⟨e.code, e.message, none, none⟩)
 
 def Catalog.select (c : Catalog) (wanted : String) : Except Error (Option Json) := do
   let spec ← c.spec (if wanted.isEmpty then c.options.defaultTag else wanted)
@@ -134,7 +135,7 @@ def Catalog.select (c : Catalog) (wanted : String) : Except Error (Option Json) 
     if c.eligible v then return (c.exact v).map c.decorate
     return none
   | .registry (.range _) => c.inRange wanted "range"
-  | _ => throw ⟨"", "Only tag, version, and range are supported", none⟩
+  | _ => throw ⟨"", "Only tag, version, and range are supported", none, none⟩
 
 def marked (m : Option Json) := m.any (fun pkg => truthy (pkg.get "_shouldAvoid"))
 
@@ -148,7 +149,7 @@ def Catalog.choose (c : Catalog) (wanted : String) : Except Error (Option Json) 
   if !marked caret then return some (outside caret false)
   let any ← c.select "*"
   if !marked any then return some (outside any true)
-  throw ⟨"ETARGET", "No avoidable versions for " ++ c.name, none⟩
+  throw ⟨"ETARGET", "No avoidable versions for " ++ c.name, none, none⟩
 
 def Catalog.finish (c : Catalog) (wanted : String) (result : Option Json) : Except Error Json := do
   let picked := result.map Fix.fixBin
@@ -160,8 +161,8 @@ def Catalog.finish (c : Catalog) (wanted : String) (result : Option Json) : Exce
   let name := c.name ++ "@" ++ wanted ++ suffix
   let kind := some (← c.spec wanted).type
   if denied then
-    throw ⟨"E403", "Could not download " ++ name ++ " due to policy violations:\n" ++ c.restrictionMessage, kind⟩
-  throw ⟨"ETARGET", "No matching version found for " ++ name ++ ".", kind⟩
+    throw ⟨"E403", "Could not download " ++ name ++ " due to policy violations:\n" ++ c.restrictionMessage, kind, some wanted⟩
+  throw ⟨"ETARGET", "No matching version found for " ++ name ++ ".", kind, some wanted⟩
 
 def pick (doc : Json) (wanted : String) (options : Options := {}) : Except Error Json := do
   let c := catalog doc options

@@ -17,7 +17,7 @@ def value (v : Json) : Value :=
 def forwarded := [
   "before", "cache", "offline", "prefer-offline", "prefer-online", "registry",
   "fetch-retries", "fetch-retry-factor", "fetch-retry-mintimeout", "fetch-retry-maxtimeout",
-  "fetch-timeout", "tag", "user-agent", "replace-registry-host", "omit-lockfile-registry-resolved",
+  "fetch-timeout", "user-agent", "replace-registry-host", "omit-lockfile-registry-resolved",
   "include-staged", "global", "force", "package-lock", "package-lock-only", "save",
   "save-prefix", "dry-run", "bin-links", "install-links", "legacy-peer-deps", "strict-peer-deps",
   "prefer-dedupe", "install-strategy", "ignore-scripts", "foreground-scripts", "script-shell",
@@ -79,11 +79,15 @@ def switches (o : Options) : Bindings :=
    ("foreground-scripts", .flag (o.flag "foregroundScripts")),
    ("ignore-extension", .flag (o.flag "ignoreExtension"))]
 
+def defaultTag (o : Options) :=
+  let tag := o.arb.text "defaultTag"
+  if tag.isEmpty then "latest" else tag
+
 def layer (o : Options) : Layer :=
   let workspaces := if o.arb.get? "workspacesEnabled" == some (.bool false) then
       [("workspaces", Value.flag false)] else []
   let omission := (o.arb.get "omit").items.map fun raw => ("omit", value raw)
-  let defaults : Bindings := [("user-agent", .null), ("loglevel", .text "error"),
+  let defaults : Bindings := [("tag", .text (defaultTag o)), ("user-agent", .null), ("loglevel", .text "error"),
     ("color", .flag false), ("progress", .flag false), ("fund", .flag false),
     ("omit", .emptyList), ("fetch-retries", .number 2)]
   {bindings := switches o ++ workspaces ++ omission.reverse ++ forwardedValues o ++ defaults}

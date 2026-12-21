@@ -3,6 +3,7 @@ import Vnpm.Arborist.IntegrityError
 import Vnpm.Resolver.Progress
 import Vnpm.Config.Redact
 import Vnpm.Registry.Address
+import Vnpm.Registry.PickDetail
 
 namespace Vnpm.Arborist.Log
 
@@ -67,6 +68,7 @@ def dangling (name : String) (color : Bool) : String :=
 structure Context where
   requiredBy : Option String := none
   invalid : Option (Nat × String) := none
+  selection : Option Registry.Pick.Detail := none
   exception : Option String := none
   mismatch : Option (String × Integrity.Hash) := none
   script : List (String × Option Json) := []
@@ -102,9 +104,35 @@ def errorFields (path : String) (err : Graph.Error) (extra : Context) : Json.Fie
     else code
   fields ++ requester extra.requiredBy
 
+/-- Node's default maxArrayLength applies to each of the two error
+    renderings. Group the visible values before appending the count. -/
+def shownVersions (versions : List String) :=
+  (versions.take 100, versions.length - 100)
+
+def pickRows (detail : Registry.Pick.Detail) (code : String) (color brief : Bool) : List String :=
+  let quoted := fun s => value (some (.str s)) color
+  let (versions,omitted) := shownVersions detail.versions
+  let rows := versions.map fun s => piece (quote s) "32" color
+  let list := "  versions: " ++ (collection rows 1 true false (omitted := omitted)).text
+  ["  type: " ++ quoted detail.kind, "  wanted: " ++ quoted detail.wanted] ++
+    if code == "ENOVERSIONS" then
+      let date := match detail.before with
+        | some ms => (piece (Registry.ReleaseTime.iso ms) "35" color).text
+        | none => value (some .null) color
+      ["  before: " ++ date,list]
+    else
+      let tags := match detail.tags with
+        | none => value none color
+        | some raw => (render color 1 raw (if brief then 2 else 10)).text
+      [list,"  distTags: " ++ tags,"  defaultTag: " ++ quoted detail.defaultTag]
+
 def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) (brief := false) : String :=
-  let base := extra.exception.getD (errorName err.code) ++ ": " ++ err.message
-  let rows := (errorFields path err extra).map fun (k,v) => "  " ++ k ++ ": " ++ value v color
+  let header := (extra.selection.map (·.name)).getD (errorName err.code)
+  let base := extra.exception.getD header ++ ": " ++ err.message
+  let field := fun (k,v) => "  " ++ k ++ ": " ++ value v color
+  let rows := (errorFields path err {extra with requiredBy := none}).map field
+  let rows := rows ++ (extra.selection.map (pickRows · err.code color brief)).getD [] ++
+    (requester extra.requiredBy).map field
   let rows := rows ++ extra.script.map fun (name, item) =>
     let text := match item with
       | none => value none color

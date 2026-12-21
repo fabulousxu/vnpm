@@ -30,9 +30,8 @@ def inventory (m : TreeLog.Monitor) (job : Reify.Context) : Work Inventory := do
   m.stop "idealTree"
   match solved with
   | .error failure =>
-    let cause := failure.rejection.error
-    throw {reason := cause.reason, extra := {
-      requiredBy := TreeResolve.requiredBy cause, invalid := ← m.invalid.get}}
+    let (reason,extra) ← TreeResolve.failure m job.session failure.rejection.error
+    throw {reason,extra}
   | .ok sol =>
     TreeResolve.notes m.listener sol.after
     return ⟨sol.result.tree,some sol⟩

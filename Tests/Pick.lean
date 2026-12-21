@@ -1,4 +1,4 @@
-import Vnpm.Registry.Pick
+import Vnpm.Registry.PickDetail
 
 namespace Tests.Pick
 
@@ -16,6 +16,15 @@ def run : IO Unit := do
     throw (IO.userError "manifest ranking")
   let .error e := pick doc "3" | throw (IO.userError "policy-restricted package")
   unless e.code == "E403" && e.kind == some "range" do throw (IO.userError "forbidden diagnosis")
+  let some detail := detail doc {} e | throw (IO.userError "missing selection detail")
+  unless detail.wanted == "3" && detail.versions == ["1.0.0","2.1.0"] && detail.tags == doc.get? "dist-tags" do
+    throw (IO.userError "selection detail leaked unavailable versions")
+  let dated := doc.set "time" (.obj [("1.0.0",.str "2025-01-01"),("2.1.0",.str "2025-01-02"),
+                                      ("3.0.0",.str "2025-01-03")])
+  let .error late := pick dated "latest" {before := some 1} |
+    throw (IO.userError "accepted a release after the cutoff")
+  unless late.kind == some "range" && late.wanted == some "<=1.0.0" && late.code == "ENOVERSIONS" do
+    throw (IO.userError "lost the tag fallback range")
   -- npm-pick-manifest uses a stable sort in the absence of a preferred tag.
   -- The first two numeric identifiers round to one JS Number, but the
   -- first and third compare by their second identifiers.

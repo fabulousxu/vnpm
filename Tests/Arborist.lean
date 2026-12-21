@@ -87,6 +87,11 @@ def diagnostics : IO Unit := do
     throw (IO.userError "typed lock version")
 
 def plan : IO Unit := do
+  for (args,expected) in [([], "latest"), (["--tag=rc"], "latest"), (["--default-tag=beta"], "beta"),
+      (["--tag=next", "--default-tag=rc"], "rc")] do
+    let .ok opts := Options.parse config ("ideal" :: args) | throw (IO.userError "tag option")
+    unless (Plan.layer opts).bindings.lookup "tag" == some (.text expected) do
+      throw (IO.userError s!"wrong default tag {args}")
   let .ok o := Options.parse config ["ideal", "--add=x", "--add=y", "--rm=a", "--update=p",
       "--update=q", "--save-type=optional", "-w", "child", "--include-workspace-root", "--no-save",
       "--save-bundle", "--no-package-lock", "--ignore-scripts", "--offline"] |

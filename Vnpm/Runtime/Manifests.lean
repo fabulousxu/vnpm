@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Resolve
+import Vnpm.Registry.PickDetail
 import Vnpm.Runtime.RegistryManifest
 import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.Tarball
@@ -14,6 +15,7 @@ structure Diagnostic where
   error : Graph.Error
   result : CLI.Result
   packageId : Option String
+  selection : Option Registry.Pick.Detail
 
 /-- Cache only successful reads. Display information stays separate so
     optional failures can be pruned without printing a fatal error. -/
@@ -34,13 +36,13 @@ def start (client : Client) : IO Session :=
   return {client, now := ← DiskCache.clock, journal := ← IO.mkRef {}}
 
 def Session.failure (s : Session) (e : Graph.Error) (details : CLI.Result) (notice := "")
-    (packageId : Option String := none) :
+    (packageId : Option String := none) (selection : Option Registry.Pick.Detail := none) :
     IO (Except Graph.Error Json) := do
   let err := if !notice.isEmpty && details.stderr.startsWith notice then
       {details with stderr := (details.stderr.drop notice.length).toString}
     else details
   s.journal.modify fun j =>
-    {j with failures := ⟨e, err, packageId⟩ :: j.failures, notices := j.notices ++ notice}
+    {j with failures := ⟨e, err, packageId, selection⟩ :: j.failures, notices := j.notices ++ notice}
   return .error e
 
 def Session.exception (s : Session) (e : HttpClient.PackageError) : IO (Except Graph.Error Json) := do
@@ -74,7 +76,9 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
         if let some emit := c.report then emit (Registry.FetchLog.store key packet.data)
         pure packet.data
   match Registry.Manifest.select target doc opts with
-  | .error e => s.failure ⟨e.code, e.message⟩ (selectionFailure c.cfg e)
+  | .error e =>
+    s.failure ⟨e.code, e.message⟩ (selectionFailure c.cfg e)
+      (selection := Registry.Pick.detail doc opts e)
   | .ok pkg => return .ok pkg
 
 def Session.directory (s : Session) (dir : String) (link : Bool) : IO (Except Graph.Error Json) := do
