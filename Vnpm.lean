@@ -204,6 +204,7 @@ import Vnpm.Proofs.AuditReport
 import Vnpm.Proofs.AuditBulk
 import Vnpm.Proofs.Advisory
 import Vnpm.Proofs.AuditGraph
+import Vnpm.Proofs.AuditDocument
 import Vnpm.Proofs.QuickAudit
 import Vnpm.Proofs.AuditRepair
 import Vnpm.Proofs.QueryVuln

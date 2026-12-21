@@ -71,7 +71,8 @@ def input (cl : HttpClient.Client) (tree : Graph.Tree) (names : List String)
   let registry ← (AuditClient.endpoint cl.cfg opts.target).mapError mapError
   return ⟨cl,registry,scope,fix,documents⟩
 
-def analyze (i : Input) (answer : AuditClient.Answer) (notice : String) : Run (Option Report) := do
+def analyze (i : Input) (answer : AuditClient.Answer) (notice : String)
+    (observer : Option AuditClient.Observer) : Run (Option Report) := do
   let cfg := i.client.cfg
   log notice
   match answer with
@@ -80,12 +81,12 @@ def analyze (i : Input) (answer : AuditClient.Answer) (notice : String) : Run (O
     return none
   | .ok body =>
     let entries ← value cfg (Bulk.advisories body)
-    let analysis ← AuditGraph.analyze i.client i.scope entries i.documents
+    let analysis ← AuditGraph.analyze i.client i.scope entries i.documents observer
     return some (analysis.report i.scope.tree)
 
 def receive (i : Input) (opts : Options) (answer : AuditClient.Answer × String) (init : Bool) :
     IO Output := do
-  let (result,output) ← (analyze i answer.1 answer.2).run.run {}
+  let (result,output) ← (analyze i answer.1 answer.2 opts.observer).run.run {}
   if init then
     if let some obs := opts.observer then obs.stop "auditReport:init"
   match result with

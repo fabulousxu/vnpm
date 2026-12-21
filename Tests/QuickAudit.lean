@@ -36,6 +36,11 @@ private def waiting : IO Unit := do
 
 def run : IO Unit := do
   waiting
+  let label := Runtime.AuditGraph.labelKey
+  unless label "security-advisory:p:17" == "security-advisory:p:17" &&
+      label "p:\r\nline" == "p:\\r\\nline" && !(label "p:\x1b[31m").contains '\x1b' &&
+      label "npm_123456789012345678901234567890123456" == "npm_***" do
+    throw (IO.userError "unsafe advisory timer label")
   let base := ({} : Layers).set .defaults {bindings := [("audit",.flag true),("location",.text "user")]}
   let cfg := base.set .cli {bindings := [("audit",.flag true)]}
   let user := base.set .user {bindings := [("location",.text "user")]}
