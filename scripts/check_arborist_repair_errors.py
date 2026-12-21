@@ -256,18 +256,57 @@ def immediate(npm, root, cases):
     return dict(counts)
 
 
+def plain_info(case):
+    c, _, cause, _, layout = case
+    return "linked" not in layout and "--loglevel=info" in c.args and cause != "broken"
+
+
+def immediate_plain(npm, root, cases):
+    """Extra runs with unpaced POST and tarball. The cache observation
+    must still precede the archive transfer. Nothing outside this three-row
+    window may move, including the hook events and rollback diagnostics."""
+    selected = [row for row in cases if plain_info(row)]
+    counts = Counter()
+    for i, c, _, a, b in online(npm, root, [r[:2] for r in selected], normalizer(npm, Repair)):
+        dest = root / f"registry-{i}"
+        js, lean = [ast.literal_eval((dest / label / "http").read_text()) for label in ("js", "lean")]
+        cause, kind = selected[i][2:4]
+        required = cause == "root" or kind != "optional"
+        if (js != lean or [r[1] for r in js] != [BULK, "/p", "/p", BULK, "/p/-/p-1.1.0.tgz"] or
+                posts(js) != [{"p": ["1.0.0"]}, {"p": ["1.1.0"]}] or
+                a[:2] != b[:2] or a[0] != int(required) or a[3] != b[3]):
+            raise AssertionError((dest, c.args, js, lean, compare(a, b)))
+        err = script_frames(npm, c, a[2], "root" if cause == "root" else "child") if required else a[2]
+        left, right = err.splitlines(keepends=True), b[2].splitlines(keepends=True)
+        _, post, at = info_order(b[2])
+        cache, bulk, tar = right[at-1:at+2]
+        if not cache.startswith(b"<pid> http cache p@") or post != bulk or b"/p/-/p-1.1.0.tgz " not in tar:
+            raise AssertionError((dest, at, right))
+        for label, window in (("same", [cache, bulk, tar]), ("POST first", [bulk, cache, tar]),
+                              ("tarball first", [cache, tar, bulk])):
+            if left == right[:at-1] + window + right[at+2:]:
+                counts[label] += 1
+                break
+        else:
+            raise AssertionError((dest, c.args, left, right))
+    if len(selected) != 24 or sum(counts.values()) != 24:
+        raise AssertionError(counts)
+    return dict(counts)
+
+
 def check_repair_errors(npm):
     parent = BIN.parent / "arborist-raw"
     parent.mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="repair-errors-", dir=parent))
     cases = list(trials())
     counts = Counter()
-    scheduled = [(s[0], delayed_archive(s[1]) if linked_info(s) else s[1]) for s in cases]
+    scheduled = [(s[0], delayed_archive(s[1]) if linked_info(s) or plain_info(s) else s[1]) for s in cases]
     for i, c, _, a, b in online(npm, root, scheduled, normalizer(npm, Repair)):
         result = verify(npm, root / f"registry-{i}", c, a, b, *cases[i][2:])
         counts[result] += 1
     simultaneous = immediate(npm, root / "immediate", cases)
+    plain = immediate_plain(npm, root / "plain", cases)
     guarded = retained_project(npm, root)
     if sum(counts.values()) != 224 or counts["digest"] != 16 or guarded != 27:
         raise AssertionError((counts, guarded))
-    print(f"Arborist failed repairs: {dict(counts)}, immediate {simultaneous}, {guarded} required script failures protected at {root}.")
+    print(f"Arborist failed repairs: {dict(counts)}, immediate {simultaneous}, plain {plain}, {guarded} required script failures protected at {root}.")
