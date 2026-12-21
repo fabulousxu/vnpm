@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Registry.Manifest
 import Vnpm.Registry.Pick
 

@@ -1,4 +1,4 @@
-import Lean.Data.Json
+import Vnpm.Data.Json
 import Vnpm.Config.Schema
 
 namespace Vnpm.Config.Numeric
@@ -26,7 +26,7 @@ def prefixed (s : String) : Option Nat := do
 
 /-- nopt accepts leading '+', omitted integer or fractional digits, and
     redundant leading zeroes. Use the same exact decimal storage as JSON. -/
-def decimal? (s : String) : Option Lean.JsonNumber := do
+def decimal? (s : String) : Option Decimal := do
   let negative := s.startsWith "-"
   let magnitude := if negative || s.startsWith "+" then (s.drop 1).toString else s
   let whole := (magnitude.takeWhile Char.isDigit).toString
@@ -43,7 +43,7 @@ def decimal? (s : String) : Option Lean.JsonNumber := do
       guard (!whole.isEmpty)
       pure rest
   let token := (if negative then "-" else "") ++ integer ++ tail
-  let .ok (.num n) := Lean.Json.parse token | none
+  let .ok (.num n) := Json.parse token | none
   return n
 
 def parse? (s : String) : Option Value := do

@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Lifecycle.Shell
 import Vnpm.Config.Export
 import Vnpm.Runtime.Config

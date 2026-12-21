@@ -249,7 +249,8 @@
 - [x] P11.4 扩展命令行的 Unicode 空白、数字键与数值表示、时间和参数分隔符边界。
 - [x] P11.5 建立上游根与工作区原测、文档和冒烟测试的[独立基线](docs/UPSTREAM.md#p11-隔离回归)。仍保留两个联网冒烟文件的失败。
 - [x] P11.6 交付源码与可重定位安装的 npm、npx、Node、Shell 入口。
-- [ ] P11.7 缩减原生运行时依赖，构建离线可重定位的 Linux 安装包，进行双向安装和冒烟回归。
+- [x] P11.7 从原生入口移除编译器依赖，单独验证 JSON 标量解析与精确十进制运算。
+- [ ] P11.8 构建离线可重定位的 Linux 安装包，进行双向安装和冒烟回归。
 - [ ] P11 交付、命令和选项矩阵、原测追踪、性能与跨平台复核。
 - [x] P3 `version` 只读列表和 `--versions`。
 - [x] P3 单包版本写入及关闭工作区同步时的逐包更新。
@@ -1309,3 +1310,9 @@
 - [Node、Bash、cmd、PowerShell 和 node-gyp 入口](bin) 与 [Node 模块](index.js)只负责定位和调用。开发树先执行 `lake build`，可以直接 `node .`、`bin/npm`、`bin/npx`。安装时公开 `vnpm` 和 `vnpx` 两个名称，不替换系统命令。Node 在可用时调用 execve，否则同步转发退出状态。导入顶层 JS 模块按上游抛出 API 移除错误。
 - [选择器](Vnpm/CLI/Launcher.lean)与[七条定理](Vnpm/Proofs/Launcher.lean)限制全局候选与生命周期入口。项目指定的 prefix、userconfig、globalconfig 不得更换可执行文件。只允许受信前缀下的 vnpm，拒绝重定向到别处的子目录、链接文件和不匹配的引导代码。[文件检查](Vnpm/Runtime/Launcher.lean)假定安装目录和用户选择的前缀受信且检查后未被替换。孤立的原生文件不提供可被 Node 加载的 npm_execpath。
 - [启动器测试](scripts/check_launchers.py)覆盖 244 个模块和 CLI 用例、48 个前缀选择、2 个缺失二进制错误、node-gyp 两条路径及三组脚本内容对称性，另有 60 个语言环境帮助用例。修复了 `ls -h` 等根据启动时的 Unicode 默认值切换选项拼写的问题。Bash 在 Linux 验证了相对链接、同目录 node、node.exe 及 PATH 三种布局。cmd 与 PowerShell 仍待实际平台验证。
+
+### P11.7 精简运行时
+
+- Lean 4.37.1 在传递导入 `Lean` 模块时生成调用 `lean_initialize` 的 C 代码。生产路径使用 [Std 的 Parsec 与有序 JSON](Vnpm/Data/Json.lean)、[字符串转义](Vnpm/Data/Escape.lean)和[十进制数](Vnpm/Data/Decimal.lean)后只需要 `lean_initialize_runtime_module`。原生 vnpm、vnpx、vnpm-prefix 在本机 x86-64 合计从约 414 MiB 降至 44.4 MiB，测试程序仍直接导入 Lean 的 JSON 模块用于对照。
+- [十条定理](Vnpm/Proofs/Scalars.lean)验证比较与十进制交叉相乘等价，毫秒偏移取整、指数移动与范围上限，以及 UTF-16 代理对的合法性、标量范围与唯一性。负指数很大时无需为比较、显示或取整构造对应的 10 的幂。
+- [7,754 个 JSON 输入](scripts/check_data.py)对照 Node，覆盖可表示的 BMP 字符、全部高代理区间各三个样本、错误转义和科学计数法。[Lean 单测](Tests/Json.lean)另与原解析器比较 132 个数字和 361 个转义组合。孤立 UTF-16 代理项仍替换成 U+FFFD。保留十进制精度，未模拟 IEEE 754 双精度的溢出、下溢和全部舍入行为。

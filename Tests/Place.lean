@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.Placement
 import Vnpm.Resolver.Place
 

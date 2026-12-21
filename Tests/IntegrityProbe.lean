@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Runtime.Digest
 import Vnpm.Data.Json
 

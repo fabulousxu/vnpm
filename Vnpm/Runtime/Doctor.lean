@@ -24,10 +24,10 @@ private def observeScript : String :=
 
 def observe (ctx : Context) (mask : Nat) (names : Array String) : IO (Array Observation) := do
   if ctx.nodeExe == (← IO.appPath).toString then throw (IO.userError "Node executable not found")
-  let input := Lean.Json.mkObj [("names", Lean.toJson names), ("mask", Lean.toJson mask)]
+  let input := Json.obj [("names", .arr (names.toList.map Json.str)), ("mask", .num mask)]
   let output ← IO.Process.output {
     cmd := ctx.nodeExe, args := #["--no-global-search-paths", "-e", observeScript], inheritEnv := false}
-    (some input.compress)
+    (some input.render)
   unless output.exitCode == 0 do throw (IO.userError "could not inspect file permissions")
   let .ok (.arr rows) := Json.parse output.stdout | throw (IO.userError "invalid file metadata")
   unless rows.length == names.size do throw (IO.userError "incomplete file metadata")

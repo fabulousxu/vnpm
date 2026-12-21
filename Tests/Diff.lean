@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Diff.Plan
 import Vnpm.Diff.Format
 import Vnpm.Data.Json

@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Graph.Validity
 import Vnpm.Graph.Dependency
 

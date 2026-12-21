@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Proofs.Review
 import Vnpm.Proofs.Approval
 import Tests.GraphProbe

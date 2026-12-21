@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Package.Dependencies
 import Tests.GraphProbe
 

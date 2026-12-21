@@ -51,7 +51,7 @@ def extended (s : State) : Bool :=
 def below (version : Json) (threshold : Nat) : Bool :=
   let n := numericVersion version
   if n.exponent == 0 then decide (n.mantissa < Int.ofNat threshold)
-  else decide (n < (threshold : Lean.JsonNumber))
+  else decide (n < (threshold : Decimal))
 
 def needsUpgrade (s : State) : Bool :=
   !s.options.hidden && below s.version 4 && (patched s || extended s)

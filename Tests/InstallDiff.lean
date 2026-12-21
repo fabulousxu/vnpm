@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.TreeProbe
 import Vnpm.Install.Output
 

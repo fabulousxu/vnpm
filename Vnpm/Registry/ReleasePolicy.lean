@@ -26,7 +26,7 @@ def cutoff (cfg : Layers) (now : Int) : Option Int := Id.run do
       return ReleaseTime.millis absolute.render
     if let some (.number age) := cfg.read source "min-release-age" then
       if age.mantissa == 0 then return none
-      return some (now - age.mantissa * 86400000 / 10^age.exponent)
+      return some (now - Decimal.divide (age.mantissa * 86400000) age.exponent)
   return none
 
 def direct (cfg : Layers) (now : Int) (node : String) : Pick.Options :=

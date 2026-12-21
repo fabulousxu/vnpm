@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Runtime.Actual
 import Vnpm.Runtime.Virtual
 import Vnpm.Graph.Overrides

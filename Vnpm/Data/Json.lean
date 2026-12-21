@@ -1,4 +1,5 @@
-import Lean.Data.Json
+import Vnpm.Data.Decimal
+import Vnpm.Data.Escape
 import Std.Data.HashMap
 
 namespace Vnpm
@@ -7,7 +8,7 @@ namespace Vnpm
 inductive Json where
   | null
   | bool (value : Bool)
-  | num (value : Lean.JsonNumber)
+  | num (value : Decimal)
   | str (value : String)
   | arr (items : List Json)
   | obj (items : List (String × Json))
@@ -78,21 +79,21 @@ private def commaList (endChar : Char) (elem : Parser α) : Parser (List α) := 
   return first :: rest.toList
 
 private def pair (value : Parser Json) : Parser (String × Json) := do
-  let _ ← pchar '"'
-  let key ← Lean.Json.Parser.str
+  let key ← Escape.quoted
   ws
   let _ ← pchar ':'
   ws
   return (key, ← value)
 
 private def scalar : Parser Json := do
-  -- Reuse Lean's string escape, literal and decimal parsers only for scalar values.
-  match ← Lean.Json.Parser.anyCore 0 with
-  | .str s => return .str s
-  | .bool b => return .bool b
-  | .num n => return .num n
-  | .null => return .null
-  | _ => fail "expected JSON scalar"
+  let value : Json ← match ← peek! with
+    | '"' => Json.str <$> Escape.quoted
+    | 't' => skipString "true" *> pure (.bool true)
+    | 'f' => skipString "false" *> pure (.bool false)
+    | 'n' => skipString "null" *> pure .null
+    | _ => Json.num <$> Decimal.number
+  ws
+  return value
 
 private def readValue : Nat → Parser Json
   | 0 => scalar

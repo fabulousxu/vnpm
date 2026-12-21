@@ -37,6 +37,24 @@ def check_json(npm, env, binary):
         "", "{", "}", "[,]", "true false", "nullz", '{"key":}', "[1,]", "01", "0.", "1e",
     ]
     cases.extend(json.dumps({str(n): chr(n), "a": ["a", "b", n]}) for n in range(128))
+    # All BMP scalars and both extrema of every non-BMP high-surrogate
+    # interval. Batch adjacent code units without crossing surrogate ranges.
+    for lo, hi in [(0, 0xd800), (0xe000, 0x10000)]:
+        for start in range(lo, hi, 256):
+            text = "".join(chr(i) for i in range(start, start + 256))
+            cases.extend((json.dumps(text), json.dumps(text, ensure_ascii=False)))
+    for hi in range(0xd800, 0xdc00):
+        for lo in (0xdc00, 0xddff, 0xdfff):
+            token = f'"\\u{hi:04X}\\u{lo:04x}"'
+            cases.extend([token, "{" + token + ":" + token + "}"])
+    for sign in ("", "-", "+"):
+        for whole in ("", "0", "01", "3", "104"):
+            for frac in ("", ".", ".0", ".002", ".102400"):
+                for power in ("", "e-9", "e-7", "e-6", "E4", "E+20", "e21", "e+50", "e", "e+", "e-"):
+                    cases.append(sign + whole + frac + power)
+    cases.extend(['"\\' + chr(n) + '"' for n in range(128) if chr(n) != "u"])
+    cases.extend(['"\\u"', '"\\u0"', '"\\u01"', '"\\uFFF"', '"\\u03g0"',
+                  '"\\u000g"', '"\\00"', '"\\x20"', '"unclosed', '"\\'])
     check_values(npm, env, binary, "json", cases, """
       console.log(JSON.stringify(inputs.map(s => {
         try {

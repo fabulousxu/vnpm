@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.AllowScripts
 import Tests.Qr
 import Tests.AuditReport

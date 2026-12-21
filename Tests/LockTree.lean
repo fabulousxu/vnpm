@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.InstallDiff
 import Vnpm.Lockfile.Rebuild
 import Vnpm.Lockfile.YarnTree

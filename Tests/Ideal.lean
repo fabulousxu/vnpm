@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Resolver.Ideal
 import Vnpm.Resolver.Requests
 import Vnpm.Registry.Manifest

@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Runtime.Archive
 import Vnpm.Diff.Files
 import Vnpm.Data.Base64

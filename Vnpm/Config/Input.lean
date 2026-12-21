@@ -1,4 +1,4 @@
-import Lean.Data.Json
+import Vnpm.Data.Json
 import Vnpm.Config.Paths
 import Vnpm.Config.Numeric
 import Vnpm.Data.Space
@@ -109,7 +109,7 @@ private def unescape (s : String) : String := Id.run do
 def unquote (value : String) : String :=
   let text := value.trimAscii.toString
   if text.startsWith "\"" && text.endsWith "\"" then
-    match Lean.Json.parse text with
+    match Json.parse text with
     | .ok (.str s) => s
     | _ => text
   else if text.startsWith "'" && text.endsWith "'" then

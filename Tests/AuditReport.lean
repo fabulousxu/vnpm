@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.CLI.AuditReport
 
 namespace Tests.AuditReport

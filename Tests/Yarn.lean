@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Lockfile.Yarn
 import Vnpm.Integrity.Recorded
 

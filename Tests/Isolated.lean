@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.InstallDiff
 import Vnpm.Install.Isolated.Layout
 import Vnpm.Runtime.IsolatedKey

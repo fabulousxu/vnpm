@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Audit.Advisory
 
 namespace Tests.Advisory

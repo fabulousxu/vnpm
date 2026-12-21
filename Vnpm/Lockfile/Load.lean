@@ -55,7 +55,7 @@ def parse (raw : String) : Input :=
       | _ => none
     { data := .obj (entries data), loaded := !raw.isEmpty, layout := formatted }
 
-def numericVersion : Json → Lean.JsonNumber
+def numericVersion : Json → Decimal
   | .num v => v
   | .str text =>
     match Json.parse text with
@@ -64,7 +64,7 @@ def numericVersion : Json → Lean.JsonNumber
   | _ => 0
 
 def unsupported (version : Json) : Bool :=
-  decide (numericVersion version > (maxVersion : Lean.JsonNumber))
+  decide (numericVersion version > (maxVersion : Decimal))
 
 def chooseVersion (opts : Options) (input : Json) : Json :=
   if opts.hidden then .num defaultVersion

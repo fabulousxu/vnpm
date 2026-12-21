@@ -1,10 +1,46 @@
+import Lean.Data.Json
 import Vnpm.Data.Json
 
 namespace Tests.Json
 
 open Vnpm
 
+private def scalarTests : IO Unit := do
+  -- Compare the pre-P11 parser's exact decimal and Unicode behavior, including
+  -- invalid tokens and unpaired UTF-16 which Lean strings cannot represent.
+  for a in ["", "-", "+", "0", "-0", "-12", "7", "01", "1.", "3.00", "300.0001"] do
+    for b in ["", ".", ".0", ".1", "E", "e+", "e0", "E-01", "E+20", "e0001", "e-123", "e100001"] do
+      let token := a ++ b
+      match Lean.Json.parse token, Json.parse token with
+      | .ok (.num n), .ok (.num v) =>
+        unless v.mantissa == n.mantissa && v.exponent == n.exponent do
+          throw <| IO.userError s!"decimal differs: {token}"
+      | .error _, .error _ => pure ()
+      | _, _ => throw <| IO.userError s!"decimal validity differs: {token}"
+  let escapes := ["\\uD800","\\udbff","\\uDc00","\\udFFF","\\uDEAD","\\u0000","\\uFFFF",
+    "\\u000","\\u000g","\\uZZZZ","\\t","\\'","\\n","\\a","\\\\","\\/","x","\n",""]
+  for a in escapes do
+    for b in escapes do
+      let token := "\"" ++ a ++ b ++ "\""
+      match Lean.Json.parse token, Json.parse token with
+      | .ok (.str l), .ok (.str r) =>
+        unless l == r do throw <| IO.userError s!"string differs: {token}"
+      | .error _, .error _ => pure ()
+      | _, _ => throw <| IO.userError s!"string validity differs: {token}"
+  let small : Decimal := ⟨1,10^20⟩
+  unless (small < 1) && (0 < small) && (small < (⟨3,3⟩ : Decimal)) &&
+      (small > (⟨1,10^20+1⟩ : Decimal)) && toString small == "1e-100000000000000000000" &&
+      Decimal.divide (-123) small.exponent == -1 && Decimal.divide 123 small.exponent == 0 &&
+      Decimal.divide (-123) 2 == -2 && Decimal.divide 123 2 == 1 do
+    throw (IO.userError "decimal scale and bounded arithmetic")
+  for (a,b) in [("1.0", "1"), ("12.00", "12"), ("1.01", "1.01"),
+      ("10.01e-8", "1.001e-7"), ("000", "invalid"), ("1e-6", "0.000001"),
+      ("-0.0", "0"), ("1e+21", "1e+21"), ("1e20", "100000000000000000000")] do
+    let result := ((Json.parse a).toOption.map (fun v => v.render)).getD "invalid"
+    unless result == b do throw <| IO.userError s!"decimal render: {a}, got {result}"
+
 def run : IO Unit := do
+  scalarTests
   -- package.json iteration order matters for did-you-mean, pkg get and run.
   let source := "{\"z\":true,\"11\":1,\"3\":2,\"01\":[],\"a\":null,\"z\":\"last\"}"
   let .ok value := Json.parse source | throw <| IO.userError "valid object rejected"

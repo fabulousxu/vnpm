@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Archive.GitTree
 
 namespace Tests.GitSource

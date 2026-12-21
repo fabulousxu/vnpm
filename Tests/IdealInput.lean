@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Tests.Ideal
 import Vnpm.Runtime.Resolve
 

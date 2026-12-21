@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Proofs.PatchApply
 import Vnpm.Runtime.PatchApply
 import Vnpm.Runtime.BinLinks

@@ -1,4 +1,4 @@
-import Lean.Data.Json.Basic
+import Vnpm.Data.Decimal
 
 namespace Vnpm.Config
 
@@ -86,7 +86,7 @@ def shorthands : List (String × List String) := [
 inductive Value where
   | text (s : String)
   | flag (b : Bool)
-  | number (n : Lean.JsonNumber)
+  | number (n : Decimal)
   | emptyList
   | infinity | negativeInfinity
   | invalidDate (iso : String)

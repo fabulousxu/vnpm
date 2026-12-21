@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Package.Url
 
 namespace Tests.PackageUrl

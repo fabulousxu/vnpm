@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import Vnpm.Runtime.Packlist
 
 namespace Tests.Packlist
