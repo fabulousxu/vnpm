@@ -28,6 +28,12 @@ def registry (cfg : Layers) (scope : Option String := none) : String := Id.run d
 def number (cfg : Layers) (key : String) (fallback : Nat) :=
   (cfg.string key).toNat?.getD fallback
 
+inductive Profile where
+  | npm
+  /-- Direct Arborist has its own HTTP user agent and takes the entire cache path. -/
+  | arborist (cache : String)
+  deriving Repr
+
 structure Client where
   cfg : Layers
   command : String
@@ -37,6 +43,7 @@ structure Client where
   proxy : Registry.Proxy.Settings
   gitRefs : IO.Ref Package.GitRemote.Cache
   nodeExe : String
+  profile : Profile := .npm
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -49,10 +56,18 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
-  let defaults := cl.headers.filter fun (k, _) => (req.headers.lookup k).isNone
+  let headers := if let .arborist _ := cl.profile then
+      let p := cl.platform
+      let agent := match req.headers.lookup "pacote-version" with
+        | some version => "pacote/" ++ version ++ " node/v" ++ p.node
+        | none => s!"npm-registry-fetch@20.0.1/node@v{p.node}+{p.arch} ({p.os})"
+      [("user-agent", cl.cfg.string "user-agent" agent), ("accept", "*/*"),
+        ("accept-encoding", "gzip,deflate"), ("connection", "keep-alive")]
+    else cl.headers
+  let defaults := headers.filter fun (k, _) => (req.headers.lookup k).isNone
   Registry.Credentials.attach cl.cfg {req with headers := req.headers ++ defaults}
 
 private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : String) : Failure :=

@@ -1,3 +1,4 @@
+import Vnpm.Proofs.ArboristPlan
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard

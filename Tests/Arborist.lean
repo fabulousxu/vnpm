@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Vnpm.Arborist.Plan
 import Vnpm.Arborist.Printable
 import Vnpm.Arborist.Save
 import Vnpm.Arborist.Log
@@ -69,7 +70,28 @@ def diagnostics : IO Unit := do
   unless invalid.check.isOk == false && valid.check.toOption == some {requested := some 2} do
     throw (IO.userError "typed lock version")
 
+def plan : IO Unit := do
+  let .ok o := Options.parse config ["ideal", "--add=x", "--add=y", "--rm=a", "--update=p",
+      "--update=q", "--save-type=optional", "-w", "child", "--include-workspace-root", "--no-save",
+      "--save-bundle", "--no-package-lock", "--ignore-scripts", "--offline"] |
+    throw (IO.userError "ideal command")
+  let .ok change := Plan.change o | throw (IO.userError "ideal requests")
+  let opts := Plan.input config.home o {}
+  unless change.add == ["x","y"] && change.remove == ["a"] && change.update == ["p","q"] &&
+      !change.updateAll && change.saveBundle && change.workspaces == ["child"] && change.includeRoot &&
+      !opts.useLock && !Plan.save o && opts.graph.root == config.cwd &&
+      (Plan.layer o).bindings.lookup "offline" == some (.flag true) do
+    throw (IO.userError ("ideal input: " ++ o.json.render))
+  let .error bad := Plan.names (.arr [.str "p",.bool false]) "add" |
+    throw (IO.userError "accepted non-string request")
+  unless bad.code == "EINVALIDARG" do throw (IO.userError bad.code)
+  let .ok o := Options.parse config ["ideal","--save-type=bad"] |
+    throw (IO.userError "expected parsed saveType")
+  let .error e := Plan.change o | throw (IO.userError "accepted invalid saveType")
+  unless e.message == "Invalid saveType bad" do throw (IO.userError e.message)
+
 def run : IO Unit := do
+  plan
   diagnostics
   queries
   let .ok o := Options.parse config ["--command=license","--path=~/src","MIT","--quiet","--logs"] |

@@ -67,7 +67,10 @@ def pair(npm, case, dest, script=None):
     arb = npm / "workspaces/arborist/bin/index.js"
     js = ["node", "--no-global-search-paths", *(script or [arb])]
     with tempfile.TemporaryDirectory(prefix="arb-", dir=npm.parent) as td:
-        base = Path(td) / "fixture"
+        # A workspace relative "file:../../../name" in the reference may
+        # climb three levels from project. Keep every ancestor in the fixture.
+        base = Path(td) / "outer" / "inner" / "fixture"
+        base.parent.mkdir(parents=True)
         a = run(case, base, js)
         a.archive(dest / "js")
         b = run(case, base, [BIN / "vnpm-arborist"])
@@ -81,6 +84,9 @@ NUMBER = rb"(\d+(?:\.\d+)?(?:e[+-]?\d+)?)"
 SPAN = re.compile(rb"(?m)^<pid> (?:\x1b\[35m)?info(?:\x1b\[39m)? timeEnd (?:\x1b\[2m)?"
                   rb"([^ \n]+) " + NUMBER + rb"s(?:\x1b\[22m)?$")
 SUMMARY = re.compile(rb"(?m)^(?:<pid> (?:\x1b\[35m)?info(?:\x1b\[39m)? )?read \d+ deps in " + NUMBER + rb"ms$")
+
+
+RESOLVED = re.compile(rb"(?m)^(?:<pid> (?:\x1b\[35m)?info(?:\x1b\[39m)? )?(?:resolved \d+ deps|done) in " + NUMBER + rb"s$")
 
 
 class Measured:
@@ -111,7 +117,11 @@ class Measured:
             self.check(b"summary", m[1], 10**6)
             return m[0][:m.start(1)-m.start()] + b"<time>ms"
 
-        return SUMMARY.sub(summary, SPAN.sub(span, PID.sub(pid, data)))
+        def resolved(m):
+            self.check(b"summary", m[1], 10**9)
+            return m[0][:m.start(1)-m.start()] + b"<time>s"
+
+        return RESOLVED.sub(resolved, SUMMARY.sub(summary, SPAN.sub(span, PID.sub(pid, data))))
 
     def validate(self):
         for key, elapsed in self.times.items():

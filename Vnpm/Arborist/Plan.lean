@@ -1,0 +1,81 @@
+import Vnpm.Arborist.Command
+import Vnpm.Install.Options
+
+namespace Vnpm.Arborist.Plan
+
+open Config Resolver
+
+def value (v : Json) : Value :=
+  match v with
+  | .bool b => .flag b
+  | .str s => .text s
+  | .num n => .number n
+  | _ => .null
+
+/-- Work from the Arborist options, without loading npmrc, npm_config_*
+    layers, or any credentials from a project or user's npm installation. -/
+def forwarded := [
+  "before", "cache", "offline", "prefer-offline", "prefer-online", "registry",
+  "fetch-retries", "fetch-retry-factor", "fetch-retry-mintimeout", "fetch-retry-maxtimeout",
+  "fetch-timeout", "tag", "user-agent", "replace-registry-host", "omit-lockfile-registry-resolved",
+  "include-staged", "global", "force", "package-lock", "package-lock-only", "save",
+  "save-prefix", "dry-run", "bin-links", "install-links", "legacy-peer-deps", "strict-peer-deps",
+  "prefer-dedupe", "install-strategy", "ignore-scripts", "foreground-scripts", "script-shell",
+  "rebuild-bundle", "format-package-lock", "ignore-extension", "extension-file",
+  "allow-unused-patches", "ignore-patch-failures", "dangerously-allow-all-scripts",
+  "engine-strict", "os", "cpu", "libc", "audit", "audit-level", "include-workspace-root"]
+
+def forwardedValues (o : Options) : Bindings :=
+  forwarded.filterMap fun name => do
+    let raw ← o.arb.get? (Options.camel name)
+    return (name, value raw)
+
+def layer (o : Options) : Layer :=
+  let omission := (o.arb.get "omit").items.map fun raw => ("omit", value raw)
+  let defaults : Bindings := [("user-agent", .null), ("loglevel", .text "error"),
+    ("color", .flag false), ("progress", .flag false), ("fund", .flag false),
+    ("omit", .emptyList), ("fetch-retries", .number 2)]
+  {bindings := omission.reverse ++ forwardedValues o ++ defaults}
+
+def loaded (ctx : Config.Context) (o : Options) : Runtime.Loaded :=
+  let cfg := (({} : Layers).set .defaults (defaults ctx)).set .cli (layer o)
+  let root := o.arb.text "path"
+  {ctx, config := cfg, paths := ⟨root, Path.parent root⟩, exportConfig := cfg}
+
+def names (v : Json) (field : String) : Except Graph.Error (List String) :=
+  v.items.mapM fun item =>
+    match item with
+    | .str name => pure name
+    | _ => throw ⟨"EINVALIDARG", "Invalid package name in " ++ field⟩
+
+def change (o : Options) : Except Graph.Error Requests.Change := do
+  let update := o.arb.get "update"
+  let saveType := Package.Dependencies.SaveType.parse? (o.arb.text "saveType")
+  if o.flag "saveType" && saveType.isNone then
+    throw ⟨"", "Invalid saveType " ++ Inspect.asString (o.arb.get "saveType")⟩
+  return {
+    add := ← names (o.arb.get "add") "add"
+    remove := ← names (o.arb.get "rm") "rm"
+    updateAll := Package.Update.truthy (update.get "all")
+    update := ← names (update.get "names") "update"
+    workspaces := ← names (o.arb.get "workspaces") "workspaces"
+    includeRoot := o.flag "includeWorkspaceRoot"
+    saveType, saveBundle := o.flag "saveBundle" }
+
+/-- Only explicit false disables these two switches. Missing values keep
+    the default, even though a missing --save does not ask bin/ideal to write. -/
+def enabled : Json → Bool
+  | .bool false => false
+  | _ => true
+
+def input (home : String) (o : Options) (lock : Lockfile.Options) : Runtime.IdealInput.Options :=
+  let graph := o.graph home
+  { graph := {graph with extension := ⟨o.flag "ignoreExtension", o.arb.text "extensionFile"⟩}
+    lock, useLock := enabled (o.arb.get "packageLock") }
+
+def save (o : Options) := enabled (o.arb.get "save")
+
+def resolved (tree : Graph.Tree) (ns : Nat) :=
+  "resolved " ++ toString tree.nodes.size ++ " deps in " ++ duration ns true
+
+end Vnpm.Arborist.Plan

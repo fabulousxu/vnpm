@@ -12,7 +12,10 @@ def Client.preferOnline (cl : Client) : Client :=
   let cfg := cl.cfg.set .cli {cli with bindings := ("prefer-online", .flag true) :: cli.bindings}
   {cl with cfg}
 
-def Client.cachePath (cl : Client) := FilePath.mk (cl.cfg.string "cache") / "_cacache"
+def Client.cachePath (cl : Client) :=
+  match cl.profile with
+  | .arborist dir => FilePath.mk dir
+  | .npm => FilePath.mk (cl.cfg.string "cache") / "_cacache"
 
 /-- Like make-fetch-happen, compact older responses per negotiated variant,
     keeping different media types at the same URL in the shared bucket. -/

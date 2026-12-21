@@ -14,7 +14,7 @@ structure Snapshot where
   hidden : Option String
   yarn : Option String
 
-private def prior (root : FilePath) (name : String) : IO (Option String) := do
+def prior (root : FilePath) (name : String) : IO (Option String) := do
   let raw ← Transaction.read? root name
   if raw.isSome then
     if (← (root / name).symlinkMetadata).numLinks != 1 then
@@ -44,7 +44,7 @@ def capture (cmd : Command) (o : Options) (opts : Graph.Options) (lock : Lockfil
     | none => loadLock opts.root opts.home lock
   return state.map fun s => some ⟨s, files, project, hidden, yarn⟩
 
-private def writeYarn (root : FilePath) (snap : Snapshot) (tree : Graph.Tree) : IO Unit := do
+def writeYarn (root : FilePath) (snap : Snapshot) (tree : Graph.Tree) : IO Unit := do
   let some raw := snap.yarn | return
   if !snap.state.hasYarn then return
   match Lockfile.Yarn.fromTree tree with
