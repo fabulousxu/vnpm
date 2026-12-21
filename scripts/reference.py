@@ -31,7 +31,7 @@ def export_reference(dest):
         "git", "--no-optional-locks", "-C", SOURCE, "archive", REVISION, "--",
         "package.json", "index.js", "bin", "lib", "node_modules",
         "test/fixtures/sigstore", "workspaces/libnpmpublish/test/fixtures",
-        "test/lib/commands/help-search.js", "workspaces/arborist/test/query-selector-all.js",
+        "test/lib/commands/help-search.js", "test/lib/commands/audit.js", "workspaces/arborist/test/query-selector-all.js",
         ":(glob)workspaces/arborist/test/fixtures/*/yarn.lock",
         ":(glob)workspaces/*/lib/**", ":(glob)workspaces/*/package.json",
     ])

@@ -25,11 +25,64 @@ const visit = rel => {
     } else throw new Error('non-regular entry')
   }
 }
+// The configured user cache can hold previously trusted TUF roots.
+// Never traverse a link or use a multiply linked regular file there.
+const validateCache = cache => {
+  if (!path.isAbsolute(cache) || path.resolve(cache) !== cache) throw new Error('invalid TUF directory')
+  for (let dir=cache;dir!=='/';dir=path.dirname(dir)) {
+    const stat = fs.lstatSync(dir,{throwIfNoEntry:false})
+    if (stat && !stat.isDirectory()) throw new Error('unsafe TUF directory')
+  }
+  const queue = [cache]
+  while (queue.length) {
+    const dir = queue.pop()
+    if (!fs.existsSync(dir)) continue
+    for (const child of fs.readdirSync(dir)) {
+      const name = path.join(dir,child)
+      const st = fs.lstatSync(name)
+      if (st.isDirectory()) queue.push(name)
+      else if (!st.isFile() || st.nlink !== 1) throw new Error('unsafe TUF entry')
+    }
+  }
+}
+const failure = e => ({
+  code:/^[A-Z][A-Z_0-9]{0,63}$/.test(e?.code) ? e.code : '',
+  message:e.message || 'Verification failed',
+  cause:e.cause?.message || ''
+})
+async function tuf(input) {
+  const client = await library('@sigstore/tuf').initTUF({
+    cachePath:input.cache, retry:input.retry, timeout:input.timeout
+  })
+  const values = []
+  for (const target of input.targets) {
+    try {
+      const text = await client.getTarget(target)
+      values.push({target,status:'verified',text})
+    } catch (error) {
+      if (error.code !== 'TUF_FIND_TARGET_ERROR') throw error
+      values.push({target,status:'unlisted'})
+    }
+  }
+  return {ok:true,values}
+}
 async function run () {
   visit('')
   if (hash.digest('hex') !== '29df3f33fae94d8c2796533b07792497effb782f90820db5a33f123089660b9b')
     return {error:'EPROVIDER'}
   const input = JSON.parse(fs.readFileSync(0,'utf8'))
+  if (input.op === 'tuf' || input.op === 'verify-audit') {
+    try { validateCache(input.cache) } catch { return {ok:true,failure:{code:'ETUFCACHE',message:'Unsafe TUF cache'}} }
+    try {
+      if (input.op === 'tuf') return await tuf(input)
+      const options = {tufCachePath:input.cache,tufForceCache:true}
+      if (input.key) options.keySelector = () => '-----BEGIN PUBLIC KEY-----\n'+input.key+'\n-----END PUBLIC KEY-----'
+      await library('sigstore').verify(input.bundle,options)
+      return {ok:true,verified:true}
+    } catch (e) {
+      return {ok:true,failure:failure(e)}
+    }
+  }
   if (input.op === 'check-seed') {
     // Offline interoperability probe only. The publisher never treats
     // a seed check as a substitute for the library's TUF update policy.
@@ -80,6 +133,16 @@ private def invoke (ctx : Context) (request : Json) : IO (Except String Json) :=
   } (some request.render.toUTF8)).toBaseIO | return .error unavailable
   if output.exitCode != 0 then return .error unavailable
   return result output.stdout
+
+/-- TUF refresh and target verification always use the library's fixed
+    Sigstore mirror. The cache root is selected outside the project. -/
+def targets (ctx : Context) (cache : String) (names : List String) (retry : Json) (timeout : Nat) :=
+  invoke ctx (.obj [("op",.str "tuf"),("cache",.str cache),("targets",.arr (names.map Json.str)),
+    ("retry",retry),("timeout",.num timeout)])
+
+def verifyAudit (ctx : Context) (cache : String) (bundle : Json) (key : Option String) :=
+  invoke ctx (.obj [("op",.str "verify-audit"),("cache",.str cache),("bundle",bundle),
+    ("key",(key.map Json.str).getD .null)])
 
 def verify (ctx : Context) (bundle : Json) : IO (Except String Unit) := do
   return (← invoke ctx (.obj [("op",.str "verify"),("bundle",bundle)])).map (fun _ => ())

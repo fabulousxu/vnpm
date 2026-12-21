@@ -1,5 +1,6 @@
 import Vnpm.CLI.AuditReport
 import Vnpm.Runtime.AuditGraph
+import Vnpm.Runtime.AuditSignatures
 import Vnpm.Runtime.ExecuteInstall
 import Vnpm.Runtime.Review
 
@@ -63,7 +64,7 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Resu
   if cfg.isGlobal then
     throw (commandError cfg "EAUDITGLOBAL" (if signatures then
       "`npm audit signatures` does not support global packages" else "`npm audit` does not support testing globals"))
-  if signatures then throw (.failure "vnpm: command 'audit signatures' is not implemented")
+  if signatures then return ← AuditSignatures.run loaded
   let policy ← take (← Review.configure loaded)
   log (Review.warnings cfg policy)
   let job ← if fix then do
