@@ -16,6 +16,19 @@ def run : IO Unit := do
     throw (IO.userError "manifest ranking")
   let .error e := pick doc "3" | throw (IO.userError "policy-restricted package")
   unless e.code == "E403" && e.kind == some "range" do throw (IO.userError "forbidden diagnosis")
+  -- npm-pick-manifest uses a stable sort in the absence of a preferred tag.
+  -- The first two numeric identifiers round to one JS Number, but the
+  -- first and third compare by their second identifiers.
+  let keys := ["1.0.0-9007199254740992.1", "1.0.0-9007199254740993.2", "1.0.0-9007199254740992.3"]
+  let versions := keys.map fun v => (v, Json.obj [("name", .str "p"), ("version", .str v)])
+  let edge := Json.obj [("name", .str "p"), ("versions", .obj versions)]
+  let .ok selected := pick edge ">=1.0.0-0" | throw (IO.userError "precision-sensitive ranking")
+  unless selected.text "version" == keys.head! do throw (IO.userError "nontransitive precision tie")
+  for n in [0, 1, 2, 32, 63, 64, 65, 127, 257, 1024] do
+    let values := (List.range n).map fun i => (i * 31 % 19, i)
+    let ordered := RunSort.order (fun a b => a.1 < b.1) values
+    unless ordered == values.mergeSort (fun a b => a.1 ≤ b.1) do
+      throw (IO.userError "unstable score order")
   unless ReleaseTime.millis "2024-01-01T03:00:00.125+03:00" == some 1704067200125 &&
       ReleaseTime.millis "1970-01-01" == some 0 && (ReleaseTime.millis "bad").isNone do
     throw (IO.userError "registry publication timestamp")

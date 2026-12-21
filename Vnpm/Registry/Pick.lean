@@ -1,4 +1,5 @@
 import Vnpm.Data.Object
+import Vnpm.Data.RunSort
 import Vnpm.Package.Platform
 import Vnpm.Package.Fix
 import Vnpm.Package.Spec
@@ -81,12 +82,20 @@ def Catalog.candidate (c : Catalog) (r : SemVer.Range) (entry : String × Json) 
     (truthy (m.get "deprecated")) (c.compatible m)
   return ⟨key, v, m, rank⟩
 
-def better (a b : Candidate) : Candidate :=
-  if a.score < b.score || (a.score == b.score && SemVer.cmp a.version b.version == .lt) then b else a
+def ahead (b a : Candidate) :=
+  a.score < b.score || (a.score == b.score && SemVer.cmp a.version b.version == .lt)
+
+def better (a b : Candidate) : Candidate := if ahead b a then b else a
 
 def best : List Candidate → Option Candidate
   | [] => none
-  | first :: rest => some (rest.foldl better first)
+  | first :: rest =>
+    let lead := rest.foldl better first
+    if (first :: rest).all (·.version.regular) then some lead
+    else
+      -- Distinct prerelease spellings may round to the same JS Number.
+      -- In this case comparison ties need not be transitive.
+      (RunSort.order ahead (first :: rest)).find? (·.score == lead.score)
 
 def Catalog.preferred (c : Catalog) (text : String) (r : SemVer.Range) : Option Json := do
   let v := c.tags.text c.options.defaultTag

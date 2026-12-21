@@ -1,6 +1,6 @@
 """Compare candidate selection and install checks against the bundled npm libraries."""
 
-from itertools import product
+from itertools import permutations, product
 import json
 
 from check_data import check_values
@@ -73,6 +73,64 @@ def inputs():
             {"name": "p", "versions": {"bad": {}, "2.0.0-rc": {"name": "p", "version": "2.0.0-rc"}}}]):
         yield dict(wanted=wanted, opts=common, doc=data)
 
+    # Equal precedence with distinct spellings, noncanonical prereleases,
+    # and numeric identifiers around the JavaScript precision boundary.
+    for group in [
+        ("1.0.0+build.1", "1.0.0+build.2", "v1.0.0"),
+        ("1.0.0-1", "1.0.0-01", "1.0.0-001"),
+        ("1.0.0-9007199254740991", "1.0.0-9007199254740992", "1.0.0-9007199254740993"),
+        ("1.0.0-9007199254740994", "1.0.0-9007199254740995", "1.0.0-9007199254740996"),
+        ("1.0.0-9007199254740992.1", "1.0.0-9007199254740993.2", "1.0.0-9007199254740992.3"),
+        ("1.0.0-a.2", "1.0.0-a.9", "1.0.0-a.10"),
+        ("1.0.0", "1.0.9", "1.1.0"),
+    ]:
+        for order, tag, avoid, condition in product(permutations(group),
+                [None, group[0], group[2]], ["", group[0], group[2], "*"],
+                [{}, {"deprecated": "moved"}, {"engines": {"node": "<10"}},
+                 {"deprecated": "moved", "engines": {"node": "<10"}}]):
+            data = {"name": "p", "versions": {v: {"name": "p", "version": v,
+                    "description": "candidate " + v, **(condition if v == group[2] else {})}
+                    for v in order}}
+            if tag:
+                data["dist-tags"] = {"latest": tag}
+            yield dict(wanted=">=1.0.0-0", opts=common | {"avoid": avoid}, doc=data)
+
+    yield from large_catalogs([8, 32, 63, 64, 65, 99, 128, 256], 32)
+    yield from large_catalogs([66, 80, 96, 127, 129, 130, 255, 512], 32)
+    yield from large_catalogs([193, 200, 256, 321, 888, 1024, 2048], 10)
+
+
+def large_catalogs(sizes, seeds):
+    import random
+    for size in sizes:
+        for seed in range(seeds):
+            rng = random.Random(seed)
+            numbers = list(range(size))
+            rng.shuffle(numbers)
+            versions = {}
+            for i in numbers:
+                prefix = 9007199254740992 + rng.randrange(2)
+                key = f"1.0.0-{prefix}.{i}"
+                versions[key] = {"name": "p", "version": key}
+            doc = {"name": "p", "versions": versions}
+            yield dict(doc=doc, wanted=">=1.0.0-0", opts=dict(nodeVersion="v24.21.0", npmVersion="12.2.3"))
+
+
+def sort_inputs():
+    yield []
+    for n in (1, 2, 3, 16, 32, 61, 62, 63, 64, 65, 110, 127, 128, 129, 256, 341, 565):
+        raw = ["1.0.0-" + str(i) for i in range(n)]
+        yield raw
+        yield raw[::-1]
+        yield ["1.0.0+duplicate"] * n
+        yield raw[::2] + raw[1::2]
+        yield ["1.0.0-" + str((i * 7) % 13) + "+id." + str(i) for i in range(n)]
+    for sample in large_catalogs([8, 32, 63, 64, 65, 66, 80, 96, 99, 127, 128, 129, 130,
+                                  193, 200, 255, 256, 321, 512], 32):
+        yield list(sample["doc"]["versions"])
+    for sample in large_catalogs([888, 1024, 2048], 10):
+        yield list(sample["doc"]["versions"])
+
 
 def check_pick(npm, env, binary):
     check_values(npm, env | {"TZ": "UTC"}, binary, "pick", list(map(json.dumps, inputs())), """
@@ -81,5 +139,12 @@ def check_pick(npm, env, binary):
           const {doc,wanted,opts} = JSON.parse(text)
           try { return ['ok', JSON.stringify(pick(doc,wanted,opts))] }
           catch (e) { return [e.code || '', e.message, e.type ?? null] }
+        })))
+    """)
+    check_values(npm, env, binary, "pickOrder", list(map(json.dumps, sort_inputs())), """
+        const semver = require('semver')
+        console.log(JSON.stringify(inputs.map(text => {
+          const keys = JSON.parse(text)
+          return Object.keys(keys).sort((a,b) => semver.rcompare(keys[a],keys[b],{ loose: true }))
         })))
     """)

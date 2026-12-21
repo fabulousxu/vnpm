@@ -22,6 +22,15 @@ def registryManifest (raw : String) : Lean.Json := Id.run do
   | .ok m => return .arr #[.str "ok", .str m.render]
   | .error e => return .arr #[.str e.code, .str e.message]
 
+def order (raw : String) : Lean.Json := Id.run do
+  let .ok (.arr keys) := Json.parse raw | return .null
+  let mut items : Array Pick.Candidate := #[]
+  for k in keys, idx in [:keys.length] do
+    let .str key := k | return .null
+    let some ver := SemVer.parse key true | return .null
+    items := items.push ⟨toString idx, ver, .null, 0⟩
+  return Lean.toJson ((RunSort.order Pick.ahead items.toList).map (·.key))
+
 def check (raw : String) : Lean.Json := Id.run do
   let .ok d := Json.parse raw | return .null
   let o := d.get "opts"

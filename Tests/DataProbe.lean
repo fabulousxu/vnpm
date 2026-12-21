@@ -222,6 +222,7 @@ def main (args : List String) : IO Unit := do
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules
     | ["pick"] => pure Tests.PickProbe.check
+    | ["pickOrder"] => pure Tests.PickProbe.order
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
     | ["ciInfo"] => pure Tests.Interaction.probe
     | ["ciAgent"] => pure Tests.Interaction.agentProbe
