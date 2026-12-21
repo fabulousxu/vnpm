@@ -100,6 +100,7 @@ import Tests.Sbom
 import Tests.Selector
 import Tests.Explain
 import Tests.Funding
+import Tests.Api
 import Tests.Listing
 import Tests.Graph
 import Tests.Lockfile
@@ -250,6 +251,7 @@ def main : IO Unit := do
   Tests.Graph.run
   Tests.Listing.run
   Tests.Funding.run
+  Tests.Api.run
   Tests.Explain.run
   Tests.Selector.run
   Tests.Sbom.run

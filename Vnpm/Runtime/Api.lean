@@ -1,0 +1,32 @@
+import Vnpm.Api.Funding
+
+namespace Vnpm.Runtime.Api
+
+open Vnpm.Api
+
+def dispatch (method : String) (data : Json) : IO Result :=
+  match method with
+  | "fund.normalizeFunding" => pure (Funding.plan data)
+  | "fund.isValidFunding" => pure (Funding.validate data)
+  | _ => pure (.error unknown)
+
+def receive (stdin : IO.FS.Stream) : IO (Except Error (String × Json)) := do
+  let mut raw := ByteArray.empty
+  -- Each non-EOF read consumes at least one byte.
+  for _ in [:limit+1] do
+    let part ← stdin.read 65536
+    if part.isEmpty then return decode raw
+    if raw.size + part.size > limit then return .error tooLarge
+    raw := raw ++ part
+  return .error tooLarge
+
+def main : IO UInt32 := do
+  let result ← match ← receive (← IO.getStdin) with
+    | .ok (method,data) => dispatch method data
+    | .error e => pure (.error e)
+  let stdout ← IO.getStdout
+  stdout.write (encode result)
+  stdout.flush
+  return 0
+
+end Vnpm.Runtime.Api
