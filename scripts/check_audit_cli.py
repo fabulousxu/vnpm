@@ -102,7 +102,10 @@ def nested():
                 for name,dependencies in edges.items():
                     nodes["node_modules/"+name]={"version":"1.0.0","dependencies":dependencies}
                 docs={n:pack(n,dep=lambda v: {"dependencies":edges[n]} if v=="1.0.0" else {}) for n in edges}
-                yield test(flags,docs=docs,files=project(nodes))
+                # With both r -> p and q -> p, the parent checks also
+                # race after p loads, in either the cyclic or acyclic graph.
+                env = {"UV_THREADPOOL_SIZE":"1"} if branches else {}
+                yield test(flags,docs=docs,files=project(nodes),env=env)
                 # Both uncached packuments compete after asynchronous cache reads.
                 # Order those reads equally for the two clients. Keep exact request order.
                 yield test(flags,{"q":[advisory(98,"1.0.0","high")],"p":[advisory()]},docs,project(nodes),
