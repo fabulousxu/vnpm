@@ -13,10 +13,18 @@ open Package.GitSource Vnpm.Archive.GitTree CLI Config HttpClient
 
 abbrev Run := ExceptT Result IO
 
+/-- A library caller can supply the picker settings from its own options
+    and receive the original failure fields before CLI formatting. -/
+structure Observer where
+  options : Option Registry.Pick.Options := none
+  selection : Json → Registry.Pick.Options → String → Registry.Pick.Error → IO Unit :=
+    fun _ _ _ _ => pure ()
+  missing : String → IO Unit := fun _ => pure ()
+
 /-- Use the local object store only. No network transport, worktree checkout,
     filter, submodule update, replace objects, or inherited Git environment. -/
 private def runGit (cfg : Layers) (dir : String) (args : Array String)
-    (input : Option ByteArray := none) (refName : Option String := none) : Run ByteArray := do
+    (input : Option ByteArray := none) (refName : Option String := none) (o : Observer := {}) : Run ByteArray := do
   let args := #["--no-optional-locks", "--no-replace-objects", "--no-pager",
     "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"] ++ args
   let output ← IO.Process.binOutput {
@@ -28,6 +36,7 @@ private def runGit (cfg : Layers) (dir : String) (args : Array String)
     if let some ref := refName then
       if output.exitCode == 1 then
         -- Match the public checkout diagnostic. Resolution itself is read-only.
+        o.missing ref
         let reason := "error: pathspec '" ++ ref ++ "' did not match any file(s) known to git"
         throw (Git.failure cfg "git" ["--no-replace-objects", "checkout", ref] ⟨1, "", reason⟩)
     let err := String.fromUTF8? output.stderr
@@ -38,19 +47,21 @@ private def text (cfg : Layers) (bytes : ByteArray) : Run String := do
   let some s := String.fromUTF8? bytes | throw (commandError cfg "EGIT" "Expected UTF-8 Git metadata")
   return s
 
-private def selectRef (cl : Client) (g : Package.Spec.Git) (name : Option String) (refs : List Ref) :
+private def selectRef (o : Observer) (cl : Client) (g : Package.Spec.Git) (name : Option String) (refs : List Ref) :
     Run String := do
   let cfg := cl.cfg
-  let opts := Registry.ReleasePolicy.direct cfg (← DiskCache.clock) cl.platform.node
+  let opts := o.options.getD (Registry.ReleasePolicy.direct cfg (← DiskCache.clock) cl.platform.node)
   let ref ← match requested g name refs opts with
     | .ok ref => pure ref
-    | .error err => throw (selectionFailure cfg err)
+    | .error err =>
+      o.selection (catalog refs name) opts (g.attrs.range.getD "") err
+      throw (selectionFailure cfg err)
   if !safeRef ref then throw (commandError cfg "EGIT" "Invalid Git revision")
   return ref
 
-def commit (cfg : Layers) (dir ref : String) : Run Package.GitSource.Id := do
+def commit (cfg : Layers) (dir ref : String) (o : Observer := {}) : Run Package.GitSource.Id := do
   if !safeRef ref then throw (commandError cfg "EGIT" "Invalid Git revision")
-  let raw ← runGit cfg dir #["rev-parse", "--verify", "-q", "--end-of-options", ref ++ "^{commit}"] none (some ref)
+  let raw ← runGit cfg dir #["rev-parse", "--verify", "-q", "--end-of-options", ref ++ "^{commit}"] none (some ref) o
   let some sha := id? (← text cfg raw).trimAscii.toString |
     throw (commandError cfg "EGIT" "Expected a Git commit ID")
   unless Package.GitSource.verify ref sha do
@@ -120,7 +131,7 @@ private def originOf (cfg : Layers) (g : Package.Spec.Git) (dir : String) : Run 
 
 abbrev Snapshot := GitPrepare.Snapshot
 
-private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
+private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Spec.Git)
     (select : List Ref → Run String) (subdir dir : String) (selected : Option String) :
     Run Snapshot := do
   let cfg := cl.cfg
@@ -135,7 +146,7 @@ private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
         let data ← text cfg (← runGit cfg dir #["show-ref", "--head", "--dereference"])
         refs := (data.splitOn "\n").filterMap readRef
       select refs
-  let sha ← commit cfg dir ref
+  let sha ← commit cfg dir ref o
   if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
   let root : Child := ⟨← originOf cfg g dir, "", sha⟩
   let contents ← walk cl subdir pack 12 {balance := ⟨Runtime.Archive.limit, 128⟩} dir root
@@ -148,11 +159,11 @@ private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
     | .ok doc => pure doc
   let bins ← gitResult cfg (Vnpm.Archive.GitBins.discover doc.content contents.paths)
   let pkg := manifest g sha (Package.Normalize.withBins doc.content bins)
-  return ⟨doc, pkg, blobs.map Blob.item, files, ""⟩
+  return ⟨doc, pkg, blobs.map Blob.item, files, "", sha⟩
 
 /-- The manifest path never comes from a checkout. Only request its blob
     for metadata, and use a bounded batch of all regular blobs for packing. -/
-def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Snapshot := do
+def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Observer := {}) : Run Snapshot := do
   let cfg := cl.cfg
   if let some d := Registry.SourcePolicy.check cfg spec root then
     throw (RegistryError.describe cfg d.code d.summary d.detail)
@@ -167,10 +178,10 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) : Run Sna
     | .ready snapshot => return snapshot
     | .fallback text => notice := text
   -- cache add resolves the named spec before opening a temporary cache.
-  let select := selectRef cl g (if cl.command == "cache" then spec.request.name else none)
+  let select := selectRef o cl g (if cl.command == "cache" then spec.request.name else none)
   let mode := Package.GitRemote.route (cfg.flag "offline") g
   if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
-  let snapshot ← GitRemote.withStore cl g select (readStore cl (pack || pin.isSome) g select subdir)
+  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir)
   return {snapshot with notice}
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=

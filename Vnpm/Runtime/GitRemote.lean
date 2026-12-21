@@ -70,7 +70,7 @@ private def checkedDir (path : FilePath) : IO Bool := do
 
 /-- No .git file pointing to a different checkout, redirected directory,
     or alternates file underneath an implicitly selected local repository. -/
-private def childDirectory (path : FilePath) : IO Bool := do
+def storedDirectory (path : FilePath) : IO Bool := do
   let .ok real ← (IO.FS.realPath path).toBaseIO | return false
   if path != real then return false
   let git := path / ".git"
@@ -96,7 +96,7 @@ def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.O
   let cfg := cl.cfg
   match child with
   | .disk anchor dir =>
-    unless Package.GitModule.validDisk anchor dir && (← childDirectory dir) do
+    unless Package.GitModule.validDisk anchor dir && (← storedDirectory dir) do
       throw (commandError cfg "EGIT" "Invalid local submodule directory")
     use dir
   | .remote u =>

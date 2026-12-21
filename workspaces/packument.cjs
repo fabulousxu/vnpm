@@ -4,6 +4,7 @@ const { call, maxBuffer } = require('./bridge.cjs')
 const { sendPrepared } = require('./registry.cjs')
 const { config, hints, configure } = require('./registry-options.cjs')
 const { FetchError } = require('./provider.cjs')
+const { cutoff } = require('./pack-source.cjs')
 const { collect } = require('./pack-remote.cjs')
 
 const metadata = async res => {
@@ -22,14 +23,7 @@ const metadata = async res => {
 }
 
 const request = (entry, opts, signing) => {
-  // Building the default child options serializes the cutoff immediately,
-  // before any registry or cache access.
-  if (opts.before && !opts.npmCliConfig) {
-    if (typeof opts.before.toISOString !== 'function') {
-      throw new TypeError('this.before.toISOString is not a function')
-    }
-    opts.before.toISOString()
-  }
+  cutoff(opts)
   const input = hints('', opts, config(opts))
   return call('pack.document', [
     entry.name, entry.rawSpec, input, !!opts.before, !!opts.fullMetadata, signing,

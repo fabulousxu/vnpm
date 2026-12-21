@@ -32,7 +32,7 @@ def snapshot (g : Package.Spec.Git) (fixed : Fixed) (subdir : String) (entries :
   let doc ← (Package.decode "package.json" (Utf8.decode content)).mapError Failure.malformed
   let bins ← (Vnpm.Archive.GitBins.discover doc.content (contents.items.map (·.name))).mapError Failure.git
   let pkg := Package.GitSource.manifest g fixed.sha (Package.Normalize.withBins doc.content bins)
-  return ⟨doc,pkg,contents.items,contents.files,""⟩
+  return ⟨doc,pkg,contents.items,contents.files,"",fixed.sha⟩
 
 def load (cl : Client) (g : Package.Spec.Git) (fixed : Fixed) (subdir : String) :
     Run ResultKind := do

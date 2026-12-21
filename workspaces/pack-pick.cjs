@@ -62,4 +62,4 @@ const pick = async (doc, wanted, opts) => {
   return result ?? data
 }
 
-module.exports = { pick }
+module.exports = { pick, failure, settings }

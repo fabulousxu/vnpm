@@ -609,6 +609,28 @@ def packGit : IO Unit := do
   for data in [Json.arr [raw,.str "/",.str ""],.arr [input "gh/alpha#main" "all" true,.str "/cache",.str ""]] do
     let .error _ := PackGit.request data | throw (IO.userError "unpinned Git target or cache root")
 
+def packGitStore : IO Unit := do
+  let base := "git+file:///work/repo#"
+  let input := fun ref root => Json.arr [.arr [.str "/work",.str "/home",.str (base ++ ref),
+    .obj [],.bool root],.str "/build/cache",.str "",.obj []]
+  let sha := String.ofList (List.replicate 40 'b')
+  let some id := Package.GitSource.id? sha | throw (IO.userError "literal ID")
+  let .ok j := PackGitStore.request (input "semver:^1::path:sub" true) |
+    throw (IO.userError "Git subdirectory")
+  let expected := base ++ sha ++ "::path:sub"
+  let pkg := Json.obj [("_resolved",.str "file:///elsewhere"),("name",.str "p")]
+  let .ok info := PackGitStore.metadata j id pkg | throw (IO.userError "pinned reference")
+  unless info.body.isEmpty && info.metadata.text "resolved" == expected do
+    throw (IO.userError "store metadata")
+  let .ok again := PackGitStore.request (input (sha ++ "::path:sub") false) |
+    throw (IO.userError "reopen pinned repository")
+  unless again.dir == j.dir && again.source.subdir == "sub" do throw (IO.userError "Git store path")
+  for ref in ["main","semver:*",sha.take 9 |>.toString,"",sha ++ "::path:../elsewhere"] do
+    let .error _ := PackGitStore.request (input ref false) | throw (IO.userError "unpinned checkout")
+  for raw in [base ++ sha, expected ++ "/other", "git+file:///work/lib#" ++ sha ++ "::path:sub",
+      base ++ String.ofList (List.replicate 40 'a') ++ "::path:sub","not-a-git-reference"] do
+    let .error _ := PackGitStore.confirm j id raw | throw (IO.userError "changed Git selection")
+
 def run : IO Unit := do
   values
   graphs
@@ -637,5 +659,6 @@ def run : IO Unit := do
   packTrust
   packAttest
   packGit
+  packGitStore
 
 end Tests.Api

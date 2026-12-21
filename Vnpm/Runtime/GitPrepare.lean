@@ -19,6 +19,7 @@ structure Snapshot where
   blobs : Array Item
   files : Files
   notice : String
+  revision : Package.GitSource.Id
 
 abbrev Run := ExceptT Result IO
 

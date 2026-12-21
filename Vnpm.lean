@@ -264,3 +264,4 @@ import Vnpm.Proofs.ApiPackRegistry
 import Vnpm.Proofs.ApiPackTrust
 import Vnpm.Proofs.ApiPackAttest
 import Vnpm.Proofs.ApiPackGit
+import Vnpm.Proofs.ApiPackGitStore

@@ -42,4 +42,4 @@ const isClean = async options => {
   return !status.stdout.trim()
 }
 
-module.exports = { is, isClean, spawn }
+module.exports = { is, isClean, spawn, GitPathspecError }

@@ -11,6 +11,17 @@ const { prepare } = require('./tree-options.cjs')
 const { log } = require('./log.cjs')
 const { verify } = require('./pack-digest.cjs')
 
+const cutoff = opts => {
+  // Building the default child options serializes the cutoff immediately,
+  // before any registry or cache access.
+  if (opts.before && !opts.npmCliConfig) {
+    if (typeof opts.before.toISOString !== 'function') {
+      throw new TypeError('this.before.toISOString is not a function')
+    }
+    opts.before.toISOString()
+  }
+}
+
 const policies = opts => ({
   directory: opts.allowDirectory,
   file: opts.allowFile,
@@ -121,4 +132,4 @@ const retry = async (from, integrity, load) => {
   }
 }
 
-module.exports = { plan, policies, globalRules, manifest, directory, verified, compress, retry }
+module.exports = { plan, cutoff, policies, globalRules, manifest, directory, verified, compress, retry }

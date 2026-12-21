@@ -7,6 +7,8 @@ const { log } = require('./log.cjs')
 const { sendPrepared } = require('./registry.cjs')
 const { prepare } = require('./tree-options.cjs')
 const { steps } = require('./pack-directory.cjs')
+const picker = require('./pack-pick.cjs')
+const { GitPathspecError } = require('./git.cjs')
 const source = require('./pack-source.cjs')
 const remote = require('./pack-remote.cjs')
 const store = require('./pack-store.cjs')
@@ -18,6 +20,7 @@ const plan = async (raw, opts, root, claim) => {
   for (const message of entry.warnings) {
     log.warn('npm-package-arg', message)
   }
+  source.cutoff(opts)
   if (claim) {
     // The hosted transport skips the package claim. Enforce it locally
     // on the actual npm archive, after repacking.
@@ -39,16 +42,42 @@ const hosted = async (job, opts) => {
   return send('pack.gitArchive', args, bytes)
 }
 
+const objects = async (job, opts, first) => {
+  const path = download.cacheDir(opts)
+  const cache = first ? path : prepare({ path })
+  const rules = first ? '' : await source.globalRules(opts.globalIgnoreFile)
+  try {
+    return await send('pack.gitStore', [job.input, cache, rules, picker.settings(opts)])
+  } catch (error) {
+    if (error.pickIssue) {
+      throw picker.failure(error.pickIssue, error.pickDoc, opts)
+    }
+    if (error.missingRef) {
+      const ref = error.missingRef
+      throw Object.assign(new GitPathspecError(error.message), {
+        cmd: '/usr/bin/git', args: ['--no-replace-objects', 'checkout', ref], code: 1,
+        signal: null, stdout: '',
+        stderr: `error: pathspec '${ref}' did not match any file(s) known to git`,
+      })
+    }
+    throw error
+  }
+}
+
 const archive = async (job, opts, claim) => {
-  const packet = await hosted(job, opts)
+  const packet = job.target ? await hosted(job, opts) : await objects(job, opts, false)
   for (const warning of packet.metadata) {
     log.warn(...warning)
   }
-  return source.verified(source.compress(packet.body), job.resolved, job.from, claim, opts)
+  return source.verified(source.compress(packet.body), job.resolved ?? job.from, job.from, claim, opts)
 }
 
 const manifest = async (job, opts) => {
   await download.begin(opts)
+  if (!job.target) {
+    const { metadata: pkg } = await objects(job, opts, true)
+    return { pkg, resolved: pkg.resolved, pin: null, claim: pkg.claim }
+  }
   const claim = opts.integrity ? String(opts.integrity) : null
   const first = await archive(job, opts, claim)
   if (opts.cache) {
@@ -64,7 +93,14 @@ const build = async (raw, entry, opts) => {
   const next = await plan(info.resolved, opts, false, info.claim)
   const [, , late] = await steps(entry, opts.cache)
   const tarball = await archive(next, opts, info.claim)
-  const { metadata } = await send('pack.release', info.pin, tarball)
+  // Object-store manifests pin the commit. A hosted manifest has a
+  // separate byte-level receipt from the first archive download.
+  if (!info.pin && opts.integrity) {
+    await source.verified(tarball, tarball.resolved, tarball.from, opts.integrity, opts)
+  }
+  const metadata = info.pin
+    ? (await send('pack.release', info.pin, tarball)).metadata
+    : tarball.integrity
   for (const event of late) {
     if (event === 'cache') {
       await store.record(tarball, opts.cache, null, opts)
@@ -77,4 +113,4 @@ const build = async (raw, entry, opts) => {
   return tarball
 }
 
-module.exports = { plan, hosted, archive, manifest, build }
+module.exports = { plan, hosted, objects, archive, manifest, build }
