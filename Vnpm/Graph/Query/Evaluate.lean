@@ -1,5 +1,6 @@
 import Vnpm.Graph.Query.Outdated
 import Vnpm.Graph.Query.Match
+import Vnpm.Graph.Query.Vulnerable
 import Vnpm.Graph.Explain
 import Vnpm.Graph.Flags
 
@@ -130,19 +131,18 @@ def byPseudo (ctx : Context) (scope : Option String) (items : List String) (name
   | "scope" => return items.filter (fun loc => some loc == scope)
   | "type" => byType ctx items value
   | "deduped" => return filterNodes ctx items (fun n => (t.edgesIn n.target).length > 1)
-  | "vuln" =>
-    if items.isEmpty then return []
-    throw ⟨"", "Registry metadata is required for :" ++ name⟩
   | _ => throw ⟨"EQUERYNOPSEUDO", "`:" ++ name ++ "` is not a supported pseudo selector."⟩
 
 /-- One registry lookup per name and per evaluation of a selector group.
     Nested selectors have their own caches but share node annotations. -/
 structure EvalState where
   cache : Map (List Updates.Release) := {}
+  bulk : Option Json := none
   annotations : Map Json := {}
   events : Array (Option String) := #[]
 
 abbrev Lookup (m : Type → Type) := String → m (Except Error (List Updates.Release) × String)
+abbrev Advisories (m : Type → Type) := Array (Option String) → Json → m (Json × String)
 abbrev EvalM (m : Type → Type) := ExceptT Error (StateT EvalState m)
 abbrev Eval (m : Type → Type) := Option String → List String → Groups → EvalM m (List String)
 
@@ -184,7 +184,30 @@ def outdated (ctx : Context) (fetch : Lookup m) (items : List String) (kind : St
     modify fun s => {s with annotations := s.annotations.insert loc next}
     return matched
 
-def evaluateOne (ctx : Context) (fetch : Lookup m) (scope : Option String) (items : List String)
+/-- A nested selector can reuse the outer advisory response. A request
+    performed by a child does not replace its parent's cached value. -/
+def vulnerable (ctx : Context) (lookup : Option (Advisories m))
+    (items : List String) (conditions : List Condition) : EvalM m (List String) := do
+  if items.isEmpty then return []
+  let data ← match (← get).bulk with
+    | some packet => pure packet
+    | none => do
+      let some request := lookup | throw ⟨"", "Registry metadata is required for :vuln"⟩
+      let body := Vulnerable.payload (items.filterMap ctx.tree.node?)
+      let (packet,log) ← liftM (request (← get).events body)
+      if !log.isEmpty then modify fun s => {s with events := s.events.push (some log)}
+      modify fun s => {s with bulk := some packet}
+      pure packet
+  items.filterM fun loc => do
+    let some n := ctx.tree.node? loc | return false
+    let issues ← checked (Vulnerable.inspect data n conditions)
+    if issues.isEmpty then return false
+    let note := Json.obj [("advisories",.arr issues)]
+    modify fun s => {s with annotations := s.annotations.insert loc note}
+    return true
+
+def evaluateOne (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories m))
+    (scope : Option String) (items : List String)
     (selector : Selector) (recurse : Eval m) : EvalM m (List String) := do
   match selector with
   | .all => return items
@@ -200,6 +223,7 @@ def evaluateOne (ctx : Context) (fetch : Lookup m) (scope : Option String) (item
     items.filterM fun loc => do
       let some n := ctx.tree.node? loc | return false
       checked (test.test r n.pkg)
+  | .vuln conditions => vulnerable ctx lookup items conditions
   | .pseudo "outdated" kind => outdated ctx fetch items kind
   | .pseudo name value => checked (byPseudo ctx scope items name value)
   | .nested name groups =>
@@ -211,10 +235,11 @@ def evaluateOne (ctx : Context) (fetch : Lookup m) (scope : Option String) (item
       let excluded := Std.HashSet.ofList inner
       return items.filter (!excluded.contains ·)
 
-def evaluate (ctx : Context) (fetch : Lookup m) : Nat → Eval m
+def evaluate (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories m)) : Nat → Eval m
   | 0 => fun _ _ _ => throw ⟨"", "selector evaluation depth exceeded"⟩
   | fuel + 1 => fun scope initial groups => do
     let parentCache := (← get).cache
+    let parentBulk := (← get).bulk
     modify fun s => {s with cache := {}}
     let mut results := #[]
     let mut seen : Locations := {}
@@ -222,18 +247,19 @@ def evaluate (ctx : Context) (fetch : Lookup m) : Nat → Eval m
       let mut current := initial
       for (op, atom) in group do
         let candidates := if op.isEmpty then current else ctx.tree.order
-        let next ← evaluateOne ctx fetch scope candidates atom (evaluate ctx fetch fuel)
+        let next ← evaluateOne ctx fetch lookup scope candidates atom (evaluate ctx fetch lookup fuel)
         current ← checked (combine ctx op current next)
       for loc in current do
         if !seen.contains loc then
           results := results.push loc
           seen := seen.insert loc
-    modify fun s => {s with cache := parentCache}
+    modify fun s => {s with cache := parentCache,bulk := parentBulk}
     return results.toList
 
-def selectWith (ctx : Context) (fetch : Lookup m) (scope query : String) : EvalM m (List String) := do
+def selectWith (ctx : Context) (fetch : Lookup m) (scope query : String)
+    (lookup : Option (Advisories m) := none) : EvalM m (List String) := do
   let groups ← checked (parse query)
-  let items ← evaluate ctx fetch (query.length + 1) (some scope) ctx.tree.order groups
+  let items ← evaluate ctx fetch lookup (query.length + 1) (some scope) ctx.tree.order groups
   return Collate.sortBy items (fun loc => if synthetic loc then "undefined" else loc)
 
 def selectWithWarnings (ctx : Context) (scope query : String) : EStateM Error Nat (List String) :=

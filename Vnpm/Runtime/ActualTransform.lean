@@ -21,10 +21,15 @@ def scanRank (n : Node) : Nat :=
     sibling reads when using one libuv worker. Hidden locks supply their
     own inventory order and do not use this disk traversal. -/
 def inventory (nodes : List Node) : List Node :=
-  let targets := (nodes.filterMap (·.link)).foldl (fun (s : Std.HashSet String) k => s.insert k) {}
+  -- A newly discovered target is registered with its link. A scoped
+  -- link's extra directory read also delays its target.
+  let targets := nodes.foldl (fun (s : Map Nat) n =>
+    match n.link with
+    | some loc => s.insert loc (min (scanRank n) (s[loc]?.getD (scanRank n)))
+    | none => s) {}
   let rank := fun (n : Node) =>
     let depth := if n.isRoot then 0 else max 1 ((n.location.splitOn "node_modules/").length - 1)
-    (depth, if targets.contains n.location then 5 else scanRank n)
+    (depth, targets[n.location]?.getD (scanRank n))
   let ranked := nodes.map (fun n => (rank n,n))
   let ordered := ranked.mergeSort fun ((a,i),_) ((b,j),_) => a < b || (a == b && i <= j)
   ordered.map Prod.snd

@@ -131,12 +131,33 @@ def versionTest (raw : String) : Except Error VersionTest := do
     else throw ⟨"ESEMVERVALUE", "`:semver` pseudo-class expects a static value in the first or second position"⟩
   return {expression := expr, op, matcher := ← nestedAttr path (path.length + 1)}
 
+structure Condition where
+  severities : List String := []
+  cwes : List String := []
+  deriving Repr, BEq, Inhabited
+
+def condition (raw : String) : Except Error Condition := do
+  let mut result : Condition := {}
+  for token in ← pieces raw do
+    unless token.startsWith "[" && token.endsWith "]" do
+      throw ⟨"EQUERYATTR",":vuln pseudo-class only accepts attribute matchers or \"cwe\" tag"⟩
+    let m ← attr token
+    unless ["severity","cwe"].contains m.property do
+      throw ⟨"EQUERYATTR",":vuln pseudo-class only matches \"severity\" and \"cwe\" attributes"⟩
+    unless m.op.isEmpty || m.op == "=" do
+      throw ⟨"EQUERYATTR",":vuln pseudo-class attribute selector only accepts \"=\" operator"⟩
+    let value := if m.op.isEmpty then "*" else m.value
+    if m.property == "severity" then result := {result with severities := value :: result.severities}
+    else result := {result with cwes := value :: result.cwes}
+  return result
+
 inductive Selector where
   | all
   | id (name : String)
   | dep (kind : String)
   | attribute (matcher : Matcher)
   | version (test : VersionTest)
+  | vuln (conditions : List Condition)
   | pseudo (name argument : String)
   | nested (name : String) (groups : List (List (String × Selector)))
   deriving Repr, Inhabited
@@ -159,6 +180,7 @@ def atom (token : String) (nested : String → Except Error Groups) : Except Err
   | "attr" => return .attribute (← nestedAttr value (token.length + 1))
   | "semver" => return .version (← versionTest value)
   | "has" | "not" | "is" => return .nested name (← nested value)
+  | "vuln" => return .vuln (← (← pieces value true).mapM condition)
   | "outdated" =>
     if !token.contains '(' then return .pseudo name "any"
     return .pseudo name ((← pieces value true).headD "")

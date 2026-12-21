@@ -39,10 +39,10 @@ def row (ctx : Context) (state : EvalState) (node : Node) : Except Error Json :=
   return props.foldl (fun pkg (k, v) => pkg.set k v) target.pkg
 
 def response {m : Type → Type} [Monad m] (ctx : Context) (fetch : Lookup m)
-    (scopes : List String) (query : String) : EvalM m (List Json) := do
+    (scopes : List String) (query : String) (advisories : Option (Advisories m) := none) : EvalM m (List Json) := do
   let mut result : Response := {}
   for scope in scopes do
-    for loc in ← selectWith ctx fetch scope query do
+    for loc in ← selectWith ctx fetch scope query advisories do
       let some n := ctx.tree.node? loc | throw ⟨"", "missing selected node " ++ loc⟩
       result := result.add n
   let state ← get

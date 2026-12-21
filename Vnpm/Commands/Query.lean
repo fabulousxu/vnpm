@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Registry
+import Vnpm.Runtime.AuditClient
 import Vnpm.Graph.Query.Response
 import Vnpm.Runtime.Trees
 
@@ -44,6 +45,20 @@ def lookup (cl : HttpClient.Client) (now : Int) : Query.Lookup IO := fun name =>
       let opts := Registry.ReleasePolicy.options cl.cfg name now cl.platform.node
       return (Query.Updates.releases packet.data opts.before, packet.notice)
 
+def messages (cfg : Layers) (events : Array (Option String)) : String :=
+  String.join <| events.toList.map fun event =>
+    event.getD (warn cfg "usage of :semver() with no parameters is deprecated")
+
+def advisories (loaded : Loaded) : Query.Advisories (ExceptT CLI.Result IO) :=
+  fun events body => do
+    let task : RegistryAPI.Run Json := do
+      let cl ← RegistryAPI.start loaded "query"
+      AuditClient.selector loaded.ctx.nodeExe cl body
+    let (answer,out) ← task.run.run {}
+    match answer with
+    | .error e => throw {e with stderr := messages loaded.config events ++ out.errors ++ e.stderr}
+    | .ok data => return (data,out.errors)
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Result := do
   let layer := loaded.config.atSource .cli
   let cfg := loaded.config.set .cli {layer with bindings := ("json", .flag true) :: layer.bindings}
@@ -54,7 +69,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Resul
   let opts := graphOptions loaded
   let virtual := cfg.flag "package-lock-only"
   let lockOptions : Lockfile.Options := {requested := (cfg.string "lockfile-version").toNat?}
-  let input ← if virtual then loadVirtual opts lockOptions else loadActual opts lockOptions true
+  let input ← if virtual then loadVirtual opts lockOptions else loadActual opts lockOptions true (inventory := true)
   let tree ← match input with
     | .error e =>
       if virtual then return usageError cfg doc "" "A package-lock.json file is required in package-lock-only mode"
@@ -70,9 +85,12 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Resul
     let reader := lookup cl (← DiskCache.clock)
     service.set (some reader)
     reader name
-  let (result, state) ← (Query.response (Query.context tree virtual) fetch targets query).run.run {}
-  let warnings := String.join <| state.events.toList.map fun event =>
-    event.getD (warn cfg "usage of :semver() with no parameters is deprecated")
+  let lookup : Query.Lookup (ExceptT Result IO) := fun name => liftM (fetch name)
+  let task := Query.response (Query.context tree virtual) lookup targets query (some (advisories loaded))
+  let (result,state) ← match ← (task.run.run {}).run with
+    | .ok data => pure data
+    | .error err => return err
+  let warnings := messages cfg state.events
   match result with
   | .error e =>
     let err := commandError cfg e.code e.message

@@ -75,6 +75,7 @@ import Tests.Advisory
 import Tests.AuditGraph
 import Tests.QuickAudit
 import Tests.AuditRepair
+import Tests.QueryVuln
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -313,6 +314,7 @@ def main : IO Unit := do
   Tests.AuditGraph.run
   Tests.QuickAudit.run
   Tests.AuditRepair.run
+  Tests.QueryVuln.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

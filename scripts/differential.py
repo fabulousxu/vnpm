@@ -88,6 +88,7 @@ from check_audit_bulk import check_audit_bulk
 from check_audit_cli import check_audit_cli
 from check_quick_audit import check_quick_audit
 from check_audit_fix import check_audit_fix
+from check_query_vuln import check_query_vuln
 from check_qr import check_qr
 from check_audit_report import check_audit_report
 from check_advisory import check_advisory
@@ -430,6 +431,7 @@ def main():
         check_audit_cli(npm, local_bin, isolated_env)
         check_quick_audit(npm, local_bin, isolated_env)
         check_audit_fix(npm, local_bin, isolated_env)
+        check_query_vuln(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
         writer.result()
         check_bundles(npm, env, BIN / "dataProbe")

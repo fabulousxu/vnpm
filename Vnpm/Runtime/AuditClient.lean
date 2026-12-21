@@ -47,6 +47,15 @@ private def send (node : String) (cl : Client) (req : Request) (body : ByteArray
   return (RegistryAPI.sensitive secrets output).map fun r =>
     {r with headers := r.headers.map fun (k,v) => (k,RegistryAPI.conceal secrets v)}
 
+/-- A selector may ask about an empty object (for instance :root:vuln).
+    An offline selector must fail explicitly, as a synthetic empty reply
+    would assert that no nodes matched. -/
+def selector (node : String) (cl : Client) (body : Json) : RegistryAPI.Run Json := do
+  let req := Bulk.request (cl.cfg.string "registry")
+  let raw ← dispatch (mode cl.cfg) req.url none false fun _ => send node cl req body.render.toUTF8
+  let res ← RegistryAPI.response cl req raw "POST"
+  RegistryAPI.take (jsonBody cl.cfg res)
+
 structure Failure where
   message : String
   response : Option Response := none
