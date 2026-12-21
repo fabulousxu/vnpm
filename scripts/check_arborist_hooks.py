@@ -129,6 +129,42 @@ def safety_check(npm, dest, item):
     i, case = item
     raw = case.args.split(BYPASS + "=")[1].split()[0]
     enabled = raw != "null"
+    value = repr(raw) if enabled else "null"
+    js, lean = controls_for(npm, dest, i, case, BYPASS + "=" + raw, value, enabled, False)
+    app = json.loads(case.files["project/package.json"])
+    should_differ = enabled and ("dependencies" in app or "--install-strategy=linked" in case.args)
+    if (js != lean) != should_differ or any(k.endswith(("/root-install", "/p/calls")) for k in lean[3]):
+        raise AssertionError((case.args, should_differ, dest / str(i)))
+    return should_differ
+
+
+def repetitions():
+    for cmd in ("reify", "prune"):
+        for shape in ({}, {"link": True}):
+            flags = ("true", "false", "0", "null")
+            for values in itertools.product(flags, repeat=2):
+                tokens = " ".join(BYPASS + "=" + v for v in values)
+                yield fixture(f"{cmd} --loglevel=info {tokens}", **shape), tokens, values
+            for other in (BYPASS, "--no-dangerously-allow-all-scripts", BYPASS + "=true"):
+                tokens = f"{BYPASS} {other} {BYPASS}"
+                values = ("true", "false" if other.startswith("--no-") else "true", "true")
+                yield fixture(f"{cmd} --loglevel=info {tokens}", **shape), tokens, values
+
+
+def repeated_check(npm, dest, item):
+    i, (case, tokens, values) = item
+    permit = all(v == "true" for v in values)
+    printed = ", ".join("'0'" if v == "0" else v for v in values)
+    js, lean = controls_for(npm, dest, i, case, tokens, f"[ {printed} ]", True, permit)
+    for actual, grant in ((js, True), (lean, permit)):
+        if any(k.endswith("/p/calls") for k in actual[3]) != grant:
+            raise AssertionError((i, case.args, grant, dest))
+    if (js == lean) != permit:
+        raise AssertionError((case.args, permit, dest))
+    return permit
+
+
+def controls_for(npm, dest, i, case, tokens, value, enabled, permit):
     target = dest / str(i)
     base = ["node", "--no-global-search-paths", npm/"workspaces/arborist/bin/index.js"]
     with tempfile.TemporaryDirectory(dir=npm.parent) as td:
@@ -146,13 +182,12 @@ def safety_check(npm, dest, item):
             return status, out, err, snapshot
 
         results = []
-        for side, grant, cli in [("js", enabled, base), ("lean", False, [BIN/"vnpm-arborist"])]:
+        for side, grant, cli in [("js", enabled, base), ("lean", permit, [BIN/"vnpm-arborist"])]:
             actual = execute(case, cli, side)
             flag = str(grant).lower()
-            ref = replace(case, args=case.args.replace(BYPASS + "=" + raw, BYPASS + "=" + flag))
+            ref = replace(case, args=case.args.replace(tokens, BYPASS + "=" + flag))
             control = execute(ref, base, side + "-control")
             before = f"  dangerouslyAllowAllScripts: {flag},\n".encode()
-            value = repr(raw) if enabled else "null"
             after = f"  dangerouslyAllowAllScripts: {value},\n".encode()
             if control[2].count(before) != 1 or actual[2].count(after) != 1:
                 raise AssertionError((i, control[2], actual[2]))
@@ -164,12 +199,7 @@ def safety_check(npm, dest, item):
             if issues:
                 raise AssertionError((i, side, case.args, issues, target))
             results.append(actual)
-        js, lean = results
-        app = json.loads(case.files["project/package.json"])
-        should_differ = enabled and ("dependencies" in app or "--install-strategy=linked" in case.args)
-        if (js != lean) != should_differ or any(k.endswith(("/root-install", "/p/calls")) for k in lean[3]):
-            raise AssertionError((case.args, should_differ, target))
-        return should_differ
+        return results
 
 
 def check_hooks(npm):
@@ -190,9 +220,11 @@ def check_hooks(npm):
     for i,c,issues,a,b in online(npm, root/"web", web, normalizer(npm, Reification)):
         if issues or a[0] or b[0]:
             raise AssertionError((i, c.args, issues, a[0], b[0], root))
-    guards = list(safety())
+    guards, repeats = list(safety()), list(repetitions())
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         differences = sum(pool.map(lambda item: safety_check(npm, root/"safety", item), enumerate(guards)))
+        grants = sum(pool.map(lambda item: repeated_check(npm, root/"repeated", item), enumerate(repeats)))
     print(f"Arborist scripts: {len(tests) - len(races)} local, {len(web)} registry, "
           f"{len(races)} pairs of concurrent jobs, {len(guards)} bypass checks "
-          f"({differences} intentional refusals). Raw results at {root}.")
+          f"({differences} intentional refusals), {len(repeats)} repetitions ({grants} grants). "
+          f"Raw results at {root}.")

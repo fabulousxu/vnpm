@@ -198,6 +198,15 @@ def hooks : IO Unit := do
 
 def run : IO Unit := do
   hooks
+  for (values, ok) in [(["true","true"], true), (["true","true","true"],true),
+      (["false","false"],false), (["false","true"],false), (["true","no","true"],false),
+      (["true","null"],false)] do
+    let .ok o := Options.parse config ("prune" :: values.map ("--dangerously-allow-all-scripts=" ++ ·)) |
+      throw (IO.userError "repeat parse")
+    let cfg := ({} : Config.Layers).set .cli (Plan.layer (Plan.executionOptions o))
+    unless cfg.flag "dangerously-allow-all-scripts" == ok do throw (IO.userError "repeated grants")
+  unless !Plan.repeated (.arr []) && !Plan.repeated (.arr [.bool true, .arr [.bool true]]) do
+    throw (IO.userError "non-boolean or empty grants")
   cacheRequests
   previews
   let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",

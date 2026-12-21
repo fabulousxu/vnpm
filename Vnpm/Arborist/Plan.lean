@@ -37,6 +37,19 @@ def grant : Json → Bool
   | .bool b => b
   | _ => false
 
+/-- nopt records repeated switches as an array. Only repetitions of
+    explicit true grants represent a single true switch. Keep the raw
+    options for logging, including any duplicate or conflicting values. -/
+def repeated (v : Json) : Bool :=
+  match v with
+  | .arr xs => !xs.isEmpty && xs.all grant
+  | _ => false
+
+def executionOptions (o : Options) : Options :=
+  let key := "dangerouslyAllowAllScripts"
+  if repeated (o.arb.get key) then {o with arb := o.arb.set key (.bool true)}
+  else o
+
 /-- Direct nopt leaves some opts untyped. Coerce the switches used by
     Arborist's constructor *before* a client or an installation is started.
     An arbitrary nonempty string cannot grant blanket script permission. -/

@@ -9,6 +9,7 @@ import Vnpm.Proofs.CacheRepair
 import Vnpm.Proofs.ArboristSwitches
 import Vnpm.Proofs.ArboristPolicy
 import Vnpm.Proofs.TreeScripts
+import Vnpm.Proofs.RepeatedGrants
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard
