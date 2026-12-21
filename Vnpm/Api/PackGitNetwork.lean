@@ -49,6 +49,28 @@ def request : Json → Except Api.Error Job
     network (← read data) offline ca cache rules (← PackPick.settings (.obj opts)) (← hint mode)
   | _ => .error invalid
 
+structure Transfer where
+  job : Job
+  shallow : Bool
+  reuse : Bool
+
+def defaults := ["github.com","gist.github.com","gitlab.com","bitbucket.com","bitbucket.org"]
+
+def shallow (u : GitRemote.Endpoint) : Json → Except Api.Error Bool
+  | .bool b => .ok b
+  | .null => .ok (defaults.contains u.authority)
+  | _ => .error invalid
+
+/-- A successful hosted archive lookup may have preceded an ordinary
+    Git read. Only reuse a hint when a ref list was actually fetched. -/
+def transfer (j : Job) (value : Json) (seen : Bool) : Except Api.Error Transfer := do
+  let depth ← shallow j.endpoint value
+  return ⟨j,depth,!j.source.root && seen⟩
+
+def dispatch : Json → Except Api.Error Transfer
+  | .arr [data,value,.bool seen] => do transfer (← request data) value seen
+  | _ => .error invalid
+
 def confirm (job : Job) (id : GitSource.Id) (raw : String) : Except Api.Error String := do
   let .ok spec := Spec.parse ⟨"/",job.source.home⟩ raw | throw unsupported
   let .git g := spec.source | throw unsupported

@@ -51,7 +51,9 @@ const objects = async (job, opts, first) => {
     const args = [job.input, cache, rules, picker.settings(opts)]
     if (job.network) {
       const ca = opts.cafile ? resolve(opts.cafile) : ''
-      return await send('pack.gitNetwork', [...args, !!opts.offline, ca, job.hint ?? null])
+      const data = [...args, !!opts.offline, ca, job.hint ?? null]
+      const shallow = opts.gitShallow === false ? false : opts.gitShallow ? true : null
+      return await send('pack.gitNetwork', [data, shallow, job.hint !== undefined])
     }
     return await send('pack.gitStore', args)
   } catch (error) {

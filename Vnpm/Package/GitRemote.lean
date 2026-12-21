@@ -95,12 +95,18 @@ inductive Clone
 
 /-- A branch hint only affects discovery. No worktree is created, even
     when the caller has selected the default branch or a tag. -/
-def args (u : Endpoint) (hint : Clone := .mirror) : Array String :=
+def depth : Clone → Bool
+  | .mirror => false
+  | .bare => true
+  | .branch ref => GitSource.safeRef ref
+
+def args (u : Endpoint) (hint : Clone := .mirror) (shallow := false) : Array String :=
   let mode := match hint with
     | .mirror => #["--mirror"]
     | .bare => #["--bare"]
     | .branch ref => if GitSource.safeRef ref then #["--bare","--branch=" ++ ref] else #["--mirror"]
-  common ++ #["clone"] ++ mode ++ #["--no-local","--no-recurse-submodules","--template=","--",u.url,"store"]
+  let limit := if shallow && depth hint then #["--depth=1"] else #[]
+  common ++ #["clone"] ++ mode ++ limit ++ #["--no-local","--no-recurse-submodules","--template=","--",u.url,"store"]
 
 def listArgs (u : Endpoint) : Array String := common ++ #["ls-remote", "--", u.url]
 

@@ -662,6 +662,18 @@ def packGitNetwork : IO Unit := do
       input ref false false "" (.str "--bare"),input ref false false "" (.str "../untrusted"),
       input ref false false "" (.str "HEAD@{2}"),input ref false false "" (.num 0)] do
     let .error _ := PackGitNetwork.request value | throw (IO.userError "unsafe clone")
+  for (host,depth) in [("github.com",true), ("gitlab.com",true), ("gist.github.com",true),
+      ("bitbucket.org",true),("git.sr.ht",false),("other.example",false),
+      ("github.com.evil",false),("github.com:443",false)] do
+    let .ok d := PackGitNetwork.shallow {job.endpoint with authority := host} .null |
+      throw (IO.userError "Git depth")
+    unless d == depth do throw (IO.userError host)
+  for (raw,seen,depth,again) in [(input ref false false "" .null,true,true,true),
+      (input ref false false "" .null,false,true,false),(input "main" true false "" .null,true,false,false)] do
+    let .ok t := PackGitNetwork.dispatch (.arr [raw,.bool depth,.bool seen]) |
+      throw (IO.userError "Git transfer")
+    unless t.shallow == depth && t.reuse == again do throw (IO.userError "repeated Git selection")
+  let .error _ := PackGitNetwork.transfer job (.str "1") false | throw (IO.userError "Git depth type")
   for raw in [base ++ sha,base ++ other ++ "::path:dir","git+https://other.example/p#" ++ ref,
       "git+file:///work/repo#" ++ ref] do
     let .error _ := PackGitNetwork.confirm job id raw | throw (IO.userError "changed Git URL")

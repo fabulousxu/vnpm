@@ -21,6 +21,7 @@ structure Observer where
       advertisement. Always verify the actual commit in the new mirror. -/
   follow : Option Package.GitRemote.Clone := none
   narrow : Bool := false
+  shallow : Bool := false
   advertise : List Ref → IO Unit := fun _ => pure ()
   options : Option Registry.Pick.Options := none
   selection : Json → Registry.Pick.Options → String → Registry.Pick.Error → IO Unit :=
@@ -193,8 +194,8 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
       if let some id := g.attrs.commit.bind id? then
         if let .ok (.fetch u) := mode then
           return ← GitRemote.withPinned cl (.remote u) (fun dir =>
-            readStore o cl pack g select subdir dir (some id.text)) hint
-  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir) o.narrow
+            readStore o cl pack g select subdir dir (some id.text)) hint o.shallow
+  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir) o.narrow o.shallow
   return {snapshot with notice}
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=

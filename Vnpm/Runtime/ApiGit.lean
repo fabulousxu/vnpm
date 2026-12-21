@@ -42,20 +42,21 @@ def cliError (e : CLI.Result) : Api.Error := Id.run do
 /-- No user or project configuration is read by the library. The selector
     and its diagnostics use the caller's picker options. -/
 def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Options)
-    (net : Option (String × Package.GitRemote.Clone) := none) :
+    (net : Option PackGitNetwork.Transfer := none) :
     IO (Except Api.Error (GitPrepare.Snapshot × List Package.GitSource.Ref)) := do
   let some exe ← ApiTrust.node | return .error invalid
   let ctx := {(← Runtime.context) with nodeExe := exe}
   let cfg := (({} : Config.Layers).set .defaults (Config.defaults ctx)).set .cli
     {bindings := [("json",.flag true),("offline",.flag net.isNone),("allow-git",.text "all"),
-      ("cache",.text (Config.Path.parent cache)),("cafile",.text ((net.map Prod.fst).getD ""))]}
+      ("cache",.text (Config.Path.parent cache)),("cafile",.text ((net.map (·.job.ca)).getD ""))]}
   let loaded : Loaded := {ctx,config := cfg,paths := ⟨ctx.cwd,ctx.defaultPrefix⟩,exportConfig := cfg}
   let .ok client ← HttpClient.client loaded "pack" | return .error invalid
   let cl := {client with profile := .arborist cache}
   let issue ← IO.mkRef (none : Option Api.Error)
   let refs ← IO.mkRef []
   let o : GitSource.Observer := {
-    follow := if s.root then none else net.map Prod.snd
+    follow := (net.filter (·.reuse)).map (·.job.hint)
+    shallow := net.any (·.shallow)
     narrow := net.isSome
     advertise := refs.set
     options := some picker
@@ -82,12 +83,13 @@ def store (data : Json) (body : ByteArray) : IO Wire.Reply := do
 
 def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
   if !body.isEmpty then return .error invalid
-  let job ← match PackGitNetwork.request data with
+  let action ← match PackGitNetwork.dispatch data with
     | .error e => return .error e
     | .ok j => pure j
+  let job := action.job
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
-    match ← objects job.source job.cache job.picker (some (job.ca,job.hint)) with
+    match ← objects job.source job.cache job.picker (some action) with
     | .error e => return .error e
     | .ok (snapshot,refs) =>
       if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg

@@ -266,3 +266,4 @@ import Vnpm.Proofs.ApiPackAttest
 import Vnpm.Proofs.ApiPackGit
 import Vnpm.Proofs.ApiPackGitStore
 import Vnpm.Proofs.ApiPackGitNetwork
+import Vnpm.Proofs.ApiGitDepth
