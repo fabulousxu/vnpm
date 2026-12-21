@@ -75,19 +75,49 @@ const verified = async (bytes, resolved, from, claim) => {
 
 // Permissions use the manifest read just before prepare. Read the actual
 // packlist and the manifest bytes from the filesystem after prepare.
-const directory = async (dir, before, opts) => {
+const directory = async (dir, before, opts, session = {}) => {
   if (opts.tree) {
     throw problem('ENOTSUP', 'Packing a caller-supplied inventory is unsupported')
   }
-  prepare({ path: dir })
-  const top = opts.prefix ? resolve(opts.prefix) : dir
+  // A transfer retry reuses its tree constructor. Recheck actual files
+  // and links on every attempt, including after a second prepare.
+  session.root ||= prepare({ path: dir })
+  const top = opts.prefix ? resolve(opts.prefix) : session.root
   const members = opts.prefix && opts.workspaces ? opts.workspaces.map(p => resolve(p)) : []
   const rules = await globalRules(opts.globalIgnoreFile)
-  const data = await send('pack.tar', [dir, before, top, members, rules])
+  let data
+  try {
+    data = await send('pack.tar', [dir, before, top, members, rules])
+  } catch (error) {
+    if (error.code === 'EJSONPARSE') {
+      // Preserve JSONParseError and the original V8 SyntaxError if a
+      // hook has left invalid JSON in the on-disk package.
+      await manifest(dir, false)
+    }
+    throw error
+  }
   for (const warning of data.metadata) {
     log.warn(...warning)
   }
   return verified(compress(data.body), dir, 'file:' + dir, opts.integrity ?? null)
 }
 
-module.exports = { plan, policies, manifest, directory, verified, compress }
+const retry = async (from, integrity, load) => {
+  let repeated = false
+  for (;;) {
+    try {
+      return await load()
+    } catch (error) {
+      const [warn, again] = await call('pack.retry', [String(error.code), repeated])
+      if (warn) {
+        log.warn('tarball', `tarball data for ${from} (${integrity}) seems to be corrupted. Trying again.`)
+      }
+      if (!again) {
+        throw error
+      }
+      repeated = true
+    }
+  }
+}
+
+module.exports = { plan, policies, manifest, directory, verified, compress, retry }

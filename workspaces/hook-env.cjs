@@ -21,7 +21,7 @@ const pack = value => {
   return entries
 }
 
-const environment = async (root, path, event, cmd, pkg, base) => {
+const environment = async (root, path, event, cmd, pkg, base, bins = []) => {
   const paths = Object.create(null)
   for (const k of Object.keys(base)) {
     if (k.toLowerCase() === 'path') {
@@ -36,7 +36,8 @@ const environment = async (root, path, event, cmd, pkg, base) => {
   } while (dir !== parents.at(-1))
   const { name, version, config, engines, bin } = pkg
   const fields = pack({ name, version, config, engines, bin })
-  const patch = await call('hook.env', [root, process.cwd(), parents, paths, event, cmd, fields])
+  const input = [root, process.cwd(), parents, paths, event, cmd, fields]
+  const patch = await call('hook.env', bins.length ? [bins, input] : input)
   return { ...base, ...patch }
 }
 

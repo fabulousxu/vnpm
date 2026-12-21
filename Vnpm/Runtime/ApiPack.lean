@@ -41,8 +41,13 @@ def check : Json → IO Result
 def build (dir : String) (before : Json) (top : String) (members : List String)
     (globalIgnore : String) : IO Wire.Reply := do
   let file := System.FilePath.mk dir / "package.json"
-  let .ok info ← file.symlinkMetadata.toBaseIO | return .error (ApiFunding.fsError
-    "ENOENT" (-2) "no such file or directory" "open" file.toString)
+  let info ← match ← file.symlinkMetadata.toBaseIO with
+    | .ok info => pure info
+    | .error (.noFileOrDirectory ..) =>
+      let e := ApiFunding.fsError "ENOENT" (-2) "no such file or directory" "open" file.toString
+      return .error {e with message := "Could not read package.json: Error: " ++ e.message}
+    | .error (.inappropriateType ..) => return .error (ApiFunding.notDir "open" file.toString)
+    | .error e => throw e
   if info.type != .file then
     return .error {code := "EUNSAFEFILE", message := "Expected a regular file"}
   if info.byteSize.toNat > limit then return .error tooLarge
@@ -50,6 +55,11 @@ def build (dir : String) (before : Json) (top : String) (members : List String)
   let doc ← match Package.decode file.toString raw with
     | .error message => return .error {code := "EJSONPARSE", message}
     | .ok doc => pure doc
+  match doc.content with
+  | .arr _ | .obj _ => pure ()
+  | _ =>
+    let detail := "Cannot use 'in' operator to search for 'patchedDependencies' in "
+    return .error {name := "TypeError",message := detail ++ Inspect.asString doc.content}
   let pkg ← match ← normalize dir doc.content with
     | .error e => return .error e
     | .ok pkg => pure pkg

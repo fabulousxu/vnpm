@@ -11,3 +11,8 @@ def check_pack_source(npm):
 def check_pack_store(npm):
     private_api_check(npm, "pack-store", "store.jsonl",
                       {"direct": 125, "failed": 63, "cross": 40, "protection": 26})
+
+
+def check_pack_directory(npm):
+    private_api_check(npm, "pack-live", "directory.jsonl",
+                      {"direct": 251, "failed": 75, "writes": 43, "caches": 4, "protection": 2})

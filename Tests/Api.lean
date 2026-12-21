@@ -332,6 +332,25 @@ def storage : IO Unit := do
   let .ok job := PackStore.commit task hash.render data hash | throw (IO.userError "pack digest refused")
   unless job.payload.data == data do throw (IO.userError "pack digest payload")
 
+def packOrder : IO Unit := do
+  let ask := fun dir enabled remember write =>
+    request "pack.steps" (.arr (([dir,enabled,remember,write] : List Bool).map Json.bool))
+  unless (← ask true true true true).items.map (·.string?.getD "") ==
+      ["prepack","refresh","prepare","archive","cache","write","postpack"] &&
+      (← ask true false false false) == .arr [.str "refresh",.str "archive"] &&
+      (← ask false true false true) == .arr [.str "archive",.str "write"] do
+    throw (IO.userError "pack action ordering")
+  unless (← request "pack.phases" (.arr [.bool true,.bool true,.bool true,.bool true])) ==
+      .arr [.arr [.str "prepack"], .arr [.str "refresh",.str "prepare",.str "archive"],
+        .arr [.str "cache",.str "write",.str "postpack"]] do
+    throw (IO.userError "pack retry limits")
+  unless (← request "pack.retry" (.arr [.str "ENOENT",.bool false])) == .arr [.bool true,.bool true] &&
+      (← request "pack.retry" (.arr [.str "EJSONPARSE",.bool false])) == .arr [.bool false,.bool false] &&
+      (← request "pack.retry" (.arr [.str "EINTEGRITY",.bool true])) == .arr [.bool true,.bool false] do
+    throw (IO.userError "pack retry policy")
+  for data in [Json.null,.arr [.bool true],.arr [.bool true,.bool true,.bool false,.num 0]] do
+    let .error _ ← Runtime.Api.dispatch "pack.steps" data | throw (IO.userError "invalid pack schedule")
+
 def run : IO Unit := do
   values
   graphs
@@ -348,5 +367,6 @@ def run : IO Unit := do
   binary
   packing
   storage
+  packOrder
 
 end Tests.Api

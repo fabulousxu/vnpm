@@ -1,4 +1,5 @@
 import Vnpm.Runtime.ApiWire
+import Vnpm.Api.PackSteps
 import Vnpm.Api.FundingTree
 import Vnpm.Runtime.ApiFunding
 import Vnpm.Api.TreeOptions
@@ -29,6 +30,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
   | "pack.check" => ApiPack.check data
+  | "pack.retry" => pure (PackSteps.retry data)
+  | "pack.phases" => pure (PackSteps.phases data)
+  | "pack.steps" => pure (PackSteps.plan data)
   | "pack.plan" => pure (Pack.plan data)
   | "pack.manifest" => ApiPack.manifest data
   | "hook.env" => pure (Hook.plan data)

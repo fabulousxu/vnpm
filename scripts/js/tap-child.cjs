@@ -63,3 +63,34 @@ t.test('directed signal, concurrent listeners and cleanup', async t => {
   t.ok(sig.length >= 2)
   t.equal(process.listenerCount('SIGTERM'), listeners - 1)
 })
+
+t.test('piped execution, argument handling, and inherited search paths', async t => {
+  const path = t.testdir()
+  const event = 'prepack'
+  const pkg = { scripts: { prepack: 'echo test' } }
+  const start = opts => run({ path, event, pkg, stdio: 'pipe', ...opts })
+  for (const env of [null, 5]) {
+    await t.rejects(start({ env }), /invalid env/)
+  }
+  for (const args of [false, [2]]) {
+    await t.rejects(start({ args }), /invalid args/)
+  }
+  await t.rejects(start({ cmd: 5 }), /invalid cmd/)
+  const messages = []
+  const inspect = (...args) => messages.push(args)
+  process.on('log', inspect)
+  try {
+    const cmd = 'read -r line || printf "%s\\n" "$npm_config_node_gyp" "$PATH"'
+    const result = await start({ cmd, env: { npm_config_node_gyp: 'custom' }, binPaths: ['/first', '/bad:path'] })
+    t.match(result.stdout, /^custom\n\/first:\/bad:path:/)
+    t.same(messages, [['warn', 'run-script', 'Path contains delimiter (":"), "prepack" script may not behave as expected.']])
+    const selected = await start({ nodeGyp: 'selected', cmd: 'printf "%s" "$npm_config_node_gyp"' })
+    t.equal(selected.stdout, 'selected')
+    const withArgs = await start({ args: ['x y', 'z'], stdioString: false })
+    t.same(withArgs.stdout, Buffer.from('test x y z\n'))
+    await t.rejects(start({ cmd: 'echo bad >&2; exit 2' }), { code: 2, stderr: 'bad', event })
+    await t.rejects(start({ cmd: 'kill -TERM $$' }), { signal: 'SIGTERM', event })
+  } finally {
+    process.off('log', inspect)
+  }
+})
