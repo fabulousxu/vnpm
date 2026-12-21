@@ -52,7 +52,7 @@ def run (loaded : Loaded) (doc : CommandDoc) : IO CLI.Result := do
   let result ← match Sbom.inventory tree settings with
     | .error e => return emit (commandError cfg e.code e.message)
     | .ok inv =>
-      let stamp : Sbom.Stamp := ⟨← uuid, ← nowISO, npmVersion⟩
+      let stamp : Sbom.Stamp := ⟨← uuid, ← nowISO, cfg.toolVersion⟩
       pure (if format == "cyclonedx" then Sbom.CycloneDX.output inv settings stamp
         else Sbom.Spdx.output inv settings stamp)
   match result with

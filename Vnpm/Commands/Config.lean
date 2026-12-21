@@ -72,7 +72,7 @@ def listText (loaded : Loaded) (version : String) (pkg : Json) : String := Id.ru
     let ctx := loaded.ctx
     lines := lines ++ proxyLines ctx.env ++ [
       "; node bin location = " ++ ctx.nodeExe, "; node version = " ++ version,
-      "; npm local prefix = " ++ loaded.paths.localPrefix, "; npm version = " ++ npmVersion,
+      "; npm local prefix = " ++ loaded.paths.localPrefix, "; npm version = " ++ cfg.toolVersion,
       "; cwd = " ++ ctx.cwd, "; HOME = " ++ (ctx.env.lookup "HOME").getD "undefined",
       "; Run `npm config ls -l` to show all defaults.", ""]
   if let .obj fields := pkg.get "publishConfig" then

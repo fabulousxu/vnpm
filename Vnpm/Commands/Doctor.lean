@@ -19,7 +19,7 @@ def ping (cl : Client) : IO Report := do
 def npm (cl : Client) : IO Report := do
   match ← cl.manifest ⟨"npm@latest", some "npm", "latest"⟩ with
   | .error err => return ⟨.npm, .error (err.exception ++ ": " ++ err.message), err.notice⟩
-  | .ok info => return ⟨.npm, Doctor.npmVersion CLI.npmVersion (info.data.text "version"), info.notice⟩
+  | .ok info => return ⟨.npm, Doctor.npmVersion cl.cfg.toolVersion (info.data.text "version"), info.notice⟩
 
 def node (cl : Client) : IO Report := do
   let headers := [("user-agent", "make-fetch-happen/16.0.1 (+https://npm.im/make-fetch-happen)"),

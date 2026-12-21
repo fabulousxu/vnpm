@@ -13,7 +13,7 @@ private def platformLibc (os : String) : IO String := do
   if text.contains "GNU C Library" then return "glibc"
   return ""
 
-def current (info : NodeInfo) : IO Json := do
+def current (info : NodeInfo) (installed := CLI.npmVersion) : IO Json := do
   let item := fun (name : String) (version : Option String) =>
     Json.obj ([("name", .str name)] ++ version.toList.map (fun v => ("version",Json.str v)))
   let os ← Std.Internal.UV.System.osUname
@@ -21,7 +21,7 @@ def current (info : NodeInfo) : IO Json := do
     ("cpu",item info.arch none),
     ("libc",item (← platformLibc info.platform) none),
     ("os",item info.platform (some os.release)),
-    ("packageManager",item "npm" (some CLI.npmVersion)),
+    ("packageManager",item "npm" (some installed)),
     ("runtime",item "node" (some ("v" ++ info.versions.text "node")))]
 
 /-- The local project root supplies devEngines even under -w. Like the
@@ -33,7 +33,7 @@ def before (loaded : Loaded) : IO Result := do
   let .ok pkg ← readPackage loaded.paths.localPrefix | return {}
   let some wanted := pkg.get? "devEngines" | return {}
   let env ← match ← nodeInfo loaded.ctx with
-    | .ok info => current info
+    | .ok info => current info cfg.toolVersion
     | .error e => return commandError cfg "" e
   match Package.DevEngines.check wanted env with
   | .error why => return commandError cfg "" why

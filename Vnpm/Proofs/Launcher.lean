@@ -4,6 +4,27 @@ namespace Vnpm.CLI.Launcher
 
 open Config
 
+theorem different_project {pkg : Json} (other : pkg.text "name" ≠ "npm") :
+    version pkg = npmVersion := by
+  simp [version,other]
+
+theorem version_source {pkg : Json} (changed : version pkg ≠ npmVersion) :
+    pkg.text "name" = "npm" ∧ version pkg = pkg.text "version" ∧
+    ∃ v, SemVer.parse (pkg.text "version") = some v ∧ v.full = pkg.text "version" := by
+  by_cases app : pkg.text "name" = "npm"
+  · refine ⟨app, ?_⟩
+    cases h : SemVer.parse (pkg.text "version") with
+    | none => simp [version,app,h] at changed
+    | some v =>
+      by_cases exactVersion : v.full = pkg.text "version"
+      · exact ⟨by simp [version,app,h,exactVersion], v, rfl, exactVersion⟩
+      · simp [version,app,h,exactVersion] at changed
+  · exact False.elim (changed (different_project app))
+
+theorem config_version (cfg : Layers) (s : Source) (value : Layer) (h : s ≠ .defaults) :
+    (cfg.set s value).toolVersion = cfg.toolVersion := by
+  simp [Layers.toolVersion,Layers.read,Layers.set,Ne.symm h]
+
 theorem project_ineligible {cfg : Layers} {key : String} {v : Value}
     (key_ok : key ∈ ["prefix", "userconfig", "globalconfig"])
     (set : cfg.read .project key = some v) : trusted cfg = false := by

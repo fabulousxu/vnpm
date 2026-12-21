@@ -110,7 +110,7 @@ def allCommands (unicode := false) : String :=
       (command doc "" false unicode).replace "\n" separator
 
 def overview (userconfig root : String) (long browser : Bool) (columns : Option Nat := none)
-    (unicode := false) : String :=
+    (unicode := false) (installed := npmVersion) : String :=
   let suffix := if browser then " (in a browser)" else ""
   String.intercalate "\n" [
     "npm <command>", "", "Usage:", "",
@@ -126,7 +126,7 @@ def overview (userconfig root : String) (long browser : Bool) (columns : Option 
     "Specify configs in the ini-formatted file:", "    " ++ userconfig,
     "or on the command line via: npm <command> --key=value", "",
     "More configuration info: npm help config", "Configuration fields: npm help 7 config", "",
-    "npm@" ++ npmVersion ++ " " ++ root]
+    "npm@" ++ installed ++ " " ++ root]
 
 end Usage
 

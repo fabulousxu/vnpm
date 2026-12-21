@@ -256,6 +256,54 @@ def help_cases():
                 yield Case(args + flags, files={"project/.npmrc": "unicode=false\n"}, env=env)
 
 
+def versioned(tmp):
+    # Only the compatibility fixture has the upstream name. Exercise a
+    # version change on a separate Git export through npm's own command.
+    oracle = tmp / "version reference"
+    export_reference(oracle)
+    app = tmp / "installed version"
+    stage(app)
+    package = json.loads((app / "package.json").read_bytes())
+    path = tmp / "version check"
+    info = json.dumps({
+        "name": "npm", "version": "999.0.0",
+        "scripts": {"agent": 'echo "$npm_config_npm_version" "$npm_config_user_agent"'},
+    })
+    count = 0
+    for release in ("12.3.4", "12.3.4-pre.6", "14.0.0-rc.0"):
+        with tempfile.TemporaryDirectory(dir=tmp) as td:
+            env = isolated_env(Path(td))
+            env["npm_config_logs_max"] = "0"
+            result = subprocess.run(guard([], [*command(oracle, "main"), "version", release,
+                                               "--no-git-tag-version", "--ignore-scripts"]),
+                                    env=env, cwd=oracle, capture_output=True, timeout=40)
+            if result.returncode or json.loads((oracle / "package.json").read_bytes())["version"] != release:
+                raise AssertionError((result, release))
+        (app / "package.json").write_text(json.dumps({**package, "name": "npm", "version": release}))
+        for entry, args in (("main", ["--version"]), ("npm", ["version", "--json"]),
+                            ("npx", ["--version"]), ("npm", ["get", "npm-version"]),
+                            ("npm", ["run", "--silent", "agent"]), ("npm", ["--versions", "--json"])):
+            ref_entry = entry + "-cli.js" if entry in ("npm", "npx") else entry
+            case = Case(args, files={"project/package.json": info})
+            a = run(path, case, command(oracle, ref_entry))
+            b = run(path, case, command(app, entry))
+            if a != b or a[0] or release.encode() not in a[1]:
+                raise AssertionError((entry, args, a, b))
+            count += 1
+        for env, files in (({"npm_config_npm_version": "1.0.0"}, {}),
+                           ({}, {"project/.npmrc": "npm-version=1.0.0\n"})):
+            case = Case(["--version"], files=files, env=env)
+            a, b = [run(path, case, command(installation, "main")) for installation in (oracle, app)]
+            if a != b or a[0] or a[1] != f"{release}\n".encode():
+                raise AssertionError((a, b))
+            count += 1
+        result = run(path, Case(["help"]), command(app, "main"))
+        if result[0] or result[2] or not result[1].endswith(f"npm@{release} {app}\n".encode()):
+            raise AssertionError(result)
+        count += 1
+    return count
+
+
 def check_launchers(npm):
     with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         tmp = Path(tmp)
@@ -268,6 +316,7 @@ def check_launchers(npm):
             count += 1 + prefixes(npm, root)
             count += check_entries(npm, root, source=root == ROOT)
         count += shell_layout(npm, app, tmp)
+        count += versioned(tmp)
         node_gyp(tmp)
         safety = check_selection(app, tmp)
         failures(tmp)

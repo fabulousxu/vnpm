@@ -1,6 +1,7 @@
 import Vnpm.Config.Dependencies
 import Vnpm.Config.Before
 import Vnpm.Runtime.Files
+import Vnpm.Runtime.Launcher
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
 import Std.Net.Addr
@@ -83,7 +84,7 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 /-- CLI and environment guide discovery. File reads then proceed project → user → global.
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
-  let mut cfg := ({} : Layers).set .defaults (defaults ctx)
+  let mut cfg := ({} : Layers).set .defaults (defaults ctx (← Launcher.installedVersion ctx.appRoot))
   cfg := loadLayer cfg .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
   let options ← prepareDates args.options
   let (cli, warnings) := Validation.clean ctx .cli { bindings := options }

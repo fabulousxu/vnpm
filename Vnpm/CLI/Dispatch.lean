@@ -59,7 +59,7 @@ def Result.prepend (r : Result) (messages : String) : Result :=
 def overview (loaded : Loaded) : Result :=
   let cfg := loaded.config
   .output <| Usage.overview (cfg.string "userconfig") loaded.ctx.appRoot (cfg.flag "long")
-    (cfg.string "viewer" == "browser") (unicode := defaultUnicode cfg)
+    (cfg.string "viewer" == "browser") (unicode := defaultUnicode cfg) (installed := cfg.toolVersion)
 
 private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let cfg := loaded.config
@@ -169,7 +169,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     if !((domains.lookup "loglevel").getD []).contains level.render then
       return { action := .done { exitCode := 1 } }
   let mut messages := configMessages loaded
-  if args.isVersion then return ⟨.done (.output npmVersion), messages⟩
+  if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩
   if let some (source, value) := cfg.find "extension-file" then
     if value != .null && ![.cli, .project, .defaults].contains source then
       let why := "`extension-file` may only be set in project config or on the command line, " ++

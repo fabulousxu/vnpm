@@ -26,6 +26,12 @@ theorem runtime_preserves {key : String} (entries runtime : Json.Fields)
     simp only [List.map_cons, List.mem_cons, not_or] at h
     rw [List.foldl_cons, ih _ h.2, Json.lookup_put_other h.1]
 
+theorem installed_precedence (packages : List Json) (runtime : Json.Fields) (installed : String)
+    (h : "npm" ∉ runtime.map Prod.fst) :
+    (report packages runtime installed).lookup "npm" = some (.str installed) := by
+  unfold report
+  rw [runtime_preserves _ _ h, Json.lookup_put]
+
 theorem npm_precedence (packages : List Json) (runtime : Json.Fields)
     (h : "npm" ∉ runtime.map Prod.fst) :
     (report packages runtime).lookup "npm" = some (.str CLI.npmVersion) := by

@@ -23,9 +23,9 @@ private def initial (ctx : Context) (key : String) (raw : Value) : Value :=
   | "omit" => if ctx.env.lookup "NODE_ENV" == some "production" then .text "dev" else .emptyList
   | _ => field ctx key raw
 
-def defaults (ctx : Context) : Layer :=
+def defaults (ctx : Context) (toolVersion := CLI.npmVersion) : Layer :=
   let entries := defaultEntries.map fun (key, value) => (key, initial ctx key value)
-  { bindings := ("npm-version", .text CLI.npmVersion) :: entries.reverse }
+  { bindings := ("npm-version", .text toolVersion) :: entries.reverse }
 
 def Layer.replace (layer : Layer) (key : String) (value : Value) : Layer :=
   { layer with bindings := layer.bindings.map fun (k, v) => (k, if key == k then value else v) }

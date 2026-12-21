@@ -21,10 +21,10 @@ def addPackage (acc : Json.Fields) (pkg : Json) : Json.Fields :=
     Json.put key version acc
   else acc
 
-def report (packages : List Json) (runtime : Json.Fields) : Json.Fields :=
+def report (packages : List Json) (runtime : Json.Fields) (installed := npmVersion) : Json.Fields :=
   let entries := packages.foldl addPackage []
   runtime.foldl (fun acc (key, value) => Json.put key value acc)
-    (Json.put "npm" (.str npmVersion) entries)
+    (Json.put "npm" (.str installed) entries)
 
 /-- The command reads its root with JSON.parse, even when the workspace root is
     not itself selected. Unreadable or malformed root manifests are ignored. -/
@@ -55,7 +55,7 @@ def list (loaded : Loaded) : IO Result := do
   let facts ← match ← nodeInfo loaded.ctx with
     | .error err => return commandError cfg "" err
     | .ok facts => pure facts
-  let out := Json.object (report (packages.push root).toList facts.versions.fields)
+  let out := Json.object (report (packages.push root).toList facts.versions.fields cfg.toolVersion)
   if cfg.flag "json" then return .output (out.render "  ")
   return .output (Inspect.value (some out) (cfg.string "color" == "always") 2)
 

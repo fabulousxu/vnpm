@@ -18,6 +18,15 @@ def launcher (root : String) : IO Bool := do
   unless ← matchesFile (scriptPath root) (include_str "../../bin/npm-cli.js") do return false
   matchesFile (FilePath.mk root / "bin" / "launcher.cjs") (include_str "../../bin/launcher.cjs")
 
+def installedVersion (root : String) : IO String := do
+  unless ← launcher root do return CLI.npmVersion
+  let path := FilePath.mk root / "package.json"
+  let .ok info ← path.symlinkMetadata.toBaseIO | return CLI.npmVersion
+  unless info.type == .file && info.byteSize ≤ 1048576 do return CLI.npmVersion
+  let .ok text ← (IO.FS.readFile path).toBaseIO | return CLI.npmVersion
+  let .ok pkg := Json.parseFile text | return CLI.npmVersion
+  return CLI.Launcher.version pkg
+
 def scriptEntry (root : String) : IO String := do
   let verified ← (scriptRoots root).filterM launcher
   return script root verified

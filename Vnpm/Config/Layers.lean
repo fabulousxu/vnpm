@@ -1,4 +1,5 @@
 import Vnpm.Config.Schema
+import Vnpm.CLI.Result
 
 namespace Vnpm.Config
 
@@ -33,6 +34,13 @@ def set (config : Layers) (source : Source) (layer : Layer) : Layers :=
 
 def read (config : Layers) (source : Source) (key : String) : Option Value :=
   (config.atSource source).bindings.lookup key
+
+/-- Only the installed tool may choose the version reported by its CLI.
+    User and project bindings remain visible through ordinary config queries. -/
+def toolVersion (config : Layers) : String :=
+  match config.read .defaults "npm-version" with
+  | some (.text v) => v
+  | _ => CLI.npmVersion
 
 def selectFrom (config : Layers) (key : String) : List Source → Option (Source × Value)
   | [] => none

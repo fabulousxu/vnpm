@@ -1,9 +1,21 @@
 import Vnpm.Config.Layers
 import Vnpm.Config.Paths
+import Vnpm.Data.Json
+import Vnpm.SemVer.Version
 
 namespace Vnpm.CLI.Launcher
 
 open Config
+
+/-- A private vnpm release advertises the compatibility baseline. A build
+    installed under the original package name reports its own canonical
+    SemVer version, including any prerelease and build metadata. -/
+def version (pkg : Json) : String := Id.run do
+  if pkg.text "name" != "npm" then return npmVersion
+  let candidate := pkg.text "version"
+  let some v := SemVer.parse candidate | return npmVersion
+  if v.full != candidate then return npmVersion
+  return candidate
 
 inductive Program where
   | npm

@@ -56,7 +56,7 @@ def settings (cfg : Layers) (cmd : String) (platform : Lifecycle.Platform) (libc
     legacy := cfg.flag "legacy-peer-deps", strategy := strategy cfg }
   { placement, preferDedupe := dedupe || cfg.flag "prefer-dedupe", save := save cfg cmd
     omitted := (cfg.values "omit").map (·.render), engineStrict := cfg.flag "engine-strict"
-    host := ⟨platform.os, platform.arch, libc⟩, node := "v" ++ platform.node, npm := CLI.npmVersion
+    host := ⟨platform.os, platform.arch, libc⟩, node := "v" ++ platform.node, npm := cfg.toolVersion
     target := ⟨cfg.string "os" platform.os, cfg.string "cpu" platform.arch, cfg.string "libc" libc⟩ }
 
 end Vnpm.Install
