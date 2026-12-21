@@ -51,11 +51,11 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Strin
       let description := if kind == some .choices then "one or more of: " else "one of: "
       return some (description ++ String.intercalate ", " options)
   if value == .null && kind.any Kind.nullable then return none
-  if key == "before" && (Registry.ReleaseTime.millis value.render).isNone then
+  if key == "before" && ((value matches .invalidDate _) || (Registry.ReleaseTime.millis value.render).isNone) then
     return some "one of: null, valid Date string"
   if kind == some .number || kind == some .nullableNumber then
     match field ctx key value with
-    | .number _ | .infinity => pure ()
+    | .number _ | .infinity | .negativeInfinity => pure ()
     | _ => return some (if kind == some .nullableNumber then "one of: null, numeric value"
         else "numeric value")
   if key == "umask" && !(validUmask value) then
@@ -66,7 +66,7 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Strin
 
 def invalidLines (key : String) (value : Value) (whereFrom reason : String) : List String :=
   let quoted := match value with
-    | .text s => Json.quote s
+    | .text s | .invalidDate s => Json.quote s
     | _ => value.render
   [s!"invalid config {key}={quoted} set in {whereFrom}", s!"invalid config Must be {reason}"]
 
@@ -125,10 +125,7 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
 
 private def browserFlag (v : Value) : Bool := Id.run do
   let .text s := v | return toBoolean v
-  let digits := (s.drop 2).toString
-  if ["0x","0b","0o"].contains (s.take 2).toString.toLower && !digits.isEmpty &&
-      digits.toList.all (· == '0') then return false
-  if let .ok (.num n) := Lean.Json.parse s then return n.mantissa != 0
+  if let some (.number n) := Numeric.parse? s then return n.mantissa != 0
   return toBoolean v
 
 def validateBrowser (v : Value) : Value :=
@@ -154,7 +151,10 @@ def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except Str
 
 /-- nopt keeps insertion order even if a later scalar replaces a previous value. -/
 def cliEntries (entries : Bindings) : Bindings :=
-  let keys := (entries.reverse.map Prod.fst).eraseDups
+  let names := (entries.reverse.map Prod.fst).eraseDups
+  let keys := if names.any (fun key => (Json.index? key).isSome) then
+      (Json.object (names.map (·, Json.null))).fields.map Prod.fst
+    else names
   keys.reverse.flatMap fun key =>
     let group := entries.filter (·.1 == key)
     if (kinds.lookup key).any Kind.multiple then group else group.take 1

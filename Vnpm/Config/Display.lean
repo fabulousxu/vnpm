@@ -6,7 +6,8 @@ import Vnpm.Registry.ReleaseTime
 namespace Vnpm.Config
 
 def Value.json : Value → Json
-  | .null | .infinity => .null
+  | .null | .infinity | .negativeInfinity => .null
+  | .invalidDate iso => .str iso
   | .number n => .num n
   | .flag b => .bool b
   | .text s => .str s

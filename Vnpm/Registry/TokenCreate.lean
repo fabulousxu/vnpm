@@ -35,7 +35,7 @@ def expiry (cfg : Layers) : Option Json := do
       else (digits.take (digits.length - n.exponent)).toString
     let value := (whole.toNat?).getD 0
     return .num ⟨if n.mantissa < 0 then -(Int.ofNat value) else Int.ofNat value,0⟩
-  | some .infinity => return .null
+  | some .infinity | some .negativeInfinity => return .null
   | _ => none
 
 def optional (cfg : Layers) (key field : String) : Json.Fields :=

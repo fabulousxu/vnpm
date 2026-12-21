@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import Vnpm.Config.Paths
+import Vnpm.Config.Numeric
+import Vnpm.Data.Space
 
 namespace Vnpm.Config
 
@@ -53,7 +55,7 @@ def envKey? (raw : String) : Option String := do
 
 def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   let .text input := raw | return raw
-  let value := input.trimAscii.toString
+  let value := JS.trim input
   let kind := kinds.lookup key
   if kind.any Kind.boolean && kind != some .browser && value.isEmpty then return .flag true
   if key != "replace-registry-host" && !(kind.any fun k => [.text, .nullableText, .path, .nullablePath, .strings,
@@ -67,9 +69,7 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   if kind == some .path || kind == some .nullablePath then
     return .text (Path.resolveHome ctx.cwd ctx.home expanded)
   if kind == some .number || kind == some .nullableNumber then
-    if expanded.isEmpty then return .number 0
-    if let some n := expanded.toInt? then return .number (.fromInt n)
-    if let .ok (.num n) := Lean.Json.parse expanded then return .number n
+    if let some n := Numeric.parse? expanded then return n
   if key == "umask" then
     let digits := ((expanded.dropPrefix "0").toString.dropPrefix "o").toString
     if expanded.startsWith "0" && !digits.isEmpty && digits.toList.all (fun c => '0' ≤ c && c ≤ '7') then

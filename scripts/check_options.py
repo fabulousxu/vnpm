@@ -102,6 +102,40 @@ def cases(npm, env):
         yield ["view", "--before=" + date, "pkg"]
 
 
+    for key in raw["configKeys"]:
+        for value in ("  true ", "  false ", "01", "-1", "--tag", "--", "3.50", "-0", "0x10",
+                      "NaN", "Infinity", "undefined", "\u00a0word\u00a0", "./x/../y", "~/",
+                      "0.00001", "2023-09-01", "2e+1"):
+            yield ["config", "list", "--" + key + "=" + value, "tail"]
+        yield ["config", "--" + key + "=1", "--" + key + "=2", "--" + key + "=null", "get"]
+    for key in ("depth", "fetch-retries", "browser", "umask", "tag", "location", "json", "yes"):
+        for value in (
+            "0x00", "0x10", "0X9a", "0o17", "0b0101", "0xff", "0x", "0b2", "0o9", "+3", "+0.01",
+            "-0.5", "-.5", ".5", "0.", "00.3", "1.e1", "5E-2", "5e-1", "-Infinity", "+Infinity",
+            "0/1", "foo", "true", "false", "NULL", "\u2009  / f \u00a0", "2.1.0", "0x0000", "0x0.0", "0x10",
+            "1\n2",
+        ):
+            yield ["--" + key + "=" + value, "root"]
+
+
+def dates():
+    for value in (
+        "0", "1", "12", "13", "31", "32", "49", "50", "67", "99", "100", "0100", "0001",
+        "2024", "2024-02", "2024-2", "2024-02-30", "2024-02-32", "2024-00-00", "0000-01-01",
+        "2024.2.4", "2024/2/4", "03/14/2024", "01/02/03", "1.25", "13.0", "24.2",
+        "2024-03-10T02:30:00", "2024-11-03T01:30:00", "2024-09-01T00:00:00",
+        "2024-02-29T12:34Z", "2024-01-01T10:20:30+0200", "2024-01-01t15:20z",
+        "2024-02-23 09:25", "2020-02-12T24:00", "2020-02-12T24:00:01Z",
+        "2020-05-03T12:11:10.876543Z", "2024-02-29Z", "--", "0x10", "foo", "",
+        "0000-01-01T00:00:00.000+02:00", "-000001-12-31T23:00:00Z", "+010000-01-01",
+        "+010000-01-02T03:04:05.789Z", "9999-12-31T22:00:00-0500",
+        "+275760-09-13T00:00:00.000Z", "+275760-09-13T00:00:00.001Z", "-000000-01-01",
+        "-000000", "-000000-04-08", "-000000-12-20T00:00:00Z", "2024-03-31T01:30",
+        "2024-10-27T01:30",
+    ):
+        yield ["--before=" + value]
+
+
 def results(npm, env, binary, inputs):
     payload = json.dumps(inputs).encode()
 
@@ -121,7 +155,16 @@ def results(npm, env, binary, inputs):
 
 def check_options(npm, env, binary):
     inputs = list(cases(npm, env))
-    for case, want, got in results(npm, env, binary, inputs):
-        if not json_equal(want, got):
-            raise AssertionError(f"config options {case!r}: npm={want!r}, vnpm={got!r}")
-    print(f"Typed config: {len(inputs)} command and global CLI option cases match.")
+    def check(environment, rows):
+        for case, want, got in results(npm, environment, binary, rows):
+            if not json_equal(want, got):
+                raise AssertionError(f"config options {case!r}, TZ={environment.get('TZ')!r}: "
+                                     f"npm={want!r}, vnpm={got!r}")
+
+    check(env, inputs)
+    date_rows = list(dates())
+    zones = [None, "UTC", "America/New_York", "Europe/London", "Asia/Shanghai", "Asia/Kathmandu"]
+    for zone in zones:
+        check(dict(env, TZ=zone) if zone else env, date_rows)
+    print(f"Typed config: {len(inputs)} command and global CLI cases, "
+          f"{len(date_rows)*len(zones)} timezone cases match.")

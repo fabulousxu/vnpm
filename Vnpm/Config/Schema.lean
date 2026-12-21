@@ -88,7 +88,8 @@ inductive Value where
   | flag (b : Bool)
   | number (n : Lean.JsonNumber)
   | emptyList
-  | infinity
+  | infinity | negativeInfinity
+  | invalidDate (iso : String)
   | null
   deriving Repr, DecidableEq, Inhabited
 
@@ -98,6 +99,8 @@ def Value.render : Value → String
   | .number n => toString n
   | .emptyList => ""
   | .infinity => "Infinity"
+  | .negativeInfinity => "-Infinity"
+  | .invalidDate iso => iso
   | .null => "null"
 
 /-- Bindings are stored newest first, keeping repeated flags for list options. -/

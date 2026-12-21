@@ -1,4 +1,6 @@
 import Vnpm.Config.Validation
+import Vnpm.Config.Before
+import Vnpm.CLI.Argv
 import Vnpm.Config.Dependencies
 
 namespace Tests.Validation
@@ -22,6 +24,20 @@ def run : IO Unit := do
   let layered := (({} : Layers).set .user {bindings := [("omit", .text "dev")]}).set .cli layer
   unless (layered.values "omit").isEmpty && layered.render "scopes" == "" do
     throw (IO.userError "empty CLI array must shadow inherited list")
+  for (s,n) in [("0X10",16),("0b101",5),("0O15",13),("+42",42),("12.",12)] do
+    unless (Numeric.parse? s).map Value.render == some (toString n) do
+      throw (IO.userError ("numeric option rejected: " ++ s))
+  unless ["0x","0o9","0b2","-0x1",".."].all (Numeric.parse? · |>.isNone) do
+    throw (IO.userError "invalid radix or decimal")
+  unless Before.parse "1970-01-01" == some (.utc 0) &&
+      Before.parse "1970-01-01T01:30:00+0130" == some (.utc 0) &&
+      Before.parse "1970-01-01T00:00:00" == some (.wall 0) &&
+      Before.parse "1/1/1970" == some (.wall 0) && (Before.parse "1970-13-01").isNone do
+    throw (IO.userError "calendar or clock source")
+  let .ok args := Vnpm.CLI.Argv.parse ["--tag","--","--global","exact"] |
+    throw (IO.userError "string delimiter")
+  unless args.positional == ["--global","exact"] && args.options == [("tag",.flag true)] do
+    throw (IO.userError "end of options consumed by a string")
   let browser := fun src => (Validation.check ctx src "browser" (.text "viewer")).toOption
   unless browser .cli == some (.flag true) && browser .env == some (.text "viewer") &&
       (Validation.check ctx .cli "browser" (.flag false)).toOption == some (.flag false) do

@@ -1,4 +1,5 @@
 import Vnpm.Config.Schema
+import Vnpm.Data.Space
 
 namespace Vnpm.CLI
 
@@ -50,12 +51,14 @@ def Pending.consume? (p : Pending) (word : String) : Option Value := Id.run do
     if p.kind == some .color && word == "always" then return some (.text word)
     if p.kind == some .browser && !word.isEmpty &&
         !(word.startsWith "-" && !word.startsWith "--" && word != "-") then
-      return some (.text word)
+      let s := JS.trim word
+      if s == "null" then return some .null
+      return some (.text s)
     return none
   if isTerminator word then return none
   if p.kind == some .text && word.startsWith "-" && word != "-" &&
       !word.startsWith "---" then return none
-  let value := word.trimAscii.toString
+  let value := JS.trim word
   if nullable && value == "null" then return some .null
   return some (.text value)
 
@@ -118,6 +121,8 @@ private def startFlag (table : Table) (st : Scan) (rawName : String) (hadEq : Bo
 def offer (st : Scan) (word : String) : Scan × Bool := Id.run do
   let some p := st.pending | return (st, false)
   if let some value := p.consume? word then return (st.put p value, true)
+  if p.kind == some .text && !p.isBool && isTerminator word then
+    return (st.put p (.flag true), false)
   let next := st.flush
   if p.kind.isNone && !p.hadEq && !word.isEmpty && !word.startsWith "-" then
     return ({ next with warnings := s!"\"{word}\" is being parsed as a normal command line argument."

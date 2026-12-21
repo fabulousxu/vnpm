@@ -1,17 +1,13 @@
 import Vnpm.Data.Utf16
+import Vnpm.Data.Space
 import Std.Data.HashMap
 
 namespace Vnpm.SemVer
 
 def maxSafe : Nat := 9007199254740991
 
-def whitespace (c : Char) : Bool :=
-  let n := c.toNat
-  (9 ≤ n && n ≤ 13) || (0x2000 ≤ n && n ≤ 0x200a) ||
-    [32, 160, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff].contains n
-
-def trim (text : String) : String :=
-  ((text.dropWhile whitespace).dropEndWhile whitespace).toString
+abbrev whitespace := JS.whitespace
+abbrev trim := JS.trim
 
 structure Version where
   major : Nat

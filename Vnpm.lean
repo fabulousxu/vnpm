@@ -72,6 +72,7 @@ import Vnpm.Proofs.Edit
 import Vnpm.Proofs.Auth
 import Vnpm.Proofs.Editor
 import Vnpm.Proofs.Validation
+import Vnpm.Proofs.Options
 import Vnpm.Proofs.WorkspaceSelection
 import Vnpm.Proofs.Query
 import Vnpm.Proofs.Document

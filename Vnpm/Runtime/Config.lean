@@ -1,4 +1,5 @@
 import Vnpm.Config.Dependencies
+import Vnpm.Config.Before
 import Vnpm.Runtime.Files
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
@@ -13,11 +14,27 @@ namespace Vnpm.Runtime
 
 open Vnpm.Config
 
+/-- Query the timezone database only for a date with a local clock. Do
+    not reinterpret a local time as UTC when the database is unavailable. -/
+def prepareDates (values : Bindings) : IO Bindings := do
+  if (values.lookup "before").isNone then return values
+  values.mapM fun entry => do
+    let ("before",.text raw) := entry | return entry
+    let some moment := Before.parse raw | return entry
+    let ms ← match moment with
+      | .utc ms => pure ms
+      | .wall _ => pure (moment.resolve (← Std.Time.Database.defaultGetLocalZoneRules))
+    let iso := Registry.ReleaseTime.iso ms
+    if (Registry.ReleaseTime.fromMillis ms).year ≤ 0 then
+      if Before.localYear (← Std.Time.Database.defaultGetLocalZoneRules) ms < 0 then
+        return ("before",.invalidDate iso)
+    return ("before",.text iso)
+
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO Layer := do
   if ← isFile path then
     if let .ok contents ← (IO.FS.readFile path).toBaseIO then
-      return { bindings := parseFile ctx contents, path := some path, raw := some contents }
+      return { bindings := ← prepareDates (parseFile ctx contents), path := some path, raw := some contents }
   return { path := some path }
 
 private def findNode (env : Environment) (cwd : String) : IO String := do
@@ -68,8 +85,9 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let mut cfg := ({} : Layers).set .defaults (defaults ctx)
   cfg := loadLayer cfg .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
-  let (cli, warnings) := Validation.clean ctx .cli { bindings := args.options }
-  let env := Validation.visibleEnv cli { bindings := fromEnvironment ctx }
+  let options ← prepareDates args.options
+  let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
+  let env := Validation.visibleEnv cli { bindings := ← prepareDates (fromEnvironment ctx) }
   cfg := loadLayer (loadLayer cfg .cli cli) .env env
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
