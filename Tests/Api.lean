@@ -31,7 +31,32 @@ def values : IO Unit := do
     let .error err ← Runtime.Api.dispatch "fund.normalizeFunding" arg | throw (IO.userError "invalid slot")
     unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid slot accepted")
 
+def graphs : IO Unit := do
+  let no := Json.arr [.bool false,.bool false,.arr [.arr [.str "other",.str "",.bool false]]]
+  let yes := Json.arr [.bool false,.bool true,.arr [.arr [.str "string",.str "https:",.bool true]]]
+  let row := fun name version funding children =>
+    Json.arr [.str name,.str version,.bool true,funding,.bool true,.arr children,.arr children,.arr []]
+  let tree := fun count ws rows =>
+    Json.arr [.bool count,.bool true,.bool true,.arr ws,.arr rows]
+  let root := row "root" "1" no [.str "1",.str "2",.str "1"]
+  let a := row "a" "1" no [.str "3",.str "1"]
+  let b := row "b" "1" yes [.str "1"]
+  let c := row "b" "1" no []
+  let ask := fun ws => request "fund.readTree" (tree true ws [root,a,b,c])
+  unless (← ask []) == .arr [.num 1] && (← ask [.str "1"]) == .arr [.num 0] do
+    throw (IO.userError "siblings, workspace scope or funding cycle")
+  let .arr [count,source,_,deps,refs] ← request "fund.readTree" (tree false [] [root,a,b,c])
+    | throw (IO.userError "missing tree result")
+  unless count == .num 1 && source == .str "package" &&
+      deps == .arr [.obj [("b",.str "2")],.null] && refs.items.length == 1 do
+    throw (IO.userError "duplicate funding references")
+  for arg in [tree false [] [], tree true [] [root], tree true [.str "4"] [root,a,b,c],
+      tree false [] [.str "not a row"],tree true [] [row "p" "1" yes [.num 0]]] do
+    let .error err ← Runtime.Api.dispatch "fund.readTree" arg | throw (IO.userError "malformed graph")
+    unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bad graph accepted")
+
 def run : IO Unit := do
   values
+  graphs
 
 end Tests.Api

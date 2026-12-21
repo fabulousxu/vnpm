@@ -217,6 +217,7 @@ from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_values import check_api_values
+from check_api_funding import check_api_tree
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -279,6 +280,7 @@ def main():
         check_options(npm, env, BIN / "argvProbe")
         check_paths(npm, env, BIN / "dataProbe")
         check_api_values(npm, env)
+        check_api_tree(npm, env)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)

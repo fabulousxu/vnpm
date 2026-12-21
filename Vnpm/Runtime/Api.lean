@@ -1,4 +1,5 @@
-import Vnpm.Api.Funding
+import Vnpm.Api.FundingTree
+import Vnpm.Api.TreeOptions
 
 namespace Vnpm.Runtime.Api
 
@@ -7,6 +8,8 @@ open Vnpm.Api
 def dispatch (method : String) (data : Json) : IO Result :=
   match method with
   | "fund.normalizeFunding" => pure (Funding.plan data)
+  | "arborist.prepare" => pure (TreeOptions.prepare data)
+  | "fund.readTree" => pure (Funding.Tree.run data)
   | "fund.isValidFunding" => pure (Funding.validate data)
   | _ => pure (.error unknown)
 

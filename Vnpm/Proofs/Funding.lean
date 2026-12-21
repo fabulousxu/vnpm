@@ -10,7 +10,7 @@ theorem valid_sources (raw value : Json) (h : value ∈ sources raw) :
 theorem count_step (before after : Progress) (pkg : Json)
     (h : before.track pkg = some after) :
     after.count = before.count + if valid (pkg.get "funding") then 1 else 0 := by
-  simp only [Progress.track] at h
+  simp only [Progress.track,Progress.visit] at h
   split at h
   · contradiction
   · cases h
@@ -19,11 +19,11 @@ theorem count_step (before after : Progress) (pkg : Json)
 theorem track_once (before after : Progress) (pkg : Json)
     (h : before.track pkg = some after) :
     after.track pkg = none := by
-  simp only [Progress.track] at h
+  simp only [Progress.track,Progress.visit] at h
   split at h
   · contradiction
   · cases h
-    simp [Progress.track]
+    simp [Progress.track,Progress.visit]
 
 end Vnpm.Graph.Funding
 

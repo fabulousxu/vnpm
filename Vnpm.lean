@@ -238,3 +238,4 @@ import Vnpm.Runtime.SaveLock
 import Vnpm.Runtime.Arborist
 import Vnpm.Runtime.Api
 import Vnpm.Proofs.ApiFunding
+import Vnpm.Proofs.FundingTree
