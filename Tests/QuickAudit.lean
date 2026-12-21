@@ -1,4 +1,5 @@
 import Vnpm.Runtime.InstallAudit
+import Vnpm.Arborist.AuditError
 
 namespace Tests.QuickAudit
 
@@ -34,7 +35,25 @@ private def waiting : IO Unit := do
       let .error e ← opts.join.toBaseIO | throw (IO.userError "recursive audit wait allowed")
       unless e.toString.contains "Recursive audit wait" && (← calls.get) == 1 do throw e
 
+private def diagnostic : IO Unit := do
+  let response : Registry.Http.Response := {
+    url := "https://example.invalid/team/-/npm/v1/security/advisories/bulk"
+    status := 503, reason := "Service Unavailable", attempts := 2
+    headers := [("Set-Cookie","secret-one"),("x-fetch-attempts","88"),("X-Other","secret-two")]
+    body := "{\"request\":{\"Authorization\":\"secret-three\"}}".toUTF8 }
+  let status := Arborist.AuditError.describe (.status response) false
+  unless !status.contains "secret-" && status.contains "pkgid: 'bulk'" &&
+      status.contains "'x-fetch-attempts': [ '2' ]" && status.contains "code: 'E503'" do
+    throw (IO.userError "audit HTTP projection")
+  let network := Arborist.AuditError.describe (.request "ETIMEDOUT" "timeout") false
+  let invalid := Arborist.AuditError.describe (.invalid "no JSON") false
+  unless network.contains "type: 'system'" && network.contains "code: 'ETIMEDOUT'" &&
+      invalid.contains "type: 'invalid-json'" && invalid.contains "code: 'FETCH_ERROR'" &&
+      !network.contains "headers:" && !invalid.contains "headers:" do
+    throw (IO.userError "wrong audit request failure")
+
 def run : IO Unit := do
+  diagnostic
   waiting
   let label := Runtime.AuditGraph.labelKey
   unless label "security-advisory:p:17" == "security-advisory:p:17" &&

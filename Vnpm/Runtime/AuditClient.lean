@@ -1,4 +1,5 @@
 import Vnpm.Audit.Bulk
+import Vnpm.Audit.Diagnostic
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Install.Command
@@ -58,17 +59,7 @@ def selector (node : String) (cl : Client) (body : Json) : RegistryAPI.Run Json 
   let res ← RegistryAPI.response cl req raw "POST"
   RegistryAPI.take (jsonBody cl.cfg res)
 
-structure Failure where
-  message : String
-  response : Option Response := none
-
-def headers (r : Response) : Json :=
-  let rows := r.headers.filter fun (k,_) => !["authorization","proxy-authorization","set-cookie",
-    "cookie","npm-otp","x-fetch-attempts"].contains k
-  let keys := (rows.map Prod.fst).eraseDups
-  let entries := keys.map fun k => (k,Json.arr (rows.filterMap fun (name,v) =>
-    if name == k then some (.str v) else none))
-  Json.object (entries ++ [("x-fetch-attempts",.arr [.str "1"])])
+abbrev Failure := Diagnostic.Failure
 
 def error (cfg : Layers) (failure : Failure) : Result := Id.run do
   let message := redact failure.message
@@ -77,7 +68,7 @@ def error (cfg : Layers) (failure : Failure) : Result := Id.run do
   let body := failure.response.map fun r => r.json.getD (.str r.text)
   let output := if cfg.flag "json" then
       let info := failure.response.toList.flatMap fun r =>
-        [("method",Json.str "POST"),("uri",.str (redact r.url)),("headers",headers r),
+        [("method",Json.str "POST"),("uri",.str (redact r.url)),("headers",Diagnostic.headers r),
           ("statusCode",.num r.status),("body",body.getD .null)]
       let empty := Json.obj [("summary",.str ""),("detail",.str "")]
       (Json.obj ([("message",.str message)] ++ info ++ [("error",empty)])).render "  "
@@ -122,12 +113,12 @@ def query (node : String) (cl : Client) (s : Bulk.Scope) (enabled := true) :
   let some outcome ← Bulk.query enabled (cfg.flag "offline") (cfg.string "registry") s (send node cl) |
     return (.ok (.obj []),"")
   match outcome with
-  | .error e => return (.error ⟨e.message,none⟩,"")
+  | .error e => return (.error (.request e.code e.message),"")
   | .ok res =>
     let notice := RegistryError.notice cfg (← cl.forDisplay res)
     if res.status ≥ 400 then
-      return (.error ⟨(RegistryError.cause res "POST").message,some res⟩,notice)
-    let some data := res.json | return (.error ⟨invalidJson res,none⟩,notice)
+      return (.error (.status res),notice)
+    let some data := res.json | return (.error (.invalid (invalidJson res)),notice)
     return (.ok data,notice)
 
 def Observer.begin (obs : Observer) (p : Option Json) : IO Unit := do

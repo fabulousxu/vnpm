@@ -1,4 +1,5 @@
 import Vnpm.Arborist.Preview
+import Vnpm.Arborist.AuditError
 import Vnpm.Runtime.TreeResolve
 import Vnpm.Runtime.TreeScripts
 import Vnpm.Runtime.Retirement
@@ -50,6 +51,9 @@ structure Trace where
 
 def auditObserver (m : TreeLog.Monitor) : AuditClient.Observer :=
   { start := m.start, stop := m.stop
+    failure := fun err => do
+      m.listener.emit .verbose (AuditError.describe err)
+      if m.listener.wants .silly then m.listener.message .silly (AuditError.detail err)
     showData := fun title body =>
       m.listener.emit .silly (fun color => title ++ " " ++ Config.redact (Inspect.value (some body) color 10)) }
 
