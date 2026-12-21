@@ -61,6 +61,7 @@ def Balance.reserve (left : Balance) (bytes modules : Nat) : Option Balance :=
 
 structure Bundle where
   balance : Balance
+  paths : Array String := #[]
   blobs : Array Blob := #[]
   files : Files := {}
 

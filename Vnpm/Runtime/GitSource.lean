@@ -1,4 +1,5 @@
 import Vnpm.Archive.GitModules
+import Vnpm.Archive.GitBins
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.Git
@@ -86,12 +87,15 @@ private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
   let data ← text cfg (← runGit cfg dir #["ls-tree", "-rlz", "--full-tree", node.commit.text, "--"])
   let tree ← gitResult cfg (layout data)
   let entries := tree.regular.filterMap (select subdir node.mount pack)
+  let paths := if pack then entries.map (·.name) else tree.regular.filterMap fun b =>
+    relative subdir (Graph.Location.join node.mount b.name)
   let config := tree.regular.find? (·.name == ".gitmodules")
   let size := if tree.links.isEmpty then 0 else (config.map (·.size)).getD 0
   let some left := prior.balance.reserve (batchSize entries + size) tree.links.size |
     throw (commandError cfg "EFBIG" "Git object or submodule limit exceeded")
   let files ← readBatch cfg dir entries
-  let mut next ← gitResult cfg (Vnpm.Archive.GitModules.append {prior with balance := left} entries files)
+  let mut next ← gitResult cfg (Vnpm.Archive.GitModules.append
+    {prior with balance := left, paths := prior.paths ++ paths} entries files)
   if tree.links.isEmpty then return next
   let some config := config | throw (commandError cfg "EGIT" "Missing .gitmodules")
   if size > 1048576 then throw (commandError cfg "EFBIG" "Git submodule configuration is too large")
@@ -141,7 +145,8 @@ private def readStore (cl : Client) (pack : Bool) (g : Package.Spec.Git)
   let doc ← match Package.decode source (Utf8.decode raw) with
     | .error e => throw (CLI.PackageError.malformed cfg e)
     | .ok doc => pure doc
-  let pkg := manifest g sha (Package.Normalize.withBins doc.content)
+  let bins ← gitResult cfg (Vnpm.Archive.GitBins.discover doc.content contents.paths)
+  let pkg := manifest g sha (Package.Normalize.withBins doc.content bins)
   return ⟨doc, pkg, blobs, files⟩
 
 /-- The manifest path never comes from a checkout. Only request its blob

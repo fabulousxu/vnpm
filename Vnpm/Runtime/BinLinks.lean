@@ -58,10 +58,13 @@ def createFrom (tx : Transaction.Session) (scripts : Source) (entry : Entry) (ma
       "node_modules/.package-lock.json"].contains src then
     throw (IO.userError s!"Refusing project metadata as a bin: {src}")
   if !(← Transaction.parents scripts.root src) then return
-  match ← Transaction.kind (scripts.root / src) with
-  | none => return
-  | some .file => pure ()
-  | _ => throw (IO.userError s!"Unsafe bin file: {src}")
+  -- directories.bin also publishes directory names. Link those paths
+  -- without reading their contents or treating them as script files.
+  let repairFile ← match ← Transaction.kind (scripts.root / src) with
+    | none => return
+    | some .file => pure true
+    | some .dir => pure false
+    | _ => throw (IO.userError s!"Unsafe bin file: {src}")
   if ← Transaction.parents tx.root rel then
     match ← Transaction.kind (tx.root / rel) with
     | some .symlink =>
@@ -71,7 +74,7 @@ def createFrom (tx : Transaction.Session) (scripts : Source) (entry : Entry) (ma
   let staged ← tx.fresh
   symlink entry.target (tx.root / staged)
   tx.publish staged rel
-  scripts.fix src mask
+  if repairFile then scripts.fix src mask
 
 def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit :=
   createFrom tx (.managed scripts) entry mask
