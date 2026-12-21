@@ -27,6 +27,7 @@ import Tests.PatchSelection
 import Tests.PatchCreate
 import Tests.PatchRebase
 import Tests.GlobalLayout
+import Tests.Builtin
 import Tests.Link
 import Tests.Isolated
 import Tests.BundlePayload
@@ -277,6 +278,7 @@ def main : IO Unit := do
   Tests.PatchCreate.run
   Tests.PatchRebase.run
   Tests.GlobalLayout.run
+  Tests.Builtin.run
   Tests.Link.run
   Tests.Isolated.run
   Tests.BundlePayload.run

@@ -1,5 +1,6 @@
 import Vnpm.Install.Command
 import Vnpm.Runtime.BuildScripts
+import Vnpm.Runtime.Builtin
 import Vnpm.Lifecycle.Reify
 import Vnpm.CLI.InstallScriptsLog
 import Vnpm.Install.Output
@@ -296,6 +297,11 @@ def report (ctx : Context) (completed : Completed) : IO Result := do
   if !ctx.access.report then return {stderr := completed.messages}
   let cfg := ctx.display
   let t := completed.tree
+  if t.opts.global then
+    let env := ctx.loaded.ctx
+    let allowed := Install.GlobalLayout.directories ⟨env.cwd, env.home⟩ ctx.change.add
+    if let some err ← Runtime.Builtin.preserve cfg t completed.plan allowed then
+      return attach err completed.messages
   let members := String.join (t.all.map (InstallScriptsLog.workspace cfg))
   let pending ← Review.collect t (ctx.access.options cfg)
   let elapsed := (← IO.monoMsNow) - ctx.start

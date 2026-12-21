@@ -36,6 +36,7 @@ import Vnpm.Proofs.PatchCreate
 import Vnpm.Proofs.PatchRegistration
 import Vnpm.Proofs.PatchRebase
 import Vnpm.Proofs.GlobalLayout
+import Vnpm.Proofs.Builtin
 import Vnpm.Proofs.Link
 import Vnpm.Proofs.Isolated
 import Vnpm.Proofs.Linked

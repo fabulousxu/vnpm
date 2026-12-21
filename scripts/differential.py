@@ -49,6 +49,7 @@ from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
 from check_install_patch import check_install_patch
 from check_install_global import check_install_global
+from check_builtin import check_builtin
 from check_install_linked import check_install_linked
 from check_install_bundles import check_install_bundles
 from check_link import check_link
@@ -350,6 +351,7 @@ def main():
         check_install_registry(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)
         check_install_global(npm, local_bin, isolated_env)
+        check_builtin(npm, local_bin, isolated_env)
         check_install_linked(npm, local_bin, isolated_env)
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)
