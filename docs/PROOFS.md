@@ -37,3 +37,9 @@
 - 13 个 Lean 外部入口属于 [Posix](../Vnpm/Runtime/Posix.lean)、[Terminal](../Vnpm/Runtime/Terminal.lean)、[CacheLock](../Vnpm/Runtime/CacheLock.lean)、[Payload](../Vnpm/Runtime/Payload.lean)、[Digest](../Vnpm/Runtime/Digest.lean) 和 [Archive](../Vnpm/Runtime/Archive.lean)。本次只在 Runtime 接受有源码位置的外部接口。其实现、ABI、系统调用、动态库、进程与外部工具行为需要测试和环境保证。
 - 内核环境中另有 117 个标为 unsafe 的构造器索引实现、102 个标为 partial 的递归实现。均为 Lean 生成的、无源码声明位置的 `ctorIdx._impl` 和 `_unsafe_rec`。遇到其他形式会报错。它们与手写的终止性证明、内核检查得到的结论和最终机器码运行的可信度分别审视。
 - [上游对照](UPSTREAM.md)、[命令表](COMMANDS.md)和[性能测量](PERFORMANCE.md)是独立的运行证据。没有证明文件系统不会在检查后变化、外部工具必定按约定运行、所有网络与平台行为一致，或全部命令在所有输入上等价。
+
+## P11.11b 缓存与安装日志
+
+- [缓存目录读取](../Vnpm/Runtime/Cache.lean)逐文件使用 `Cache.index rows prior`。新增[四条定理](../Vnpm/Proofs/Cache.lean)，证明分段回放与拼接相同，并且当其他文件无相同键时，完整扫描结果与单个桶的直接查询相同。删除记录同样参与回放。假设读取期间没有外部写入，不假设未经验证的磁盘行一定有效。[测试](../Tests/Cache.lean)含五种桶内容及实际文件六次追加后的扫描，原有 137 步互操作与链接拒绝保留。
+- [安装执行](../Vnpm/Runtime/Transaction.lean)按动作顺序采集端点，检查读到的名称与清单完全一致，通过 `permit` 后才执行。只有系统操作返回成功才调用 `record`，失败回滚时使用 `recover`。新增[四条定理](../Vnpm/Proofs/Transaction.lean)证明缺项和错序无法获准，在同一存储快照下端点判定与全状态转换一致，最新动作的逆操作排在最前，以及已完成的每一步如何保持日志可逆。
+- 证明涉及的 `run` 是按 `step` 顺序组合的状态转换。实际操作能否恢复取决于观察和修改期间没有其他写入、目录的额外约束、系统调用确实产生预期效果、日志操作和逆操作都能完成。[八个时点](../Tests/Transaction.lean)逐一比对尝试记录、成功前缀、回滚顺序、恢复的项目和外部链接目标，另测六种不合规的观察记录。保留原有回滚冲突备份与中断测试。

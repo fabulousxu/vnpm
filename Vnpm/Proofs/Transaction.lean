@@ -63,4 +63,37 @@ theorem rollback {s t : Store α} {xs : List Action} (done : run s xs = some t) 
       rw [show undo (a :: xs) = undo xs ++ [a.inverse] by simp [undo], append, inv]
       simp [run, inverse_step h]
 
+theorem permit_requires_endpoints {a : Action} {rows : List (String × Slot α)}
+    (ok : permit a rows) : rows.map Prod.fst = a.paths := by
+  simp [permit] at ok
+  exact ok.1
+
+theorem permit_exact (s : Store α) (a : Action) :
+    permit a (a.paths.map fun path => (path, s path)) = (step s a).isSome := by
+  cases a with
+  | mkdir p | rmdir p => cases h : s p <;> simp [permit, Action.paths, step, put, h]
+  | move src dst =>
+    by_cases eq : src = dst
+    · subst dst
+      cases h : s src <;> simp [permit, Action.paths, step, put, h]
+    · cases h : s src <;> cases h' : s dst <;> simp [permit, Action.paths, step, put, eq, h, h']
+
+theorem recover_record (log : Array Action) (a : Action) :
+    recover (record log a) = a.inverse :: recover log := by
+  simp [record, recover, undo]
+
+/-- Given a consistent observation of both endpoints, a permitted action
+    extends the completed prefix and keeps the exact journal reversible. -/
+theorem recorded_rollback {s t : Store α} {log : Array Action} {a : Action}
+    (done : run s log.toList = some t)
+    (allowed : permit a (a.paths.map fun path => (path, t path))) :
+    ∃ u, step t a = some u ∧ run s (record log a).toList = some u ∧
+      run u (recover (record log a)) = some s := by
+  rw [permit_exact] at allowed
+  obtain ⟨u, advance⟩ := Option.isSome_iff_exists.mp allowed
+  have result : run s (record log a).toList = some u := by
+    rw [record, Array.toList_push, append, done]
+    simp [run, advance]
+  exact ⟨u, advance, result, rollback result⟩
+
 end Vnpm.Install.Transaction

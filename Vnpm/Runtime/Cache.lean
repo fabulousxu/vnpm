@@ -69,7 +69,7 @@ def entries (root : FilePath) : IO Index := do
       if (← type? b.path) != some .dir then continue
       for file in ← b.path.readDir do
         if (← type? file.path) != some .file then continue
-        result := (← readIndex file.path).foldl Cache.update result
+        result := Cache.index (← readIndex file.path) result
   return result
 
 def read (root : FilePath) (sri : String) (size : Option Nat := none) :

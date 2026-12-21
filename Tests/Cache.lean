@@ -17,6 +17,21 @@ def run : IO Unit := do
       (index (es ++ [removed]))["a"]? == none && find "a" (es ++ [removed, old]) == some old &&
       Entry.decode removed.encode.render == some removed do
     throw (IO.userError "cache chronology")
+  for rows in [[], [old], [old, new], [old, new, removed], [old, removed, new]] do
+    let a := index [other]
+    let b := index [] (index rows a)
+    let c := index [{other with key := "c"}] b
+    unless c["a"]? == find "a" rows && c["b"]? == some other do
+      throw (IO.userError "cache bucket isolation")
+  IO.FS.withTempDir fun root => do
+    for row in [old, other, new, removed, {other with integrity := ""}, old] do
+      Runtime.DiskCache.insert root row
+      let listing ← Runtime.DiskCache.entries root
+      for key in ["a", "b", "missing"] do
+        let direct ← Runtime.DiskCache.lookup root key
+        unless listing[key]? == direct do throw (IO.userError "directory listing and cache lookup")
+      unless listing[row.key]? == (some row).filter Entry.active do
+        throw (IO.userError "expected latest bucket entry")
   unless validRow "x" "y" new.encode.render == none && validRow "x" "x" "{" == none &&
       content ⟨.sha512, "YQ==", ""⟩ == none && content ⟨.sha256, "../", ""⟩ == none do
     throw (IO.userError "corrupted index or path accepted")

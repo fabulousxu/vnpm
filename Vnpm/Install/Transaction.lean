@@ -44,10 +44,20 @@ def step (s : Store α) (a : Action) : Option (Store α) :=
     | v, .empty => some (put (put s src .empty) dst v)
     | _, _ => none
 
+/-- A missing observation must not be treated as an empty destination.
+    Every action mentions at most two endpoints, read in action order. -/
+def permit (a : Action) (rows : List (String × Slot α)) : Bool :=
+  rows.map Prod.fst == a.paths &&
+    (step (rows.foldl (fun s row => put s row.1 row.2) (fun _ => .empty)) a).isSome
+
 def run (s : Store α) : List Action → Option (Store α)
   | [] => some s
   | a :: rest => (step s a).bind fun t => run t rest
 
 def undo (done : List Action) := done.reverse.map Action.inverse
+
+def record (log : Array Action) (completed : Action) := log.push completed
+
+def recover (log : Array Action) := undo log.toList
 
 end Vnpm.Install.Transaction

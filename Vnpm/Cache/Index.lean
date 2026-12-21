@@ -56,7 +56,8 @@ abbrev Index := Std.HashMap String Entry
 def update (state : Index) (e : Entry) : Index :=
   if e.active then state.insert e.key e else state.erase e.key
 
-def index (entries : List Entry) : Index := entries.foldl update {}
+/-- Replay one validated bucket in file order, preserving all earlier buckets. -/
+def index (entries : List Entry) (prior : Index := {}) : Index := entries.foldl update prior
 
 def requestKey (url : String) := "make-fetch-happen:request-cache:" ++ url
 

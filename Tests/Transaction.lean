@@ -45,6 +45,34 @@ def restored (root : FilePath) : IO Unit := do
   check ((← kind (root / "node_modules/alias")) == some .symlink) "link not restored"
   check ((← root.readDir).size == 2) "staging left behind"
 
+private def checkJournal (size : Nat) : IO Unit := do
+  let transfer := Action.move "source" "target"
+  let src : String × Slot String := ("source", .item "data")
+  let dest : String × Slot String := ("target", .empty)
+  check (permit transfer [src, dest]) "fresh transfer"
+  for rows in [[], [src], [dest], [dest, src], [src, dest, dest], [src, ("target", .directory)]] do
+    check (!permit transfer rows) "missing, extra, reordered or occupied endpoint"
+  for i in [:size + 1] do
+    IO.FS.withTempDir fun temp => do
+      let root ← prepare temp
+      let trace ← IO.mkRef (#[] : Array Action)
+      let intercept := fun (a : Action) => do
+        let n := (← trace.get).size
+        trace.modify (·.push a)
+        if n == i then throw (IO.userError "journal interruption")
+      withSession root (before := intercept) (reject := fun _ => true) fun tx => do
+        let result ← (performBatch tx).toBaseIO
+        match result with
+        | .ok _ => check (i == size) "expected journal interruption"
+        | .error e => check (i < size && e.toString.contains "journal interruption") e.toString
+        let called := (← trace.get).toList
+        let done ← tx.journal.get
+        check (called.length == min (i+1) size) "unexpected number of attempts"
+        check (done.toList == called.take i) "journal must record only completed actions"
+        check (recover done == ((called.take i).reverse.map Action.inverse)) "wrong rollback order"
+      restored root
+      check ((← IO.FS.readFile (temp / "outside")) == "original") "journal changed link target"
+
 def run : IO Unit := do
   let count ← IO.mkRef 0
   IO.FS.withTempDir fun temp => do
@@ -60,6 +88,7 @@ def run : IO Unit := do
     check ((← root.readDir).size == 3) "unfinished commit"
   let size ← count.get
   check (size == 7) "unexpected operation count"
+  checkJournal size
   IO.FS.withTempDir fun temp => do
     let root ← prepare temp
     let result ← withSession root (reject := fun r => r.1 != 0) fun tx => do

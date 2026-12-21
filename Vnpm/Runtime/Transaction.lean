@@ -69,11 +69,11 @@ def observe (path : FilePath) : IO (Slot IO.FS.FileType) := do
     Under single-writer semantics rename cannot overwrite a new occupant.
     The operating system additionally rejects removal of nonempty parents. -/
 def perform (root : FilePath) (a : Action) : IO Unit := do
-  let mut endpoints : Store IO.FS.FileType := fun _ => .empty
+  let mut endpoints := #[]
   for rel in a.paths do
     unless ← parents root rel do throw (IO.userError s!"Missing parent: {rel}")
-    endpoints := put endpoints rel (← observe (root / rel))
-  if (step endpoints a).isNone then throw (IO.userError s!"Install target changed: {repr a}")
+    endpoints := endpoints.push (rel, ← observe (root / rel))
+  unless permit a endpoints.toList do throw (IO.userError s!"Install target changed: {repr a}")
   match a with
   | .mkdir rel => IO.FS.createDir (root / rel)
   | .rmdir rel => IO.FS.removeDir (root / rel)
@@ -82,7 +82,7 @@ def perform (root : FilePath) (a : Action) : IO Unit := do
 def Session.apply (s : Session) (a : Action) : IO Unit := do
   s.before a
   perform s.root a
-  s.journal.modify (·.push a)
+  s.journal.modify (record · a)
 
 def Session.ensure (s : Session) (rel : String) : IO Unit := do
   let mut path := ""
@@ -147,7 +147,7 @@ def Session.restoreFiles (s : Session) (writes : List Write) : IO Unit := do
   s.write (writes.filterMap (·.inverse?))
 
 def Session.rollback (s : Session) : IO Unit := do
-  for a in undo (← s.journal.get).toList do perform s.root a
+  for a in recover (← s.journal.get) do perform s.root a
 
 /-- Rename and backup within one filesystem. This does not offer crash
     recovery or isolation from concurrent directory substitutions. If a
