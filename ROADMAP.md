@@ -1721,3 +1721,9 @@
 - [读取和写入](workspaces/document.cjs)在 Node 使用原生 JSON 的数值、属性、Symbol 和序列化语义。Lean 计算[原始布局](Vnpm/Package/Format.lean)、错误位置与上下文、换行、大小限制和[写入许可](Vnpm/Api/Document.lean)。混合换行按连续的 LF 或 CRLF 处理，记录完整缩进，CLI 和 JSON.stringify 写出至多 10 个字符。
 - [文件对照](scripts/js/version-documents.cjs)含 383 组，覆盖 80 个失败、UTF-16 位置、BOM、重复键、非有限值、原始字节、权限、缺失文件、两次原地更新。5 组改动、替换、删除、符号链接和硬链接中，原版继续写入，vnpm 拒绝。另有 5 组独立防护。
 - [10 条定理](Vnpm/Proofs/ApiDocument.lean)检查缩进长度、换行、文件身份和内容判断、拒绝路径及输出大小。文件描述符和元数据来自 Node，写前复查目录项与描述符。更新保留 inode，未证明跨进程的原子性或中断恢复。限制针对读入后在同一路径写回同一对象的情况。
+
+### P11.12d.3b.1 库调用的脚本环境
+
+- 从[固定提交提取进程依赖](scripts/child_runtime.py)，仅带 `@npmcli/promise-spawn`、`node-gyp` 的 21 个依赖及 vnpm 自己的入口脚本，使用前验证完整目录摘要。未安装到系统中。开发时用 `python3 scripts/child_runtime.py` 准备工作区。
+- JS 提取调用方的 PATH、包字段和词法父目录。[Lean 环境](Vnpm/Api/Hook.lean)复用 CLI 的字段展开、命令标识和搜索路径，保留相对目录的查找边界。[对照](scripts/js/hook-env.cjs)检查 408 份环境、10 条 Git 传输输入、3 种运行时损坏及敏感字段未进入子进程协议。此处未启动用户脚本。
+- [12 条定理](Vnpm/Proofs/ApiHook.lean)验证环境中固定字段、无关输入、父目录解析、绝对路径下与 CLI 的关系、Git 参数保留与探测范围。Node 的对象访问、POSIX 路径枚举及系统调用仍属信任边界。

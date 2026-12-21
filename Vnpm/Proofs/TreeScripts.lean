@@ -33,7 +33,7 @@ theorem event (i : Invocation) (root : String) (base : Environment) :
   have a : "npm_lifecycle_event".toLower ≠ "path" := not_path _ (by decide)
   have b : "npm_lifecycle_script".toLower ≠ "path" := not_path _ (by decide)
   have c : "npm_package_json".toLower ≠ "path" := not_path _ (by decide)
-  simp [Invocation.env, prependPath, Environment.overlay, Environment.set, List.lookup, a, b, c]
+  simp [Invocation.env, Invocation.withPaths, prependPath, Environment.overlay, Environment.set, List.lookup, a, b, c]
 
 theorem link_location (h : Build.Hook) (notRoot : h.item.node.isRoot = false)
     (link : h.item.node.isLink = true) : location h = h.item.target.location := by

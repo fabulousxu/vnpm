@@ -248,3 +248,4 @@ import Vnpm.Proofs.ApiAccess
 import Vnpm.Proofs.ApiSearch
 import Vnpm.Proofs.ApiVersion
 import Vnpm.Proofs.ApiDocument
+import Vnpm.Proofs.ApiHook

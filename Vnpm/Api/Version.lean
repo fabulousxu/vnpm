@@ -74,6 +74,15 @@ def steps : Json → Result
     .ok (strings ((GitPlan.steps {publishTag := enabled} locked).map stepName))
   | _ => .error invalid
 
+def inspect : Json → Result
+  | .str "describe" => .ok (strings GitPlan.describe)
+  | .str "status" => .ok (strings GitPlan.status)
+  | .arr args =>
+    if args.all (·.string?.isSome) then
+      .ok (strings (GitPlan.invoke (args.filterMap Json.string?)))
+    else .error invalid
+  | _ => .error invalid
+
 def command : Json → Result
   | .arr [.str "commit",.str v,.bool hooks,.bool same,.bool sign,.str message] =>
     let opts := {policy false with hooks, allowSame := same, signCommit := sign, message}

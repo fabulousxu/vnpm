@@ -12,10 +12,10 @@ EXPECTED = "af089db248c00724e0f4497910655af084643cad05b3bf14409c15b9c49937d4"
 ROOTS = {"make-fetch-happen": "16.0.1", "jsonparse": "1.3.1", "minipass": "7.1.3"}
 
 
-def prepare(source, stage):
+def prepare(source, stage, roots=ROOTS):
     inventory = stage / "inventory.json"
     packages = {}
-    for name, version in ROOTS.items():
+    for name, version in roots.items():
         materialize(source, stage, name, version)
         for item, actual in json.loads(inventory.read_text())["packages"].items():
             if packages.setdefault(item, actual) != actual:
@@ -31,25 +31,29 @@ def prepare(source, stage):
     return len(packages)
 
 
-def install(source, app):
+def deploy(source, app, name, build, total, expected):
     lib = app / "lib"
     if lib.is_symlink():
         raise ValueError("linked library directory")
     lib.mkdir(exist_ok=True, parents=True)
-    target = lib / "vnpm-registry"
+    target = lib / ("vnpm-" + name)
     with tempfile.TemporaryDirectory(dir=lib) as tmp:
         stage = Path(tmp) / "provider"
-        count = prepare(source, stage)
+        count = build(source, stage)
         actual = digest(stage)
-        if count != 40 or actual != EXPECTED:
-            raise ValueError(f"unexpected registry dependency set: {count} packages, {actual}")
+        if count != total or actual != expected:
+            raise ValueError(f"unexpected {name} dependency set: {count} packages, {actual}")
         if target.exists() or target.is_symlink():
             if digest(target) != actual:
-                raise ValueError("refusing to replace a different registry adapter")
+                raise ValueError(f"refusing to replace a different {name} adapter")
         else:
             stage.rename(target)
-    print(f"JS registry runtime: {count} pinned dependencies, sha256={actual}.")
+    print(f"JS {name} runtime: {count} pinned dependencies, sha256={actual}.")
     return target
+
+
+def install(source, app):
+    return deploy(source, app, "registry", prepare, 40, EXPECTED)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ def failure (cfg : Layers) (cmd : String) (args : List String)
 
 private def run (cfg : Layers) (dir cmd : String) (args : List String) :
     IO (Except Result String) := do
-  let args := "--no-replace-objects" :: args
+  let args := invoke args
   let proc ← (IO.Process.output { cmd, args := args.toArray, cwd := some dir }).toBaseIO
   match proc with
   | .error err => return .error (commandError cfg "" err.toString)
@@ -47,7 +47,7 @@ private def run (cfg : Layers) (dir cmd : String) (args : List String) :
 
 def retrieve (cfg : Layers) (dir : String) (cmd : Option String) : IO (Except Result String) := do
   let some git := cmd | return .error (missing cfg)
-  match ← run cfg dir git ["describe", "--tags", "--abbrev=0", "--match=*.*.*"] with
+  match ← run cfg dir git describe with
   | .error err => return .error err
   | .ok tag =>
     let some version := SemVer.tagVersion tag |
@@ -62,7 +62,7 @@ def prepare (cfg : Layers) (dir : String) (cmd : Option String) (fromTag : Bool)
   let state ← match cmd with
     | none => pure State.missing
     | some git =>
-      match ← run cfg dir git ["status", "--porcelain=v1", "-uno"] with
+      match ← run cfg dir git status with
       | .error err => return .error err
       | .ok status => pure (if status.isEmpty then State.clean else State.dirty)
   return (check opts state).mapError (commandError cfg "")

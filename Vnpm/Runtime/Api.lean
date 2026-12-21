@@ -8,6 +8,7 @@ import Vnpm.Api.Access
 import Vnpm.Api.Search
 import Vnpm.Api.Version
 import Vnpm.Api.Document
+import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
 
@@ -26,6 +27,8 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "hook.env" => pure (Hook.plan data)
+  | "version.inspect" => pure (Version.inspect data)
   | "version.command" => pure (Version.command data)
   | "version.steps" => pure (Version.steps data)
   | "search.plan" => pure (Search.plan data)

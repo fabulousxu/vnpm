@@ -246,6 +246,27 @@ def documents : IO Unit := do
       throw (IO.userError "unexpected file write")
     unless e.code == code do throw (IO.userError "wrong file write error")
 
+def hooks : IO Unit := do
+  let pkg := Json.obj [("name",.str "p"),("secret",.str "no"),("config",.obj [("k",.bool false)])]
+  let requestBody := fun dirs => Json.arr [.str "/sdk",.str "/home/a",.arr dirs,
+    .obj [("PATH",.str "/x:/z"),("Path",.str "/x:/y"),("SECRET",.str "no")],
+    .str "preversion",.str "echo hi",pkg]
+  let env ← request "hook.env" (requestBody [.str "a/b",.str "a",.str "."])
+  let path := "/home/a/a/b/node_modules/.bin:/home/a/a/node_modules/.bin:/home/a/node_modules/.bin:" ++
+    "/sdk/node_modules/@npmcli/run-script/lib/node-gyp-bin:/x:/z:/y"
+  unless env.text "Path" == path && env.text "PATH" == path && (env.get? "SECRET").isNone &&
+      (env.get? "npm_package_secret").isNone && env.get "npm_package_config_k" == .str "" &&
+      env.text "npm_package_json" == "/home/a/a/b/package.json" &&
+      env.text "npm_config_node_gyp" == "/sdk/node_modules/node-gyp/bin/node-gyp.js" do
+    throw (IO.userError "direct script environment")
+  for dirs in [[],[.str ""],[.str "/p",.num 0]] do
+    let .error _ ← Runtime.Api.dispatch "hook.env" (requestBody dirs) |
+      throw (IO.userError "empty script path")
+  let status ← request "version.inspect" (.str "status")
+  unless (← request "version.inspect" status) ==
+      .arr [.str "--no-replace-objects",.str "status",.str "--porcelain=v1",.str "-uno"] do
+    throw (IO.userError "git version probes")
+
 def run : IO Unit := do
   values
   graphs
@@ -258,5 +279,6 @@ def run : IO Unit := do
   search
   version
   documents
+  hooks
 
 end Tests.Api

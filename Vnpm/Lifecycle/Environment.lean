@@ -81,13 +81,17 @@ structure Invocation where
   bins : List String := []
   deriving BEq, Repr
 
-def Invocation.env (inv : Invocation) (root : String) (base : Environment) : Environment :=
+def Invocation.withPaths (inv : Invocation) (root : String) (base : Environment)
+    (dirs : List String) : Environment :=
   let env := base.overlay (inv.extra ++ packageEnv inv.pkg)
   let gyp := Path.absolute root "node_modules/node-gyp/bin/node-gyp.js"
   let env := env.overlay [("npm_config_node_gyp", gyp),
     ("npm_package_json", Path.absolute inv.dir "package.json"),
     ("npm_lifecycle_event", inv.event), ("npm_lifecycle_script", inv.script)]
   let shim := Path.absolute root "node_modules/@npmcli/run-script/lib/node-gyp-bin"
-  prependPath env (inv.bins ++ binDirectories inv.dir ++ [shim])
+  prependPath env (inv.bins ++ dirs ++ [shim])
+
+def Invocation.env (inv : Invocation) (root : String) (base : Environment) : Environment :=
+  inv.withPaths root base (binDirectories inv.dir)
 
 end Vnpm.Lifecycle

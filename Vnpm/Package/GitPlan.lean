@@ -20,6 +20,12 @@ def options (cfg : Layers) : Options :=
     cfg.flag "allow-same-version", cfg.flag "sign-git-commit", cfg.flag "sign-git-tag",
     cfg.string "message", cfg.string "tag-version-prefix"⟩
 
+def describe : List String := ["describe", "--tags", "--abbrev=0", "--match=*.*.*"]
+
+def status : List String := ["status", "--porcelain=v1", "-uno"]
+
+def invoke (args : List String) := "--no-replace-objects" :: args
+
 inductive State where
   | outside | missing | clean | dirty
   deriving DecidableEq, Repr
