@@ -44,6 +44,10 @@ def blocked_reader(proc,deadline):
     # READY is written by the command *before* read. A signal during the
     # transition can leave bash blocked in read with an unhandled trap.
     # Require the actual script, on our pipe, sleeping in read(0).
+    # Node installs signal-manager only *after* promiseSpawn returns.
+    # The thread that started this shell must also have reached its wait
+    # (libuv epoll on Node, waitid on vnpm). Keep the same READY deadline.
+    # The separate direct cases still signal immediately after READY.
     pipe = os.fstat(proc.stdin.fileno())
     group = Path("/proc")/str(proc.pid)/"task"
     while time.monotonic() < deadline:
@@ -60,12 +64,15 @@ def blocked_reader(proc,deadline):
                     fd = (child/"fd/0").stat()
                     if not os.path.samestat(pipe,fd):
                         continue
-                    if "pipe_read" in (child/"wchan").read_text():
+                    if "pipe_read" not in (child/"wchan").read_text():
+                        continue
+                    waiter = (children.parent/"wchan").read_text().strip()
+                    if "ep_poll" in waiter or "epoll_wait" in waiter or waiter == "do_wait":
                         return
                 except FileNotFoundError:
                     continue
         time.sleep(.001)
-    raise AssertionError(("script never blocked on fixture stdin",proc.pid))
+    raise AssertionError(("script or parent never reached the expected wait",proc.pid))
 
 
 def relay(npm,binary,isolated_env,sig,code,cmd,*,direct=False):
