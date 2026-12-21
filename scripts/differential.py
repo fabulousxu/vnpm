@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from binary_data import check_binary_data
@@ -482,6 +483,7 @@ def main():
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)
         check_cases("Version lifecycle", version_hooks(), npm, local_bin, isolated_env)
+    subprocess.run([sys.executable, ROOT / "scripts/check_release.py"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

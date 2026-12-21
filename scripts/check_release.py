@@ -1,0 +1,167 @@
+"""Offline archive, relocation, global self-replacement and project installation tests."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+from check_cli import Case, fixture, snapshot
+from check_fetch import normalize_cache
+import package_release as release
+from reference import BIN, ROOT, isolated_env, reference_command
+from test_ports import guard
+
+
+def call(command, cwd, env):
+    run = subprocess.run(guard([], command), cwd=cwd, env=env, capture_output=True, timeout=100)
+    if run.returncode:
+        raise AssertionError((command, run.returncode, run.stdout[:2000], run.stderr[:2000]))
+    return run.returncode, run.stdout, run.stderr
+
+
+def check_inventory(root):
+    items = json.loads((root / "inventory.json").read_text())
+    if items["upstream"] != release.REVISION:
+        raise AssertionError("wrong revision")
+    for name, entry in items["files"].items():
+        path = root / name
+        if path.resolve() != path or release.file_hash(path) != entry["sha256"]:
+            raise AssertionError(f"payload mismatch {path}")
+        if path.stat().st_mode & 0o777 != entry["mode"]:
+            raise AssertionError(f"mode mismatch {path}: {oct(path.stat().st_mode)}, {entry}")
+    if release.provider.digest(root / "lib/vnpm-sigstore") != release.provider.EXPECTED:
+        raise AssertionError("unexpected installed Sigstore runtime")
+    return len(items["files"])
+
+
+def verify_launchers(reference, root, directory, cwd, env):
+    npm, npx = directory / "vnpm", directory / "vnpx"
+    for link, name in [(npm, "npm"), (npx, "npx")]:
+        if not link.is_symlink() or link.resolve() != root / "bin" / f"{name}-cli.js":
+            raise AssertionError(f"misdirected launcher {link}")
+    for command, want in (
+            ([npm, "--version"], b"12.2.3\n"), ([npx, "--version"], b"12.2.3\n"),
+            ([npx, "--call=echo trial"], b"trial\n"),
+            ([npx, "--silent", "--call=echo trial"], b"trial\n"),
+            ([npm, "config", "get", "node-gyp"], f"{root}/node_modules/node-gyp/bin/node-gyp.js\n".encode()),
+            ([npm, "run", "--silent", "tools"],
+             (f"{root}/bin/npm-cli.js\n{root}/node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp\n"
+              f"v{release.GYP_VERSION}\n12.2.3\n").encode()),
+            ([root / "bin/node-gyp-bin/node-gyp", "--version"], f"v{release.GYP_VERSION}\n".encode()),
+            ([root / "bin/npm", "-v"], b"12.2.3\n"), ([root / "bin/npx", "-v"], b"12.2.3\n")):
+        result = call(command, cwd, env)
+        if command == [npx, "--call=echo trial"]:
+            # Even with captured streams, npm uses notice level for the npx banner.
+            original = reference_command(reference, [], "npx-cli.js")
+            oracle = call([*original, *command[1:]], cwd, env)
+            if result != oracle or result[1] != want or not result[2]:
+                raise AssertionError((command, result, oracle))
+        elif result != (0, want, b""):
+            raise AssertionError((command, result, want))
+    help_text = call([npm, "help"], cwd, env)
+    if help_text[2] or not help_text[1].endswith(f"npm@12.2.3 {root}\n".encode()):
+        raise AssertionError(help_text)
+    search = call([npm, "help-search", "installation"], cwd, env)
+    if search[2] or b"npm help" not in search[1]:
+        raise AssertionError(search)
+    return 11
+
+
+def equal(label, left, right):
+    if left[:3] != right[:3]:
+        raise AssertionError((label, left[:3], right[:3]))
+    a, b = left[3], right[3]
+    for key in sorted(a.keys() | b.keys()):
+        x, y = a.get(key), b.get(key)
+        if x != y:
+            raise AssertionError((label, key, str(x)[:640], str(y)[:640]))
+
+
+def exercise(npm, archive, base, globally, raw):
+    pkg = {"name": "project", "version": "1.0.0", "scripts": {
+        "tools": 'echo "$npm_execpath" && command -v node-gyp && node-gyp --version && node "$npm_execpath" -v'}}
+    # Keep the same raw order contract as check_reify.install. With multiple
+    # libuv workers the upstream removal order follows filesystem completion.
+    case = Case([], files={"project/package.json": json.dumps(pkg)}, env={"UV_THREADPOOL_SIZE": "1"})
+    flags = ["--ignore-scripts", "--no-audit", "--json"] + (["--global"] if globally else [])
+    steps = [["install", str(archive)], ["install", str(archive)] if globally else ["ci"],
+             ["uninstall", "vnpm"]]
+    path = base / "用例 'with space'"
+    count = 0
+    results = {}
+    for label in ("npm", "vnpm"):
+        path.mkdir()
+        cwd, env = fixture(case, path, isolated_env)
+        root = (path / "prefix/lib" if globally else cwd) / "node_modules/vnpm"
+        launchers = path / "prefix/bin" if globally else cwd / "node_modules/.bin"
+        known = set()
+        for i, args in enumerate(steps):
+            # For the second install, ci and removal, the native implementation
+            # is running from the directory being removed or replaced.
+            if label == "npm":
+                entry = reference_command(npm, args)
+            else:
+                entry = [BIN / "vnpm"] if i == 0 else [launchers / "vnpm"]
+            first = time.time_ns() // 1_000_000
+            result = call([*entry, *args, *flags], cwd, env)
+            last = time.time_ns() // 1_000_000
+            log = raw / f"{label}-{i}"
+            tree = normalize_cache(snapshot(path), log, first, last, known=known, pacote=True)
+            (log / "stdout").write_bytes(result[1])
+            (log / "stderr").write_bytes(result[2])
+            if label == "npm":
+                results[i] = (*result, tree)
+            else:
+                equal(args, results.pop(i), (*result, tree))
+            if args[0] == "uninstall":
+                if root.exists() or any((launchers / key).is_symlink() for key in ("vnpm", "vnpx")):
+                    raise AssertionError("stale installation")
+            else:
+                if not check_inventory(root):
+                    raise AssertionError("empty installation")
+                count += verify_launchers(npm, root, launchers, cwd, env)
+                if i == 0:
+                    moved = path / "moved"
+                    if globally:
+                        (path / "prefix").rename(moved)
+                        moved_env = {k: v.replace(str(path / "prefix"), str(moved)) for k, v in env.items()}
+                        count += verify_launchers(npm, moved / "lib/node_modules/vnpm", moved / "bin", cwd, moved_env)
+                        moved.rename(path / "prefix")
+                    else:
+                        cwd.rename(moved)
+                        count += verify_launchers(npm, moved / "node_modules/vnpm", moved / "node_modules/.bin", moved, env)
+                        moved.rename(cwd)
+        shutil.rmtree(path)
+    return count
+
+
+def check_release():
+    release.require_loopback()
+    os.umask(0o022)
+    with tempfile.TemporaryDirectory(prefix="vnpm-release-") as temp:
+        base = Path(temp)
+        source, docs = release.prepare(base)
+        first = base / "one.tgz"
+        hashes = []
+        for n, target in enumerate((first, base / "two.tgz")):
+            app = base / f"app {n}"
+            release.stage(app, source, docs)
+            size = check_inventory(app)
+            hashes.append(release.archive(app, target))
+            release.verify(app, target)
+        if hashes[0] != hashes[1] or first.read_bytes() != (base / "two.tgz").read_bytes():
+            raise AssertionError(f"non-reproducible package: {hashes}")
+        print(f"Distribution: two byte-identical archives with {size} payloads. SHA-256 {hashes[0]}.", flush=True)
+        raw = BIN.parent / "release-raw"
+        count = exercise(source, first, base, True, raw / "global")
+        count += exercise(source, first, base, False, raw / "local")
+        print(f"Distribution: 6 install, reinstall, ci and remove pairs match. {count} installed launcher checks passed.")
+
+
+if __name__ == "__main__":
+    release.isolate()
+    subprocess.run(["lake", "build", *release.NATIVE], cwd=ROOT, check=True)
+    check_release()

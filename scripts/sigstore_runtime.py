@@ -1,4 +1,4 @@
-"""Stage only the fixed Sigstore library and its dependencies, without running npm or package scripts."""
+"""Stage pinned runtime dependencies without running npm or package scripts."""
 
 import hashlib
 import json
@@ -12,19 +12,19 @@ from reference import BIN, REVISION, export_reference
 EXPECTED = "29df3f33fae94d8c2796533b07792497effb782f90820db5a33f123089660b9b"
 
 
-def modules(source):
+def modules(source, package="sigstore", expected="5.0.0"):
     root = source.resolve()/"node_modules"
-    todo = [root/"sigstore"]
+    todo = [root/package]
     result = {}
     while todo:
         path = todo.pop()
         if path in result:
             continue
         if path.resolve()!=path or not path.is_relative_to(root):
-            raise ValueError(f"Sigstore dependency path escapes installation: {path}")
+            raise ValueError(f"{package} dependency path escapes installation: {path}")
         manifest = json.loads((path/"package.json").read_text())
         if manifest["name"]=="npm":
-            raise ValueError("npm cannot be a Sigstore dependency")
+            raise ValueError(f"npm cannot be a {package} dependency")
         result[path] = manifest["version"]
         parents = [path/"node_modules",*(p for p in path.parents if p.name=="node_modules" and p.is_relative_to(root))]
         for name in manifest.get("dependencies",{}):
@@ -35,14 +35,14 @@ def modules(source):
                     break
             else:
                 raise FileNotFoundError(name)
-    if result[root/"sigstore"]!="5.0.0":
-        raise ValueError("unsupported Sigstore runtime")
+    if result[root/package]!=expected:
+        raise ValueError(f"unsupported {package} runtime")
     return result
 
 
-def materialize(source, dest):
+def materialize(source, dest, package="sigstore", expected="5.0.0"):
     source = source.resolve()
-    packages = modules(source)
+    packages = modules(source, package, expected)
     versions = {}
     for path,version in sorted(packages.items()):
         rel = path.relative_to(source)
@@ -51,7 +51,7 @@ def materialize(source, dest):
             if "node_modules" in child.relative_to(path).parts:
                 continue
             if child.is_symlink():
-                raise ValueError(f"unexpected Sigstore symlink: {child}")
+                raise ValueError(f"unexpected {package} symlink: {child}")
             if child.is_file():
                 target = dest/child.relative_to(source)
                 target.parent.mkdir(parents=True,exist_ok=True)
