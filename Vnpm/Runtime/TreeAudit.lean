@@ -144,7 +144,8 @@ def repair (m : TreeLog.Monitor) (job : Reify.Context) (result : Review)
     | .ok result => pure result
   let elapsed ← l.timer (l.opts.timer "script") script
   try
-    TreeResolve.printTree l done.tree
+    let printed := Reify.metadataTree job sol done.tree
+    TreeResolve.printTree l printed
     if !job.dry && !job.observer.audit.enabled then
       return ← l.fail init ⟨"", "Cannot read properties of null (reading 'values')"⟩ false
         {exception := some "TypeError"}
@@ -153,7 +154,7 @@ def repair (m : TreeLog.Monitor) (job : Reify.Context) (result : Review)
       let some snap := prior | throw (IO.userError "Missing preview snapshot")
       if let .error _ ← snap.check.toBaseIO then
         return ← l.fail init Reify.stale false
-      TreeReify.savePreview l job.loaded.ctx.cwd p sol done.tree
+      TreeReify.savePreview l job.loaded.ctx.cwd p sol printed
     l.finish init (Plan.resolved done.tree elapsed)
   catch err => l.fail init ⟨"",err.toString⟩ false
 

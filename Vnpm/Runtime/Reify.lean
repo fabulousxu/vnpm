@@ -315,6 +315,33 @@ def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
     tree ← Flags.calculate tree
   return tree
 
+/-- A repair of a previously loaded virtual tree keeps its dependency
+    labels if no package was placed. Never import reachability from the
+    lock into the verified install plan, even if the lock was inconsistent. -/
+def priorLabel (virtualTree : Tree) (n : Node) (computed : Flags) : Flags :=
+  match virtualTree.node? n.location with
+  | none => computed
+  | some old =>
+    if old.packageName == n.packageName && old.version == n.version &&
+        old.link == n.link && old.integrity == n.integrity then
+      {virtualTree.flagsAt n.location with extraneous := computed.extraneous}
+    else computed
+
+def auditLabels (prior : Option Tree) (source : IdealInput.Source) (changed : Bool)
+    (t : Tree) : Tree :=
+  match prior with
+  | some v =>
+    if source == .virtual && !changed && v.opts.root == t.opts.root then
+      {t with flags := t.nodes.map fun k n => priorLabel v n (t.flagsAt k)}
+    else t
+  | none => t
+
+/-- Only used to serialize a lockfile or print the final diagnostic.
+    Filtering, verification, permissions and script errors use the
+    recomputed graph, even when the lock marked a required node optional. -/
+def metadataTree (ctx : Context) (sol : Resolve.Solution) :=
+  auditLabels ctx.audited sol.source sol.result.changed
+
 /-- Delay observable output until after metadata publication, dependency
     events and project hooks. Keep the exact tree that was committed. -/
 structure Completed where

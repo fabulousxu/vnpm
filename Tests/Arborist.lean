@@ -249,6 +249,21 @@ def audit : IO Unit := do
     throw (IO.userError "audit endpoint rejected")
   unless cfg.string "registry" == url do throw (IO.userError "audit endpoint changed")
 
+def auditLabels : IO Unit := do
+  let pkg := Json.obj [("name",.str "p"), ("version",.str "1.0.0")]
+  let loc := "node_modules/p"
+  let root := Graph.Node.create "/project" "" (.obj [])
+  let n := Graph.Node.create "/project" loc pkg
+  let .ok t := Graph.Tree.build {root := "/project", home := "/home"} [root,n] |
+    throw (IO.userError "audit labels fixture")
+  let old : Graph.Tree := {t with flags := t.flags.insert loc {extraneous := true, optional := true}}
+  let showFlags := fun src change => (Runtime.Reify.auditLabels (some old) src change t).flagsAt loc
+  unless (showFlags .virtual false).optional && !(showFlags .virtual false).extraneous &&
+      !(showFlags .actual false).optional && !(showFlags .virtual true).optional &&
+      !(Runtime.Reify.priorLabel old {n with integrity := "changed"} {}).optional &&
+      !(Runtime.Reify.priorLabel old {n with pkg := pkg.set "version" (.str "1.1.0")} {}).optional do
+    throw (IO.userError "reused audit flags without matching inventory")
+
 def advisoryEntries : IO Unit := do
   let one := Json.obj [("id",.num 17)]
   let two := Json.obj [("id",.num 18)]
@@ -291,6 +306,7 @@ def recheck : IO Unit := do
 def run : IO Unit := do
   recheck
   advisoryEntries
+  auditLabels
   audit
   retirement
   rejection
