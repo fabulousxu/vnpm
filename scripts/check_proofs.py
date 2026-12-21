@@ -8,7 +8,7 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / ".lake/build/proofs"
-DRIVERS = ("Main", "Vnpx", "Prefix")
+DRIVERS = ("Main", "Vnpx", "Prefix", "Arborist")
 
 
 class Decl(NamedTuple):

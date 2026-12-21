@@ -1,6 +1,6 @@
 name = "vnpm"
 version = "0.1.0"
-defaultTargets = ["Vnpm", "vnpm", "vnpx", "vnpm-prefix"]
+defaultTargets = ["Vnpm", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist"]
 testDriver = "vnpmTests"
 moreLinkArgs = ["-iwithsysroot", "/include/clang", "-idirafter", "/usr/include", "-idirafter", "/usr/include/x86_64-linux-gnu", "-idirafter", "/usr/include/aarch64-linux-gnu"]
 
@@ -52,6 +52,10 @@ root = "Vnpx"
 [[lean_exe]]
 name = "vnpm-prefix"
 root = "Prefix"
+
+[[lean_exe]]
+name = "vnpm-arborist"
+root = "Arborist"
 
 [[lean_exe]]
 name = "vnpmTests"

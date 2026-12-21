@@ -71,7 +71,7 @@ def scanAt (opts : Graph.Options) (loc : String) (s : Scan) : Nat → IO Scan
     let .ok real ← (IO.FS.realPath path).toBaseIO |
       return s.add (Graph.Actual.observed opts loc loc (.obj []) (some (← brokenLink path)))
     let target := Path.relative opts.root real.toString
-    let (pkg, err) ← if opts.global && loc.isEmpty then pure (Json.obj [], none)
+    let (pkg, err) ← if opts.global && target.isEmpty then pure (Json.obj [], none)
       else readManifest real.toString
     let n := Graph.Actual.observed opts loc target pkg err
     let mut next := s.add n

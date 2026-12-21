@@ -190,6 +190,7 @@ from help_data import check_data, metadata
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
 from check_arborist import check_options as check_arborist_options
+from check_arborist_cli import check_arborist_cli
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
@@ -237,7 +238,7 @@ def run_version(base, argv):
 
 def main():
     subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
-    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)
         npm = base / "npm"
@@ -251,6 +252,7 @@ def main():
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")
         check_arborist_options(npm, env)
+        check_arborist_cli(npm)
         check_workspace_api(npm, env)
         check_json(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")

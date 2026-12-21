@@ -274,7 +274,7 @@
 - [x] P11.11d 对照实际调用复核[13 个外部接口](docs/NATIVE.md)，补齐 C 调用、输入输出和清理检查。
 - [x] P11.11e 复核配置、清单与缓存文件写入的[目标及观察到的原始内容](docs/PROOFS.md#p1111e-文件写入)。
 - [x] P11.12a 生成[工作区导出表](docs/WORKSPACES.md)，核对 Arborist 诊断参数解析。
-- [ ] P11.12b 建立独立的 Arborist 诊断入口，核对实际树、虚拟树和日志。
+- [x] P11.12b 建立独立的 Arborist 诊断入口，核对实际树、虚拟树和日志。
 - [ ] P11.12c 核对 Arborist 资助、许可证、理想树、写入与审计。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
 - [ ] P11.13 复核启动器与其他平台，重跑安装分发和冒烟测试。
@@ -1434,3 +1434,10 @@
 - [导出表](docs/WORKSPACES.md)列出全部 12 个 main 和 260 项成员描述，含静态成员、原型、访问器和嵌套的流接口。使用[检查器](scripts/check_workspace_api.py)在固定导出中读取，校验链接目标与默认差分入口。计数按各导出分别计算，例如 Link 继承的 Node 能力也单独列出。尚未覆盖完整 JS API。
 - [选项库](Vnpm/Arborist/Options.lean)复用 CLI 的逐词扫描器，单独启用 nopt 默认的无歧义缩写。分离 bin 与 arb 选项，按先命令后路径的顺序取位置参数。标量在收集完成后校验，保留首次出现的位置，最后一次的非法值不能恢复旧值。加入 V8 对赋值形式日期的本地日期处理，不声称支持全部英文自然语言日期。
 - [七条定理](Vnpm/Proofs/ArboristOptions.lean)覆盖位置参数、诊断字段隔离、更新选项优先级和重复值追加。通过[4,423 组原版选项对象](scripts/check_arborist.py)逐字段、顺序和类型比较，包含 3,072 组固定种子的组合。另复查主 CLI 871 组、7,331 组配置和六个时区共 384 组日期。
+
+### P11.12b Arborist 实际树与虚拟树
+
+- 用 `lake build vnpm-arborist` 构建独立的开发工具。运行 `.lake/build/bin/vnpm-arborist actual . --loglevel=info` 查看实际树，`virtual` 读取锁文件。保留上游工作区帮助文本和版本 10.0.5，许可见 [ISC](resources/arborist-LICENSE)。`--quiet` 保留读取数量和耗时，`--loglevel=silent` 关闭终端输出。全局实际树的根目录和指回根目录的链接不加载项目清单。
+- [展示](Vnpm/Arborist/Printable.lean)使用实际依赖图，按名称和位置分别排序。展开包、边、链接、覆盖、工作区和捆绑关系时共享访问集，重复引用只显示位置。嵌套超过 512 层显式报错。缺少普通锁时，`virtual` 保留 ENOLOCK。默认只读，`--save`、`--save-hidden` 和 `--logfile` 会触发[写入](Vnpm/Runtime/TreeSave.lean)。保存重用隐藏锁时不会切回项目锁。没有 node_modules 时不创建隐藏锁。保存可能同时更新已启用的非空 Yarn 索引。拒绝非规范项目根、目录链接、符号链接和多硬链接文件。仍假设单写者，多文件保存没有崩溃恢复。
+- [独立入口差分](scripts/check_arborist_cli.py)保留命令行、退出码、字节流、PID、时钟和目录内容到 `.lake/build/arborist-raw/`。对 382 组核验进程号、单调时钟上下限、毫秒与秒一致性后比较其余字节、文件和模式。另 72 组用独立 Node 进程取堆上限并验证上游专有日志、追加模式与日期文件名。17 组分别验证错误，12 组验证写入保护。没有在 Lean 中模拟 V8 堆、JS 调用栈及全局树访问未定义元数据的异常。尚未穷尽多计时器、坏链接、损坏锁和并发场景。
+- [12 条定理](Vnpm/Proofs/Arborist.lean)涉及日志阈值、选项类型、访问集、锁文件目标和隐藏投影。其余命令按 P11.12c 推进。

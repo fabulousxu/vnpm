@@ -1,3 +1,4 @@
+import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard
 import Vnpm.Proofs.Scalars
 import Vnpm.Proofs.ResolverRelations
@@ -208,3 +209,4 @@ import Vnpm.Proofs.Credentials
 import Vnpm.Proofs.Proxy
 import Vnpm.CLI.Entry
 import Vnpm.Runtime.SaveLock
+import Vnpm.Runtime.Arborist

@@ -42,7 +42,7 @@ def piece (s : String) (style := "") (color := false) (reset := "39") : Piece :=
   let text := if color && !style.isEmpty then "\x1b[" ++ style ++ "m" ++ s ++ "\x1b[" ++ reset ++ "m" else s
   ⟨text, Utf16.length s, 0⟩
 
-private def property (color : Bool) (key : String) (value : Piece) : Piece :=
+def property (color : Bool) (key : String) (value : Piece) : Piece :=
   let id := key.toList.head?.any (fun c => c.isAlpha || c == '_') &&
     key.toList.all (fun c => c.isAlphanum || c == '_')
   let name := if id then piece key else piece (quote key) "32" color
@@ -78,11 +78,11 @@ private def group (rows : List Piece) (indent : Nat) (numeric : Bool) : List Str
     else line := line ++ ", " ++ (if numeric then "" else pad)
   return lines.reverse
 
-private def collection (rows : List Piece) (level : Nat) (array numeric : Bool) : Piece :=
-  let (left, right) := if array then ("[", "]") else ("{", "}")
+def collection (rows : List Piece) (level : Nat) (array numeric : Bool) (tag := "") : Piece :=
+  let (left, right) := if array then ("[", "]") else (tag ++ "{", "}")
   let indent := level * 2
   let depth := rows.foldl (fun n p => max n (p.depth + 1)) 0
-  let width := rows.foldl (fun n p => n + p.width + 2) 2
+  let width := rows.foldl (fun n p => n + p.width + 2) (2 + Utf16.length tag)
   let lines := if array then group rows indent numeric else rows.map Piece.text
   if rows.isEmpty then piece (left ++ right)
   else if depth ≤ 3 && lines.length == rows.length && width + indent + 9 ≤ 80 &&
@@ -92,7 +92,7 @@ private def collection (rows : List Piece) (level : Nat) (array numeric : Bool) 
     let pad := "\n" ++ spaces indent
     ⟨left ++ pad ++ "  " ++ String.intercalate ("," ++ pad ++ "  ") lines ++ pad ++ right, width, depth⟩
 
-private def render (color : Bool) (level : Nat) (v : Json) (fuel : Nat) : Piece :=
+def render (color : Bool) (level : Nat) (v : Json) (fuel : Nat) : Piece :=
     match v with
     | .null => piece "null" "1" color "22"
     | .num _ | .bool _ => piece v.render "33" color

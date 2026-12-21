@@ -6,7 +6,7 @@
 ## 如何读报告
 
 1. [聚合模块](../Vnpm.lean)必须导入全部库源码。[Lean 检查](../Tests/Main.lean)按声明归属模块检查 `Vnpm`，同时保留原来按命名空间和按名检查的范围。每条声明均用 `Lean.collectAxioms` 检查传递依赖。项目内公理一律拒绝，允许的标准逻辑基础只有 `propext`、`Quot.sound`、`Classical.choice`。
-2. [声明提取器](../scripts/proof_inventory.lean)读取 Lean 环境的类型、定义体、选择位置和原始私有名称。驱动程序将 Main、Vnpx 与 Prefix 的实际定义放在各自命名空间重新展开并检查，统一使用已构建的库，避免三个 main 重名。不执行这些入口。核对每条手写 theorem 对应的模块、名字和行号，避免将自动生成的等式、结构体的证明字段或派生实例计为手写定理。
+2. [声明提取器](../scripts/proof_inventory.lean)读取 Lean 环境的类型、定义体、选择位置和原始私有名称。驱动程序将 Main、Vnpx、Prefix 和 Arborist 的实际定义放在各自命名空间重新展开并检查，统一使用已构建的库，避免 main 重名。不执行这些入口。核对每条手写 theorem 对应的模块、名字和行号，避免将自动生成的等式、结构体的证明字段或派生实例计为手写定理。
 3. [索引器](../scripts/check_proofs.py)沿定义体引用从各入口遍历，按源码中 def、abbrev 的声明位置统计，排除 Proofs 目录中的辅助定义。每条定理记录完整命题引用 `statement`、其中来自入口可达函数的 `direct`、相应入口 `drivers` 和在入口之外的函数 `other`。未直接被命题提及的入口可达函数列入 `unreferenced`。入口外函数列入 `outside`。外部接口列入 `extern`。
 4. 静态遍历可能计入被擦除的参数、未走到的分支及前提中出现的函数，也可能看不到经其他函数封装的语义。一个命题可同时提及共享谓词和仅供库使用的算法。应结合命题的量词、前提、所用函数和运行时检查逐条判断。不能把计数除以函数总数作为正确性覆盖率。
 
@@ -30,7 +30,7 @@
 | 值与字段 | `Lifecycle.Browse.target_part`、`Patch.safe_target`、`Patch.no_drift`、`Archive.entry_no_parent`、`Archive.component_safe`、`Install.Isolated.no_self_link`、`Install.Isolated.task_component`、`Install.Extract.safe_member` 和 `Decimal.lt_exact` 约束携带证据的结构或比较实例。 |
 | 版本选择库 | `SemVer.Range.pick_mem`、`pick_dominates`、`scan_mem` 支持 `Range.select` 的扫描。实际 [SemVer 探针](../Tests/SemVerProbe.lean)使用它比较最小和最大满足版本。注册表选版走[不同的排序规则](../Vnpm/Registry/Pick.lean)，不能套用这一结论。 |
 
-入口外还包括[仅由锁文件探针调用的写入封装](../Vnpm/Runtime/SaveLock.lean)。同样需要跟踪部分重合的性质。[缓存](../Vnpm/Proofs/Cache.lean)的单文件 fold 和全目录累计、[安装事务](../Vnpm/Proofs/Transaction.lean)的可逆操作与实际日志、[替换](../Vnpm/Proofs/Replacement.lean)的前置条件与目录观察都需区分。后续按组提高对运行时路径的约束。
+当时入口外还包括[锁文件探针的写入封装](../Vnpm/Runtime/SaveLock.lean)，P11.12b 的实际树和虚拟树保存路径现也调用该接口。同样需要跟踪部分重合的性质。[缓存](../Vnpm/Proofs/Cache.lean)的单文件 fold 和全目录累计、[安装事务](../Vnpm/Proofs/Transaction.lean)的可逆操作与实际日志、[替换](../Vnpm/Proofs/Replacement.lean)的前置条件与目录观察都需区分。后续按组提高对运行时路径的约束。
 
 ## 信任边界
 
@@ -57,3 +57,7 @@
 - [四条定理](../Vnpm/Proofs/WriteGuard.lean)说明选择目标的充要条件、内容改变和目标改变时的拒绝分支，以及提交所用路径与两次观察的一致性。依赖文件系统如实返回观察值。相同路径和相同内容不能证明是同一 inode，不能排除最后一次检查与操作间有其他写入，也不保证进程中断时原位更新的完整性。
 - [临时目录测试](../Tests/WriteGuard.lean)在真实准备与提交之间更换文件链接、父目录链接、改写内容、删除文件或创建空文件，验证拒绝后原数据未被覆盖。另测稳定链接上的写入和删除。重新对照配置写入、认证、编辑器、清单修改和修复 294 例。
 - 本次[清点](../scripts/check_proofs.py)覆盖 672 个模块、26,633 个内核声明、1,397 条源码定理，其中 1,380 条直接提及从入口静态可达的定义。后续增量以每次运行生成的报告为准。
+
+## P11.12b 诊断入口
+
+加入第四个入口时共有 698 个库模块、27,777 个内核声明与 1,457 条手写定理，其中 1,440 条直接提及入口可达函数。四个入口共触及 4,170 个有源码位置的业务函数，1,433 个出现在这些命题中。[Arborist 的证明](../Vnpm/Proofs/Arborist.lean)将保存目标和重建后的文件名联系起来。隐藏目标沿用锁文件投影的定理，得到版本 3，且没有根记录和旧版 dependencies。时间和 PID 由操作系统提供，比较器另查真实观察值。格式化的重访定理约束已访问位置不再展开，未声称命令输出与任意版本的 JS 控制台字节等价。
