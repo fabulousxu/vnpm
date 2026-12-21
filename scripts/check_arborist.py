@@ -77,6 +77,34 @@ def inputs(npm, env):
     return [json.dumps([str(npm),env["HOME"],args]) for args in words()]
 
 
+SWITCHES = """
+const Arborist = require('./workspaces/arborist')
+const options = require.resolve('./workspaces/arborist/bin/lib/options.js')
+console.log(JSON.stringify(inputs.map(entry => {
+  process.argv = ['node', 'arb', ...JSON.parse(entry)]
+  delete require.cache[options]
+  const opts = new Arborist(require(options).arb).options
+  return ['dryRun','packageLockOnly','ignoreScripts','offline','binLinks','formatPackageLock',
+          'rebuildBundle','installLinks','preferOffline','preferOnline','foregroundScripts','ignoreExtension',
+          'workspacesEnabled'].map(k => !!opts[k])
+})))
+"""
+
+
+def switches():
+    keys = ['dry-run','package-lock-only','ignore-scripts','offline','bin-links','format-package-lock',
+            'rebuild-bundle','install-links','prefer-offline','prefer-online','foreground-scripts',
+            'ignore-extension','workspaces-enabled']
+    for flag in keys:
+        for value in ('','0','1','true','false','null','no','arbitrary'):
+            for form in [flag,flag.split('-')[0]+''.join(x.title() for x in flag.split('-')[1:])]:
+                for prior in ([],['--no-'+form],['--'+form]):
+                    yield json.dumps(['reify',*prior,'--'+form+'='+value])
+    for setting in ('', '0', 'true', 'false', 'null', 'yes'):
+        yield json.dumps(['prune', *['--'+key+'='+setting for key in keys]])
+
+
 def check_options(npm, env):
     check_values(npm, {**env,"TZ":"UTC"}, BIN/"dataProbe", "arboristOptions",
                  inputs(npm,env), OPTIONS, deny_tcp=True)
+    check_values(npm, env, BIN/"dataProbe", "arboristSwitches", list(switches()), SWITCHES, deny_tcp=True)

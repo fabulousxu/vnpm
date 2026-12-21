@@ -17,6 +17,16 @@ def probe (s : String) : Lean.Json := Id.run do
   let .ok opts := Options.parse {config with cwd, home} (words.filterMap Json.string?) | return .null
   return .str opts.json.render
 
+def switches (s : String) : Lean.Json := Id.run do
+  let .ok (.arr words) := Json.parse s | return .null
+  let .ok o := Options.parse config (words.filterMap Json.string?) | return .null
+  let cfg := ({} : Config.Layers).set .cli (Plan.layer o)
+  let names := ["dry-run", "package-lock-only", "ignore-scripts", "offline",
+    "bin-links", "format-package-lock", "rebuild-bundle", "install-links",
+    "prefer-offline", "prefer-online", "foreground-scripts", "ignore-extension"]
+  let bs := names.map fun key => Lean.Json.bool (cfg.flag key)
+  return .arr (bs ++ [Lean.Json.bool (cfg.get "workspaces" != some (.flag false))]).toArray
+
 def inventory (s : String) : Lean.Json := Id.run do
   let .ok (.arr rows) := Json.parse s | return .null
   let nodes := rows.map fun row =>
@@ -122,6 +132,13 @@ def failures : IO Unit := do
     throw (IO.userError "file operation and original workspace attribution")
 
 def run : IO Unit := do
+  let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",
+      "--package-lock-only=0","--dangerously-allow-all-scripts=anything"] |
+    throw (IO.userError "direct boolean options")
+  let cfg := ({} : Config.Layers).set .cli (Plan.layer o)
+  unless cfg.flag "dry-run" && cfg.flag "ignore-scripts" && cfg.flag "package-lock-only" &&
+      cfg.flag "offline" && !cfg.flag "dangerously-allow-all-scripts" do
+    throw (IO.userError "untyped boolean option lost a guard or authorized scripts")
   failures
   timers
   plan

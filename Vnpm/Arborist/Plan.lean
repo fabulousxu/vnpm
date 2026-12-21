@@ -30,12 +30,39 @@ def forwardedValues (o : Options) : Bindings :=
     let raw ← o.arb.get? (Options.camel name)
     return (name, value raw)
 
+def defaultOn (o : Options) (name : String) :=
+  (o.arb.get? name).map Package.Update.truthy |>.getD true
+
+def grant : Json → Bool
+  | .bool b => b
+  | _ => false
+
+/-- Direct nopt leaves some opts untyped. Coerce the switches used by
+    Arborist's constructor *before* a client or an installation is started.
+    An arbitrary nonempty string cannot grant blanket script permission. -/
+def switches (o : Options) : Bindings :=
+  [("dry-run", .flag (o.flag "dryRun")),
+   ("package-lock-only", .flag (o.flag "packageLockOnly")),
+   ("ignore-scripts", .flag (o.flag "ignoreScripts")),
+   ("offline", .flag (o.flag "offline")),
+   ("dangerously-allow-all-scripts", .flag (grant (o.arb.get "dangerouslyAllowAllScripts"))),
+   ("bin-links", .flag (defaultOn o "binLinks")),
+   ("format-package-lock", .flag (defaultOn o "formatPackageLock")),
+   ("rebuild-bundle", .flag (defaultOn o "rebuildBundle")),
+   ("install-links", .flag (o.flag "installLinks")),
+   ("prefer-offline", .flag (o.flag "preferOffline")),
+   ("prefer-online", .flag (o.flag "preferOnline")),
+   ("foreground-scripts", .flag (o.flag "foregroundScripts")),
+   ("ignore-extension", .flag (o.flag "ignoreExtension"))]
+
 def layer (o : Options) : Layer :=
+  let workspaces := if o.arb.get? "workspacesEnabled" == some (.bool false) then
+      [("workspaces", Value.flag false)] else []
   let omission := (o.arb.get "omit").items.map fun raw => ("omit", value raw)
   let defaults : Bindings := [("user-agent", .null), ("loglevel", .text "error"),
     ("color", .flag false), ("progress", .flag false), ("fund", .flag false),
     ("omit", .emptyList), ("fetch-retries", .number 2)]
-  {bindings := omission.reverse ++ forwardedValues o ++ defaults}
+  {bindings := switches o ++ workspaces ++ omission.reverse ++ forwardedValues o ++ defaults}
 
 def loaded (ctx : Config.Context) (o : Options) : Runtime.Loaded :=
   let cfg := (({} : Layers).set .defaults (defaults ctx)).set .cli (layer o)

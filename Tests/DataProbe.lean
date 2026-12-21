@@ -222,6 +222,7 @@ def main (args : List String) : IO Unit := do
     | ["doctor"] => pure Tests.Doctor.probe
     | ["workspacePaths"] => pure Tests.Paths.probe
     | ["arboristOptions"] => pure Tests.Arborist.probe
+    | ["arboristSwitches"] => pure Tests.Arborist.switches
     | ["arboristInventory"] => pure Tests.Arborist.inventory
     | ["gitHosted"] => pure Tests.GitHosted.probe
     | ["gitRefs"] => pure Tests.GitSource.probe
