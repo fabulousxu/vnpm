@@ -3,7 +3,7 @@ import Vnpm.Package.GitRemote
 import Vnpm.Registry.Proxy
 import Vnpm.Registry.Submit
 import Vnpm.Runtime.Payload
-import Vnpm.Registry.Http
+import Vnpm.Registry.FetchLog
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Config
 import Vnpm.Lifecycle.Environment
@@ -44,6 +44,15 @@ structure Client where
   gitRefs : IO.Ref Package.GitRemote.Cache
   nodeExe : String
   profile : Profile := .npm
+  report : Option (Registry.FetchLog.Event → IO Unit) := none
+
+def Client.started (cl : Client) : IO Nat :=
+  if cl.report.isSome then IO.monoMsNow else pure 0
+
+def Client.completed (cl : Client) (verb : String) (r : Response) (started : Nat)
+    (state : Registry.FetchLog.CacheState := .none) : IO Unit := do
+  if let some send := cl.report then
+    for event in Registry.FetchLog.complete verb r ((← IO.monoMsNow) - started) state do send event
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
@@ -56,7 +65,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let headers := if let .arborist _ := cl.profile then
@@ -138,12 +147,22 @@ def attempt (cl : Client) (req : Request) (cert : Option (String × String))
   let factor := number cfg "fetch-retry-factor" 10
   let mut delay := min bound (number cfg "fetch-retry-mintimeout" 10000)
   let mut result ← curl cl req cert change path
-  for _ in [:count] do
+  let mut attempts := 1
+  for _ in [:count+1] do
     if !retry result then break
+    if let some send := cl.report then
+      let verb := (change.map (·.method.text)).getD "GET"
+      if verb != "POST" then
+        let reason := match result with
+          | .ok r => toString r.status
+          | .error e => e.code
+        send (Registry.FetchLog.attempt verb req.url attempts reason)
+    if attempts > count then break
     IO.sleep delay.toUInt32
     result ← curl cl req cert change path
+    attempts := attempts + 1
     delay := min bound (delay * factor)
-  return result
+  return result.map fun r => {r with attempts}
 
 /-- Redirects are explicit and bounded. Never re-attach the command's
     original credentials after following a Location header. -/

@@ -18,7 +18,7 @@ def run : IO Unit := do
   let base := "https://registry.invalid/mirror/"
   let target := base ++ "-/user"
   let req : Http.Request := {url := target}
-  let challenge : Http.Response := ⟨target,401,"Unauthorized",[("www-authenticate","OTP")],"{}".toUTF8,false⟩
+  let challenge : Http.Response := ⟨target,401,"Unauthorized",[("www-authenticate","OTP")],"{}".toUTF8,false,1⟩
   let cfg := Layers.set {} .user {bindings := [("registry",.text base),("otp",.text "111000")]}
   unless eligible cfg true req challenge && !eligible cfg false req challenge &&
       !(eligible cfg true req {challenge with status := 403}) && !(eligible cfg true req {challenge with url := base})

@@ -6,7 +6,7 @@ open Vnpm Registry Config
 
 private def reply (target page poll : String) : Http.Response :=
   let body := Json.obj [("authUrl",.str page),("doneUrl",.str poll)]
-  ⟨target,401,"Unauthorized",[("www-authenticate","OTP")],body.render.toUTF8,false⟩
+  ⟨target,401,"Unauthorized",[("www-authenticate","OTP")],body.render.toUTF8,false,1⟩
 
 def run : IO Unit := do
   let base := "https://registry.invalid/"

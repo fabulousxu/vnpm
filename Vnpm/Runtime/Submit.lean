@@ -12,6 +12,7 @@ private def forgetResponse (cl : Client) (url : String) : IO Unit := do
     another cache key may share. Credentials are attached once only. -/
 private def submitTo (cl : Client) (req : Request) (change : Submit.Change)
     (follow : Bool) (scope : Address.URL) : IO Outcome := do
+  let started ← cl.started
   let mut current := cl.prepare (Submit.annotate req change)
   let mut action := some change
   let cert := (Address.parse req.url).bind (Credentials.identity cl.cfg)
@@ -20,7 +21,9 @@ private def submitTo (cl : Client) (req : Request) (change : Submit.Change)
     | .error err => return .error err
     | .ok res =>
       if Submit.invalidates res.status action then forgetResponse cl current.url
-      unless Redirect.follows res.status do return .ok res
+      unless Redirect.follows res.status do
+        cl.completed change.method.text res started
+        return .ok res
       unless follow do return .error ⟨"EUNSAFEREDIRECT","Refusing a redirected registry mutation"⟩
       match Submit.next scope cl.cfg current res action hop with
       | .error err => return .error err

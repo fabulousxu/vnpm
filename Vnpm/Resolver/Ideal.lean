@@ -106,8 +106,21 @@ def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run 
   w := {w with preload := w.preload ++ preload}
   return w
 
-def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except Error Work := do
-  let some edge := edge? w.tree task.edge.src task.edge.name | return w
+def owner (tree : Tree) (loc : String) : String := Id.run do
+  let some n := tree.node? loc | return loc
+  let id := n.pkg.text "_id"
+  if !id.isEmpty then return id
+  if !n.packageName.isEmpty && !n.version.isEmpty then return n.packageName ++ "@" ++ n.version
+  return loc
+
+def placement (tree : Tree) (p : Place.Placement) : Option Progress.Placement :=
+  p.selected.map fun trial =>
+    ⟨trial.decision.target, p.dep.name, p.dep.version, trial.decision.result.label,
+      owner tree p.edge.src, p.edge.spec⟩
+
+def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) :
+    Except Error (Work × List Place.Placement) := do
+  let some edge := edge? w.tree task.edge.src task.edge.name | return (w, [])
   let opts := {s.placement with conflicts := w.conflicts, legacy := w.tree.opts.legacyPeerDeps}
   let policy : Policy := {
     explicitRequest := s.requestedEdge edge, preferDedupe := s.preferDedupe, vulnerable := s.vulnerable }
@@ -116,11 +129,11 @@ def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) : Except E
     | .graph e => Error.graph e
     | .peer c => Error.placement c
   let next := {w with tree := result.tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
-  return result.placements.foldl (fun acc p => acc.track s p) next
+  return (result.placements.foldl (fun acc p => acc.track s p) next, result.placements)
 
 def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider : Candidate.Provider m)
     (w : Work) (n : Node) (peerLimit : Nat)
-    (prefetch : List Candidate.Request → m Unit) : ExceptT Rejection m Work := do
+    (prefetch : List Candidate.Request → m Unit) (notify : Progress.Observer m) : ExceptT Rejection m Work := do
   let s := env.settings
   let env := {env with tree := w.tree}
   let mut groups := w.groups
@@ -135,7 +148,10 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider :
     tasks := task :: tasks
   let mut next := {w with groups}
   for task in Collate.sortBy tasks.reverse (·.edge.name) do
-    next ← ExceptT.mk (pure ((next.commit s task).mapError next.reject))
+    let (current, placements) ← ExceptT.mk (pure ((next.commit s task).mapError next.reject))
+    for p in placements do
+      if let some item := placement current.tree p then liftM (notify (.placed item))
+    next := current
   let links := (next.tree.edgesOut n.location).filterMap fun e => do
     let child ← e.dest.bind next.tree.node?
     guard child.isLink
@@ -176,7 +192,7 @@ def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Cand
   for _ in [:limits.steps] do
     let some (n, w) := work.next? s.follow | break
     liftM (notify (.start (.node n.location)))
-    work ← step env ⟨fetch,transform⟩ w n limits.peerDepth prefetch
+    work ← step env ⟨fetch,transform⟩ w n limits.peerDepth prefetch notify
     liftM (notify (.stop (.node n.location)))
   if (work.next? s.follow).isSome then
     throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))

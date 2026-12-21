@@ -86,6 +86,7 @@ def Monitor.observe (m : Monitor) : Resolver.Progress.Observer IO
   | .stop span => m.stop (Timers.label span)
   | .warning title text => m.listener.message .warn (title ++ " " ++ text)
   | .detail text => m.listener.message .silly text
+  | .placed item => m.listener.emit .silly (fun _ => Log.placement item)
   | .malformed pos reason => m.invalid.set (some (pos,reason))
 
 def Monitor.report (m : Monitor) : IO Unit := do

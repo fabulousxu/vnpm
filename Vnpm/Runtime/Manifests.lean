@@ -61,7 +61,9 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
   let full := full || opts.before.isSome
   let req := packumentRequest c.cfg target full
   let key := (if full then "full:" else "corgi:") ++ req.url
-  let doc ← match snapshot.documents[key]? with
+  let cached := snapshot.documents[key]?
+  if let some emit := c.report then emit (Registry.FetchLog.lookup key cached.isSome)
+  let doc ← match cached with
     | some doc => pure doc
     | none =>
       match ← c.packument target full (respectCutoff := false) with
@@ -69,6 +71,7 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
       | .ok packet =>
         s.journal.modify fun j =>
           {j with documents := j.documents.insert key packet.data, notices := j.notices ++ packet.notice}
+        if let some emit := c.report then emit (Registry.FetchLog.store key packet.data)
         pure packet.data
   match Registry.Manifest.select target doc opts with
   | .error e => s.failure ⟨e.code, e.message⟩ (selectionFailure c.cfg e)
@@ -168,6 +171,9 @@ def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := f
   | .refuse d => s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
   | .reuse doc => return .ok doc
   | .load =>
+    if q.full && !q.link then
+      if let some emit := s.client.report then
+        emit (.detail ("fetch manifest " ++ Config.redact q.spec.request.raw))
     let answer ← s.read q snapshot
     if let .ok pkg := answer then
       if q.full && !q.link then

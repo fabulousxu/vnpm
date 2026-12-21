@@ -208,13 +208,18 @@ def expected_heap(data, limit, color):
     return before + split + b"<pid> " + level + body + after
 
 
-def check_logs(npm, dest):
+def heap_size(npm):
     with tempfile.TemporaryDirectory(dir=npm.parent) as td:
         limit = int(subprocess.check_output(guard([], ["node", "--no-global-search-paths", "-e",
             "console.log(require('node:v8').getHeapStatistics().heap_size_limit)"]),
             cwd=npm, env=isolated_env(Path(td)), timeout=40))
     if limit <= 0:
         raise AssertionError(limit)
+    return limit
+
+
+def check_logs(npm, dest):
+    limit = heap_size(npm)
 
     def one(item):
         i, (case, console, log) = item

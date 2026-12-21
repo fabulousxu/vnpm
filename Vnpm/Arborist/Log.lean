@@ -1,4 +1,6 @@
 import Vnpm.Arborist.Command
+import Vnpm.Resolver.Progress
+import Vnpm.Config.Redact
 
 namespace Vnpm.Arborist.Log
 
@@ -34,6 +36,12 @@ def options (o : Options) (color : Bool) : String :=
       else render color 1 v 10
     property color k val
   o.name ++ " " ++ (collection rows 0 false false).text
+
+def placement (item : Resolver.Progress.Placement) : String :=
+  let target := if item.target.isEmpty then "ROOT" else item.target
+  let spec := if item.want.isEmpty then "*" else Config.redact item.want
+  "placeDep " ++ target ++ " " ++ item.name ++ "@" ++ item.version ++ " " ++ item.decision ++
+    " for: " ++ item.source ++ " want: " ++ spec
 
 def timing (name : String) (ns : Nat) (color : Bool) : String :=
   "timeEnd " ++ (piece (name ++ " " ++ duration ns true) "2" color "22").text

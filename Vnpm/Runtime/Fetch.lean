@@ -68,7 +68,14 @@ def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored
 def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outcome := do
   let send := fun input prior fresh =>
     if anonymous then cl.publicGet input prior fresh else cl.get input prior fresh
-  if !req.cache then return ← send req none false
+  let started ← cl.started
+  let deliver := fun (r : Response) (state : Registry.FetchLog.CacheState) => do
+    cl.completed "GET" r started state
+    pure (.ok r : Outcome)
+  if !req.cache then
+    let result ← send req none false
+    if let .ok r := result then cl.completed "GET" r started
+    return result
   let root := cl.cachePath
   let prior ← match ← cached root req with
     | .ok saved => pure saved
@@ -80,17 +87,18 @@ def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outco
   | .error failure =>
     if let some prev := prior then
       if ["ETIMEDOUT", "ECONNREFUSED", "ENOTFOUND", "ECONNRESET"].contains failure.code &&
-          !(directives prev.response.headers).contains "must-revalidate" then return .ok prev.response
+          !(directives prev.response.headers).contains "must-revalidate" then return ← deliver prev.response .stale
     return .error failure
   | .ok r =>
-    if r.cached then return .ok r
+    let state := Registry.FetchLog.cacheState req r prior.isSome (prior.any (·.isFresh))
+    if r.cached then return ← deliver r state
     let time ← DiskCache.clock
     if r.status == 304 || prior.any (fun p => reuseOnError r.status p.entry time) then
       let some prev := prior | return .error ⟨"EINVALIDRESPONSE", "Unexpected 304 response"⟩
       let info := metadata req r (← DiskCache.clock) prev.info
       DiskCache.insert root {prev.entry with time := ← DiskCache.clock, metadata := some info}
-      return .ok prev.response
-    return .ok r
+      return ← deliver prev.response .revalidated
+    deliver r state
 
 def Client.save (cl : Client) (req : Request) (r : Response) (alg := Integrity.Algorithm.sha512) :
     IO Response := do

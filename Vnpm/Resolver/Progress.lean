@@ -7,11 +7,21 @@ inductive Span where
   | build | node (loc : String) | flags
   deriving Repr, BEq, DecidableEq
 
+structure Placement where
+  target : String
+  name : String
+  version : String
+  decision : String
+  source : String
+  want : String
+  deriving Repr, DecidableEq
+
 inductive Event where
   | start (span : Span)
   | stop (span : Span)
   | warning (heading text : String)
   | detail (text : String)
+  | placed (item : Placement)
   | malformed (position : Nat) (message : String)
   deriving Repr
 

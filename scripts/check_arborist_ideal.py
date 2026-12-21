@@ -96,13 +96,13 @@ def web_cases():
             yield Case(f"ideal --quiet --add={name} {cmd}", files=SIMPLE), route(package(name))
 
 
-def registry_pair(npm, item, root):
+def registry_pair(npm, item, root, normalize=None, retries=0):
     i, (case, response) = item
     dest = root / f"registry-{i}"
     outputs, requests = [], []
     with Registry(response, accept_order=True) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
         words = shlex.split(case.args) if isinstance(case.args, str) else case.args
-        args = [*words, "--registry="+server.url, "--fetch-retries=0"]
+        args = [*words, "--registry="+server.url, f"--fetch-retries={retries}"]
         files = {k: v.replace("{URL}", server.url) if isinstance(v, str) else v for k, v in case.files.items()}
         command = replace(case, args=args, files=files)
         for label, cli in (("js", ["node", "--no-global-search-paths", npm/"workspaces/arborist/bin/index.js"]),
@@ -112,7 +112,10 @@ def registry_pair(npm, item, root):
             result.archive(dest / label)
             (dest / label / "http").write_text(repr(server.requests[start:]))
             requests.append(server.requests[start:])
-            status, out, err, snapshot = Measured(result).normalize()
+            if normalize is None:
+                status, out, err, snapshot = Measured(result).normalize()
+            else:
+                status, out, err, snapshot = normalize(command, label, result)
             if any("/_cacache/index-v5/" in k for k in snapshot):
                 snapshot = normalize_cache(snapshot, dest / label / "index",
                                            result.start // 10**6, result.end // 10**6, pacote=True, audit=True)
@@ -124,9 +127,9 @@ def registry_pair(npm, item, root):
     return i, case, issues, *outputs
 
 
-def online(npm, root, samples):
+def online(npm, root, samples, normalize=None, retries=0):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
-        return list(pool.map(lambda item: registry_pair(npm, item, root), enumerate(samples)))
+        return list(pool.map(lambda item: registry_pair(npm, item, root, normalize, retries), enumerate(samples)))
 
 
 def global_failure(npm, case, js, lean):

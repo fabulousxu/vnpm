@@ -10,7 +10,22 @@ def run : IO Unit := do
   -- make-fetch-happen/lib/cache/index.js and npm-registry-fetch getCacheMode.
   let url := "https://repo.invalid/p"
   let calls ← IO.mkRef 0
-  let resp : Response := ⟨url, 200, "OK", [], "data".toUTF8, true⟩
+  let resp : Response := ⟨url, 200, "OK", [], "data".toUTF8, true, 1⟩
+  -- npm-registry-fetch/lib/check-response.js. A local hit carries neither
+  -- a network status nor a notice, even if the server faked cache headers.
+  let secret := "npm_0123456789abcdef0123456789abcdefabcd"
+  let urlWithToken := url ++ "/" ++ secret
+  let bad := [("x-local-cache-status", "hit"), ("x-fetch-attempts","99"), ("npm-notice", secret)]
+  let received := {resp with cached := false, url := urlWithToken, headers := bad, attempts := 2}
+  let logged := Registry.FetchLog.complete "GET" received 7
+    (Registry.FetchLog.cacheState {url := urlWithToken} received false true)
+  unless logged == [.notice "npm_***",
+      .http "fetch GET 200 https://repo.invalid/p/npm_*** 7ms attempt #2 (cache miss)"] &&
+      Registry.FetchLog.complete "GET" {resp with headers := bad} 0 .hit ==
+        [.http "cache https://repo.invalid/p 0ms (cache hit)"] &&
+      Registry.FetchLog.attempt "GET" urlWithToken 1 "503" ==
+        .http "fetch GET https://repo.invalid/p/npm_*** attempt 1 failed with 503" do
+    throw (IO.userError s!"HTTP cache diagnostics: {repr logged}")
   let network := fun _ => do
     calls.modify (· + 1)
     pure (.ok {resp with cached := false} : Outcome)

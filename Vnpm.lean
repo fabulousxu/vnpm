@@ -1,6 +1,7 @@
 import Vnpm.Proofs.JsonContext
 import Vnpm.Proofs.ArboristTimers
 import Vnpm.Proofs.ArboristErrors
+import Vnpm.Proofs.FetchLog
 import Vnpm.Proofs.ArboristPlan
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist

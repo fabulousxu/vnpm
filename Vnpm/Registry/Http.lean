@@ -20,6 +20,7 @@ structure Response where
   headers : Headers
   body : ByteArray
   cached : Bool := false
+  attempts : Nat := 1
 
 def Response.text (r : Response) : String := (String.fromUTF8? r.body).getD ""
 

@@ -1,4 +1,5 @@
 import Vnpm.Arborist.Plan
+import Vnpm.Registry.FetchLog
 import Vnpm.Arborist.Printable
 import Vnpm.Runtime.TreeSave
 import Vnpm.Runtime.Reify
@@ -6,6 +7,11 @@ import Vnpm.Runtime.Reify
 namespace Vnpm.Runtime.TreeResolve
 
 open Vnpm.Arborist
+
+def listener (l : TreeLog.Listener) : Registry.FetchLog.Event → IO Unit
+  | .http text => l.message .http text
+  | .notice text => l.message .notice text
+  | .detail text => l.message .silly text
 
 /-- Use the same solver and provider as npm install. Requests are independent
     in the Arborist API, so one invocation can add, remove and update. -/
@@ -23,7 +29,8 @@ def prepare (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock 
   match result with
   | .error e => return .error ⟨e.errorCode, e.stderr.trimAscii.toString⟩
   | .ok job =>
-    let client := {job.session.client with profile := .arborist (o.arb.text "cache")}
+    let report := if l.wants .notice then some (listener l) else none
+    let client := {job.session.client with profile := .arborist (o.arb.text "cache"), report}
     return .ok {job with session.client := client}
 
 structure Prior where
