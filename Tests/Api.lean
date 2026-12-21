@@ -471,6 +471,29 @@ def packument : IO Unit := do
       throw (IO.userError "invalid name or source")
   let .error _ ← Runtime.Api.dispatch "pack.document" .null | throw (IO.userError "metadata envelope")
 
+def packPick : IO Unit := do
+  let choose := fun doc wanted opts => request "pack.pick" (.arr [doc,.str wanted,.obj opts])
+  let info := Json.obj [("name",.str "p"),("version",.str "1.0.0"),("bin",.str "./tools/a")]
+  let versions := Json.obj [("1.0.0",info)]
+  let table := Json.obj [("versions",versions)]
+  let .arr [.bool true,.arr [.bool false,.str "versions",.str "1.0.0",bin],pkg] ←
+      choose table "^1" [] | throw (IO.userError "selected object")
+  unless bin == .obj [("p",.str "tools/a")] && pkg.get "bin" == bin do
+    throw (IO.userError "picked bin")
+  let .arr [.bool true,.arr [.bool true,.str "versions",.str "1.0.0",_],clone] ←
+      choose table "*" [("avoid",.str "^1")] | throw (IO.userError "copied object")
+  unless clone.get "_shouldAvoid" == .bool true do throw (IO.userError "avoid flag")
+  for wanted in ["","*","^1"] do
+    let .arr [.bool false,.null,problem] ← choose (.obj []) wanted [] |
+      throw (IO.userError "no versions")
+    unless problem.text "variant" == "empty" && problem.text "wanted" == wanted do
+      throw (IO.userError "lost requested range")
+  let policy := Json.obj [("policyRestrictions",table)]
+  let .arr [.bool false,.arr [.bool false,.str "policyRestrictions",.str "1.0.0",edited],why] ←
+      choose policy "1.0.0" [] | throw (IO.userError "policy denial")
+  unless edited == bin && why.text "code" == "E403" &&
+      why.get "versions" == .arr [] do throw (IO.userError "policy edit")
+
 def run : IO Unit := do
   values
   graphs
@@ -493,5 +516,6 @@ def run : IO Unit := do
   packRemote
   packReceipt
   packument
+  packPick
 
 end Tests.Api

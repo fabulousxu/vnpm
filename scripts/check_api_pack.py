@@ -41,3 +41,8 @@ def check_pack_download(npm):
 def check_packument(npm):
     private_api_check(npm, "packument", "packument.jsonl",
                       {"direct": 347, "failed": 90, "cross": 16, "contrasts": 2, "protection": 10})
+
+
+def check_pack_pick(npm):
+    private_api_check(npm, "pack-pick", "pick.jsonl",
+                      {"direct": 1148, "failed": 584, "copied": 86, "protection": 7})

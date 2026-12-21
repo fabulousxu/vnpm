@@ -25,20 +25,26 @@ theorem unpublished_not_listed (h : detail doc opts e = some d) (v : String)
   obtain ⟨pkg,evidence⟩ := visible_version _ _ _ _ h _ mem
   exact miss pkg evidence
 
-theorem no_candidates (c : Catalog) (range kind : String) (reason : Error)
-    (h : c.inRange range kind = .error reason) :
+theorem no_candidates_requested (c : Catalog) (range kind requested : String) (reason : Error)
+    (h : c.inRange range kind requested = .error reason) :
     c.available = [] ∧ reason.code = "ENOVERSIONS" ∧ reason.kind = some kind ∧
-    reason.wanted = some range := by
+    reason.wanted = some requested := by
   unfold Catalog.inRange at h
   split at h <;> try contradiction
   split at h <;> try contradiction
   dsimp only at h
   split at h <;> try contradiction
   next empty =>
-    have same : reason = ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind, some range⟩ :=
+    have same : reason = ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind, some requested⟩ :=
       (Except.error.inj h).symm
     subst reason
     exact ⟨List.isEmpty_iff.mp empty,rfl,rfl,rfl⟩
+
+theorem no_candidates (c : Catalog) (range kind : String) (reason : Error)
+    (h : c.inRange range kind = .error reason) :
+    c.available = [] ∧ reason.code = "ENOVERSIONS" ∧ reason.kind = some kind ∧
+    reason.wanted = some range :=
+  no_candidates_requested c range kind range reason h
 
 theorem cutoff_fallback (c : Catalog) (tag label : String) (spec : Package.Spec.Result)
     (reason : Error) (explicit : tag.isEmpty = false)

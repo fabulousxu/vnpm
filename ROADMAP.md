@@ -1799,3 +1799,9 @@
 - [适配层](workspaces/packument.cjs)只在未命中缓存时使用凭据。请求前保留原版默认子进程参数对 before 的日期检查。上游直接传字符串会触发 TypeError，指定自定义 npmCliConfig 时可以绕过这次日期序列化。首次对照发现这一点，单独核对失败、Date 和自定义配置。
 - [347 组对照](scripts/js/packument.cjs)含 90 次预期失败、16 次缓存互读，核对原始请求、错误、日志、文件权限、内存缓存操作顺序及对象身份。另验 10 项保护、2 项离线差异。原版未配置磁盘缓存时仍连接，vnpm 在连接前报 ENOTCACHED。
 - [8 条定理](Vnpm/Proofs/ApiPackument.lean)覆盖完整格式条件、重试条件、端点和包标识不变、缓存键、转义路径、GET 和凭据范围、危险请求头拒绝。
+
+### P11.12d.4d.2b 选版结果、对象和错误
+
+- [选版跟踪](Vnpm/Api/PackPick.lean)记录版本选择、bin 规范化和策略判断。[JS 适配](workspaces/pack-pick.cjs)在普通选择和策略拒绝时更新命中的清单，避让和越界选版时返回浅拷贝。错误保留调用方的日期和原始 dist-tags 引用。当前支持 JSON 元数据对象，未覆盖自定义代理、共享相同清单的多个版本键或序列化期间修改对象。
+- [1,148 组对照](scripts/js/pack-pick.cjs)含 584 个失败和 86 个拷贝，比较原对象变化、嵌套引用、键顺序和错误，另验 7 个协议防护。首次对照发现空范围无候选时错误里的 wanted 应保留空串，缺失包名时的无效标签错误也不应拼入字符串 undefined。[共享选版器](Vnpm/Registry/Pick.lean)已区分用于匹配的范围、原始范围及缺失包名。
+- [8 条定理](Vnpm/Proofs/ApiPackPick.lean)覆盖实际选版函数的等价关系、成功候选、策略限制、错误输出和原始清单位置等。另[证明无候选时保留传入范围](Vnpm/Proofs/PickDetail.lean)，保留原定理。证明不涉及 Node 的堆对象别名。

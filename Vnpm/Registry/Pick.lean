@@ -28,7 +28,7 @@ structure Error where
   deriving Repr, BEq
 
 structure Catalog where
-  name : String
+  identity : Option String
   versions : Json
   staged : Json
   restricted : Json
@@ -40,11 +40,15 @@ structure Catalog where
 
 def catalog (doc : Json) (o : Options) : Catalog :=
   let policy := doc.get "policyRestrictions"
-  { name := if (doc.get? "name").isNone then "undefined" else doc.text "name", versions := doc.get "versions"
+  { identity := (doc.get "name").string?, versions := doc.get "versions"
     staged := if o.includeStaged then (doc.get "stagedVersions").get "versions" else .null
     restricted := policy.get "versions", restrictionMessage := policy.text "message"
     tags := doc.get "dist-tags", times := doc.get "time", options := o
     avoid := if o.avoid.isEmpty then none else SemVer.Range.parse o.avoid true true }
+
+/-- Missing names appear as "undefined" in diagnostics but npm-package-arg
+    receives the absence itself when it forms the original request. -/
+def Catalog.name (c : Catalog) := c.identity.getD "undefined"
 
 def Catalog.eligible (c : Catalog) (v : String) : Bool :=
   let time := c.times.get v
@@ -109,28 +113,28 @@ def Catalog.preferred (c : Catalog) (text : String) (r : SemVer.Range) : Option 
 def Catalog.available (c : Catalog) : Json.Fields :=
   (c.versions.fields ++ c.staged.fields ++ c.restricted.fields).filter (fun (key, _) => c.eligible key)
 
-def Catalog.inRange (c : Catalog) (text kind : String) : Except Error (Option Json) := do
+def Catalog.inRange (c : Catalog) (text kind : String) (requested := text) : Except Error (Option Json) := do
   let some r := SemVer.Range.parse text true | return none
   if let some chosen := c.preferred text r then return some chosen
   let entries := c.available
   if entries.isEmpty then
-    throw ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind, some text⟩
+    throw ⟨"ENOVERSIONS", "No versions available for " ++ c.name, some kind, some requested⟩
   let winner := best (entries.filterMap (c.candidate r))
   return winner.map (fun picked => c.decorate picked.manifest)
 
 def Catalog.spec (c : Catalog) (wanted : String) : Except Error Spec.Result :=
-  (Spec.resolve ⟨"/", "/"⟩ c.name wanted).mapError (fun e => ⟨e.code, e.message, none, none⟩)
+  (Spec.resolve ⟨"/", "/"⟩ (c.identity.getD "") wanted).mapError (fun e => ⟨e.code, e.message, none, none⟩)
 
 def Catalog.select (c : Catalog) (wanted : String) : Except Error (Option Json) := do
   let spec ← c.spec (if wanted.isEmpty then c.options.defaultTag else wanted)
   match spec.source with
   | .registry (.tag _) =>
-    if wanted.isEmpty then return ← c.inRange "*" "tag"
+    if wanted.isEmpty then return ← c.inRange "*" "tag" wanted
     let v := c.tags.text wanted
     if c.eligible v then return (c.exact v).map c.decorate
     c.inRange ("<=" ++ v) "range"
   | .registry (.version _) =>
-    if wanted.isEmpty then return ← c.inRange "*" "version"
+    if wanted.isEmpty then return ← c.inRange "*" "version" wanted
     let some v := SemVer.clean wanted true | return none
     if c.eligible v then return (c.exact v).map c.decorate
     return none
