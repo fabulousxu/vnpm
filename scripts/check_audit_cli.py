@@ -103,7 +103,10 @@ def nested():
                     nodes["node_modules/"+name]={"version":"1.0.0","dependencies":dependencies}
                 docs={n:pack(n,dep=lambda v: {"dependencies":edges[n]} if v=="1.0.0" else {}) for n in edges}
                 yield test(flags,docs=docs,files=project(nodes))
-                yield test(flags,{"q":[advisory(98,"1.0.0","high")],"p":[advisory()]},docs,project(nodes))
+                # Both uncached packuments compete after asynchronous cache reads.
+                # Order those reads equally for the two clients. Keep exact request order.
+                yield test(flags,{"q":[advisory(98,"1.0.0","high")],"p":[advisory()]},docs,project(nodes),
+                           env={"UV_THREADPOOL_SIZE":"1"})
         for p in [pack("q",[]),Reply({},404),pack("q")]:
             nodes={"":{**ROOT,"dependencies":{"q":"1"}},"node_modules/p":{"version":"1.0.0"},
                    "node_modules/q":{"version":"1.0.0","dependencies":{"p":"1.0.0"}}}
