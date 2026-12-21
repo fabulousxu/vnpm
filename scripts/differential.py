@@ -91,6 +91,7 @@ from check_audit_fix import check_audit_fix
 from check_query_vuln import check_query_vuln
 from check_qr import check_qr
 from check_audit_report import check_audit_report
+from check_signatures import check_signatures
 from check_advisory import check_advisory
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
@@ -382,6 +383,7 @@ def main():
         token_data(npm, env, BIN / "dataProbe")
         check_qr(npm, env, BIN / "dataProbe")
         check_audit_report(npm, env, BIN / "dataProbe")
+        check_signatures(npm, env, BIN / "dataProbe")
         check_advisory(npm, env, BIN / "dataProbe")
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
         check_registry_cases("view", list(view_cases()), npm, local_bin, isolated_env)
