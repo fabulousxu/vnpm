@@ -27,7 +27,7 @@ theorem checks_branch {tree : Tree} {prior drop : Locations} {loc : String}
   intro x mem
   have ok := List.all_eq_true.mp all x mem
   cases h : tree.node? x <;> simp [disposable, h, and_assoc] at ok ⊢
-  exact ok
+  exact ⟨ok.1,ok.2.1,ok.2.2.1,ok.2.2.2.1⟩
 
 theorem mandatory (tree : Tree) (prior : Locations) (loc : String) (optional : Bool)
     (error : Result) (signal : Option Result) (required : (tree.flagsAt loc).optional = false) :

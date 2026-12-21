@@ -211,6 +211,7 @@ import Vnpm.Proofs.TreeRepair
 import Vnpm.Proofs.Reaudit
 import Vnpm.Proofs.PickDetail
 import Vnpm.Proofs.AuditLabels
+import Vnpm.Proofs.RetireOptional
 import Vnpm.Proofs.QuickAudit
 import Vnpm.Proofs.AuditRepair
 import Vnpm.Proofs.QueryVuln

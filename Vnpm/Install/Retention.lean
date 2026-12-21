@@ -22,7 +22,7 @@ def children (t : Tree) (changes : Diff.Plan) (failed : Locations) : Graph.Map (
 
 def disposable (t : Tree) (loc : String) :=
   (t.flagsAt loc).optional && (t.node? loc).any (fun n =>
-    Materialize.writable n && !n.workspace && !n.isRoot)
+    Materialize.writable n && !n.workspace && !n.isRoot && n.location == loc)
 
 /-- A failed fetch can only deactivate an optional, replaceable branch.
     Require every member of the computed closure to pass this check. -/
@@ -32,8 +32,11 @@ def dropOnError (t : Tree) (prior : Locations) (loc : String) : Option Locations
   guard (drop.contains loc && drop.toList.all (disposable t))
   return drop
 
+/-- Recheck the destination independently at the two retirement sites.
+    Neither an inconsistent index nor a failed-set supplied by the caller
+    should be able to retire a project root or workspace. -/
 def roots (t : Tree) (failed : Locations) : List Node :=
   t.all.filter fun n => failed.contains n.location && Materialize.writable n &&
-    !n.parent.any failed.contains
+    !n.workspace && !n.isRoot && !n.parent.any failed.contains
 
 end Vnpm.Install.Retention

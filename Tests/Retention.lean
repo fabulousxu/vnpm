@@ -55,7 +55,24 @@ def attempt (stop : Option Nat) : IO Nat := IO.FS.withTempDir fun root => do
       (← root.readDir).size == 1 do throw (IO.userError "incomplete nested package or bin")
   count.get
 
+def priorFlags : IO Unit := do
+  let t ← treeAt "/project"
+  let some q := t.node? child | throw (IO.userError "missing nested package")
+  let flags := (t.flags.insert "" {optional := true}).insert parent {optional := true}
+  let bad := {t with flags := flags.insert child {optional := true}}
+  let set : Locations := .ofList ["",parent,child]
+  let linked := {bad with nodes := bad.nodes.insert child {q with workspace := true}}
+  let stale := {bad with nodes := bad.nodes.insert parent q}
+  unless (Install.Retention.dropOnError bad {} "").isNone &&
+      (Install.Retention.dropOnError bad set child).isNone &&
+      (Install.Retention.dropOnError stale {} parent).isNone &&
+      (Install.Retention.roots linked (.ofList [child])).isEmpty &&
+      (Install.Retention.roots bad set).isEmpty &&
+      (Install.Retention.roots t (.ofList [parent,child])).map (·.location) == [parent] do
+    throw (IO.userError "unsafe failed dependency cleanup")
+
 def run : IO Unit := do
+  priorFlags
   let size ← attempt none
   unless size == 8 do throw (IO.userError s!"unexpected step count {size}")
   for i in [:size+1] do
