@@ -6,6 +6,23 @@ import subprocess
 from check_cli import Case
 
 
+def option_cases():
+    for value in ("2019-03-14T12:34:56.0999+03:00", "2024-02-29", "2022-04-30T23:59:59.900Z",
+                  "1969-12-31T23:59:59.999Z", "null", "not-a-date"):
+        for tz in (None, "UTC", "Asia/Shanghai", "America/New_York"):
+            for cmd in ("config get before", "get before tag before", "config list", "config list --json"):
+                yield Case(cmd + " --before=" + value, env={"TZ": tz})
+    for key in ("ca", "cidr", "orgs", "packages", "scopes", "include", "omit", "replace-registry-host"):
+        for value in ("null", "false", "true", "invalid", "dev"):
+            for cmd in ("config get " + key, "config list", "config list --json"):
+                yield Case(cmd + " --" + key + "=" + value,
+                           files={"home/.npmrc": "omit[]=dev\ninclude[]=optional\n"})
+    for value in ("127.0.0.1", "::1", "invalid-address", "null"):
+        for cmd in ("config get local-address", "config list", "config list --json", "prefix"):
+            yield Case(cmd + " --local-address=" + value)
+            yield Case(cmd, env={"npm_config_local_address": value})
+
+
 def read_cases(npm, env):
     keys = json.loads(subprocess.check_output([
         "node", "--no-global-search-paths", "-e",
@@ -13,7 +30,7 @@ def read_cases(npm, env):
     ], cwd=npm, env=env, timeout=30))
     # config.js "config get single key", "config get multiple keys", "config list --long".
     public = [k for k in keys if k not in ("_auth", "password")]
-    cases = [Case(["config", "get", *public, "npm-version", "unknown"])]
+    cases = [Case(["config", "get", *public, "npm-version", "unknown"]), *option_cases()]
     cases += [Case("config get browser " + flag) for flag in (
         "--browser", "--no-browser", "--browser=false", "--browser=xdg-open",
         "--browser=/example", "--browser=0", "--no-browser --json",

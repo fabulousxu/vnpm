@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.CLI.Argv
+import Vnpm.Runtime.Config
 
 open Lean Vnpm.CLI Vnpm.Config
 
@@ -13,9 +14,31 @@ private def inspectArgs (words : List String) : Json :=
       ("warnings", toJson parsed.warnings)
     ]
 
-def main : IO Unit := do
+private def inspectOptions (ctx : Context) (words : List String) : Json :=
+  match Argv.parse words with
+  | .error e => Json.mkObj [("error", toJson e)]
+  | .ok parsed =>
+    let (parsedLayer, invalid) := Validation.clean ctx .cli {bindings := parsed.options}
+    let cfg := loadLayer (({} : Layers).set .defaults (defaults ctx)) .cli parsedLayer
+    let cli := cfg.atSource .cli
+    let fields := cli.keys.map fun key => (key, cli.asJson key .cli)
+    let inherited := dynamicPaths.map fun key =>
+      (key, ((cfg.read .defaults key).getD .null).json)
+    Json.mkObj [
+      ("remain",toJson parsed.positional),
+      ("warnings",toJson parsed.warnings),
+      ("invalid",toJson invalid),
+      ("keys",toJson cli.keys),
+      ("inherited",toJson (Vnpm.Json.obj inherited).render),
+      ("values",toJson (Vnpm.Json.obj fields).render)
+    ]
+
+def main (args : List String) : IO Unit := do
   let payload ← (← IO.getStdin).readToEnd
   let inputs ← IO.ofExcept (Json.parse payload >>= fromJson? (α := List (List String)))
+  if args == ["--config"] then
+    let ctx ← Vnpm.Runtime.context
+    return ← IO.println (toJson (inputs.map (inspectOptions ctx))).compress
   let schema := kinds.map fun (name, k) =>
     (name, toJson [k.boolean, k.nullable, k.multiple, k == .text])
   IO.println <| (Json.mkObj [

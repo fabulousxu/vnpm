@@ -6,7 +6,7 @@ open Vnpm Vnpm.Config
 
 def run : IO Unit := do
   -- test/lib/commands/config.js "config get private key", "config redacted values".
-  let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", []⟩
+  let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   let initial := ({} : Layers).set .defaults (defaults ctx)
   let cfg := resolvePaths (initial.set .user {
     bindings := [("prefix", .text "/custom"), ("//registry/:_authToken", .text "dummy-credential"),
@@ -16,7 +16,7 @@ def run : IO Unit := do
       cfg.render "cache-max" == "Infinity" && cfg.render "missing" == "undefined" do
     throw <| IO.userError "default configuration"
   for key in ["_unknown", "password", "username", "//registry/:_authToken", "proxy"] do
-    let result := ConfigCommand.get cfg ["tag", key]
+    let result ← ConfigCommand.get {ctx, config := cfg, paths := ⟨"/app","/custom"⟩} ["tag", key]
     unless result.exitCode == 1 && result.stdout.isEmpty && !result.stderr.contains "dummy-credential" do
       throw <| IO.userError "leaked value from mixed query"
   unless !cfg.publicJson.render.contains "dummy-credential" &&

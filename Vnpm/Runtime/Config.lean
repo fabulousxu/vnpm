@@ -2,6 +2,7 @@ import Vnpm.Config.Dependencies
 import Vnpm.Runtime.Files
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
+import Std.Net.Addr
 import Vnpm.Config.Defaults
 import Vnpm.Config.Url
 import Vnpm.Config.Validation
@@ -26,12 +27,21 @@ private def findNode (env : Environment) (cwd : String) : IO String := do
       if let .ok path ← (IO.FS.realPath candidate).toBaseIO then return path.toString
   return (← IO.appPath).toString
 
+/-- Node groups the addresses of each interface together, in first-seen
+    order. Both runtimes use libuv. Failure leaves only the null choice. -/
+def addresses : IO (List String) := do
+  let .ok interfaces ← Std.Net.interfaceAddresses.toBaseIO | return []
+  let data := interfaces.toList
+  let names := (data.map (·.name)).eraseDups
+  return names.flatMap fun name => data.filterMap fun entry =>
+    if entry.name == name then some entry.address.toString else none
+
 def context : IO Context := do
   let env := (← Std.Internal.UV.System.osEnviron).toList
   let cwd := (← IO.Process.getCurrentDir).toString
   let home ← Std.Internal.UV.System.osHomedir
   let appRoot := Path.parent (Path.parent (← IO.appPath).toString)
-  return { env, cwd, home, appRoot, nodeExe := ← findNode env cwd }
+  return { env, cwd, home, appRoot, nodeExe := ← findNode env cwd, localAddresses := ← addresses }
 
 def markers (cwd : String) : IO (List Marker) := do
   let mut result := []

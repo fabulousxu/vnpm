@@ -9,10 +9,22 @@ namespace Vnpm.ConfigCommand
 
 open CLI Config Vnpm.Runtime
 
-def get (cfg : Layers) (keys : List String) : Result :=
-  match cfg.getLines keys with
-  | .ok lines => .output (String.intercalate "\n" lines)
-  | .error key => commandError cfg "" s!"The {key} option is protected, and cannot be retrieved in this way"
+def get (loaded : Loaded) (keys : List String) : IO Result := do
+  let cfg := loaded.config
+  let lines ← match cfg.getLines keys with
+    | .ok lines => pure lines
+    | .error key => return commandError cfg "" s!"The {key} option is protected, and cannot be retrieved in this way"
+  if keys.contains "before" then
+    if let some (.text value) := cfg.get "before" then
+      let date ← match Registry.ReleaseTime.millis value with
+        | none => pure "Invalid Date"
+        | some ms => match ← nodeLocalDate loaded.ctx ms with
+          | .ok text => pure text
+          | .error why => return commandError cfg "" why
+      let label := if keys.length > 1 then "before=" else ""
+      return .output (String.intercalate "\n" (keys.zipWith (fun key line =>
+        if key == "before" then label ++ date else line) lines))
+  return .output (String.intercalate "\n" lines)
 
 def displayValue (key : String) (value : Json) : String :=
   if protectedKey key then key ++ " = (protected)" else
@@ -34,7 +46,7 @@ private def layerLines (cfg : Layers) (src : Source) : List String :=
     else sortKeys layer.keys
   if keys.isEmpty then [] else
     let lines := keys.map fun key =>
-      let text := displayValue key (layer.asJson key)
+      let text := displayValue key (layer.asJson key src)
       let origin := ((cfg.find key).map Prod.fst).getD src
       if origin == src then text else s!"; {text} ; overridden by {origin.label}"
     [s!"; \"{src.label}\" config from {sourcePath src layer}", ""] ++ lines ++ [""]
@@ -124,7 +136,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   let actions := if ["get", "set"].contains doc.name then doc.name :: args else args
   match actions with
   | ["get"] => list loaded false
-  | "get" :: keys => return get cfg keys
+  | "get" :: keys => get loaded keys
   | "ls" :: _ | "list" :: _ => list loaded true
   | ["set"] | ["delete"] | ["del"] | ["rm"] => return usageError cfg doc
   | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))

@@ -15,6 +15,20 @@ def nodeVersion (ctx : Config.Context) : IO (Except String String) := do
     return .ok output.stdout.trimAscii.toString
   catch e => return .error e.toString
 
+/-- Date.toString uses the Node runtime's timezone database and ICU names.
+    Only a parsed epoch millisecond integer is passed to the fixed script. -/
+def nodeLocalDate (ctx : Config.Context) (ms : Int) : IO (Except String String) := do
+  if ctx.nodeExe == (← IO.appPath).toString then return .error "Node executable not found"
+  try
+    let output ← IO.Process.output {
+      cmd := ctx.nodeExe, inheritEnv := false
+      args := #["--no-global-search-paths", "--print",
+        "new Date(Number(process.argv[1])).toString()", "--", toString ms]
+      env := #[("NODE_DISABLE_COMPILE_CACHE", some "1"), ("TZ", ctx.env.lookup "TZ")] }
+    if output.exitCode != 0 then return .error output.stderr.trimAscii.toString
+    return .ok output.stdout.trimAscii.toString
+  catch e => return .error e.toString
+
 structure NodeInfo where
   versions : Json
   builtins : List String

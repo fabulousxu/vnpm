@@ -20,10 +20,7 @@ def target (spec : String) : Option String := do
   | .registry _ => return spec
   | _ => none
 
-def iso (ms : Int) :=
-  let d := ReleaseTime.fromMillis ms
-  let frac := ("00" ++ toString d.millisecond.val).takeEnd 3
-  (d.toISO8601String.dropEnd 1).toString ++ "." ++ frac.toString ++ "Z"
+def iso := ReleaseTime.iso
 
 def window (opts : Pick.Options) (pack : Json) (spec : String) : Option Json := do
   let cutoff ← opts.before

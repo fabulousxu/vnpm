@@ -31,7 +31,16 @@ private def validUmask : Value → Bool
     else s.toNat?.isSome
   | _ => false
 
+def localReason? (ctx : Context) (value : Value) : Option String :=
+  let allowed := match value with
+    | .null => true
+    | .text s => ctx.localAddresses.contains s
+    | _ => false
+  if allowed then none
+  else some ("one of: " ++ String.intercalate ", " ("null" :: ctx.localAddresses))
+
 def invalidReason? (ctx : Context) (key : String) (value : Value) : Option String := Id.run do
+  if key == "local-address" then return localReason? ctx value
   let kind := kinds.lookup key
   if value == .emptyList && kind.any Kind.multiple then return none
   if (checkedUrl? key value).isNone then return some "full url with \"http://\""
@@ -102,6 +111,7 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
       kind.any Kind.nullable then return .null
   if v == .null && kind.any Kind.nullable then return .null
   if key == "proxy" && v == .text "false" then return .flag false
+  if key == "replace-registry-host" then return .text v.render
   match kind with
   | some .switch | some .nullableSwitch => return .flag (toBoolean v)
   | some .color => return if v == .text "always" then v else .flag (toBoolean v)
@@ -152,6 +162,15 @@ def cliEntries (entries : Bindings) : Bindings :=
 def accepted (ctx : Context) (src : Source) (entries : Bindings) : Bindings :=
   entries.filterMap fun (k, v) => (check ctx src k v).toOption.map (k, ·)
 
+/-- An explicitly supplied array shadows inherited values even if nopt
+    rejected every element. Insert the marker in the original key order. -/
+def fillLists (entries valid : Bindings) : Bindings :=
+  let keys := (entries.map Prod.fst).eraseDups
+  keys.flatMap fun key =>
+    let group := valid.filter (·.1 == key)
+    if group.isEmpty && (kinds.lookup key).any Kind.multiple then [(key,.emptyList)]
+    else group
+
 def clean (ctx : Context) (src : Source) (layer : Layer) : Layer × List String :=
   let entries := if src == .cli then cliEntries layer.bindings else layer.bindings
   let label := match src with
@@ -162,7 +181,9 @@ def clean (ctx : Context) (src : Source) (layer : Layer) : Layer × List String 
     match check ctx src k v with
     | .error reason => invalidLines k (coerce (kinds.lookup k) k v) label reason
     | .ok _ => []
-  ({ layer with bindings := accepted ctx src entries }, warnings)
+  let valid := accepted ctx src entries
+  let bindings := if src == .cli then fillLists entries valid else valid
+  ({ layer with bindings }, warnings)
 
 end Validation
 

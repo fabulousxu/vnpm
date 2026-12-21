@@ -178,6 +178,7 @@ from check_workspaces import check_selection, discovery_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
+from check_options import check_options
 from reference import BIN, REVISION, ROOT, export_reference, isolated_env
 
 
@@ -233,6 +234,7 @@ def main():
         writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
+        check_options(npm, env, BIN / "argvProbe")
         check_json(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")
         check_inspect(npm, env, BIN / "dataProbe")

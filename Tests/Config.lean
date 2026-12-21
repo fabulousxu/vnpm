@@ -39,7 +39,7 @@ def run : IO Unit := do
   check "scoped key" (envKey? "npm_config_//r/:_authToken") (some "//r/:_authToken")
   check "project walk" (Path.ancestors "/a/b/../c") ["/a/c", "/a", "/"]
   check "above root" (Path.absolute "/" "../../foo/") "/foo"
-  let ctx : Context := ⟨"/work", "/users/u", "/app", "/bin/node", env⟩
+  let ctx : Context := ⟨"/work", "/users/u", "/app", "/bin/node", env, []⟩
   -- workspaces/config/test/parse-field.js and test/index.js
   let ini := parseFile ctx ("global\nprefix = ~/${foo}/./lib\n; ignore this\n" ++
     "workspace[]=a\nworkspace[]=b\nmessage='x=y'\nkey=a\\#b ; c\n[section]\nglobal=false")

@@ -6,7 +6,22 @@ namespace Tests.Validation
 open Vnpm.Config
 
 def run : IO Unit := do
-  let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", []⟩
+  let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
+  -- workspaces/config/lib/definitions/definitions.js getLocalAddresses.
+  for value in [Value.null, .text "127.0.0.1", .text "::1"] do
+    unless (Validation.check ctx .cli "local-address" value).toOption == some value do
+      throw (IO.userError "local address rejected")
+  unless (Validation.check ctx .cli "local-address" (.text "192.0.2.1")).toOption.isNone do
+    throw (IO.userError "unassigned address accepted")
+  let (layer, problems) := Validation.clean ctx .cli {
+    bindings := [("omit", .text "unknown"), ("scopes", .null), ("replace-registry-host", .flag false)] }
+  unless problems.length == 2 && layer.bindings.lookup "omit" == some .emptyList &&
+      layer.bindings.lookup "replace-registry-host" == some (.text "false") &&
+      (layer.asJson "scopes" .cli).render == "[null]" do
+    throw (IO.userError "explicit list and mixed-type CLI options")
+  let layered := (({} : Layers).set .user {bindings := [("omit", .text "dev")]}).set .cli layer
+  unless (layered.values "omit").isEmpty && layered.render "scopes" == "" do
+    throw (IO.userError "empty CLI array must shadow inherited list")
   let browser := fun src => (Validation.check ctx src "browser" (.text "viewer")).toOption
   unless browser .cli == some (.flag true) && browser .env == some (.text "viewer") &&
       (Validation.check ctx .cli "browser" (.flag false)).toOption == some (.flag false) do

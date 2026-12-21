@@ -7,7 +7,7 @@ open Vnpm.Config
 def run : IO Unit := do
   -- test/lib/commands/config.js "config edit", including additional editor arguments.
   let path := "/tmp/test home/.npmrc"
-  let ctx : Context := ⟨"/app", "/tmp/test home", "/app/npm", "/usr/bin/node", []⟩
+  let ctx : Context := ⟨"/app", "/tmp/test home", "/app/npm", "/usr/bin/node", [], []⟩
   let content := Editor.template ctx .user path "foo=bar\nbar=baz\n"
   unless Editor.invocation "vim  -f\t--" path == some ⟨"vim", ["-f", "--", path]⟩ &&
       (Editor.invocation "" path).isNone && content.contains "bar=baz\nfoo=bar" &&

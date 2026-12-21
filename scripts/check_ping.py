@@ -15,6 +15,7 @@ from reference import BIN
 def cases():
     for flags in ["", "--json", "--silent", "--json --silent", "--loglevel=warn", "--loglevel=error",
                   "--color=always", "--heading=test", "--auth-type=legacy", "--scope=org",
+                  "--local-address=127.0.0.1", "--local-address=127.0.0.1 --json",
                   "--registry={URL}custom/", "--user-agent=telescopes", "--prefer-offline", "args"]:
         yield Case("ping " + flags), [Reply({"ok": True, "test": {"time": 999}, "name": "包"})]
     for payload in [{}, b"", b"bad", b"{", b"null", True, "hi", 5, [], [1, "ok"]]:

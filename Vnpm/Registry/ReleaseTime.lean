@@ -22,6 +22,11 @@ def millis (raw : String) : Option Int := do
 def fromMillis (ms : Int) : DateTime :=
   DateTime.ofTimestampWithZone (Timestamp.ofMillisecondsSinceUnixEpoch (.ofInt ms)) .UTC
 
+def iso (ms : Int) : String :=
+  let d := fromMillis ms
+  let frac := ("00" ++ toString d.millisecond.val).takeEnd 3
+  (d.toISO8601String.dropEnd 1).toString ++ "." ++ frac.toString ++ "Z"
+
 def two (n : Int) : String := (("0" ++ toString n).takeEnd 2).toString
 
 def format (dt : DateTime) : String :=

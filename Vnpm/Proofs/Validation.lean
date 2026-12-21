@@ -46,6 +46,86 @@ theorem browser_non_cli (src : Source) (h : src ≠ .cli) (v : Value) :
 theorem browser_explicit (b : Bool) : browserValue .cli "browser" (.flag b) = .flag b := by
   cases b <;> rfl
 
+
+/-- The synthetic entry for an empty list cannot introduce a nonempty
+    value that failed validation or belonged to a different key. -/
+theorem fill_nonempty {entries valid : Bindings} {key : String} {v : Value}
+    (kept : (key,v) ∈ fillLists entries valid) (real : v ≠ .emptyList) :
+    (key,v) ∈ valid := by
+  obtain ⟨k,_,mem⟩ := List.mem_flatMap.mp kept
+  dsimp only at mem
+  split at mem
+  · simp [real] at mem
+  · exact (List.mem_filter.mp mem).1
+
+theorem fill_preserves {entries valid : Bindings} {key : String} {v : Value}
+    (requested : key ∈ entries.map Prod.fst) (good : (key,v) ∈ valid) :
+    (key,v) ∈ fillLists entries valid := by
+  apply List.mem_flatMap.mpr
+  refine ⟨key, by simpa using requested, ?_⟩
+  have filtered : (key,v) ∈ valid.filter (·.1 == key) :=
+    List.mem_filter.mpr ⟨good, by simp⟩
+  have ne : valid.filter (·.1 == key) ≠ [] := List.ne_nil_of_mem filtered
+  simp [ne, good]
+
+theorem fill_missing {entries valid : Bindings} {key : String}
+    (requested : key ∈ entries.map Prod.fst)
+    (list : (kinds.lookup key).any Kind.multiple = true)
+    (missing : ∀ value, (key,value) ∉ valid) :
+    (key,.emptyList) ∈ fillLists entries valid := by
+  apply List.mem_flatMap.mpr
+  refine ⟨key, by simpa using requested, ?_⟩
+  have empty : valid.filter (·.1 == key) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    rintro ⟨k,v⟩ h
+    have different : k ≠ key := fun eq => missing v (eq ▸ h)
+    simp [different]
+  simp [empty,list]
+
+theorem cli_entry_origin {raw : Bindings} {key : String} {value : Value}
+    (found : (key,value) ∈ cliEntries raw) : (key,value) ∈ raw := by
+  obtain ⟨k,_,mem⟩ := List.mem_flatMap.mp found
+  dsimp only at mem
+  split at mem
+  · exact (List.mem_filter.mp mem).1
+  · exact (List.mem_filter.mp (List.mem_of_mem_take mem)).1
+
+theorem clean_cli_checked {ctx : Context} {layer : Layer} {key : String} {value : Value}
+    (out : (key,value) ∈ (clean ctx .cli layer).1.bindings) (real : value ≠ .emptyList) :
+    ∃ raw, (key,raw) ∈ layer.bindings ∧ check ctx .cli key raw = .ok value := by
+  change (key,value) ∈ fillLists (cliEntries layer.bindings)
+    (accepted ctx .cli (cliEntries layer.bindings)) at out
+  obtain ⟨raw,input,ok⟩ := accepted_checked (fill_nonempty out real)
+  exact ⟨raw, cli_entry_origin input, ok⟩
+
+theorem clean_cli_invalid_list {ctx : Context} {layer : Layer} {key : String}
+    (requested : key ∈ (cliEntries layer.bindings).map Prod.fst)
+    (list : (kinds.lookup key).any Kind.multiple = true)
+    (invalid : ∀ raw, (key,raw) ∈ layer.bindings → ∀ v, check ctx .cli key raw ≠ .ok v) :
+    (key,.emptyList) ∈ (clean ctx .cli layer).1.bindings := by
+  change (key,.emptyList) ∈ fillLists (cliEntries layer.bindings)
+    (accepted ctx .cli (cliEntries layer.bindings))
+  apply fill_missing requested list
+  intro v mem
+  obtain ⟨raw,input,ok⟩ := accepted_checked mem
+  exact invalid raw (cli_entry_origin input) v ok
+
+theorem local_reason_valid (ctx : Context) (value : Value) :
+    invalidReason? ctx "local-address" value = none ↔
+      value = .null ∨ ∃ addr ∈ ctx.localAddresses, value = .text addr := by
+  change localReason? ctx value = none ↔ _
+  cases value <;> simp [localReason?]
+
+theorem local_ok {ctx : Context} {src : Source} {raw v : Value}
+    (ok : check ctx src "local-address" raw = .ok v) :
+    let value := browserValue src "local-address" (coerce (kinds.lookup "local-address") "local-address" raw)
+    value = .null ∨ ∃ addr ∈ ctx.localAddresses, value = .text addr := by
+  unfold check at ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  · exact (local_reason_valid _ _).mp (by assumption)
+
 end Vnpm.Config.Validation
 
 namespace Vnpm.Config.Dependencies

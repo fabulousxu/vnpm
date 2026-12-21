@@ -11,6 +11,7 @@ structure Context where
   appRoot : String
   nodeExe : String
   env : Environment
+  localAddresses : List String := []
   deriving Inhabited
 
 def Context.defaultPrefix (ctx : Context) : String :=
@@ -55,7 +56,7 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   let value := input.trimAscii.toString
   let kind := kinds.lookup key
   if kind.any Kind.boolean && kind != some .browser && value.isEmpty then return .flag true
-  if !(kind.any fun k => [.text, .nullableText, .path, .nullablePath, .strings,
+  if key != "replace-registry-host" && !(kind.any fun k => [.text, .nullableText, .path, .nullablePath, .strings,
       .nullableStrings, .number, .nullableNumber, .browser].contains k) then
     match value with
     | "true" => return .flag true

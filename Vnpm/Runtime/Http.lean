@@ -78,6 +78,12 @@ private def curl (cl : Client) (req : Request) (initial : Option (String × Stri
   let args := #["--disable", "--silent", "--show-error", "--globoff", "--http1.1", "--proto", "=http,https",
     "--include", "--compressed", "--suppress-connect-headers", "--max-time", timeout, "--config", "-"]
   let mut input := input
+  let localAddress := cfg.string "local-address"
+  if !localAddress.isEmpty then
+    if !safeValue localAddress || !localAddress.toList.all (fun c =>
+        c.isDigit || "abcdefABCDEF.:".contains c) then
+      return .error ⟨"EINVAL", "Invalid local address"⟩
+    input := input ++ "interface = " ++ quoteOption localAddress ++ "\n"
   if let some action := change then
     input := input ++ "request = " ++ action.method.text ++ "\nheader = \"Expect:\"\n"
     if let some path := body then input := input ++ "data-binary = \"@" ++ path ++ "\"\n"

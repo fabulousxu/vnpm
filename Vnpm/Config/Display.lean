@@ -1,6 +1,7 @@
 import Vnpm.Config.Redact
 import Vnpm.Config.Layers
 import Vnpm.Data.Json
+import Vnpm.Registry.ReleaseTime
 
 namespace Vnpm.Config
 
@@ -14,11 +15,15 @@ def Value.json : Value → Json
 def Layer.keys (layer : Layer) : List String :=
   (layer.bindings.reverse.map Prod.fst).eraseDups
 
-def Layer.asJson (layer : Layer) (key : String) : Json :=
+def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
   let vals : List Value := layer.bindings.filterMap fun (k, v) => if k == key then some v else none
   match vals with
   | [] => .null
-  | [.null] => .null
+  | [.null] => if src == .cli && (kinds.lookup key).any Kind.multiple then .arr [.null] else .null
+  | [.text s] =>
+    if key == "before" then
+      ((Registry.ReleaseTime.millis s).map fun ms => Json.str (Registry.ReleaseTime.iso ms)).getD .null
+    else if (kinds.lookup key).any Kind.multiple then .arr [.str s] else .str s
   | [.emptyList] => .arr []
   | [v] => if (kinds.lookup key).any Kind.multiple then .arr [v.json] else v.json
   | _ => .arr ((vals.reverse.filter (· != .emptyList)).map Value.json)
@@ -26,9 +31,9 @@ def Layer.asJson (layer : Layer) (key : String) : Json :=
 def Layers.render (cfg : Layers) (key : String) : String :=
   match cfg.get key with
   | none => "undefined"
-  | some .null => "null"
   | some value =>
-    if (kinds.lookup key).any Kind.multiple then
+    if value == .null && (cfg.read .cli key).isNone then "null"
+    else if (kinds.lookup key).any Kind.multiple then
       String.intercalate "," ((cfg.values key).map fun v => if v == .null then "" else v.render)
     else value.render
 
@@ -48,7 +53,7 @@ def Layers.publicKeys (cfg : Layers) : List String :=
 def Layers.publicJson (cfg : Layers) : Json :=
   .obj <| cfg.publicKeys.filterMap fun k => do
     let (src, _) ← cfg.find k
-    return (k, (cfg.atSource src).asJson k)
+    return (k, (cfg.atSource src).asJson k src)
 
 def sortKeys (keys : List String) : List String :=
   let order := fun (s : String) => if s.startsWith "_" then "0" ++ s else
