@@ -15,7 +15,10 @@ structure Prior where
   yarn : Option String
 
 def snapshot (o : Options) (root : String) : IO (Option Prior) := do
-  let .print (some target) := Preview.decide o | return none
+  let action := if o.name == "audit" then
+      Preview.action (o.flag "dryRun") false (o.flag "save") (o.arb.text "installStrategy" == "linked")
+    else Preview.decide o
+  let .print (some target) := action | return none
   let path := System.FilePath.mk root
   Transaction.requireRoot path
   return some ⟨target, ← TreeSave.prior path target.file, ← TreeSave.prior path "yarn.lock"⟩
@@ -48,6 +51,9 @@ structure Trace where
   denied : IO.Ref (Option String)
   child : IO.Ref (Option TreeScripts.Problem)
   pending : InstallAudit.Queue
+
+def trace (m : TreeLog.Monitor) : IO Trace := do
+  return ⟨m, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef .idle⟩
 
 def auditObserver (m : TreeLog.Monitor) : AuditClient.Observer :=
   { start := m.start, stop := m.stop
@@ -86,7 +92,8 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false)
       l.fail init reason.reason true {
         requiredBy := TreeResolve.requiredBy reason, invalid := ← m.invalid.get}
     | _ =>
-      if let some msg ← t.denied.get then
+      if err.errorCode == Reify.stale.code then l.fail init Reify.stale
+      else if let some msg ← t.denied.get then
         l.fail init ⟨"ESTRICTALLOWSCRIPTS",Config.redact msg⟩
       else if let some error ← t.child.get then
         l.fail init ⟨"",error.message⟩ (!signaled) {script := error.fields}
@@ -102,9 +109,10 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false)
 /-- For a signaled foreground dependency, complete rollback and the
     rejection diagnostic before re-raising. Project hooks after commit
     are outside the filesystem signal handler. -/
-def execute (t : Trace) (init : Nat) (job : Reify.Context) : IO (Except UInt32 Reify.Completed) :=
+def execute (t : Trace) (init : Nat) (job : Reify.Context)
+    (prior : Option Reify.Snapshot) : IO (Except UInt32 Reify.Completed) :=
   Script.withCleanup job.scripts fun scripts => do
-    let outcome ← job.observer.audit.withJoin (Reify.reify {job with scripts})
+    let outcome ← job.observer.audit.withJoin (Reify.reify {job with scripts} prior)
     match outcome with
     | .ok done =>
       let some (checked,notes) := (← t.pending.get).result | return .ok done
@@ -114,6 +122,17 @@ def execute (t : Trace) (init : Nat) (job : Reify.Context) : IO (Except UInt32 R
         | some ref => ref.get
         | none => pure none
       return .error (← t.failed init err pending.isSome)
+
+def materialize (t : Trace) (init : Nat) (job : Reify.Context)
+    (prior : Option Reify.Snapshot := none) :
+    IO (Except UInt32 (Resolve.Solution × Reify.Completed)) := do
+  let done ← match ← execute t init job prior with
+    | .error code => return .error code
+    | .ok result => pure result
+  if let some e ← Reify.onChanges job done then return .error (← t.failed init e)
+  t.monitor.stop "reify"
+  let some (.ok sol) ← t.resolved.get | throw (IO.userError "Missing solver result")
+  return .ok (sol,done)
 
 def display (l : TreeLog.Listener) (ctx : Config.Context) (init elapsed : Nat)
     (prior : Option Prior) (sol : Resolve.Solution) (done : Reify.Completed) : IO UInt32 := do
@@ -140,16 +159,12 @@ def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lo
   if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
     return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
   let prior ← snapshot l.opts job.config.graph.root
-  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none,
-    ← IO.mkRef none, ← IO.mkRef .idle⟩
+  let t ← trace (← TreeLog.monitor l)
   let job := {job with observer := t.observer (cmd == .prune)}
   if cmd != .prune then start t.monitor
-  let done ← match ← execute t init job with
+  let (sol,done) ← match ← materialize t init job with
     | .error code => return code
     | .ok result => pure result
-  if let some e ← Reify.onChanges job done then return ← t.failed init e
-  t.monitor.stop "reify"
-  let some (.ok sol) ← t.resolved.get | throw (IO.userError "Missing solver result")
   let elapsed ← l.timer (l.opts.timer "script") script
   try display l ctx init elapsed prior sol done
   catch err => l.fail init ⟨"",err.toString⟩ false

@@ -52,6 +52,8 @@ def audit : Option Json → Bool
   | some (.arr xs) => repeated (.arr xs)
   | _ => true
 
+def fix (v : Json) := grant v || repeated v
+
 def executionOptions (o : Options) : Options :=
   let key := "dangerouslyAllowAllScripts"
   if repeated (o.arb.get key) then {o with arb := o.arb.set key (.bool true)}

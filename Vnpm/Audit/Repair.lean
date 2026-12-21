@@ -51,53 +51,61 @@ def suggestions (e : Evidence) :=
 structure Plan where
   edits : List Replacement := []
   messages : String := ""
+  warnings : List (String × String) := []
   avoid : Map String := {}
 
 def ranges (s : Analysis) (force : Bool) : Map String :=
   s.entries.map fun _ e =>
     if force && !e.tops.isEmpty then Ranges.simplify e.versions e.range else e.range
 
-def notices (cfg : Layers) (tree : Tree) (s : Analysis) : String := Id.run do
-  let warn := Install.Command.warning cfg
-  let mut messages := ""
+def notices (tree : Tree) (s : Analysis) : List (String × String) := Id.run do
+  let mut warnings := #[]
   for e in s.items do
-    if let some b := e.blocked then messages := messages ++ warn "audit" (age e b)
+    if let some b := e.blocked then warnings := warnings.push ("audit", age e b)
     for n in e.nodes.reverse do
       let some owner := (Bundle.bundler tree n.location).bind tree.node? | continue
-      messages := messages ++ warn ("audit fix " ++ n.name ++ "@" ++ n.version) (bundled n owner)
-  return messages
+      warnings := warnings.push ("audit fix " ++ n.name ++ "@" ++ n.version, bundled n owner)
+  return warnings.toList
+
+def Plan.note (base : Plan) (cfg : Layers) (warnings : List (String × String)) : Plan :=
+  {base with warnings := base.warnings ++ warnings
+             messages := base.messages ++ String.join (warnings.map fun (heading,text) =>
+               Install.Command.warning cfg heading text)}
 
 def initial (cfg : Layers) (tree : Tree) (s : Analysis) : Plan :=
-  {messages := notices cfg tree s,avoid := ranges s (controlled cfg)}
+  Plan.note {avoid := ranges s (controlled cfg)} cfg (notices tree s)
 
 def targets (s : Analysis) := s.items.flatMap fun e => e.tops.reverse.map (e,·)
 
-def propose (cfg : Layers) (tree : Tree) (target : Evidence × String) :
+def propose (tree : Tree) (target : Evidence × String) :
     Except String (Option Replacement × String) :=
   let (e,loc) := target
-  let warning := Install.Command.warning cfg "audit"
   match tree.node? loc with
   | none => .error "Missing audit target"
   | some n =>
-    if !n.isRoot && !n.workspace then .ok (none,warning (manual e loc))
+    if !n.isRoot && !n.workspace then .ok (none,manual e loc)
     else match replacement tree e loc with
       | .error err => .error err
-      | .ok edit => .ok (edit,if e.fix != Fix.normal then warning (suggestions e) else "")
+      | .ok edit => .ok (edit,suggestions e)
 
 def plan (cfg : Layers) (tree : Tree) (s : Analysis) : Except String Plan :=
   let base := initial cfg tree s
   if !controlled cfg then .ok base
-  else match (targets s).mapM (propose cfg tree) with
+  else match (targets s).mapM (propose tree) with
     | .error e => .error e
-    | .ok choices => .ok {base with edits := choices.filterMap Prod.fst
-                                    messages := base.messages ++ String.join (choices.map Prod.snd)}
+    | .ok choices =>
+      let warnings := choices.filterMap fun (_,msg) =>
+        if msg.isEmpty then none else some ("audit",msg)
+      .ok {(base.note cfg warnings) with edits := choices.filterMap Prod.fst}
+
+def live (ideal : Tree) (n : Node) :=
+  (ideal.node? n.location).any (fun v => v.packageName == n.packageName && v.version == n.version)
 
 /-- In an Arborist dry run the original report survives, but a replaced
     node has lost its incoming edges and is detached from the tree. -/
 def preview (s : Analysis) (ideal : Tree) : Report :=
   let finding := fun (e : Evidence) =>
-    let live := fun (n : Node) =>
-      (ideal.node? n.location).any (fun v => v.packageName == n.packageName && v.version == n.version)
+    let live := live ideal
     let paths := e.nodes.map fun n => if live n then n.location else ""
     {e.finding ideal with nodes := Collate.sortBy paths id
                           direct := e.nodes.any (fun n => live n && Evidence.isDirect ideal n)}

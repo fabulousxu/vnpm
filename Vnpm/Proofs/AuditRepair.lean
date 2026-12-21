@@ -30,9 +30,9 @@ theorem checked (t : Tree) (e : Evidence) (loc : String) (edit : Replacement)
   subst edit
   simp_all
 
-theorem selected (cfg : Layers) (t : Tree) (e : Evidence) (loc : String)
+theorem selected (t : Tree) (e : Evidence) (loc : String)
     (edit : Replacement) (msg : String)
-    (h : propose cfg t (e,loc) = .ok (some edit,msg)) :
+    (h : propose t (e,loc) = .ok (some edit,msg)) :
     replacement t e loc = .ok (some edit) := by
   simp only [propose] at h
   split at h <;> try contradiction
@@ -69,7 +69,7 @@ theorem declared (cfg : Layers) (t : Tree) (s : Analysis) (result : Plan)
   split at h
   · simp at h
     subst result
-    simp [initial] at mem
+    simp [initial,Plan.note] at mem
   next yes =>
     split at h <;> try contradiction
     next choices computed =>
@@ -79,7 +79,7 @@ theorem declared (cfg : Layers) (t : Tree) (s : Analysis) (result : Plan)
       simp only at accepted
       subst a
       obtain ⟨⟨e,loc⟩,whereFrom,ok⟩ := map_source _ _ _ _ computed found
-      obtain ⟨eq,own,valid,choice⟩ := checked _ _ _ _ (selected _ _ _ _ _ _ ok)
+      obtain ⟨eq,own,valid,choice⟩ := checked _ _ _ _ (selected _ _ _ _ _ ok)
       subst loc
       simp [targets] at whereFrom
       refine ⟨by simpa [controlled] using yes,own,e,?_,?_,valid,choice⟩ <;> grind

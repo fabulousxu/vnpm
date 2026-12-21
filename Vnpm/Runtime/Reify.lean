@@ -49,6 +49,8 @@ structure Context where
   prior : Option Audit.Analysis := none
   audited : Option Tree := none
   observer : Observer := {}
+  /-- A direct audit without a lock already built this ideal tree. -/
+  ideal : Option Resolve.Solution := none
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
@@ -199,10 +201,14 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     match ← loadActual graph ctx.config.lock (forDiff := true) with
     | .error e => return .error (attach (← diagnostic ctx e) (Install.Command.initial cfg ctx.cmd))
     | .ok t => observed := some t
-  ctx.observer.start "idealTree"
-  let proposed ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
-    ctx.change {} session.prefetch allow ctx.audited ctx.observer.notify
-  ctx.observer.stop "idealTree"
+  let proposed ← match ctx.ideal with
+    | some sol => pure (.ok sol)
+    | none => do
+      ctx.observer.start "idealTree"
+      let result ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
+        ctx.change {} session.prefetch allow ctx.audited ctx.observer.notify
+      ctx.observer.stop "idealTree"
+      pure result
   ctx.observer.settled proposed
   let initial := Install.Command.initial cfg ctx.cmd ++ (← session.journal.get).notices
   let sol ← match proposed with
@@ -273,6 +279,7 @@ def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
     if let some state := c.prior then
       return {s with ctx.checked := some (.ok (Audit.Repair.preview state tree))}
     return s
+  if !c.observer.audit.enabled then return s
   if !QuickAudit.enabled c.display c.cmd c.hasPackage c.dry c.access.oneOff then return s
   c.observer.start "reify:audit"
   let some (answer,notices) ← InstallAudit.run c.loaded.ctx.nodeExe c.session.client tree

@@ -25,7 +25,7 @@ def readTree (cmd : Command) (l : TreeLog.Listener) (ctx : Config.Context)
   let mut pending := true
   try
     if cmd == .prune || cmd == .reify then return ← TreeReify.run l ctx cmd lock start script
-    if cmd == .audit && !o.flag "fix" then return ← TreeAudit.run l ctx lock start script
+    if cmd == .audit then return ← TreeAudit.run l ctx lock start script
     if cmd == .ideal then return ← TreeResolve.ideal l ctx lock start script
     if cmd == .license || cmd == .funding then
       return ← TreeQuery.run l cmd opts lock start script

@@ -37,6 +37,8 @@ structure Options where
   target : Option Json := none
   observer : Option AuditClient.Observer := none
   pending : Option Queue := none
+  enabled : Bool := true
+  analyzed : Analysis → IO Unit := fun _ => pure ()
 
 /-- The only writer is the parent installation. Stop waiting and retain
     the failure if processing a completed request itself raises. -/
@@ -72,7 +74,7 @@ def input (cl : HttpClient.Client) (tree : Graph.Tree) (names : List String)
   return ⟨cl,registry,scope,fix,documents⟩
 
 def analyze (i : Input) (answer : AuditClient.Answer) (notice : String)
-    (observer : Option AuditClient.Observer) : Run (Option Report) := do
+    (opts : Options) : Run (Option Report) := do
   let cfg := i.client.cfg
   log notice
   match answer with
@@ -81,12 +83,13 @@ def analyze (i : Input) (answer : AuditClient.Answer) (notice : String)
     return none
   | .ok body =>
     let entries ← value cfg (Bulk.advisories body)
-    let analysis ← AuditGraph.analyze i.client i.scope entries i.documents observer
+    let analysis ← AuditGraph.analyze i.client i.scope entries i.documents opts.observer
+    opts.analyzed analysis
     return some (analysis.report i.scope.tree)
 
 def receive (i : Input) (opts : Options) (answer : AuditClient.Answer × String) (init : Bool) :
     IO Output := do
-  let (result,output) ← (analyze i answer.1 answer.2 opts.observer).run.run {}
+  let (result,output) ← (analyze i answer.1 answer.2 opts).run.run {}
   if init then
     if let some obs := opts.observer then obs.stop "auditReport:init"
   match result with

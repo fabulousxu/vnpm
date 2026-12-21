@@ -225,6 +225,11 @@ def retirement : IO Unit := do
     throw (IO.userError "Wrong retirement selection")
 
 def audit : IO Unit := do
+  for (args,expected) in [([],false),(["--fix"],true),(["--no-fix"],false),
+      (["--fix=true"],true),(["--fix=false"],false),(["--fix=1"],false),(["--fix=0"],false),
+      (["--fix","--no-fix"],false),(["--no-fix","--no-fix"],false),(["--fix","--fix"],true)] do
+    let .ok o := Options.parse config ("audit" :: args) | throw (IO.userError "fix flags")
+    unless Plan.fix (o.arb.get "fix") == expected do throw (IO.userError s!"fix authorization {args}")
   for (args,expected) in [([],true),(["--audit"],true),(["--no-audit"],false),
       (["--audit","--no-audit"],false),(["--no-audit","--audit"],false),
       (["--no-audit","--no-audit"],false),(["--audit","--audit"],true)] do

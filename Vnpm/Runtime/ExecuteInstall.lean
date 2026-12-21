@@ -6,6 +6,8 @@ namespace Vnpm.Runtime.Reify
 
 open CLI
 
+def stale : Graph.Error := ⟨"EAUDITSTALE","Project changed during audit"⟩
+
 def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let cfg := ctx.cfg
   if cfg.isGlobal then
@@ -16,7 +18,7 @@ def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let snapshot ← if ctx.dry then pure none else do
     if let some snap := prior then
       match ← snap.check.toBaseIO with
-      | .error _ => return .error (commandError cfg "EAUDITSTALE" "Project changed during audit")
+      | .error _ => return .error (commandError cfg stale.code stale.message)
       | .ok _ => pure (some snap)
     else match ← (Reify.capture ctx).toBaseIO with
     | .error err => return .error (commandError cfg "EINSTALL" err.toString)
