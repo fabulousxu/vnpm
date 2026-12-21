@@ -275,8 +275,8 @@ def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
     return s
   if !QuickAudit.enabled c.display c.cmd c.hasPackage c.dry c.access.oneOff then return s
   c.observer.start "reify:audit"
-  let (answer,notices) ← InstallAudit.run c.loaded.ctx.nodeExe c.session.client tree
-    c.change.workspaces (c.cmd == "audit") (← c.session.journal.get).documents c.observer.audit
+  let some (answer,notices) ← InstallAudit.run c.loaded.ctx.nodeExe c.session.client tree
+    c.change.workspaces (c.cmd == "audit") (← c.session.journal.get).documents c.observer.audit | return s
   c.observer.stop "reify:audit"
   return {s with ctx.checked := answer,messages := s.messages ++ notices}
 

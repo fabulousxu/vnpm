@@ -1,10 +1,41 @@
-import Vnpm.Install.QuickAudit
+import Vnpm.Runtime.InstallAudit
 
 namespace Tests.QuickAudit
 
 open Vnpm Config Install.QuickAudit
 
+open Runtime.InstallAudit in
+private def waiting : IO Unit := do
+  for failed in [true, false] do
+    for failedWork in [true, false] do
+      let calls ← IO.mkRef 0
+      let work : IO Runtime.InstallAudit.Output := do
+        calls.modify (· + 1)
+        if failedWork then throw (IO.userError "audit failure")
+        return (none,"once")
+      let ref : Queue ← IO.mkRef .idle
+      let opts : Options := {pending := some ref}
+      if (← opts.join).isSome then throw (IO.userError "unexpected audit")
+      ref.set (.pending work)
+      let action := if failed then throw (IO.userError "install failure") else pure 17
+      let result ← (opts.withJoin action).toBaseIO
+      match result with
+      | .ok n => unless !failed && !failedWork && n == 17 do throw (IO.userError "missing failure")
+      | .error e =>
+        let msg := if failedWork then "audit failure" else "install failure"
+        unless (failed || failedWork) && e.toString.contains msg do throw e
+      for _ in [:2] do
+        match ← opts.join.toBaseIO with
+        | .ok (some (none, "once")) => if failedWork then throw (IO.userError "lost audit error")
+        | .error e => unless failedWork && e.toString.contains "audit failure" do throw e
+        | _ => throw (IO.userError "missing audit reply")
+      unless (← calls.get) == 1 do throw (IO.userError "audit restarted")
+      ref.set (.pending (opts.join *> work))
+      let .error e ← opts.join.toBaseIO | throw (IO.userError "recursive audit wait allowed")
+      unless e.toString.contains "Recursive audit wait" && (← calls.get) == 1 do throw e
+
 def run : IO Unit := do
+  waiting
   let base := ({} : Layers).set .defaults {bindings := [("audit",.flag true),("location",.text "user")]}
   let cfg := base.set .cli {bindings := [("audit",.flag true)]}
   let user := base.set .user {bindings := [("location",.text "user")]}

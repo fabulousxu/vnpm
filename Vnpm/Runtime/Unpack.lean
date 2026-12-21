@@ -154,9 +154,13 @@ def batch (s : Reify.Scheduled) (nodes : List Node) : IO (List Job) := do
     match ← (openRequest s n).run with
     | .error e => return Job.failed n e
     | .ok r => return Job.queued r
-  queue.mapM fun job => do
+  let prepared ← queue.mapM fun job => do
     let .queued r := job | return job
-    return .queued (← probe client r)
+    return Job.queued (← probe client r)
+  -- Package and advisory fetches share the installation cache. Join
+  -- after probing, before consuming or replacing any of those blobs.
+  if prepared.any (fun j => !j.node.isLink) then discard s.ctx.observer.audit.join
+  return prepared
 
 def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
   let client := s.ctx.session.client

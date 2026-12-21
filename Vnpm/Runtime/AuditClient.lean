@@ -130,19 +130,25 @@ def query (node : String) (cl : Client) (s : Bulk.Scope) (enabled := true) :
     let some data := res.json | return (.error ⟨invalidJson res,none⟩,notice)
     return (.ok data,notice)
 
+def Observer.begin (obs : Observer) (p : Option Json) : IO Unit := do
+  if let some data := p then
+    obs.start "auditReport:getReport"
+    obs.showData "audit bulk request" data
+
+def Observer.received (obs : Observer) (p : Option Json) (answer : Answer) : IO Bool := do
+  if let .error e := answer then obs.failure e
+  if p.isSome then obs.stop "auditReport:getReport"
+  let body := if submitted p then answer.toOption.getD .null else .null
+  obs.showData "audit report" body
+  if Package.Update.truthy body then obs.start "auditReport:init"
+  return Package.Update.truthy body
+
 def observed (node : String) (cl : Client) (s : Bulk.Scope) (observer : Option Observer) :
     IO ((Answer × String) × Bool) := do
   let some obs := observer | return (← query node cl s, false)
   let p := preview (cl.cfg.flag "offline") s
-  if let some data := p then
-    obs.start "auditReport:getReport"
-    obs.showData "audit bulk request" data
+  obs.begin p
   let result ← query node cl s
-  if let .error e := result.1 then obs.failure e
-  if p.isSome then obs.stop "auditReport:getReport"
-  let body := if submitted p then result.1.toOption.getD .null else .null
-  obs.showData "audit report" body
-  if Package.Update.truthy body then obs.start "auditReport:init"
-  return (result, Package.Update.truthy body)
+  return (result, ← obs.received p result.1)
 
 end Vnpm.Runtime.AuditClient

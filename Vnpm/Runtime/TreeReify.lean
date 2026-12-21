@@ -46,6 +46,7 @@ structure Trace where
   unpackError : IO.Ref (Option HttpClient.PackageError)
   denied : IO.Ref (Option String)
   child : IO.Ref (Option TreeScripts.Problem)
+  pending : InstallAudit.Queue
 
 def auditObserver (m : TreeLog.Monitor) : AuditClient.Observer :=
   { start := m.start, stop := m.stop
@@ -57,7 +58,8 @@ def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   {notify := m.observe, start := m.start, stop := m.stop
    build := TreeScripts.observer m t.denied t.child
    retiring := Retirement.plan m.listener
-   audit := {target := m.listener.opts.arb.get? "auditRegistry", observer := some (auditObserver m)}
+   audit := {target := m.listener.opts.arb.get? "auditRegistry", observer := some (auditObserver m)
+             pending := some t.pending}
    recovered := fun cleanup restore => do
      m.listener.timing "reify:rollback:createSparse" cleanup
      m.listener.timing "reify:rollback:retireShallow" restore
@@ -96,8 +98,11 @@ def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) (signaled := false)
     are outside the filesystem signal handler. -/
 def execute (t : Trace) (init : Nat) (job : Reify.Context) : IO (Except UInt32 Reify.Completed) :=
   Script.withCleanup job.scripts fun scripts => do
-    match ← Reify.reify {job with scripts} with
-    | .ok done => return .ok done
+    let outcome ← job.observer.audit.withJoin (Reify.reify {job with scripts})
+    match outcome with
+    | .ok done =>
+      let some (checked,notes) := (← t.pending.get).result | return .ok done
+      return .ok {done with checked, messages := done.messages ++ notes}
     | .error err =>
       let pending ← match scripts.delayed with
         | some ref => ref.get
@@ -129,7 +134,8 @@ def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lo
   if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
     return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
   let prior ← snapshot l.opts job.config.graph.root
-  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none⟩
+  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none, ← IO.mkRef none, ← IO.mkRef none,
+    ← IO.mkRef none, ← IO.mkRef .idle⟩
   let job := {job with observer := t.observer (cmd == .prune)}
   if cmd != .prune then start t.monitor
   let done ← match ← execute t init job with
