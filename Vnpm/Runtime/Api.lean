@@ -3,6 +3,7 @@ import Vnpm.Runtime.ApiFunding
 import Vnpm.Api.TreeOptions
 import Vnpm.Api.Membership
 import Vnpm.Api.HttpReply
+import Vnpm.Api.Stream
 
 namespace Vnpm.Runtime.Api
 
@@ -11,6 +12,7 @@ open Vnpm.Api
 def dispatch (method : String) (data : Json) : IO Result :=
   match method with
   | "fund.normalizeFunding" => pure (Funding.plan data)
+  | "registry.stream" => pure (Stream.plan data)
   | "registry.failure" => pure (HttpReply.failure data)
   | "registry.report" => pure (HttpReply.report data)
   | "registry.redirect" => pure (HttpReply.redirect data)

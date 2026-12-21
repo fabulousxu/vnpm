@@ -75,3 +75,14 @@ def private_api_check(npm, module, trace, expected):
 
 def check_api_http(npm):
     private_api_check(npm, "registry-http", "http-trace.jsonl", {"direct": 140, "protection": 32})
+
+
+def check_api_stream(npm, env):
+    cmd = ["node", "--no-global-search-paths", ROOT / "scripts/js/registry-stream.cjs", npm]
+    proc = subprocess.run(guard([], cmd), cwd=npm, env=env, timeout=60, capture_output=True)
+    if proc.returncode or proc.stderr:
+        raise AssertionError((proc.returncode, proc.stdout, proc.stderr))
+    report = json.loads(proc.stdout)
+    if report != {"tested": 557, "bulk": 16384, "protection": 1}:
+        raise AssertionError(report)
+    print(f"JS registry stream: {report}.")

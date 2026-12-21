@@ -243,3 +243,4 @@ import Vnpm.Proofs.ApiFundingRead
 import Vnpm.Proofs.ApiMembership
 import Vnpm.Proofs.ApiTransport
 import Vnpm.Proofs.ApiHttpReply
+import Vnpm.Proofs.ApiStream

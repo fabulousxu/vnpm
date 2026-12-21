@@ -135,6 +135,20 @@ def http : IO Unit := do
     let .error e ← Runtime.Api.dispatch name (.obj []) | throw (IO.userError "invalid status")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "invalid HTTP message")
 
+def streams : IO Unit := do
+  for (name,action) in [("items","item"),("pairs","pair")] do
+    let row := Json.arr [.str "skip",.str action,.str "skip",.str "skip"]
+    unless (← request "registry.stream" (.str name)) == .arr [.null,row,row] do
+      throw (IO.userError "membership stream table")
+  for (name,action) in [("package","package"),("detailed","detailed")] do
+    let metadata := Json.arr [.str "skip",.str "metadata",.str "metadata",.str "metadata"]
+    let entries := Json.arr [.str "skip",.str "skip",.str action,.str "flush"]
+    unless (← request "registry.stream" (.str name)) == .arr [.str "objects",metadata,entries] do
+      throw (IO.userError "search stream table")
+  for wrong in [Json.str "json",.str "ignore",.null,.bool false,.obj []] do
+    let .error e ← Runtime.Api.dispatch "registry.stream" wrong | throw (IO.userError "stream method")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "invalid stream name")
+
 def run : IO Unit := do
   values
   graphs
@@ -142,5 +156,6 @@ def run : IO Unit := do
   membership
   transport
   http
+  streams
 
 end Tests.Api
