@@ -14,17 +14,18 @@ private opaque raiseRaw (signal : UInt32) : IO Unit
 private opaque captureRaw (cwd : @& String) (paths argv env : @& Array String) :
     IO (UInt32 × ByteArray × ByteArray)
 
-private def inputs (cwd shell : String) (arguments : List String) (env : Config.Environment) :
-    Option (Array String × Array String × Array String) := do
+def inputs (cwd shell : String) (arguments : List String) (env : Config.Environment) :
+    Option (Array String × Array String × Array String) :=
   -- execve uses NUL-terminated strings. Never silently run a prefix of
   -- the caller's executable, arguments, working directory or environment.
-  if (cwd :: shell :: arguments).any (·.contains '\x00') ||
-      env.any (fun (name,value) =>
-        name.isEmpty || name.contains '=' || name.contains '\x00' || value.contains '\x00') then
-    none
   let paths := Lifecycle.Process.candidates shell env
   let environment := env.map fun (name,value) => name ++ "=" ++ value
-  return (paths.toArray,(shell :: arguments).toArray,environment.toArray)
+  if (cwd :: shell :: arguments).any (·.contains '\x00') ||
+      env.any (fun (name,value) =>
+        name.isEmpty || name.contains '=' || name.contains '\x00' || value.contains '\x00') ||
+      paths.any (·.contains '\x00') || environment.any (·.contains '\x00') then
+    none
+  else some (paths.toArray,(shell :: arguments).toArray,environment.toArray)
 
 def run (cwd shell : String) (arguments : List String) (env : Config.Environment) :
     IO Lifecycle.Process.Status := do
@@ -43,8 +44,11 @@ def capture (cwd shell : String) (arguments : List String) (env : Config.Environ
   let (status,stdout,stderr) ← captureRaw cwd paths args vars
   return ⟨Lifecycle.Process.decode status.toNat,stdout,stderr⟩
 
+def signal? (signal : Nat) : Option UInt32 :=
+  if 0 < signal && signal < 128 then some signal.toUInt32 else none
+
 def propagate (signal : Nat) : IO Unit := do
-  unless 0 < signal && signal < 128 do throw (IO.userError "Invalid child signal")
-  raiseRaw signal.toUInt32
+  let some code := signal? signal | throw (IO.userError "Invalid child signal")
+  raiseRaw code
 
 end Vnpm.Runtime.Posix

@@ -53,6 +53,22 @@ def run : IO Unit := do
     unless (← IO.FS.readBinFile p) == bytes do throw (IO.userError "payload changed")
     return System.FilePath.mk p
   if ← file.pathExists then throw (IO.userError "payload descriptor left open")
+  let mut handles := #[]
+  for token in [0, 1, 2, 4294967295] do
+    handles := handles.push (Runtime.Payload.path? 19 token)
+  unless handles == #[none, some "/proc/19/fd/0", some "/proc/19/fd/1", some "/proc/19/fd/4294967294"] do
+    throw (IO.userError "descriptor token decoding")
+  let ref ← IO.mkRef (none : Option System.FilePath)
+  let attempt := Runtime.Payload.withBody (α := Unit) (some bytes) fun p => do
+    let some path := p | throw (IO.userError "missing request")
+    ref.set (some path)
+    throw (IO.userError "synthetic request failure")
+  let .error err ← attempt.toBaseIO | throw (IO.userError "request error lost")
+  let some closed ← ref.get | throw (IO.userError "missing descriptor path")
+  unless err.toString.contains "synthetic request failure" && !(← closed.pathExists) do
+    throw (IO.userError "descriptor cleanup after error")
+  let empty ← Runtime.Payload.withBody none fun p => pure p.isNone
+  unless empty do throw (IO.userError "unexpected request body")
   IO.println "Write request body, redirect handling, retries and registry prefix checks passed."
 
 end Tests.Submit

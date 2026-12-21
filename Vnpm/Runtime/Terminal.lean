@@ -39,6 +39,24 @@ private def decode (bytes : ByteArray) : IO String := do
   let some line := String.fromUTF8? bytes | throw (IO.userError "Invalid terminal input")
   return line
 
+inductive Event where
+  | timeout | failure | eof | cancel | newline
+  | erase (clear : Bool)
+  | append (byte : UInt8)
+  deriving DecidableEq, Repr
+
+/-- Values above the byte range are status codes. Never truncate an
+    unexpected result into a byte, especially during secret entry. -/
+def event (raw : UInt32) : Event :=
+  let n := raw.toNat
+  if n == 257 then .timeout
+  else if n == 256 || n == 4 then .eof
+  else if n ≥ 256 then .failure
+  else if n == 10 || n == 13 then .newline
+  else if n == 127 || n == 8 || n == 21 then .erase (n == 21)
+  else if n ≥ 32 then .append n.toUInt8
+  else .cancel
+
 private def edit (message : String) (hidden display : Bool) (stop : IO Bool) : IO Answer := do
   Script.standard (if display then render message else message)
   let mut data : ByteArray := {}
@@ -46,27 +64,23 @@ private def edit (message : String) (hidden display : Bool) (stop : IO Bool) : I
     if ← stop then
       if display && !hidden then Script.standard "\r\n"
       return .done
-    let n ← read 40
-    if n == 257 then continue
-    if n == 258 then throw (IO.userError "Cannot read terminal")
-    if n == 256 || n == 4 then return .eof
-    if n == 3 then return .cancel
-    if n == 10 || n == 13 then
+    match event (← read 40) with
+    | .timeout => continue
+    | .failure => throw (IO.userError "Cannot read terminal")
+    | .eof => return .eof
+    | .cancel => return .cancel
+    | .newline =>
       if display && !hidden then Script.standard "\r\n"
       return .line (← decode data)
-    if n == 127 || n == 8 || n == 21 then
+    | .erase clear =>
       if data.isEmpty then continue
       let text ← decode data
-      let s := if n == 21 then "" else (text.dropEnd 1).toString
+      let s := if clear then "" else (text.dropEnd 1).toString
       data := s.toUTF8
       if display then write hidden (render (message ++ s)).toUTF8
-    else if n >= 32 then
-      let b := n.toUInt8
+    | .append b =>
       data := data.push b
       if display then write hidden (ByteArray.mk #[b])
-    else
-      -- Never silently remove a control character from a secret.
-      return .cancel
   return .eof
 
 /-- Disable kernel echo before exposing the prompt, including when stdout

@@ -80,3 +80,18 @@ theorem offline_no_submit (cl : Client) (base : String) (req : Request) (change 
   apply Submit.cache_only
 
 end Vnpm.Runtime.HttpClient
+
+namespace Vnpm.Runtime.Payload
+
+theorem missing_iff (pid token : UInt32) : path? pid token = none ↔ token.toNat = 0 := by
+  unfold path?
+  split <;> simp_all
+
+theorem path_exact (pid token : UInt32) (file : String) (ok : path? pid token = some file) :
+    ∃ fd : Nat, fd + 1 = token.toNat ∧ file = s!"/proc/{pid}/fd/{fd}" := by
+  unfold path? at ok
+  split at ok
+  · contradiction
+  · exact ⟨token.toNat - 1, by omega, (Option.some.inj ok).symm⟩
+
+end Vnpm.Runtime.Payload

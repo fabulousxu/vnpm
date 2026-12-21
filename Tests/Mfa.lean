@@ -5,6 +5,16 @@ namespace Tests.Mfa
 open Vnpm Registry Registry.Mfa Config
 
 def run : IO Unit := do
+  for n in (List.range 261 ++ [511, 65535, 4294967295]) do
+    let expected : Runtime.Terminal.Event :=
+      if n == 257 then .timeout else if n == 4 || n == 256 then .eof
+      else if n > 257 then .failure
+      else if n == 127 || n == 8 then .erase false
+      else if n == 21 then .erase true
+      else if n == 10 || n == 13 then .newline
+      else if n < 32 then .cancel
+      else .append n.toUInt8
+    unless Runtime.Terminal.event n.toUInt32 == expected do throw (IO.userError "terminal code")
   let base := "https://registry.invalid/mirror/"
   let target := base ++ "-/user"
   let req : Http.Request := {url := target}

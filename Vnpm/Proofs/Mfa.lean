@@ -92,3 +92,23 @@ namespace Vnpm.Runtime.Terminal
 theorem secret_echo (input : ByteArray) : (echo true input).size = 0 := rfl
 
 end Vnpm.Runtime.Terminal
+
+namespace Vnpm.Runtime.Terminal
+
+theorem unknown_status (n : UInt32) (large : n.toNat ≥ 258) : event n = .failure := by
+  simp only [event, Bool.or_eq_true, beq_iff_eq]
+  split
+  · omega
+  split
+  · omega
+  rw [ite_eq_left (by omega)]
+
+theorem appended_byte (n : UInt32) (b : UInt8) :
+    event n = .append b ↔ 32 ≤ n.toNat ∧ n.toNat < 256 ∧ n.toNat ≠ 127 ∧ b.toNat = n.toNat := by
+  simp only [event, Bool.or_eq_true, beq_iff_eq]
+  repeat' split
+  all_goals simp_all <;> try omega
+  rw [← UInt8.toNat_inj, UInt32.toNat_toUInt8, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+end Vnpm.Runtime.Terminal

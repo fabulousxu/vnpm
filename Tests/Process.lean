@@ -11,6 +11,14 @@ def run : IO Unit := do
       candidates "sh" path == ["bin/sh","/usr/bin/sh","/bin/sh"] &&
       candidates "sh" [("PATH",":x:")] == ["sh","x/sh","sh"] do
     throw (IO.userError "unexpected child executable lookup")
+  let some (tools,argv,vars) := Runtime.Posix.inputs "/tmp" "sh" ["", "a b", "字"] (("X", "a=b") :: path)
+    | throw (IO.userError "valid process vector rejected")
+  unless tools == #["bin/sh", "/usr/bin/sh", "/bin/sh"] && argv == #["sh", "", "a b", "字"] &&
+      vars == #["X=a=b","PATH=bin:/usr/bin:/bin"] do throw (IO.userError "POSIX vector conversion")
+  for n in [0, 1, 15, 127, 128, 255, 4294967297] do
+    let wanted := if 1 ≤ n && n ≤ 127 then some n else none
+    unless (Runtime.Posix.signal? n).map UInt32.toNat == wanted do
+      throw (IO.userError "signal conversion")
   IO.FS.withTempDir fun dir => do
     IO.FS.createDir (dir / "bin")
     let file := dir / "bin" / "script"
@@ -22,8 +30,13 @@ def run : IO Unit := do
          (cwd, "sh\x00suffix", ["-c","touch forbidden"], path),
          (cwd, "sh", ["-c","touch forbidden\x00suffix"], path),
          (cwd, "sh", ["-c","touch forbidden"], ("X=Y","value")::path),
+         (cwd, "sh", ["-c","touch forbidden"], ("","value")::path),
+         (cwd, "sh", ["-c","touch forbidden"], ("PATH","/bin\x00:/tmp")::path),
          (cwd, "sh", ["-c","touch forbidden"], ("X\x00","value")::path),
          (cwd, "sh", ["-c","touch forbidden"], ("X","value\x00")::path)] do
+      unless (← Runtime.Posix.capture dir' shell args env).status == .failed 22 &&
+          !(← (dir / "forbidden").pathExists) do
+        throw (IO.userError "malformed POSIX input reached captured process")
       unless (← Runtime.Posix.run dir' shell args env) == .failed 22 &&
           !(← (dir / "forbidden").pathExists) do
         throw (IO.userError "malformed POSIX input reached child")
