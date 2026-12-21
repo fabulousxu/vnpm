@@ -116,6 +116,10 @@ def service(base, listener, commits, policy, *, archive_suffixes=('',)):
             if method != "GET" or data or any(k in headers for k in
                                               ("authorization","npm-otp","cookie","proxy-authorization")):
                 raise AssertionError((method, path, headers))
+            if policy[0] == "sequence":
+                status = policy[1].pop(0)
+                if status != 200:
+                    return Reply({"error": "archive temporarily unavailable"}, status)
             if policy[0] == "404":
                 return Reply({"error": "archive unavailable"}, 404)
             if policy[0] == "invalid":

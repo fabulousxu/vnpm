@@ -20,6 +20,7 @@ structure Observer where
       process. The follow-up can clone the exact commit without a second
       advertisement. Always verify the actual commit in the new mirror. -/
   follow : Option Package.GitRemote.Clone := none
+  objectsOnly : Bool := false
   narrow : Bool := false
   shallow : Bool := false
   advertise : List Ref → IO Unit := fun _ => pure ()
@@ -178,7 +179,7 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
   let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
   let g := Package.GitHosted.transport g
   let some subdir := folder g.attrs | throw (commandError cfg "EGIT" "Invalid Git subdirectory")
-  let pin := Vnpm.Archive.GitArchive.fixed g spec.request.name
+  let pin := if o.objectsOnly then none else Vnpm.Archive.GitArchive.fixed g spec.request.name
   let mut notice := ""
   if let some fixed := pin then
     cl.prepareArchive

@@ -1,4 +1,4 @@
-import Vnpm.Api.PackGitNetwork
+import Vnpm.Api.PackGitFallback
 import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.ApiTrust
 import Vnpm.Runtime.GitArchive
@@ -42,7 +42,7 @@ def cliError (e : CLI.Result) : Api.Error := Id.run do
 /-- No user or project configuration is read by the library. The selector
     and its diagnostics use the caller's picker options. -/
 def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Options)
-    (net : Option PackGitNetwork.Transfer := none) :
+    (net : Option PackGitNetwork.Transfer := none) (recover := false) :
     IO (Except Api.Error (GitPrepare.Snapshot × List Package.GitSource.Ref)) := do
   let some exe ← ApiTrust.node | return .error invalid
   let ctx := {(← Runtime.context) with nodeExe := exe}
@@ -57,12 +57,13 @@ def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Option
   let o : GitSource.Observer := {
     follow := (net.filter (·.reuse)).map (·.job.hint)
     shallow := net.any (·.shallow)
+    objectsOnly := recover
     narrow := net.isSome
     advertise := refs.set
     options := some picker
     selection := fun doc opts wanted e => issue.set (some (PackGitStore.selection doc opts wanted e))
     missing := fun ref => issue.set (some (PackGitStore.missing ref))}
-  match ← (GitSource.read cl s.spec s.root (!s.root) o).run with
+  match ← (GitSource.read cl s.spec s.root (recover || !s.root) o).run with
   | .error e => return .error ((← issue.get).getD (cliError e))
   | .ok snapshot => return .ok (snapshot,← refs.get)
 
@@ -94,6 +95,22 @@ def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
     | .ok (snapshot,refs) =>
       if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
       repack job.cache job.source.home job.rules snapshot
+  catch e => return .error {code := "EGIT",message := e.toString}
+
+def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
+  if !body.isEmpty then return .error invalid
+  let action ← match PackGitFallback.dispatch data with
+    | .error e => return .error e
+    | .ok j => pure j
+  let job := action.job
+  try
+    unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
+    match ← objects job.source job.cache job.picker (some action) true with
+    | .error e => return .error e
+    | .ok (snapshot,refs) =>
+      if let .error e := PackGitFallback.verify job.source snapshot.revision then return .error e
+      let out ← repack job.cache job.source.home job.rules snapshot
+      return out.map (PackGitFallback.finish refs snapshot.revision)
   catch e => return .error {code := "EGIT",message := e.toString}
 
 end Vnpm.Runtime.ApiGit

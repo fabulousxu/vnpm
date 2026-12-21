@@ -76,6 +76,58 @@ def discovery(call, ids, policy, dest, index, groups):
     return count
 
 
+def failure_cases():
+    for name, host in SPECS:
+        plain = name.startswith("https://git.sr.ht/")
+        for opts in ({"dryRun": False}, STORE):
+            yield name, host, "#SHA", 1, opts, [404] if plain else [404, 404]
+        if not plain:
+            for ref, release in [("#main", 2), ("#v1.2.0", 1)]:
+                yield name, host, ref, release, {"dryRun": False}, [404]
+    for name, host in SPECS[:7]:
+        for statuses in [[404, 200], [200, 404], [401, 410], [403, 500], [503, 404]]:
+            yield name, host, "#SHA", 1, STORE, statuses
+
+
+def recovery_steps(name, ref, statuses):
+    seen = ref != "#SHA"
+    traffic = plan("https", ["source"]) if seen else []
+    for status in statuses:
+        traffic.append("tar")
+        if status != 200:
+            traffic.extend(plan("https", ["source"], lookup=not seen))
+            seen = True
+    if name.startswith("https://git.sr.ht/"):
+        traffic.extend(plan("https", ["source"], lookup=not seen))
+    return traffic
+
+
+def recovery(call, ids, policy, dest, index, groups):
+    count = 0
+    for i, item in enumerate(failure_cases()):
+        if i % groups != index:
+            continue
+        name, host, ref, release, opts, statuses = item
+        sha = ids[release]
+        spec = name + ref.replace("#SHA", "#" + sha)
+        folder = dest / str(i)
+        results = []
+        for original in [True, False]:
+            policy[:] = ["sequence", list(statuses)]
+            results.append(call(folder, spec, opts, original))
+            if policy[1]:
+                raise AssertionError((folder, "unconsumed replies", policy, results[-1][0]))
+        a, b = results
+        same(folder, a, b)
+        payload(b, True, VERSIONS[release])
+        if sequence(host, sha, b[3]) != recovery_steps(name, ref, statuses):
+            raise AssertionError((folder, item, b[3]))
+        if b[0]["ok"]["resolved"].split("#")[-1] != sha:
+            raise AssertionError((item, b[0]["ok"]["resolved"]))
+        count += 1
+    return count
+
+
 def run(npm, index, groups, suite):
     isolate([*PROJECTS, "codeload.github.com"], "VNPM_GIT_FD")
     listener = socket.socket(fileno=int(os.environ.pop("VNPM_GIT_FD")))
@@ -96,7 +148,7 @@ def run(npm, index, groups, suite):
             def call(folder, spec, opts, original):
                 return execute(npm, root, folder, spec, {"cafile": str(cert), **opts}, original,
                                server, cert, "https")
-            count = {"depth": discovery}[suite](call, commits, policy, dest, index, groups)
+            count = {"depth": discovery, "recovery": recovery}[suite](call, commits, policy, dest, index, groups)
         if prior != snapshot(repo):
             raise AssertionError("modified Git fixture")
         print(count)
@@ -121,6 +173,11 @@ def check(npm, suite, expected):
 def check_git_discovery(npm):
     check(npm, "depth", 147)
     print("Hosted Git API: 147 branch, tag, range, revision and literal cases, including exact clone depth.")
+
+
+def check_git_recovery(npm):
+    check(npm, "recovery", 105)
+    print("Hosted Git HTTP fallback: 105 exact archive/clone sequences, with first and second failures.")
 
 
 if __name__ == "__main__":

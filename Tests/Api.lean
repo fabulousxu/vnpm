@@ -678,6 +678,28 @@ def packGitNetwork : IO Unit := do
       "git+file:///work/repo#" ++ ref] do
     let .error _ := PackGitNetwork.confirm job id raw | throw (IO.userError "changed Git URL")
 
+def gitFallback : IO Unit := do
+  let sha := String.ofList (List.replicate 40 'a')
+  let data := fun raw offline => Json.arr [.arr [.arr [.str "/work",.str "/home",.str raw,
+    .obj [],.bool true],.str "/cache",.str "",.obj [],.bool offline,.str "",.null],.null,.bool false]
+  let spec := "gh/project#" ++ sha
+  for n in [0,200,301,307,399,400,404,410,500,599,600] do
+    let reply := PackGitFallback.http n (data spec false)
+    unless reply.isOk == (n >= 400 && n < 600) do throw (IO.userError "HTTP recovery")
+  for input in [data spec true, data "gh/project#main" false,
+      data ("git+https://git.example/p#" ++ sha) false,data ("git+file:///repo#" ++ sha) false] do
+    let .error _ := PackGitFallback.http 404 input | throw (IO.userError "Git recovery policy")
+  let .ok t := PackGitFallback.dispatch (.arr [data spec false,.str "404"]) |
+    throw (IO.userError "Git recovery for known provider")
+  unless t.job.endpoint.url == "https://github.com/gh/project.git" && !t.reuse && t.shallow do
+    throw (IO.userError "Git recovery endpoint")
+  let some id := Package.GitSource.id? sha | throw (IO.userError "test commit")
+  let some other := Package.GitSource.id? (String.ofList (List.replicate 40 'b')) |
+    throw (IO.userError "other test commit")
+  unless (PackGitFallback.verify t.job.source id).isOk do throw (IO.userError "expected revision")
+  let .error err := PackGitFallback.verify t.job.source other | throw (IO.userError "changed commit")
+  unless err.code == "EGITCHECKOUT" do throw (IO.userError "revision mismatch")
+
 def run : IO Unit := do
   values
   graphs
@@ -708,5 +730,6 @@ def run : IO Unit := do
   packGit
   packGitStore
   packGitNetwork
+  gitFallback
 
 end Tests.Api

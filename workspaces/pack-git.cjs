@@ -35,7 +35,15 @@ const hosted = async (job, opts) => {
     throw problem('EGIT', 'Expected a pinned hosted Git archive')
   }
   const { prepared, options } = await remote.prepare(job.target, remote.publicOptions(opts), null)
-  const res = await sendPrepared({ ...prepared, fixed: true }, options)
+  let res
+  try {
+    res = await sendPrepared({ ...prepared, fixed: true }, options)
+  } catch (error) {
+    if (typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 600) {
+      return objects(job, opts, false, String(error.statusCode))
+    }
+    throw error
+  }
   const bytes = await remote.collect(res.body)
   const cache = prepare({ path: download.cacheDir(opts) })
   const rules = await source.globalRules(opts.globalIgnoreFile)
@@ -43,7 +51,7 @@ const hosted = async (job, opts) => {
   return send('pack.gitArchive', args, bytes)
 }
 
-const objects = async (job, opts, first) => {
+const objects = async (job, opts, first, recovery) => {
   const path = download.cacheDir(opts)
   const cache = first ? path : prepare({ path })
   const rules = first ? '' : await source.globalRules(opts.globalIgnoreFile)
@@ -53,7 +61,13 @@ const objects = async (job, opts, first) => {
       const ca = opts.cafile ? resolve(opts.cafile) : ''
       const data = [...args, !!opts.offline, ca, job.hint ?? null]
       const shallow = opts.gitShallow === false ? false : opts.gitShallow ? true : null
-      return await send('pack.gitNetwork', [data, shallow, job.hint !== undefined])
+      const input = [data, shallow, job.hint !== undefined]
+      if (recovery !== undefined) {
+        const { metadata: [warnings, hint], body } = await send('pack.gitFallback', [input, recovery])
+        job.hint = hint
+        return { metadata: warnings, body }
+      }
+      return await send('pack.gitNetwork', input)
     }
     return await send('pack.gitStore', args)
   } catch (error) {
@@ -92,7 +106,7 @@ const manifest = async (job, opts) => {
     await store.record(first, opts.cache, claim, opts)
   }
   const { metadata: [pkg, pin] } = await send('pack.inspect', null, first)
-  return { pkg, pin, claim: first.integrity, resolved: first.resolved }
+  return { pkg, pin, claim: first.integrity, resolved: first.resolved, hint: job.hint }
 }
 
 const build = async (raw, entry, opts) => {
