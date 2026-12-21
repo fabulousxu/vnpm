@@ -10,7 +10,7 @@ def VersionStep.isEvent : VersionStep → Bool
 
 theorem ignored_no_event (pkg : Json) (next : String) :
     ∀ step ∈ versionSteps pkg next true, step.isEvent = false := by
-  simp [versionSteps]
+  simp [versionSteps, versionSchedule]
   grind [VersionStep.isEvent]
 
 private theorem events_only (pkg : Json) (name : String) :
@@ -22,7 +22,7 @@ theorem version_effects (pkg : Json) (next : String) (ignoreScripts : Bool) :
     (versionSteps pkg next ignoreScripts).filter (!·.isEvent) =
       [.save (Package.Bump.manifest pkg next), .git] := by
   cases ignoreScripts
-  · simp only [versionSteps, Bool.false_eq_true, ↓reduceIte, List.filter_append, events_only]
+  · simp only [versionSteps, versionSchedule, Bool.false_eq_true, ↓reduceIte, List.filter_append, events_only]
     rfl
   · rfl
 
@@ -49,9 +49,9 @@ theorem event_source {pkg cmd data : Json} {next name : String} {ignoreScripts :
         (key := "scripts") _ _ (by decide) (by decide)]
     | _ => rfl
   cases ignoreScripts with
-  | true => simp [versionSteps] at h
+  | true => simp [versionSteps, versionSchedule] at h
   | false =>
-    simp [versionSteps] at h
+    simp [versionSteps, versionSchedule] at h
     rcases h with pre | ver | post
     · obtain ⟨hn, hd, hc, ht⟩ := source _ _ pre
       exact ⟨rfl, hc, ht, .inl ⟨hn, hd⟩⟩

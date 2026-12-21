@@ -193,6 +193,37 @@ def search : IO Unit := do
     let .error err ← Runtime.Api.dispatch "search.plan" data | throw (IO.userError "invalid search plan")
     unless err.code == "EAPIPROTOCOL" do throw (IO.userError "unexpected search error")
 
+def version : IO Unit := do
+  let select := fun value req id tag => request "version.plan"
+    (.arr [value,req,id,.bool false,.bool false,tag])
+  let major ← select .null (.str "major") (.str "") .null
+  let same ← select (.str "v1.2.3") (.str "=1.2.3+build") (.str "") .null
+  let fromGit ← select (.str "broken") (.str "from-git") .null (.str "1.3.4-beta.1")
+  let beta ← select (.str "1.2.3") (.str "pre") (.str "beta") .null
+  unless major.text "next" == "1.0.0" && (major.get "env").text "npm_old_version" == "0.0.0" &&
+      same == .obj [("same",.str "1.2.3")] && fromGit.text "next" == "1.3.4-beta.1" &&
+      (fromGit.get "env").text "npm_old_version" == "broken" && beta.text "next" == "1.2.3-beta.0" &&
+      beta.get "steps" == .arr [.str "preversion",.str "save",.str "version",.str "git",.str "postversion"] &&
+      (← select (.str "broken") (.str "patch") (.str "") .null) == .null &&
+      (← select (.str "1.2.3") (.str "pre") .null .null) == .null do
+    throw (IO.userError "version decision")
+  let switches := [Json.bool true,.bool true,.str "Bump %s / %s"]
+  unless (← request "version.coerce" (.str "branch-3.2.1-rc.3")) == .str "3.2.1-rc.3" &&
+      (← request "version.steps" (.arr [.bool true,.bool false])) ==
+        .arr [.str "package.json",.str "commit",.str "tag"] &&
+      (← request "version.command" (.arr ([.str "commit",.str "1",.bool false] ++ switches))) ==
+        .arr [.str "commit",.str "-n",.str "--allow-empty",.str "-S",.str "-m",.str "Bump 1 / 1"] &&
+      (← request "version.command" (.arr ([.str "tag",.str "1",.str "v"] ++ switches))) ==
+        .arr [.str "tag",.str "-sfm",.str "Bump 1 / 1",.str "v1"] do
+    throw (IO.userError "version git commands")
+  for (method,data) in [("plan",Json.null),("permission",.arr [.str "dirty",.bool false]),
+      ("plan",.arr [.bool true,.null,.null,.bool false,.bool false,.null]),
+      ("plan",.arr [.null,.bool false,.null,.bool false,.bool false,.null]),
+      ("permission",.arr [.str "unknown",.bool true]),("steps",.null),("command",.arr []),
+      ("coerce",.str "no tag"),("coerce",.bool false)] do
+    let .error _ ← Runtime.Api.dispatch ("version." ++ method) data |
+      throw (IO.userError s!"invalid version argument for {method}")
+
 def run : IO Unit := do
   values
   graphs
@@ -203,5 +234,6 @@ def run : IO Unit := do
   streams
   access
   search
+  version
 
 end Tests.Api

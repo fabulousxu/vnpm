@@ -15,15 +15,28 @@ def currentVersion (pkg : Json) : Except String String := do
   let .str current := value | throw "version.trim is not a function"
   return current
 
-def choose (current requested id : String) (allowSame : Bool) (tag : Option String := none) :
-    Except String Change := do
+inductive Decision where
+  | invalid
+  | unchanged (version : String)
+  | selected (change : Change)
+  deriving BEq, Repr
+
+def decideVersion (current requested id : String) (allowSame : Bool) (tag : Option String) :
+    Decision := Id.run do
   let cleaned := SemVer.clean current
   let selected := if (SemVer.valid requested true).isSome then SemVer.clean requested true
     else if requested == "from-git" then tag
     else cleaned.bind fun v => SemVer.inc v requested true id
-  let some next := selected | throw ("Invalid version: " ++ requested)
-  if !allowSame && some next == cleaned then throw "Version not changed"
-  return ⟨current, next⟩
+  let some next := selected | return .invalid
+  if !allowSame && some next == cleaned then return .unchanged next
+  return .selected ⟨current, next⟩
+
+def choose (current requested id : String) (allowSame : Bool) (tag : Option String := none) :
+    Except String Change :=
+  match decideVersion current requested id allowSame tag with
+  | .invalid => .error ("Invalid version: " ++ requested)
+  | .unchanged _ => .error "Version not changed"
+  | .selected change => .ok change
 
 def fields (pairs : Json.Fields) (next : String) : Json.Fields :=
   Json.put "version" (.str next) (pairs.filter (·.1 != "_id"))

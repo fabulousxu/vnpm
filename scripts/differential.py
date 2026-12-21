@@ -216,6 +216,7 @@ from check_arborist_retirement import check_retirement as check_arborist_retirem
 from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
+from check_api_version import check_api_version
 from check_api_values import check_api_values
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
@@ -292,6 +293,7 @@ def main():
         check_membership_live(npm)
         check_api_access(npm)
         check_api_search(npm)
+        check_api_version(npm, env)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)

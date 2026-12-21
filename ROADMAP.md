@@ -1709,3 +1709,9 @@
 - [libnpmsearch](workspaces/libnpmsearch/lib/index.js) 提供异步收集与流式入口。[Lean 查询](Vnpm/Api/Search.lean)和 [CLI](Vnpm/Registry/Search.lean)共用四种显式排序与默认权重。对 JS 输入保持嵌套选项先合并、外层覆盖和显式 undefined 的语义。参数值留在 Node 端，由调用者对象和 URLSearchParams 负责转换。
 - [660 组回环对照](scripts/js/search-live.cjs)含多值查询、权重、类型、普通与详细日期、头尾元数据、响应错误和必须在下一块前交付首条的测试。另有 16 组离线、跳转和异常元数据保护。映射函数抛错或缺少 package 时在流上发出错误。保留首个错误，尚未验证各类读取取消和继续消费的行为。
 - 原版 TAP 和适配器 TAP 分开通过，后者含 1 个原文件和 4 个新增文件，四项 JS 覆盖率均为 100%。[11 条定理](Vnpm/Proofs/ApiSearch.lean)核对权重覆盖、默认值、字段顺序、查询计划与流选择。CLI 的归一化和输出过滤只在 CLI 路径中执行。
+
+### P11.12d.3a.1 版本库决策
+
+- [版本计划](Vnpm/Api/Version.lean)和 CLI 共用 [选版](Vnpm/Package/Bump.lean)、[事件顺序](Vnpm/Lifecycle/Version.lean)及 [Git 参数](Vnpm/Package/GitPlan.lean)。JS 传递字符串和类型信息，错误对象保留调用者给出的原始参数。即便没有对应脚本，库仍通知脚本运行器。
+- [735 组差分](scripts/js/version-plan.cjs)含 351 个成功和 384 个错误，对比选版、事件参数、从标签提取版本、工作区状态、提交和标签参数。原版用记录式的文件、Git 与脚本依赖。此步仅覆盖决策，尚未接入真实写回或外部进程。
+- [14 条定理](Vnpm/Proofs/ApiVersion.lean)及[共享选版定理](Vnpm/Proofs/Bump.lean)检查库与 CLI 的成功结果、默认拒绝同版、事件相对顺序、Git 许可与参数。

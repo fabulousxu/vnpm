@@ -31,11 +31,15 @@ structure Permission where
 
 def disabled : Permission := ⟨false, ""⟩
 
+def missingMessages : List String :=
+  ["This is a Git checkout, but the git command was not found.",
+   "npm could not create a Git tag for this release!"]
+
 def check (opts : Options) (state : State) : Except String Permission :=
   if !opts.enabled then .ok disabled
   else match state with
     | .outside => .ok disabled
-    | .missing => .ok ⟨false, "This is a Git checkout, but the git command was not found. npm could not create a Git tag for this release!"⟩
+    | .missing => .ok ⟨false, String.intercalate " " missingMessages⟩
     | .clean => .ok ⟨true, ""⟩
     | .dirty => if opts.force then
         .ok ⟨true, "Git working directory not clean, proceeding forcefully."⟩

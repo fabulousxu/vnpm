@@ -3,11 +3,10 @@ import Vnpm.Proofs.Json
 
 namespace Vnpm.Package.Bump
 
-theorem changed {current requested id : String} {tag : Option String} {result : Change}
-    (h : choose current requested id false tag = .ok result) :
+theorem selected_changed {current requested id : String} {tag : Option String} {result : Change}
+    (h : decideVersion current requested id false tag = .selected result) :
     result.current = current ∧ some result.next ≠ SemVer.clean current := by
-  unfold choose at h
-  simp only at h
+  simp only [decideVersion,Id.run,pure] at h
   split at h
   · simp only [Bool.not_false, Bool.true_and, beq_iff_eq] at h
     split at h
@@ -16,6 +15,14 @@ theorem changed {current requested id : String} {tag : Option String} {result : 
       cases h
       exact ⟨rfl, distinct⟩
   · contradiction
+
+theorem changed {current requested id : String} {tag : Option String} {result : Change}
+    (h : choose current requested id false tag = .ok result) :
+    result.current = current ∧ some result.next ≠ SemVer.clean current := by
+  unfold choose at h
+  split at h <;> try contradiction
+  cases h
+  exact selected_changed (by assumption)
 
 theorem sets_version (pairs : Json.Fields) (next : String) :
     (fields pairs next).lookup "version" = some (.str next) :=
