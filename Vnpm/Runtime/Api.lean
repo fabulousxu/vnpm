@@ -7,6 +7,7 @@ import Vnpm.Api.Stream
 import Vnpm.Api.Access
 import Vnpm.Api.Search
 import Vnpm.Api.Version
+import Vnpm.Api.Document
 
 namespace Vnpm.Runtime.Api
 
@@ -20,6 +21,8 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "registry.report" => pure (HttpReply.report data)
   | "registry.redirect" => pure (HttpReply.redirect data)
   | "registry.plan" => pure (Transport.plan data)
+  | "document.read" => pure (Document.read data)
+  | "document.write" => pure (Document.write data)
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)

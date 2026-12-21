@@ -1715,3 +1715,9 @@
 - [版本计划](Vnpm/Api/Version.lean)和 CLI 共用 [选版](Vnpm/Package/Bump.lean)、[事件顺序](Vnpm/Lifecycle/Version.lean)及 [Git 参数](Vnpm/Package/GitPlan.lean)。JS 传递字符串和类型信息，错误对象保留调用者给出的原始参数。即便没有对应脚本，库仍通知脚本运行器。
 - [735 组差分](scripts/js/version-plan.cjs)含 351 个成功和 384 个错误，对比选版、事件参数、从标签提取版本、工作区状态、提交和标签参数。原版用记录式的文件、Git 与脚本依赖。此步仅覆盖决策，尚未接入真实写回或外部进程。
 - [14 条定理](Vnpm/Proofs/ApiVersion.lean)及[共享选版定理](Vnpm/Proofs/Bump.lean)检查库与 CLI 的成功结果、默认拒绝同版、事件相对顺序、Git 许可与参数。
+
+### P11.12d.3a.2 版本库的 JSON 文件
+
+- [读取和写入](workspaces/document.cjs)在 Node 使用原生 JSON 的数值、属性、Symbol 和序列化语义。Lean 计算[原始布局](Vnpm/Package/Format.lean)、错误位置与上下文、换行、大小限制和[写入许可](Vnpm/Api/Document.lean)。混合换行按连续的 LF 或 CRLF 处理，记录完整缩进，CLI 和 JSON.stringify 写出至多 10 个字符。
+- [文件对照](scripts/js/version-documents.cjs)含 383 组，覆盖 80 个失败、UTF-16 位置、BOM、重复键、非有限值、原始字节、权限、缺失文件、两次原地更新。5 组改动、替换、删除、符号链接和硬链接中，原版继续写入，vnpm 拒绝。另有 5 组独立防护。
+- [10 条定理](Vnpm/Proofs/ApiDocument.lean)检查缩进长度、换行、文件身份和内容判断、拒绝路径及输出大小。文件描述符和元数据来自 Node，写前复查目录项与描述符。更新保留 inode，未证明跨进程的原子性或中断恢复。限制针对读入后在同一路径写回同一对象的情况。

@@ -3,6 +3,7 @@
 import json
 import subprocess
 
+from check_api_registry import private_api_check
 from reference import ROOT
 from test_ports import guard
 
@@ -16,3 +17,8 @@ def check_api_version(npm, env):
     if report != {"total": 735, "success": 351, "errors": 384}:
         raise AssertionError(report)
     print(f"Version plan: {report}.")
+
+
+def check_api_documents(npm):
+    private_api_check(npm, "version-documents", "documents.jsonl",
+                      {"direct": 383, "failed": 80, "contrasts": 5, "protection": 5})

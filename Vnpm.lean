@@ -247,3 +247,4 @@ import Vnpm.Proofs.ApiStream
 import Vnpm.Proofs.ApiAccess
 import Vnpm.Proofs.ApiSearch
 import Vnpm.Proofs.ApiVersion
+import Vnpm.Proofs.ApiDocument

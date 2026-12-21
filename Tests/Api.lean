@@ -224,6 +224,28 @@ def version : IO Unit := do
     let .error _ ← Runtime.Api.dispatch ("version." ++ method) data |
       throw (IO.userError s!"invalid version argument for {method}")
 
+def documents : IO Unit := do
+  let read := fun raw => request "document.read" (.arr [.str raw,.bool true])
+  unless (← read "{}") == .arr [.str "\n",.str "  "] &&
+      (← read "{\r\n\n  \t\n  }") == .arr [.str "\r\n\n",.str "  \t\n  "] &&
+      (← read "\uFEFF[\n            3]") == .arr [.str "\n",.str "            "] &&
+      (← read "{}\r") == .arr [.str "",.str ""] &&
+      (← read "{\n\r  }") == .arr [.str "\n",.str "\r  "] do
+    throw (IO.userError "format symbols")
+  let raw := Json.str "{\n \"a\": 1\n}"
+  let newWrite ← request "document.write" (.arr [.null,.bool false,.bool false,.bool false,.str "\r\n",raw])
+  unless newWrite == .arr [.bool true,.str "{\r\n \"a\": 1\r\n}\r\n"] do
+    throw (IO.userError "format document")
+  let regular := Json.arr [.bool true,.bool true]
+  for (info,same,content,code) in [(Json.null,false,false,"ESTALE"),
+      (.arr [.bool false,.bool true],true,true,"EUNSAFEFILE"),
+      (.arr [.bool true,.bool false],true,true,"EUNSAFEFILE"),
+      (regular,false,true,"ESTALE"),(regular,true,false,"ESTALE"),(.num 7,true,true,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch "document.write"
+        (.arr [info,.bool true,.bool same,.bool content,.str "\n",raw]) |
+      throw (IO.userError "unexpected file write")
+    unless e.code == code do throw (IO.userError "wrong file write error")
+
 def run : IO Unit := do
   values
   graphs
@@ -235,5 +257,6 @@ def run : IO Unit := do
   access
   search
   version
+  documents
 
 end Tests.Api
