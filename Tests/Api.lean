@@ -66,9 +66,33 @@ def actual : IO Unit := do
   let e := Runtime.ApiFunding.graphError "/dir" ⟨"","must provide string spec"⟩
   unless e.name == "TypeError" && e.code.isEmpty do throw (IO.userError "funding graph failure")
 
+def membership : IO Unit := do
+  let str := fun v => Json.arr [.str "string",.str v]
+  let opts := Json.str "object"
+  let plan := fun name args empty => Json.arr [.str name,.arr args,.bool empty]
+  let set := plan "org.set" [str "@c/d",str "@user",opts,opts] true
+  let details ← request "membership.plan" set
+  unless details.text "method" == "PUT" && details.text "path" == "/-/org/c%2Fd/user" &&
+      details.get "options" == .num 2 && details.get "body" ==
+        .arr [.arr [.str "user",.arr [.str "literal",.str "user"]],.arr [.str "role",.arr [.str "missing"]]] do
+    throw (IO.userError "org.set overload")
+  let action := plan "team.rm" [.str "array",str "@x:one:two",opts] false
+  let reply ← request "membership.plan" action
+  unless reply.text "path" == "/-/team/x/one%3Atwo/user" && reply.text "scope" == "x" &&
+      reply.text "method" == "DELETE" && reply.text "reply" == "ignore" do
+    throw (IO.userError "team.rm plan")
+  for (arg,code) in [(plan "org.ls" [str "@..",opts] false,"EINVALIDPATH"),
+      (plan "team.add" [str "abc",str "bad",opts] false,"EINVALIDTYPE"),
+      (plan "org.set" [str "x",str "u",opts,opts] false,"EINVALIDTYPE"),
+      (plan "team.rm" [.str "unknown",str "x:y",opts] false,"EAPIPROTOCOL"),
+      (plan "team.destroy" [] false,"EAPIPROTOCOL"), (.null,"EAPIPROTOCOL")] do
+    let .error err ← Runtime.Api.dispatch "membership.plan" arg | throw (IO.userError "invalid action")
+    unless err.code == code do throw (IO.userError "registry validation error")
+
 def run : IO Unit := do
   values
   graphs
   actual
+  membership
 
 end Tests.Api

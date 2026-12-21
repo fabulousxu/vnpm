@@ -1,6 +1,7 @@
 import Vnpm.Api.FundingTree
 import Vnpm.Runtime.ApiFunding
 import Vnpm.Api.TreeOptions
+import Vnpm.Api.Membership
 
 namespace Vnpm.Runtime.Api
 
@@ -9,6 +10,7 @@ open Vnpm.Api
 def dispatch (method : String) (data : Json) : IO Result :=
   match method with
   | "fund.normalizeFunding" => pure (Funding.plan data)
+  | "membership.plan" => pure (Membership.plan data)
   | "arborist.prepare" => pure (TreeOptions.prepare data)
   | "fund.read" => ApiFunding.load data
   | "fund.readTree" => pure (Funding.Tree.run data)
