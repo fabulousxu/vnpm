@@ -219,7 +219,8 @@ from check_arborist_rejections import check_rejections as check_arborist_rejecti
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_binary import check_api_binary
 from check_api_pack import (check_pack_source, check_pack_store, check_pack_directory, check_pack_digest,
-                            check_pack_file, check_pack_remote, check_pack_download, check_packument, check_pack_pick)
+                            check_pack_file, check_pack_remote, check_pack_download, check_packument, check_pack_pick,
+                            check_pack_claims)
 from check_api_git import check_api_git
 from check_api_version import check_api_version, check_api_documents, check_hook_env, check_version_live
 from check_api_values import check_api_values
@@ -313,6 +314,7 @@ def main():
         check_pack_download(npm)
         check_packument(npm)
         check_pack_pick(npm)
+        check_pack_claims(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)

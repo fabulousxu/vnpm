@@ -494,6 +494,33 @@ def packPick : IO Unit := do
   unless edited == bin && why.text "code" == "E403" &&
       why.get "versions" == .arr [] do throw (IO.userError "policy edit")
 
+def claims : IO Unit := do
+  let data := "original".toUTF8
+  let other := "alternative".toUTF8
+  let a ← Runtime.measure .sha1 data
+  let b ← Runtime.measure .sha512 data
+  let alt ← Runtime.measure .sha512 other
+  let args := fun caller sri strict => Json.arr [caller,.obj [("integrity",.str sri)],.bool strict]
+  let pair := args (.str a.render) b.render true
+  unless (← request "pack.merge" pair) == .str (a.render ++ " " ++ b.render) do
+    throw (IO.userError "registry digest merge")
+  let both := args (.str (b.render ++ " " ++ alt.render)) b.render true
+  for input in [pair,both] do
+    let .ok packet ← Runtime.ApiWire.dispatch "pack.seal" input data | throw (IO.userError "seal")
+    unless packet.metadata == .str b.render && packet.body == data do throw (IO.userError "sealed payload")
+    let .error e ← Runtime.ApiWire.dispatch "pack.seal" input other | throw (IO.userError "unchecked alternative")
+    unless e.code == "EINTEGRITY" do throw (IO.userError "alternative error")
+  let one := args .null (b.render ++ " " ++ alt.render) true
+  let .ok answer ← Runtime.ApiWire.dispatch "pack.seal" one other |
+    throw (IO.userError "valid alternate digest")
+  unless answer.metadata == .str alt.render && answer.body == other do throw (IO.userError "alternate bytes")
+  for payload in [args (.str alt.render) b.render false,args .null "unknown-abc" false,
+      args .null "notSRI" true,args .null (b.render ++ " bad-abc") false] do
+    let .error e ← Runtime.Api.dispatch "pack.merge" payload | throw (IO.userError "invalid digest merge")
+    unless e.code == "EINTEGRITY" do throw (IO.userError "merge failure")
+  unless (← request "pack.merge" (args .null "notSRI" false)) == .null do
+    throw (IO.userError "invented integrity field")
+
 def run : IO Unit := do
   values
   graphs
@@ -517,5 +544,6 @@ def run : IO Unit := do
   packReceipt
   packument
   packPick
+  claims
 
 end Tests.Api

@@ -32,6 +32,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "pack.merge" => pure ((PackClaims.plan data).map PackClaims.Plan.sri)
   | "pack.pick" => pure (PackPick.plan data)
   | "pack.document" => pure (Packument.plan data)
   | "pack.remote" => pure (PackRemote.plan data)

@@ -259,3 +259,4 @@ import Vnpm.Proofs.ApiPackRemote
 import Vnpm.Proofs.ApiPackReceipt
 import Vnpm.Proofs.ApiPackument
 import Vnpm.Proofs.ApiPackPick
+import Vnpm.Proofs.ApiPackClaims

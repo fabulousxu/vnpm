@@ -46,3 +46,8 @@ def check_packument(npm):
 def check_pack_pick(npm):
     private_api_check(npm, "pack-pick", "pick.jsonl",
                       {"direct": 1148, "failed": 584, "copied": 86, "protection": 7})
+
+
+def check_pack_claims(npm):
+    private_api_check(npm, "pack-claims", "claims.jsonl",
+                      {"direct": 353, "failed": 102, "verified": 251, "alternatives": 24, "protection": 57})

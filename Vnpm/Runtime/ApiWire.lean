@@ -1,6 +1,7 @@
 import Vnpm.Api.Archive
 import Vnpm.Api.PackDigest
 import Vnpm.Api.PackReceipt
+import Vnpm.Api.PackClaims
 import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.ApiStore
 import Vnpm.Runtime.Archive
@@ -26,6 +27,10 @@ def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
     match PackDigest.plan data with
     | .error e => return .error e
     | .ok p => return PackDigest.check p body (← p.measure.mapM (measure · body))
+  | "pack.seal", _ =>
+    match PackClaims.plan data with
+    | .error e => return .error e
+    | .ok p => return PackClaims.release p body (← p.measurements.mapM (measure · body))
   | "pack.record", _ => ApiStore.record data body
   | "pack.save", _ => ApiStore.save data body
   | "pack.cached", _ => ApiStore.read data body
