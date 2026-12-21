@@ -106,3 +106,72 @@ def check_archive_rejections(npm, env, binary):
     if actual != expected:
         raise AssertionError(f"archive rejections: expected {expected}, got {str(actual)[:840]}")
     print(f"Archive: {len(bad)} truncated, corrupt and unsafe inputs rejected.")
+
+
+def gzip_cases():
+    """Exercise compressed and expanded boundaries independently, including concatenation."""
+    import zlib
+
+    def gz(b):
+        return gzip.compress(b, mtime=0)
+
+    for data in (b"", b"\x1f", b"\x1f\x00", b"\x1f\x8b", b"abc", bytes(range(256))):
+        for n in (0, len(data), len(data) + 1, 10**32):
+            yield n, data
+    empty = gz(b"")
+    ab = gz(b"ab")
+    for size in (1024, 16383, 16384, 16385, 32768, 65535, 65536, 65537, 131072, 262144):
+        data = gz(b"x" * size)
+        for bound in (len(data) - 1, len(data), size - 1, size, size + 1):
+            yield bound, data
+        yield size, data + empty
+        yield size, data + ab
+        yield size, data + b"\0" * 12
+        yield size * 2, data + data
+    for suffix in (b"", b"\0", b"\0" * 65537, b"x", b"\x1f", b"\x1f\x8b",
+                   b"\0z", b"\0" + ab, empty * 137 + ab, ab + b"!" * 512):
+        yield 1 << 20, ab + suffix
+    raw = bytes(range(256)) * 4
+    yield 1 << 20, gzip.compress(raw, compresslevel=0, mtime=0)
+    # FEXTRA, FNAME, FCOMMENT and FHCRC, including non-path-safe byte strings.
+    header = ab[:3] + b"\x1e" + ab[4:10] + b"\x03\x00abc/../x\x00comment\x00"
+    crc = (zlib.crc32(header) & 0xffff).to_bytes(2, "little")
+    full = header + crc + ab[10:]
+    yield 1 << 20, full
+    for i in range(len(full)):
+        yield 1 << 20, full[:i]
+    for data in (ab, full):
+        # Corrupt each header, payload and trailer byte separately.
+        for i in range(2, len(data)):
+            yield 1 << 20, data[:i] + bytes([data[i] ^ 1]) + data[i+1:]
+
+
+def check_gzip(npm, env, binary):
+    inputs, answers = [], []
+    for limit, data in gzip_cases():
+        inputs.append(f"{limit}:{encoded(data)}")
+        if len(data) > limit:
+            answers.append("archive exceeds input limit")
+        elif data.startswith(b"\x1f\x8b"):
+            # The original trusted backend, run on test bytes only. None of
+            # these synthetic inputs can expand beyond 1 MiB.
+            ref = subprocess.run(["/usr/bin/gzip", "-dc"], input=data, capture_output=True,
+                                 env={}, cwd=npm, timeout=5)
+            if ref.returncode not in (0, 1, 2):
+                raise AssertionError((ref.returncode, ref.stderr))
+            if len(ref.stdout) > limit:
+                answers.append("archive exceeds expanded size limit")
+            elif ref.returncode:
+                answers.append("invalid gzip stream")
+            else:
+                answers.append([encoded(ref.stdout)])
+        else:
+            answers.append([encoded(data)])
+    proc = subprocess.run([binary, "gunzip"], cwd=npm, env=env, timeout=40,
+                          input=json.dumps(inputs).encode(), capture_output=True, check=True)
+    if proc.stderr:
+        raise AssertionError(proc.stderr)
+    for i, (want, got) in enumerate(zip(answers, json.loads(proc.stdout), strict=True)):
+        if want != got:
+            raise AssertionError((i, inputs[i][:120], str(want)[:160], str(got)[:160]))
+    print(f"Gzip: {len(inputs)} raw, bounded and corrupt streams match.")

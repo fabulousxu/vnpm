@@ -1,4 +1,4 @@
-import Vnpm.Archive.Tar
+import Vnpm.Runtime.Archive
 
 namespace Vnpm.Archive
 
@@ -49,3 +49,48 @@ theorem header_valid (head : ByteArray) (h : Header) (ok : header head = some h)
 
 end Tar
 end Vnpm.Archive
+
+namespace Vnpm.Runtime.Archive
+
+theorem raw_iff (bytes : ByteArray) (bound : Nat) :
+    encoding bytes bound = .ok .raw ↔ bytes.size ≤ bound ∧
+      ¬(bytes[0]? = some 31 ∧ bytes[1]? = some 139) := by
+  unfold encoding
+  split
+  · rename_i h
+    simp [Nat.not_le_of_gt h]
+  · split <;> simp_all
+
+theorem gzip_iff (bytes : ByteArray) (bound : Nat) :
+    encoding bytes bound = .ok .gzip ↔ bytes.size ≤ bound ∧
+      bytes[0]? = some 31 ∧ bytes[1]? = some 139 := by
+  unfold encoding
+  split
+  · rename_i h
+    simp [Nat.not_le_of_gt h]
+  · split <;> simp_all
+
+theorem limit_exact (bound : Nat) :
+    (min bound limit).toUInt32.toNat = min bound limit := by
+  rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt]
+  have h := Nat.min_le_right bound limit
+  unfold limit at h ⊢
+  omega
+
+theorem decoded_iff (bound : Nat) (status : UInt32) (data out : ByteArray) :
+    decoded bound status data = .ok out ↔ status = 0 ∧ data.size ≤ bound ∧ data = out := by
+  unfold decoded
+  split
+  · rename_i h
+    rcases h with h | h
+    · simp [h]
+    · simp [Nat.not_le_of_gt h]
+  · split <;> simp_all
+
+theorem accepted_bounds (bound : Nat) (status : UInt32) (data out : ByteArray)
+    (h : decoded (min bound limit) status data = .ok out) :
+    out.size ≤ bound ∧ out.size ≤ limit := by
+  obtain ⟨_, le, rfl⟩ := (decoded_iff _ _ _ _).mp h
+  exact Nat.le_min.mp le
+
+end Vnpm.Runtime.Archive

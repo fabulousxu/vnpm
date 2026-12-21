@@ -4,7 +4,7 @@
 
 ## 本地验证
 
-使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。前台进程接口在 Linux 上使用 [POSIX C 代码](native/process.c)，需要 glibc 开发头文件和随 Lean 安装的 Clang。内容摘要需要 OpenSSL 3 开发头文件，运行时使用系统 `libcrypto.so.3` 和 `/usr/bin/openssl`，HTTP 客户端使用 curl，gzip 归档读取使用 `/usr/bin/gzip`。在仓库根执行以下命令。
+使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。前台进程接口在 Linux 上使用 [POSIX C 代码](native/process.c)，需要 glibc 开发头文件和随 Lean 安装的 Clang。内容摘要需要 OpenSSL 3 开发头文件，运行时使用系统 `libcrypto.so.3` 和 `/usr/bin/openssl`，HTTP 客户端使用 curl，gzip 归档读取需要 zlib 开发头文件和运行时 `libz.so.1`，详细错误诊断使用 `/usr/bin/gzip`。在仓库根执行以下命令。
 
 ```sh
 lake build

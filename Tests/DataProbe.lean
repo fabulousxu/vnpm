@@ -130,6 +130,9 @@ def main (args : List String) : IO Unit := do
   if args == ["contents"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Contents.check)).compress
     return
+  if args == ["gunzip"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.gunzip)).compress
+    return
   if args == ["archive"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.ArchiveProbe.check)).compress
     return

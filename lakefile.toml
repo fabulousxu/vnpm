@@ -29,12 +29,17 @@ name = "evpDigest"
 path = "native/digest.c"
 text = true
 
+[[input_file]]
+name = "gzipDecoder"
+path = "native/inflate.c"
+text = true
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest"]
+moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder"]
 
 [[lean_exe]]
 name = "vnpm"

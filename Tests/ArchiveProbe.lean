@@ -6,6 +6,14 @@ namespace Tests.ArchiveProbe
 
 open Vnpm
 
+def gunzip (raw : String) : IO Lean.Json := do
+  let [size, text] := raw.splitOn ":" | throw (IO.userError "missing limit")
+  let some limit := size.toNat? | throw (IO.userError "invalid limit")
+  let some data := Binary.decode64 text | throw (IO.userError "invalid bytes")
+  match ← Vnpm.Runtime.Archive.gunzip data limit with
+  | .error e => return .str e
+  | .ok bytes => return .arr #[.str (Binary.base64 bytes)]
+
 def check (raw : String) : IO Lean.Json := do
   let some bytes := Binary.decode64 raw | throw (IO.userError "invalid probe bytes")
   match ← Vnpm.Runtime.Archive.read bytes with
