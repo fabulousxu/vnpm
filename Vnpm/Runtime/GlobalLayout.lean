@@ -103,7 +103,7 @@ def source (scope : Scope) (entry : Install.BinLinks.Entry) :
     throw (IO.userError s!"Unsafe bin source: {file}")
   return (scope.packages,{entry with script := rel})
 
-def retire (scope : Scope) (actual : Tree) (n : Node) : IO Unit := do
+def retire (scope : Scope) (actual : Tree) (n : Node) (shallow := false) : IO Unit := do
   if n.globalTop then
     let tx := scope.links
     unless top tx.root.toString actual n do throw (IO.userError ("Invalid global slot: " ++ n.location))
@@ -125,6 +125,14 @@ def retire (scope : Scope) (actual : Tree) (n : Node) : IO Unit := do
       -- another package just because the old manifest names that bin.
       if !(← available root n.path file false) then continue
       tx.ensure "bin"
+    else if shallow then
+      -- move-file retries a missing bin after creating its parent.
+      -- Only a checked local dependency slot may supply this path.
+      let parent := Path.relative root dir
+      unless Install.BinLinks.safe parent &&
+          (parent == "node_modules/.bin" || parent.endsWith "/node_modules/.bin") do
+        throw (IO.userError "Unsafe executable directory")
+      tx.ensure parent
     let rel := Path.relative root file
     if (← Transaction.parents tx.root rel) && (← Transaction.kind (tx.root / rel)) == some .dir then
       throw (IO.userError s!"Refusing to retire a directory as a bin: {rel}")

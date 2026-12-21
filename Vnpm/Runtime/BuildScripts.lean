@@ -92,6 +92,7 @@ structure Observer where
   strict : String → IO Unit := fun _ => pure ()
   launching : Hook → IO Unit := fun _ => pure ()
   completed : Hook → Execution → IO Unit := fun _ _ => pure ()
+  dropped : Tree → Node → String → Locations → Locations → IO Unit := fun _ _ _ _ _ => pure ()
   rejected : Node → String → Json → Execution → Bool → IO Unit := fun _ _ _ _ _ => pure ()
 
 structure Builder where
@@ -129,12 +130,14 @@ def check (b : Builder) (h : Hook) (result : Execution) : IO (Option Result) := 
   let some error := result.result b.loaded.config | return none
   let loc := if b.isolated then h.item.target.location else h.item.node.location
   let signal ← terminated b.loaded.config b.session
-  match disposition b.tree (← b.failed.get) loc b.optional error signal with
+  let prior ← b.failed.get
+  match disposition b.tree prior loc b.optional error signal with
   | .abort failure interrupted =>
     b.observer.rejected h.item.target h.event h.script result interrupted
     return some failure
   | .omitBranch drop =>
     b.failed.set drop
+    b.observer.dropped b.tree h.item.node loc prior drop
     return none
 
 def phase (h : Hook) := "build:run:" ++ h.event

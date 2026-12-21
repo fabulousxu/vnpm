@@ -29,10 +29,12 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
   let retained ← match tasks l p.retainedLinks with
     | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
     | .ok tasks => pure tasks
+  let labels ← if only then pure {} else obs.retiring s.actual p.report
   if !only then
     obs.stop "reify:retireShallow"
     obs.start "reify:createSparse"
   Transaction.withSession snap.root (reject := Reify.rejected) (recovered := obs.recovered) fun tx => do
+    let tx := {tx with labels}
     let staged ← if only then pure ({} : Reify.Staged) else do
       obs.stop "reify:createSparse"
       match ← (prepare s tx l p).run with

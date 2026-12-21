@@ -56,8 +56,21 @@ structure Session where
   staging : String
   journal : IO.Ref (Array Action)
   before : Action → IO Unit
+  labels : Std.HashMap String String := {}
 
 def Session.fresh (s : Session) : IO String := do return s.staging ++ "/" ++ (← uuid)
+
+/-- Keep the private random name as the sole authority for backups.
+    A diagnostic retirement label can add exactly one bounded suffix. -/
+def backupName (nonce : String) (label : Option String) : String :=
+  match label with
+  | none => nonce
+  | some hint =>
+    if hint.contains '/' || hint.contains '\x00' || nonce.utf8ByteSize + 1 + hint.utf8ByteSize > 255 then nonce
+    else nonce ++ "-" ++ hint
+
+def Session.backup (s : Session) (rel : String) : IO String := do
+  return s.staging ++ "/" ++ backupName (← uuid) s.labels[rel]?
 
 def observe (path : FilePath) : IO (Slot IO.FS.FileType) := do
   match ← kind path with
@@ -103,7 +116,7 @@ def Session.replace (s : Session) (p : Pending) : IO Replacement := do
     if !dir.isEmpty then s.ensure dir
   let mut backup := none
   if ← parents s.root rel then
-    if (← kind (s.root / rel)).isSome then backup := some (← s.fresh)
+    if (← kind (s.root / rel)).isSome then backup := some (← s.backup rel)
   let job := p.reserve backup
   for action in job.actions do s.apply action
   return job
@@ -183,7 +196,7 @@ def withSession (root : FilePath) (f : Session → IO α)
   requireRoot root
   let name := ".vnpm-" ++ (← uuid)
   let dir := root / name
-  let s := Session.mk root name (← IO.mkRef #[]) before
+  let s : Session := {root, staging := name, journal := ← IO.mkRef #[], before}
   IO.FS.createDir dir
   let value ← try
     IO.setAccessRights dir {user := {read := true, write := true, execution := true}}

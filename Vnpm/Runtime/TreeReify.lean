@@ -1,6 +1,7 @@
 import Vnpm.Arborist.Preview
 import Vnpm.Runtime.TreeResolve
 import Vnpm.Runtime.TreeScripts
+import Vnpm.Runtime.Retirement
 import Vnpm.Runtime.ExecuteInstall
 
 namespace Vnpm.Runtime.TreeReify
@@ -50,6 +51,7 @@ def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
    build := TreeScripts.observer m t.denied t.child
+   retiring := Retirement.plan m.listener
    recovered := fun cleanup restore => do
      m.listener.timing "reify:rollback:createSparse" cleanup
      m.listener.timing "reify:rollback:retireShallow" restore

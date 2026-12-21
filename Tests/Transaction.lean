@@ -82,7 +82,31 @@ private def checkJournal (size : Nat) : IO Unit := do
       restored root
       check ((← IO.FS.readFile (temp / "outside")) == "original") "journal changed link target"
 
+private def labels : IO Unit := do
+  for hint in ["..", "../old", "dir/file", "\x00", String.ofList (List.replicate 88 '水')] do
+    if hint == ".." then
+      check (backupName "abc" (some hint) == "abc-..") "nonce missing"
+    else check (backupName "abc" (some hint) == "abc") "unusable backup suffix"
+  for hint in [".old-tag", "outside/path"] do
+    IO.FS.withTempDir fun temp => do
+      let root ← prepare temp
+      IO.FS.writeFile (root / "node_modules/.old-tag") "untouched"
+      withSession root (reject := fun _ => true) fun tx => do
+        let tx := {tx with labels := tx.labels.insert "node_modules/old" hint}
+        tx.retire "node_modules/old"
+        let #[.move "node_modules/old" dst] ← tx.journal.get |
+          throw (IO.userError "missing retirement")
+        let [stage,name] := dst.splitOn "/" | throw (IO.userError "backup escaped staging")
+        let size := if hint.contains '/' then 36 else 37 + hint.length
+        check (stage == tx.staging && name.length == size &&
+          (hint.contains '/' || name.endsWith hint)) "invalid backup tag"
+        check ((← IO.FS.readFile (root / dst / "data")) == "old-pkg") "invalid backup content"
+        check ((← IO.FS.readFile (root / "node_modules/.old-tag")) == "untouched") "label collision"
+      restored root
+      check ((← IO.FS.readFile (root / "node_modules/.old-tag")) == "untouched") "clobbered collision"
+
 def run : IO Unit := do
+  labels
   let count ← IO.mkRef 0
   IO.FS.withTempDir fun temp => do
     let root ← prepare temp

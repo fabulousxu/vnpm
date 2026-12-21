@@ -21,12 +21,19 @@ structure Staged where
   failed : Locations := {}
   unpatched : Locations := {}
 
-def deprecated (cfg : Layers) (n : Node) : String :=
+def deprecation (n : Node) : Option String :=
   let message := n.pkg.get "deprecated"
   let name := if n.packageName.isEmpty then n.name else n.packageName
   if Package.Update.truthy message then
-    Install.Command.warning cfg "deprecated" (name ++ "@" ++ n.version ++ ": " ++ Inspect.asString message)
-  else ""
+    some (name ++ "@" ++ n.version ++ ": " ++ Inspect.asString message)
+  else none
+
+def deprecated (cfg : Layers) (n : Node) : String :=
+  ((deprecation n).map (Install.Command.warning cfg "deprecated")).getD ""
+
+def reportDeprecated (s : Scheduled) (n : Node) : IO Unit := do
+  if let some msg := deprecation n then
+    s.ctx.observer.notify (.warning "deprecated" (Config.redact msg))
 
 def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
     (initial : Staged := {}) (physical : Graph.Map String := {}) : ExceptT Result IO Staged := do
@@ -42,6 +49,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
     s.ctx.observer.start timer
     if node.isLink then
       let path ← prepareLink tx s.tree node
+      reportDeprecated s node
       state := {state with links := state.links.insert node.location path, notes := state.notes ++ warning}
       s.ctx.observer.stop timer
       continue
@@ -64,6 +72,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
             throw (attach {result with stderr} state.notes)
           state := {state with unpatched := state.unpatched.insert node.location
                                notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
+      reportDeprecated s node
       state := {state with notes := state.notes ++ warning}
     | .error e =>
       let failed := if e.code.isEmpty || e.code.startsWith "EPATCH" then none
@@ -73,6 +82,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
         throw (attach e.result state.notes)
       if let some failure ← BuildScripts.terminated cfg s.ctx.scripts then
         throw (attach failure state.notes)
+      s.ctx.observer.build.dropped s.tree node node.location state.failed failed
       state := {state with failed, notes := state.notes ++ e.notice}
     s.ctx.observer.stop timer
   return state
@@ -119,10 +129,13 @@ def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List
     if staged.failed.contains task.location then continue
     let some children := retained[task.location]? | continue
     saved := saved.insert task.location (← Runtime.Retention.hold tx s.tree children)
+  let shallow : Locations := .ofList (s.plan.changes.toList.filterMap fun c =>
+    if c.parent.isEmpty then some c.edit.node.location else none)
   for task in todo do
     if staged.failed.contains task.location then continue
     match task.edit with
-    | .change old _ | .remove old => Runtime.GlobalLayout.retire scope s.actual old
+    | .change old _ | .remove old =>
+      Runtime.GlobalLayout.retire scope s.actual old (shallow.contains old.location)
     | .add _ => pure ()
     let path ← match task.edit.desired? with
       | none => pure none
@@ -196,9 +209,11 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
     let build := todo.filterMap (·.edit.desired?) ++ Install.Rebuild.retained s.tree s.solution.result.inert s.plan
     if let some conflict ← Runtime.GlobalLayout.conflicts cfg s.tree build then
       return .error (attach conflict s.messages)
+    let labels ← obs.retiring s.actual s.plan
     obs.stop "reify:retireShallow"
     obs.start "reify:createSparse"
     return ← Transaction.withSession snap.root (reject := rejected) (recovered := obs.recovered) fun tx => do
+      let tx := {tx with labels}
       obs.stop "reify:createSparse"
       let (s,staged,expanded) ← match ← (prepareTree s tx).run with
         | .error e => return .error (attach e s.messages)

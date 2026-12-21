@@ -214,7 +214,17 @@ def rejection : IO Unit := do
   unless signal.message == "process terminated" && signal.fields == [("signal",some (.str "SIGTERM"))] do
     throw (IO.userError "signal vs. optional command failure")
 
+def retirement : IO Unit := do
+  let old := Graph.Node.create "/a" "node_modules/x" (.obj [])
+  let newer := Graph.Node.create "/a" "node_modules/y" (.obj [])
+  let entry := fun edit parent => (Runtime.Retirement.shallow ⟨edit,parent⟩).map (·.path)
+  unless entry (.add newer) "" == none && entry (.remove old) "" == some old.path &&
+      entry (.change old newer) "" == some old.path && entry (.remove old) "nested" == none &&
+      Runtime.Retirement.leaf old.path "/+1=b3CdE5uP" == ".x-1b3CdE5u" do
+    throw (IO.userError "Wrong retirement selection")
+
 def run : IO Unit := do
+  retirement
   rejection
   hooks
   for (values, ok) in [(["true","true"], true), (["true","true","true"],true),

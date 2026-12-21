@@ -1,5 +1,6 @@
 import Vnpm.Runtime.BuildScripts
 import Vnpm.Runtime.TreeLog
+import Vnpm.Runtime.Retirement
 
 namespace Vnpm.Runtime.TreeScripts
 
@@ -70,6 +71,7 @@ def completed (l : TreeLog.Listener) (h : Hook) (r : BuildScripts.Execution) : I
 def observer (m : TreeLog.Monitor) (denied : IO.Ref (Option String))
     (pending : IO.Ref (Option Problem)) : BuildScripts.Observer :=
   {start := m.start, stop := m.stop
+   dropped := Retirement.optional m.listener
    strict := fun msg => denied.set (some msg)
    launching := fun h => m.listener.emit .info (message h.item.target h.event h.script (some (BuildScripts.location h)))
    completed := completed m.listener
