@@ -55,6 +55,8 @@ def settings (cfg : Layers) (cmd : String) (platform : Lifecycle.Platform) (libc
     force := cfg.flag "force", strict := cfg.flag "strict-peer-deps"
     legacy := cfg.flag "legacy-peer-deps", strategy := strategy cfg }
   { placement, preferDedupe := dedupe || cfg.flag "prefer-dedupe", save := save cfg cmd
+    pruneAll := cmd == "prune"
+    workspacePaths := cmd != "prune" && !cfg.flag "package-lock-only" && !cfg.isGlobal
     omitted := (cfg.values "omit").map (·.render), engineStrict := cfg.flag "engine-strict"
     host := ⟨platform.os, platform.arch, libc⟩, node := "v" ++ platform.node, npm := cfg.toolVersion
     target := ⟨cfg.string "os" platform.os, cfg.string "cpu" platform.arch, cfg.string "libc" libc⟩ }

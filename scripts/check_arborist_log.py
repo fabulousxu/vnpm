@@ -24,6 +24,8 @@ HTTP = re.compile(rb"(?m)^<pid> (?:\x1b\[35m)?http(?:\x1b\[39m)? "
 
 
 class Transfer(Operations):
+    patterns = (HTTP,)
+
     def stream(self, data):
         ids = {}
 
@@ -39,7 +41,10 @@ class Transfer(Operations):
                 raise AssertionError(("inconsistent console and file times", key, value))
             return prefix + b"<ms>" + match[0][match.end(1)-match.start():]
 
-        return HTTP.sub(elapsed, super().stream(data))
+        data = super().stream(data)
+        for pattern in self.patterns:
+            data = pattern.sub(elapsed, data)
+        return data
 
     def normalize(self, logs=()):
         self.transfers = {}
@@ -59,13 +64,13 @@ def project(data, limit, colors=False):
 LOG = "project/logs/output.log"
 
 
-def normalizer(npm):
+def normalizer(npm, measured=Transfer):
     limit = heap_size(npm)
 
     def normalize(case, label, result):
         words = shlex.split(case.args) if isinstance(case.args, str) else case.args
         logs = [LOG] if "--logfile=logs/output.log" in words else []
-        status, out, err, files = Transfer(result).normalize(logs)
+        status, out, err, files = measured(result).normalize(logs)
         if label == "lean":
             if "--loglevel=silly" in words:
                 err = project(err, limit, "--colors" in words)

@@ -25,6 +25,10 @@ structure Settings where
   targets : List String := []
   follow : Bool := false
   prune : Bool := true
+  /-- Explicit prune repeats removal even if there was no populated lock. -/
+  pruneAll : Bool := false
+  /-- Loading actual alongside ideal primes realpaths for known members. -/
+  workspacePaths : Bool := false
   loaded : Bool := false
   suspect : Bool := false
   omitted : List String := []

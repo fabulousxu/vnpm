@@ -31,7 +31,11 @@ def prepare (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock 
   | .ok job =>
     let report := if l.wants .notice then some (listener l) else none
     let client := {job.session.client with profile := .arborist (o.arb.text "cache"), report}
-    return .ok {job with session.client := client}
+    let settings := {job.settings with
+      prune := cmd == .prune || Plan.enabled (o.arb.get "prune")
+      follow := o.flag "follow"
+      workspacePaths := cmd != .ideal && job.settings.workspacePaths}
+    return .ok {job with session.client := client, settings}
 
 structure Prior where
   project : Option String

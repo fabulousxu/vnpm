@@ -69,7 +69,12 @@ def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
   let hooks := Lifecycle.Reify.root ctx.dry cfg.isGlobal (cfg.flag "ignore-scripts")
     (!out.plan.changes.isEmpty) root.pkg
   for (event,cmd) in hooks do
-    if let some e ← BuildScripts.invoke ctx.loaded ctx.scripts root event cmd then return some e
+    ctx.observer.running root event cmd
+    let timer := "reify:run:" ++ event
+    ctx.observer.start timer
+    let result ← BuildScripts.invoke ctx.loaded ctx.scripts root event cmd
+    ctx.observer.stop timer
+    if let some e := result then return some e
   return none
 
 /-- A named npm link can require two separate reifications. Root hooks

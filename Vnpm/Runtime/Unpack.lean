@@ -75,7 +75,19 @@ def fetch (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool)
       fatal (commandError cfg Integrity.invalid.code Integrity.invalid.message)
     let linked := !cfg.isGlobal && cfg.string "install-strategy" == "linked"
     if !linked && !pinnedGit && !cfg.flag "prefer-online" && !n.resolved.isEmpty then
-      if let .ok bytes ← DiskCache.read client.cachePath digest then
+      let started ← client.started
+      let cached ← DiskCache.read client.cachePath digest
+      if let some emit := client.report then
+        -- pacote logs the creation of its cache stream as a hit. The
+        -- stream can still fail, in which case a fallback follows.
+        let label := Config.redact (match spec.source with
+          | .path f => n.name ++ "@file:" ++ f.fetch
+          | _ => spec.format)
+        let ms := (← IO.monoMsNow) - started
+        emit (.http ("cache " ++ label ++ " " ++ toString ms ++ "ms (cache hit)"))
+        if let .error _ := cached then
+          emit (.detail ("tarball no local data for " ++ label ++ ". Extracting by manifest."))
+      if let .ok bytes := cached then
         return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
   match spec.source with
   | .path file =>

@@ -1,0 +1,109 @@
+import Vnpm.Arborist.Preview
+import Vnpm.Runtime.TreeResolve
+import Vnpm.Runtime.ExecuteInstall
+
+namespace Vnpm.Runtime.TreeReify
+
+open Vnpm.Arborist
+
+structure Prior where
+  target : Save.Target
+  expected : Option String
+  yarn : Option String
+
+def snapshot (o : Options) (root : String) : IO (Option Prior) := do
+  let .print (some target) := Preview.decide o | return none
+  let path := System.FilePath.mk root
+  Transaction.requireRoot path
+  return some ⟨target, ← TreeSave.prior path target.file, ← TreeSave.prior path "yarn.lock"⟩
+
+def savePreview (l : TreeLog.Listener) (cwd : String) (p : Prior) (sol : Resolve.Solution)
+    (tree : Graph.Tree) : IO Unit := do
+  let root := System.FilePath.mk tree.opts.root
+  Transaction.requireRoot root
+  let s := if p.target == .hidden then Install.Save.hidden sol.state else sol.state
+  let state ← match Lockfile.Rebuild.rebuild s {
+      tree, patches := sol.patches, inert := sol.result.inert, extensions := sol.extensionHash
+      moduleHash := sol.moduleHash, omitResolved := l.opts.flag "omitLockfileRegistryResolved"} with
+    | .error e => throw (IO.userError e.message)
+    | .ok result => pure result
+  unless state.options.filename == p.target.file do throw (IO.userError "Unexpected preview lock path")
+  unless (← TreeSave.prior root p.target.file) == p.expected do throw (IO.userError "Preview lock changed")
+  if ← Transaction.parents root p.target.file then
+    let notes ← savePackageLock tree.opts.root cwd state p.expected
+    for note in notes do l.message .warn ("shrinkwrap " ++ note)
+  TreeSave.writeYarn root ⟨state, [p.target], none, none, p.yarn⟩ tree
+
+def start (m : TreeLog.Monitor) : IO Unit := do
+  m.start "reify"
+  m.start "reify:loadTrees"
+
+structure Trace where
+  monitor : TreeLog.Monitor
+  resolved : IO.Ref (Option (Except Resolve.Failure Resolve.Solution))
+
+def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
+  let m := t.monitor
+  {notify := m.observe, start := m.start, stop := m.stop
+   running := fun n event script => m.listener.emit .info fun color =>
+     let id := (n.pkg.get? "_id").bind Json.string?
+     let desc := id.getD (Inspect.value none color)
+     let cmd := script.string?.getD (Inspect.value (some script) color 10)
+     "run " ++ desc ++ " " ++ event ++ " " ++ Config.redact cmd
+   settled := fun result => do
+     t.resolved.set (some result)
+     if let .ok sol := result then
+       TreeResolve.notes m.listener sol.after
+       if pruning then start m}
+
+def Trace.failed (t : Trace) (init : Nat) (err : CLI.Result) : IO UInt32 := do
+  let m := t.monitor
+  let l := m.listener
+  let status ← match ← t.resolved.get with
+    | some (.error failure) =>
+      let reason := failure.rejection.error
+      l.fail init reason.reason true {
+        requiredBy := TreeResolve.requiredBy reason, invalid := ← m.invalid.get}
+    | _ => l.fail init ⟨err.errorCode, err.stderr.trimAscii.toString⟩
+  m.report
+  return status
+
+def display (l : TreeLog.Listener) (ctx : Config.Context) (init elapsed : Nat)
+    (prior : Option Prior) (sol : Resolve.Solution) (done : Reify.Completed) : IO UInt32 := do
+  TreeResolve.printTree l done.tree
+  match Preview.decide l.opts with
+  | .finish => pure ()
+  | .missingDiff =>
+    return ← l.fail init ⟨"", "Cannot read properties of null (reading 'location')"⟩ false
+      {exception := some "TypeError"}
+  | .print target =>
+    for edit in Preview.visible done.plan do l.emit .info (Preview.describe (Preview.forDisplay done.tree edit))
+    if let some p := prior then
+      unless target == some p.target do throw (IO.userError "Mismatched preview snapshot")
+      savePreview l ctx.cwd p sol done.tree
+  l.finish init (Plan.resolved done.tree elapsed)
+
+/-- Use Arborist's reification boundary. The outer npm before/after install
+    hooks and npm's summary do not belong to the independent driver. -/
+def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lockfile.Options)
+    (init script : Nat) : IO UInt32 := do
+  let job ← match ← TreeResolve.prepare l ctx cmd lock with
+    | .error e => return ← l.fail init e
+    | .ok job => pure job
+  if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
+    return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
+  let prior ← snapshot l.opts job.config.graph.root
+  let t : Trace := ⟨← TreeLog.monitor l, ← IO.mkRef none⟩
+  let job := {job with observer := t.observer (cmd == .prune)}
+  if cmd != .prune then start t.monitor
+  let done ← match ← Reify.reify job with
+    | .error err => return ← t.failed init err
+    | .ok result => pure result
+  if let some e ← Reify.onChanges job done then return ← t.failed init e
+  t.monitor.stop "reify"
+  let some (.ok sol) ← t.resolved.get | throw (IO.userError "Missing solver result")
+  let elapsed ← l.timer (l.opts.timer "script") script
+  try display l ctx init elapsed prior sol done
+  catch err => l.fail init ⟨"",err.toString⟩ false
+
+end Vnpm.Runtime.TreeReify

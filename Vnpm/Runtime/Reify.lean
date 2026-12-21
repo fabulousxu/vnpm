@@ -15,6 +15,15 @@ namespace Vnpm.Runtime.Reify
 
 open CLI Config Graph Install Resolver
 
+/-- A caller can consume the same solver events and results as a direct
+    ideal-tree invocation. The npm command path has no observer by default. -/
+structure Observer where
+  notify : Resolver.Progress.Observer IO := Resolver.Progress.ignore
+  start : String → IO Unit := fun _ => pure ()
+  stop : String → IO Unit := fun _ => pure ()
+  running : Node → String → Json → IO Unit := fun _ _ _ => pure ()
+  settled : Except Resolve.Failure Resolve.Solution → IO Unit := fun _ => pure ()
+
 structure Context where
   loaded : Loaded
   doc : CommandDoc
@@ -34,6 +43,7 @@ structure Context where
   checked : InstallAudit.Check := none
   prior : Option Audit.Analysis := none
   audited : Option Tree := none
+  observer : Observer := {}
 
 def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
@@ -184,8 +194,11 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     match ← loadActual graph ctx.config.lock (forDiff := true) with
     | .error e => return .error (attach (← diagnostic ctx e) (Install.Command.initial cfg ctx.cmd))
     | .ok t => observed := some t
+  ctx.observer.start "idealTree"
   let proposed ← Resolve.run ctx.config ctx.settings session.fetch ⟨source.cwd, source.home⟩
-    ctx.change {} session.prefetch allow ctx.audited
+    ctx.change {} session.prefetch allow ctx.audited ctx.observer.notify
+  ctx.observer.stop "idealTree"
+  ctx.observer.settled proposed
   let initial := Install.Command.initial cfg ctx.cmd ++ (← session.journal.get).notices
   let sol ← match proposed with
     | .error e =>
@@ -224,13 +237,17 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
   let ctx := p.ctx
   let cfg := ctx.cfg
   let ideal := p.tree
-  if cfg.flag "package-lock-only" then return .ok ⟨p, ideal, {}⟩
+  if cfg.flag "package-lock-only" then
+    ctx.observer.stop "reify:loadTrees"
+    return .ok ⟨p, ideal, {}⟩
   let scanned ← if !p.cleanup.isEmpty then pure (bootstrap p)
     else if let some t := ctx.observed then pure (.ok t)
     else loadActual ctx.config.graph ctx.config.lock (forDiff := true)
   let actual ← match scanned with
     | .error e => return .error (attach (← diagnostic ctx e) p.messages)
     | .ok t => pure t
+  ctx.observer.stop "reify:loadTrees"
+  ctx.observer.start "reify:diffTrees"
   if cfg.isGlobal && p.solution.prepared.missingName then
     let msg := "Cannot destructure property 'name' of '.for' as it is undefined."
     return .error (attach (commandError cfg "" msg) p.messages)
@@ -241,7 +258,9 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
     filterNodes := Install.Command.filters cfg actual ideal ctx.change p.solution.prepared.settings }
   match Install.Diff.calculate actual ideal opts with
   | .error e => return .error (attach (← diagnostic ctx e) p.messages)
-  | .ok plan => return .ok ⟨p, actual, plan⟩
+  | .ok plan =>
+    ctx.observer.stop "reify:diffTrees"
+    return .ok ⟨p, actual, plan⟩
 
 def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
   let c := s.ctx
@@ -259,6 +278,12 @@ def pruneTargets (s : Scheduled) (tree : Tree) : Except Graph.Error (List Node) 
   let keep ← Selection.withoutWorkspaces tree
   return tree.all.filter (fun n => n.parent.isSome && !keep.contains n.location)
 
+/-- After merging a filtered install, unlinked filesystem tops no longer
+    belong to the returned tree. This is a graph-only operation. -/
+def orphanTops (tree : Tree) : List Node :=
+  let targets : Locations := .ofList (tree.all.filterMap (·.link))
+  tree.all.filter fun n => !n.isRoot && n.parent.isNone && !targets.contains n.location
+
 def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
   let inactive := s.solution.result.inert.union s.plan.ignored
   let retainedFlags := tree.flags
@@ -272,6 +297,7 @@ def projected (s : Scheduled) (tree : Tree) : Except Graph.Error Tree := do
     let retained := s.actual.all.filter (fun n => !included.contains n.location)
     let work := tree.all.filter (fun n => included.contains n.location)
     tree ← Mutation.reconnect tree (work ++ retained)
+    tree ← Mutation.remove tree (.ofList ((orphanTops tree).map (·.location)))
     tree ← Flags.calculate tree
   return tree
 

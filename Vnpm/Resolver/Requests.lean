@@ -110,6 +110,18 @@ def external (root : String) (target : Node) (spec : String) : Bool := Id.run do
 def additionsFor (root : String) (target : Node) (own shared : List (String × String)) :=
   if own.any (fun pair => external root target pair.2) then own else shared
 
+def memberPath (opts : Graph.Options) (target : Node) (spec : String) : Bool :=
+  spec.startsWith "file:" &&
+    opts.workspaces.any (fun (_, path) => path == Config.Path.absolute target.realpath (spec.drop 5).toString)
+
+/-- With the concurrent actual-tree scan, known workspace realpaths
+    resolve before the next requester's manifest. Its own relative spelling
+    is observable, unlike directory additions that finish as a group. -/
+def groupSpecs (scan : Bool) (opts : Graph.Options) (target : Node)
+    (own shared : List (String × String)) :=
+  if scan && own.any (fun p => memberPath opts target p.2) then own
+  else additionsFor opts.root target own shared
+
 /-- Apply all requests in memory. A missing workspace or invalid
     argument does not expose a partial tree. -/
 def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tree)
@@ -137,7 +149,7 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
     let shared := specs.map normalize
     for (loc, specs) in additions do
       let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
-      let args := additionsFor tree.opts.root target (specs.map normalize) shared
+      let args := groupSpecs settings.workspacePaths tree.opts target (specs.map normalize) shared
       let (next, notes) ← ExceptT.mk (pure (edit tree target change args))
       tree := next
       warnings := warnings ++ notes

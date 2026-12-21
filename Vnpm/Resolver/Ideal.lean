@@ -159,13 +159,18 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider :
   if !next.preload.isEmpty then liftM (prefetch next.preload)
   return {next with links := (next.links ++ links).eraseDups, preload := []}
 
+def needsPrune (w : Work) (s : Settings) :=
+  s.pruneAll || (s.prune && s.loaded && (w.changed || s.suspect))
+
 def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
   let tree ← Flags.calculate w.tree
-  if !s.prune || !s.loaded || (!w.changed && !s.suspect) then return tree
+  if !needsPrune w s then return tree
   let unused := tree.all.filter fun n => n.parent.isSome && (tree.flagsAt n.location).extraneous
   if unused.isEmpty then return tree
   let pruned ← Mutation.remove tree (.ofList (unused.map (·.location)))
-  Flags.calculate pruned
+  -- Removed parented nodes were extraneous. Unattached targets keep
+  -- the flags propagated before detachment, particularly for peerOptional.
+  return {pruned with flags := tree.flags.filter fun loc _ => pruned.nodes.contains loc}
 
 def finish (w : Work) (s : Settings) : Except Error Result := do
   let tree ← (finishTree w s).mapError Error.graph

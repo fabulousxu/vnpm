@@ -68,6 +68,8 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
       | .ok l => pure l
     let only := ctx.cfg.flag "package-lock-only"
     let obs ← if only || !p.cleanup.isEmpty then pure {} else observe l
+    ctx.observer.stop "reify:loadTrees"
+    if !only then ctx.observer.start "reify:diffTrees"
     let planned := do
       let changes ← if only then pure ({} : Install.Isolated.Plan) else plan l (filterFor ctx) obs
       let sources ← fetchPlan l changes
@@ -75,6 +77,7 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
     let (changes,sources) ← match planned with
       | .error e => return ← fail e
       | .ok result => pure result
+    if !only then ctx.observer.stop "reify:diffTrees"
     let s : Reify.Scheduled := ⟨p,p.tree,sources⟩
     -- A preview or lock-only pass still inspects the contents of
     -- bundlers. Keep the projection and counts on the physical layout,

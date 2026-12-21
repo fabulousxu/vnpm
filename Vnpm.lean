@@ -3,6 +3,7 @@ import Vnpm.Proofs.ArboristTimers
 import Vnpm.Proofs.ArboristErrors
 import Vnpm.Proofs.FetchLog
 import Vnpm.Proofs.ArboristPlan
+import Vnpm.Proofs.ArboristReify
 import Vnpm.Proofs.ArboristSwitches
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist

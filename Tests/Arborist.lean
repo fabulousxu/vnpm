@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Arborist.Timers
+import Vnpm.Arborist.Preview
 import Vnpm.Arborist.Plan
 import Vnpm.Arborist.Printable
 import Vnpm.Arborist.Save
@@ -131,7 +132,26 @@ def failures : IO Unit := do
       Log.requester (some "pkgs/a") == [("requiredBy", .str "pkgs/a")] do
     throw (IO.userError "file operation and original workspace attribution")
 
+def previews : IO Unit := do
+  for cmd in ["prune", "reify"] do
+    for (flags, expected) in [
+        ([], Preview.Action.finish), (["--dry-run=0"], .print none),
+        (["--dry-run","--package-lock-only"], .missingDiff),
+        (["--dry-run","--save"], .print (some .hidden)),
+        (["--dry-run","--save","--install-strategy=linked"], .print (some .project)),
+        (["--dry-run","--save","--install-strategy=linked","--global"], .print (some .hidden))] do
+      let .ok o := Options.parse config (cmd :: flags) | throw (IO.userError "parse preview")
+      unless Preview.decide o == expected do throw (IO.userError "wrong preview target")
+  let n := Graph.Node.create "/home/a" "node_modules/b" (.obj [])
+  let link := Graph.Node.create "/home/a" "node_modules/b" (.obj []) (some "packages/b")
+  unless Preview.describe (.change n link) false ==
+      "CHANGE node_modules/b { from: null, to: 'file:../packages/b' }" &&
+      Preview.describe (.add link) false == "ADD node_modules/b file:../packages/b" &&
+      Preview.describe (.remove n) false == "REMOVE node_modules/b" do
+    throw (IO.userError "diff entry formatting")
+
 def run : IO Unit := do
+  previews
   let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",
       "--package-lock-only=0","--dangerously-allow-all-scripts=anything"] |
     throw (IO.userError "direct boolean options")

@@ -3,7 +3,7 @@ import Vnpm.Runtime.Config
 import Vnpm.Runtime.Cache
 import Vnpm.Runtime.TreeSave
 import Vnpm.Runtime.TreeQuery
-import Vnpm.Runtime.TreeResolve
+import Vnpm.Runtime.TreeReify
 
 namespace Vnpm.Runtime.TreeDoctor
 
@@ -24,6 +24,7 @@ def readTree (cmd : Command) (l : TreeLog.Listener) (ctx : Config.Context)
   let _ ← l.timer "arborist:ctor" ctor
   let mut pending := true
   try
+    if cmd == .prune || cmd == .reify then return ← TreeReify.run l ctx cmd lock start script
     if cmd == .ideal then return ← TreeResolve.ideal l ctx lock start script
     if cmd == .license || cmd == .funding then
       return ← TreeQuery.run l cmd opts lock start script

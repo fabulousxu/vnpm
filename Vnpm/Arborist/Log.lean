@@ -52,6 +52,7 @@ def dangling (name : String) (color : Bool) : String :=
 structure Context where
   requiredBy : Option String := none
   invalid : Option (Nat × String) := none
+  exception : Option String := none
 
 def requester (owner : Option String) : Json.Fields :=
   match owner with
@@ -85,7 +86,7 @@ def errorFields (path : String) (err : Graph.Error) (extra : Context) : Json.Fie
   fields ++ requester extra.requiredBy
 
 def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) : String :=
-  let base := errorName err.code ++ ": " ++ err.message
+  let base := extra.exception.getD (errorName err.code) ++ ": " ++ err.message
   let rows := (errorFields path err extra).map fun (k,v) => "  " ++ k ++ ": " ++ value v color
   let rows := if err.code == "EJSONPARSE" then
       rows ++ (extra.invalid.map fun (_, msg) => "  systemError: SyntaxError: " ++ msg).toList
