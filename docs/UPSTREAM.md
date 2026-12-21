@@ -145,3 +145,50 @@ LOCPATH="$PWD/.lake/build/locales" LC_ALL=sk /bin/sh -c 'locale charmap'
 身份查询的首次完整回归在 `diff_cli` 用例 214 失败。原版 `diff --diff=p@1 --diff=q@1 --json` 的清单请求被记录为 /q、/p，vnpm 为 /p、/q。两份清单在 `workspaces/libnpmdiff/lib/index.js` 内用 `Promise.all` 发起。用 [check_diff_cli.py](../scripts/check_diff_cli.py) 的 213、214、216、217 循环，每个用例 128 次，16 个 worker，多线程模拟服务器有 9 次上述逆序，按 accept 顺序分派的 512 次全部匹配。再在多线程服务器上按对端地址关联 accept 和处理线程的记录顺序，512 次中观察到 3 次逆序，都先接收 /p 再接收 /q，写入请求列表的顺序相反。原始失败保留在这次验证的临时日志中。
 
 [注册表对照](../scripts/check_registry_cli.py) 的 `diff_cli` 与 `module_install` 采用同样的单连接单请求、按接收顺序分派的本地服务。客户端仍可并发，不排序请求，不改变输入和断言。每次原始双流、退出码、文件、含请求体和全部头字段的请求列表仍逐项比较。
+
+## P11 隔离回归
+
+### 实际入口
+
+在 vnpm 根目录执行。测试、工作区和 lint 入口自动通过 [loopback.sh](../scripts/loopback.sh) 进入临时 Linux 用户和网络命名空间。只有回环网络，启动测试前收回能力。需要 `unshare`、`ip`、`setpriv` 及允许用户命名空间的内核。缺少环境会明确失败。TAP 继续使用上面说明的本地开发依赖及固定提交中的受跟踪文件。
+
+```sh
+python3 scripts/upstream.py test
+python3 scripts/upstream.py --fixture-registry workspace config libnpmaccess libnpmdiff libnpmexec libnpmfund libnpmorg libnpmpack libnpmpublish libnpmsearch libnpmteam libnpmversion arborist docs mock-globals mock-registry
+python3 scripts/upstream.py workspace smoke-tests
+python3 scripts/upstream.py lint-all
+bash scripts/loopback.sh python3 scripts/upstream.py check-docs
+```
+
+每次测试均检查原始进程状态、TAP 顶层计划和预期文件数。上游配置自带的跳过或 TODO 保持原样。TAP 成功表示固定的 JS 参考实现通过其自身测试。vnpm 还需独立验证。
+
+| 范围 | TAP 文件 | 结果与边界 |
+| --- | ---: | --- |
+| 根 | 129 | 通过，四项覆盖率 100%，保留 8 项平台跳过 |
+| config | 11 | 通过 |
+| libnpmaccess、libnpmdiff、libnpmexec、libnpmfund、libnpmorg | 1、5、9、1、1 | 通过，保留 1 项 Windows 跳过 |
+| libnpmpack、libnpmpublish、libnpmsearch、libnpmteam、libnpmversion | 1、2、1、1、8 | 通过 |
+| arborist | 60 | 本地元数据服务下通过，保留两项 Windows 及一项文件系统跳过 |
+| docs、mock-globals、mock-registry | 1、1、1 | 通过。mock-globals 语句 97.45%、分支 89.04%、函数 97.14%、行 97.05%。mock-registry 没有汇总覆盖率行 |
+| smoke-tests | 7 | 5 个通过，2 个联网文件失败，整个命令退出非零 |
+| 文档产物 | 单独构建 | 87 份 Markdown、89 份 HTML、89 份 man。使用这些产物的 vnpm 搜索 9 组及查看器 20 组通过 |
+
+### Arborist 的未拦截请求
+
+只设置 `npm_config_offline=true` 对测试中直接构造的 Arborist 实例不够。先前复验未强制网络隔离，不能确认是否向公网发出请求。新的 `python3 scripts/upstream.py workspace arborist` 在无外网时保留失败。`test/arborist/build-ideal-tree.js` 的 engineStrict 和两组根冲突场景在安装 Nock 拦截器之前就尝试读取元数据。第一次未能填充缓存，后续检查又报告未匹配的请求，共四个子测试失败。日志中 mock-registry 用 HTTP 显示部分未匹配请求，实际请求错误指向 HTTPS。
+
+加 `--fixture-registry` 后，[独立服务](../scripts/upstream_registry.py)只改写发往注册表的 TLS 连接地址。保留 TLS 校验，用当前进程树内的临时证书，不安装系统证书。返回上游 `workspaces/arborist/test/fixtures/registry-mocks/content` 中 `engine-specifying-test-package` 和 `@isaacs/testing-peer-dep-conflict-chain-{a,b,c,d,e,v}` 的七份清单，根据 Accept 选择精简或完整文件，允许在临时缓存内复用。三次额外的可选批量审计收到 501。仍由原测决定安装是否应继续，服务不生成“零漏洞”响应。没有修改测试、快照、清单或断言。这是有本地服务时的结果，与无服务复现分列。
+
+### 冒烟与自替换
+
+保留上游单 worker 顺序。临时 PATH 中的 npm、npx 链接指向同一导出的 `bin/npm-cli.js`、`bin/npx-cli.js`。最初直接使用 `bin/npm` 时，自替换删除测试 prefix 中的 npm 后会运行 Windows 安装器用的 Bash 脚本，在当前 Node 目录查找不存在的 `node_modules/npm/bin/npm-prefix.js`。按 POSIX 全局安装结构提供两个链接后，安装、模拟发布和自替换场景通过，全局目录均为临时目录。未访问真实发布服务。
+
+`index.js`、`install-links-package-lock-only.js`、`npm-replace-global.js`、`pack-json-output.js`、`workspace-ua.js` 通过。保留上游 `install-links=true` 的 TODO。另两个文件显式关闭模拟注册表。`large-install.js` 中带锁安装和无锁低内存安装、`proxy.js` 中的 `abbrev@1.0.4` 安装均遇到 ENETUNREACH。原退出码、断言和失败未过滤。未允许外网或执行远程包脚本。
+
+### 凭据重定向复验
+
+配置值阶段有一次默认差分在 [check_boundaries](../scripts/check_credentials.py) 的原版 npm 上失败。127.0.0.1 转到 localhost 后 ECONNRESET，目标本地服务未收到请求。同一份构建在原环境与独立网络各重复 96 轮，每轮比较两种跳转，384 组均通过。未查明这次连接重置的根因，原断言、超时和请求顺序检查不变。
+
+### lint 与 postlint
+
+运行 `node . run lint-all` 触发根及全部 16 个工作区的 lint、postlint。首次移除临时克隆的 origin 后，template-oss 无法获得仓库地址，推断默认分支为 main，要求修改 package.json 和 CI 文件。没有采纳这些改动。复验用两份 `--no-hardlinks` 临时克隆提供 Git 索引和本地远端，默认分支 latest 固定为基线提交，保留参考仓库的 release 分支名。upstream URL 只提供项目名称，Git 限定 file 协议，并在无外网的命名空间内执行。17 组全部通过，最后检查了与基线的 Git 差异。

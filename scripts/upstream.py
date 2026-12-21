@@ -1,10 +1,12 @@
 """Reproduce upstream tests and documentation builds, without running anything in npm-src."""
 
 import argparse
+from contextlib import nullcontext
 import os
 import re
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -100,18 +102,89 @@ def root_test(target, node, env):
         raise RuntimeError(f"incomplete root TAP report: plans={plans!r}, files={len(passed)}")
 
 
-def workspace_test(target, node, env, name):
-    directory = target / "workspaces" / name
+WORKSPACE_PLANS = {
+    "config": 11, "libnpmaccess": 1, "libnpmdiff": 5, "libnpmexec": 9,
+    "libnpmfund": 1, "libnpmorg": 1, "libnpmpack": 1, "libnpmpublish": 2,
+    "libnpmsearch": 1, "libnpmteam": 1, "libnpmversion": 8, "arborist": 60,
+    "docs": 1, "mock-globals": 1, "mock-registry": 1, "smoke-tests": 7,
+}
+
+
+def launcher_env(target, env):
+    # Preserve the POSIX global layout after npm-replace-global uninstalls
+    # its temporary npm. Never resolve npm or npx from the user's prefix.
+    launchers = target.parent / "launchers"
+    launchers.mkdir(exist_ok=True)
+    env = {**env, "PATH": str(launchers) + os.pathsep + env["PATH"]}
+    for command in ("npm", "npx"):
+        entry = target / "bin" / (command + "-cli.js")
+        link = launchers / command
+        if not link.is_symlink():
+            link.symlink_to(entry)
+        if not entry.is_file() or Path(shutil.which(command, path=env["PATH"])).resolve() != entry:
+            raise RuntimeError(f"missing isolated launcher: {command}")
+    return env
+
+
+def lint_all(target, node, env):
+    from upstream_registry import require_loopback
+    require_loopback()
+    # template-oss-check inspects the Git index. Isolate it and its objects.
+    clone = target.parent / "lint-clone"
+    env = {**launcher_env(target, env), "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+           "GIT_ALLOW_PROTOCOL": "file", "LC_ALL": "C"}
+    # template-oss reads origin's HEAD, its branch names and the public
+    # upstream URL. Use a second local object store for all remote reads.
+    mirror = target.parent / "origin.git"
+    subprocess.run(["git", "--no-optional-locks", "clone", "--no-hardlinks", "--bare",
+                    "--quiet", SOURCE, mirror], cwd=target.parent, env=env, check=True, timeout=180)
+    refs = subprocess.check_output(["git", "--no-optional-locks", "-C", SOURCE, "for-each-ref",
+                                    "--format=%(refname:strip=3) %(objectname)", "refs/remotes/origin/release/"],
+                                   cwd=target.parent, env=env, text=True, timeout=30)
+    for line in refs.splitlines():
+        name, commit = line.split()
+        subprocess.run(["git", "update-ref", "refs/heads/" + name, commit], cwd=mirror, env=env, check=True)
+    subprocess.run(["git", "update-ref", "refs/heads/latest", REVISION], cwd=mirror, env=env, check=True)
+    subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/latest"], cwd=mirror, env=env, check=True)
+    subprocess.run(["git", "clone", "--no-hardlinks", "--no-checkout", "--quiet", mirror, clone],
+                   cwd=target.parent, env=env, check=True, timeout=180)
+    (clone / ".git").rename(target / ".git")
+    for tail in (["update-ref", "--no-deref", "HEAD", REVISION], ["read-tree", REVISION],
+                 ["checkout-index", "--all", "--force"],
+                 ["remote", "add", "upstream", "https://github.com/npm/cli.git"]):
+        subprocess.run(["git", *tail], cwd=target, env=env, check=True, timeout=120)
+    validate_links(target)
+    subprocess.run([node, ".", "run", "lint-all"], cwd=target, env=env, check=True, timeout=1500)
+    subprocess.run(["git", "diff", "--exit-code", REVISION], cwd=target, env=env, check=True, timeout=120)
+    print("Upstream lint-all and postlint passed.")
+
+
+def workspace_test(target, node, env, name, *, fixtures=False):
+    path = name if name in ("docs", "mock-globals", "mock-registry", "smoke-tests") else f"workspaces/{name}"
+    directory = target / path
     if not re.fullmatch(r"[a-z0-9-]+", name) or not (directory / "package.json").is_file():
         raise ValueError(f"unknown workspace under workspaces/: {name!r}")
-    result = subprocess.run([node, ".", "test", "--ignore-scripts", "--workspace", f"workspaces/{name}",
-                             "--", "--jobs=6"], cwd=target, env=env, timeout=1500, stdout=subprocess.PIPE)
-    sys.stdout.buffer.write(result.stdout)
+    args = [node, ".", "test", "--ignore-scripts", "--workspace", path]
+    if name == "smoke-tests":
+        from upstream_registry import require_loopback
+        require_loopback()
+        env = launcher_env(target, env)
+    else:
+        args += ["--", "--jobs=6"]
+    context = nullcontext(env)
+    if fixtures and name == "arborist":
+        from upstream_registry import fixture_registry
+        context = fixture_registry(target, env)
+    with context as test_env:
+        result = subprocess.run(args, cwd=target, env=test_env, timeout=1500, stdout=subprocess.PIPE)
+        sys.stdout.buffer.write(result.stdout)
+        sys.stdout.buffer.flush()
     result.check_returncode()
     lines = result.stdout.splitlines()
     plans = [int(line[3:]) for line in lines if re.fullmatch(rb"1\.\.[0-9]+", line)]
     files = [line for line in lines if re.match(rb"^ok [0-9]+ - test/", line)]
-    if not files or plans != [len(files)] or b"SKIP no tests found" in result.stdout:
+    if (not files or plans != [len(files)] or WORKSPACE_PLANS.get(name) != len(files) or
+            b"SKIP no tests found" in result.stdout):
         raise RuntimeError(f"incomplete {name} TAP report: plans={plans!r}, files={len(files)}")
     validate_links(target)
     print(f"Upstream {name} TAP passed ({len(files)} files).", flush=True)
@@ -119,18 +192,31 @@ def workspace_test(target, node, env, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["test", "docs", "stage-docs", "check-docs", "workspace"])
-    parser.add_argument("names", nargs="*", help="directory names under workspaces/ for the workspace action")
+    parser.add_argument("action", choices=["test", "docs", "stage-docs", "check-docs", "workspace", "lint-all"])
+    parser.add_argument("--fixture-registry", action="store_true",
+                        help="use the isolated Arborist fixture metadata server")
+    parser.add_argument("names", nargs="*", help="workspace directory names")
     args = parser.parse_args()
     if bool(args.names) != (args.action == "workspace"):
         parser.error("workspace requires one or more names, other actions take no names")
+    if args.fixture_registry and "arborist" not in args.names:
+        parser.error("--fixture-registry requires the arborist workspace")
+    # npm_config_offline alone cannot constrain direct calls into Arborist
+    # or the production-registry smoke tests. Never fall back to live access.
+    if args.action in ("test", "workspace", "lint-all"):
+        if [name for _, name in socket.if_nameindex()] != ["lo"]:
+            shell = ROOT / "scripts/loopback.sh"
+            os.execv("/bin/bash", ["bash", str(shell), sys.executable, str(Path(__file__).resolve()),
+                                    *sys.argv[1:]])
     with tempfile.TemporaryDirectory(prefix="vnpm-original-") as temp:
         target, node, env = full_reference(Path(temp))
         if args.action == "test":
             root_test(target, node, env)
+        elif args.action == "lint-all":
+            lint_all(target, node, env)
         elif args.action == "workspace":
             for name in args.names:
-                workspace_test(target, node, env, name)
+                workspace_test(target, node, env, name, fixtures=args.fixture_registry)
         else:
             build_docs(target, node, env)
             if args.action == "stage-docs":
