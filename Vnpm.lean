@@ -13,6 +13,7 @@ import Vnpm.Proofs.RepeatedGrants
 import Vnpm.Proofs.ArboristRejection
 import Vnpm.Proofs.InstallTiming
 import Vnpm.Proofs.Retirement
+import Vnpm.Proofs.ArboristAudit
 import Vnpm.Proofs.ArboristQuery
 import Vnpm.Proofs.Arborist
 import Vnpm.Proofs.WriteGuard

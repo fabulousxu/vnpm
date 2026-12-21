@@ -37,7 +37,9 @@ private def send (node : String) (cl : Client) (req : Request) (body : ByteArray
     | .error e => return .error ⟨"EGZIP",e⟩
   let change : Submit.Change := {method := .post,data := some compressed}
   let request := cl.prepare (Submit.annotate req change)
+  let started ← cl.started
   let output ← attempt cl request (Credentials.identity cl.cfg dest) (some change)
+  if let .ok res := output then cl.completed "POST" res started
   if output.toOption.any (fun r => 300 ≤ r.status && r.status < 400) then
     return .error ⟨"EUNSAFEREDIRECT","Refusing a redirected audit request"⟩
   let secrets := request.headers.filterMap fun (key,v) =>
@@ -86,6 +88,34 @@ def error (cfg : Layers) (failure : Failure) : Result := Id.run do
 
 abbrev Answer := Except Failure Json
 
+/-- A direct Arborist call can select a registry for the inventory POST.
+    Do not change the registry for package and advisory metadata. -/
+def destination (cfg : Layers) (base : String) : Layers :=
+  let cli := cfg.atSource .cli
+  cfg.set .cli {cli with bindings := ("registry",.text base) :: cli.bindings}
+
+def endpoint (cfg : Layers) (v : Option Json) : Except Graph.Error Layers := do
+  let some choice := v | return cfg
+  if !Package.Update.truthy choice then return cfg
+  let bad : Graph.Error := ⟨"EUNSAFEURL","Invalid audit registry"⟩
+  let .str url := choice | throw bad
+  let some addr := Address.parse url | throw bad
+  if !addr.query.isEmpty || url.contains '#' then throw bad
+  return destination cfg url
+
+structure Observer where
+  start : String → IO Unit
+  stop : String → IO Unit
+  showData : String → Json → IO Unit
+  failure : Failure → IO Unit := fun _ => pure ()
+
+/-- Only start a report lookup on the same branch as the bulk client.
+    An empty payload has a timed lookup but never results in a POST. -/
+def preview (offline : Bool) (s : Bulk.Scope) : Option Json :=
+  if offline || s.tree.nodes.size ≤ 1 then none else some (Bulk.payload s)
+
+def submitted (p : Option Json) := p.any (!·.fields.isEmpty)
+
 def query (node : String) (cl : Client) (s : Bulk.Scope) (enabled := true) :
     IO (Answer × String) := do
   let cfg := cl.cfg
@@ -99,5 +129,20 @@ def query (node : String) (cl : Client) (s : Bulk.Scope) (enabled := true) :
       return (.error ⟨(RegistryError.cause res "POST").message,some res⟩,notice)
     let some data := res.json | return (.error ⟨invalidJson res,none⟩,notice)
     return (.ok data,notice)
+
+def observed (node : String) (cl : Client) (s : Bulk.Scope) (observer : Option Observer) :
+    IO ((Answer × String) × Bool) := do
+  let some obs := observer | return (← query node cl s, false)
+  let p := preview (cl.cfg.flag "offline") s
+  if let some data := p then
+    obs.start "auditReport:getReport"
+    obs.showData "audit bulk request" data
+  let result ← query node cl s
+  if let .error e := result.1 then obs.failure e
+  if p.isSome then obs.stop "auditReport:getReport"
+  let body := if submitted p then result.1.toOption.getD .null else .null
+  obs.showData "audit report" body
+  if Package.Update.truthy body then obs.start "auditReport:init"
+  return (result, Package.Update.truthy body)
 
 end Vnpm.Runtime.AuditClient

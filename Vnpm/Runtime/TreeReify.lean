@@ -47,11 +47,17 @@ structure Trace where
   denied : IO.Ref (Option String)
   child : IO.Ref (Option TreeScripts.Problem)
 
+def auditObserver (m : TreeLog.Monitor) : AuditClient.Observer :=
+  { start := m.start, stop := m.stop
+    showData := fun title body =>
+      m.listener.emit .silly (fun color => title ++ " " ++ Config.redact (Inspect.value (some body) color 10)) }
+
 def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor
   {notify := m.observe, start := m.start, stop := m.stop
    build := TreeScripts.observer m t.denied t.child
    retiring := Retirement.plan m.listener
+   audit := {target := m.listener.opts.arb.get? "auditRegistry", observer := some (auditObserver m)}
    recovered := fun cleanup restore => do
      m.listener.timing "reify:rollback:createSparse" cleanup
      m.listener.timing "reify:rollback:retireShallow" restore

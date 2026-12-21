@@ -45,6 +45,13 @@ def repeated (v : Json) : Bool :=
   | .arr xs => !xs.isEmpty && xs.all grant
   | _ => false
 
+/-- A default quick audit can be disabled explicitly. Unknown nopt
+    switches repeat into arrays. An array must not revive a veto. -/
+def audit : Option Json → Bool
+  | some (.bool false) => false
+  | some (.arr xs) => repeated (.arr xs)
+  | _ => true
+
 def executionOptions (o : Options) : Options :=
   let key := "dangerouslyAllowAllScripts"
   if repeated (o.arb.get key) then {o with arb := o.arb.set key (.bool true)}
@@ -58,6 +65,7 @@ def switches (o : Options) : Bindings :=
    ("package-lock-only", .flag (o.flag "packageLockOnly")),
    ("ignore-scripts", .flag (o.flag "ignoreScripts")),
    ("offline", .flag (o.flag "offline")),
+   ("audit", .flag (audit (o.arb.get? "audit"))),
    ("strict-allow-scripts", .flag (o.flag "strictAllowScripts")),
    ("dangerously-allow-all-scripts", .flag (grant (o.arb.get "dangerouslyAllowAllScripts"))),
    ("bin-links", .flag (defaultOn o "binLinks")),

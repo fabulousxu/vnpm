@@ -25,6 +25,8 @@ def prepare (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock 
   let command := if cmd == .prune then "prune" else if cmd == .audit then "audit" else "install"
   let some doc := CLI.lookupDoc? "" command | return .error ⟨"", "Missing command " ++ command⟩
   let loaded := Plan.loaded ctx (Plan.executionOptions o)
+  if cmd != .ideal && loaded.config.flag "audit" then
+    if let .error e := AuditClient.endpoint loaded.config (o.arb.get? "auditRegistry") then return .error e
   let opts := Plan.input ctx.home o lock
   let result ← Reify.context loaded doc change opts (← IO.monoMsNow) none (Plan.save o)
   match result with

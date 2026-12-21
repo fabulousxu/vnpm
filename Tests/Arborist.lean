@@ -223,7 +223,23 @@ def retirement : IO Unit := do
       Runtime.Retirement.leaf old.path "/+1=b3CdE5uP" == ".x-1b3CdE5u" do
     throw (IO.userError "Wrong retirement selection")
 
+def audit : IO Unit := do
+  for (args,expected) in [([],true),(["--audit"],true),(["--no-audit"],false),
+      (["--audit","--no-audit"],false),(["--no-audit","--audit"],false),
+      (["--no-audit","--no-audit"],false),(["--audit","--audit"],true)] do
+    let .ok o := Options.parse config ("reify" :: args) | throw (IO.userError "audit flags")
+    unless Plan.audit (o.arb.get? "audit") == expected do throw (IO.userError "audit veto")
+  for raw in ["https://user@example.invalid/","invalid","https://example.invalid/?token=yes",
+      "https://example.invalid/foo#fragment"] do
+    if let .ok _ := Runtime.AuditClient.endpoint {} (some (.str raw)) then
+      throw (IO.userError "invalid audit registry")
+  let url := "https://example.invalid/audit/"
+  let .ok cfg := Runtime.AuditClient.endpoint {} (some (.str url)) |
+    throw (IO.userError "audit endpoint rejected")
+  unless cfg.string "registry" == url do throw (IO.userError "audit endpoint changed")
+
 def run : IO Unit := do
+  audit
   retirement
   rejection
   hooks

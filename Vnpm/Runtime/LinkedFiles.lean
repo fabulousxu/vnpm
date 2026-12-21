@@ -77,18 +77,19 @@ def stageLinks (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p 
   return links
 
 def prepare (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Plan) :
-    ExceptT Result IO Reify.Staged := do
+    ExceptT Result IO (Reify.Scheduled × Reify.Staged) := do
   let obs := s.ctx.observer
   obs.start "reify:loadBundles"
   let nodes := Install.RegistrySource.queue s.tree s.plan
   let paths := p.changes.foldl (fun (m : Graph.Map String) e =>
     if e.target.isSome then m else m.insert e.origin e.path) {}
   obs.stop "reify:loadBundles"
+  let s ← Reify.quick s s.tree
   obs.start "reify:unpack"
   let links ← stageLinks s tx l p
   let files ← Reify.prepareNodes s tx nodes {links} paths
   obs.stop "reify:unpack"
-  return files
+  return (s, files)
 
 def publish (tx : Transaction.Session) (l : Layout) (todo : List (Task l)) (staged : Reify.Staged) :
     IO Unit := do

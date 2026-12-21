@@ -35,7 +35,7 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     obs.start "reify:createSparse"
   Transaction.withSession snap.root (reject := Reify.rejected) (recovered := obs.recovered) fun tx => do
     let tx := {tx with labels}
-    let staged ← if only then pure ({} : Reify.Staged) else do
+    let (s, staged) ← if only then pure (s, ({} : Reify.Staged)) else do
       obs.stop "reify:createSparse"
       match ← (prepare s tx l p).run with
       | .error e => return .error (Reify.attach e s.messages)
@@ -105,7 +105,7 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
         | .error e => return .error e
         | .ok report => pure report.inventory.tree
       else pure s.tree
-    let s ← Reify.quick s logical
+    let s ← if ctx.dry || only then Reify.quick s logical else pure s
     match snap with
     | none => pure <| finish s changes logical
     | some snap => install s snap l changes logical

@@ -2,6 +2,7 @@ import Vnpm.Arborist.Command
 import Vnpm.Arborist.IntegrityError
 import Vnpm.Resolver.Progress
 import Vnpm.Config.Redact
+import Vnpm.Registry.Address
 
 namespace Vnpm.Arborist.Log
 
@@ -31,8 +32,21 @@ def format (pid : UInt32) (l : Level) (color : Bool) (body : String) : String :=
   let lead := toString pid ++ " " ++ (piece l.name "35" color).text ++ " "
   lead ++ String.intercalate ("\n" ++ lead) (body.trimAscii.toString.splitOn "\n") ++ "\n"
 
+/-- Startup logs are emitted before validating URLs. Never echo
+    credentials or a registry URL containing userinfo, a query or fragment. -/
+def concealed (key : String) (v : Json) : Bool :=
+  let lower := key.toLower
+  (lower == "auditregistry" && (v.string?.bind Registry.Address.parse).isNone) ||
+    (key != "_" && Config.protectedKey key) ||
+    ["token","authtoken","otp","password","auth","authorization","cert","key"].contains lower ||
+    (lower.endsWith "registry" && ["@", "?", "#"].any (fun (s : String) => v.render.contains s))
+
+def displayOption (key : String) (v : Json) : Json :=
+  if concealed key v then .str "***" else v
+
 def options (o : Options) (color : Bool) : String :=
-  let rows := o.arb.fields.map fun (k,v) =>
+  let rows := o.arb.fields.map fun (k,raw) =>
+    let v := displayOption k raw
     let val := if k == "before" && v.string?.isSome then piece (v.string?.getD "") "35" color
       else render color 1 v 10
     property color k val
