@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Extract
+import Vnpm.Runtime.CacheRepair
 import Vnpm.Runtime.SaveInstall
 import Vnpm.Runtime.Diff
 import Vnpm.Runtime.Prepare
@@ -161,9 +162,17 @@ def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
   let ⟨n,spec,direct,pinnedGit,claim,lookup⟩ := r
   if lookup then
     if let some digest := claim then
-      if let .ok bytes ← DiskCache.read client.cachePath digest then
-        return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
-      miss client r
+      match ← DiskCache.read client.cachePath digest with
+      | .ok bytes => return ⟨.checked bytes,spec.fetch?.getD "",spec.format,""⟩
+      | .error e =>
+        if e.code == "EINTEGRITY" then
+          if let .arborist _ := client.profile then
+            if let some emit := client.report then
+              let warning := "tarball cached data for " ++ r.label ++ " (" ++ digest ++
+                ") seems to be corrupted. Refreshing cache."
+              emit (.warning (Config.redact warning))
+            CacheRepair.discard client.cachePath digest
+        else miss client r
   match spec.source with
   | .path file =>
     if file.archive then ExceptT.mk (client.fileTarball file claim (some spec.format) true)

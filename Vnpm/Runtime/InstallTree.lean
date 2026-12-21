@@ -40,6 +40,8 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
     if node.isLink then
       state := {state with notes := state.notes ++ warning}
       continue
+    let timer := "reifyNode:" ++ node.location
+    s.ctx.observer.start timer
     match ← (Unpack.stageJob s tx job mask).run with
     | .ok data =>
       state := {state with packages := state.packages.insert node.location data
@@ -61,16 +63,26 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
                                notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
       state := {state with notes := state.notes ++ warning}
     | .error e =>
-      if e.code.isEmpty || e.code.startsWith "EPATCH" then throw (attach e.result state.notes)
-      let some failed := Install.Retention.dropOnError s.tree state.failed node.location |
+      let failed := if e.code.isEmpty || e.code.startsWith "EPATCH" then none
+        else Install.Retention.dropOnError s.tree state.failed node.location
+      let some failed := failed | do
+        s.ctx.observer.unpackFailure e
         throw (attach e.result state.notes)
       if let some failure ← BuildScripts.terminated cfg s.ctx.scripts then
         throw (attach failure state.notes)
       state := {state with failed, notes := state.notes ++ e.notice}
+    s.ctx.observer.stop timer
   return state
 
+def unpack (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
+    (initial : Staged := {}) : ExceptT Result IO Staged := do
+  s.ctx.observer.start "reify:unpack"
+  let staged ← prepareNodes s tx nodes initial
+  s.ctx.observer.stop "reify:unpack"
+  return staged
+
 def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged :=
-  prepareNodes s tx (RegistrySource.queue s.tree s.plan)
+  unpack s tx (RegistrySource.queue s.tree s.plan)
 
 /-- Unpack bundlers before fetching other nodes. The new inventory may
     shadow one of the previously hoisted packages. -/
@@ -88,7 +100,7 @@ def prepareTree (s : Scheduled) (tx : Transaction.Session) :
   let rest := (RegistrySource.queue report.inventory.tree plan).filter fun n =>
     !staged.packages.contains n.location && !staged.failed.contains n.location
   let s ← quick s report.inventory.tree
-  return (s,← prepareNodes s tx rest staged,report)
+  return (s,← unpack s tx rest staged,report)
 
 def applyTasks (s : Scheduled) (scope : Runtime.GlobalLayout.Scope) (todo : List Materialize.Task)
     (staged : Staged) : IO Unit := do

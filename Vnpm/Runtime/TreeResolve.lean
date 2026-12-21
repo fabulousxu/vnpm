@@ -11,6 +11,7 @@ open Vnpm.Arborist
 def listener (l : TreeLog.Listener) : Registry.FetchLog.Event → IO Unit
   | .http text => l.message .http text
   | .notice text => l.message .notice text
+  | .warning text => l.message .warn text
   | .detail text => l.message .silly text
 
 /-- Use the same solver and provider as npm install. Requests are independent
@@ -29,7 +30,7 @@ def prepare (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock 
   match result with
   | .error e => return .error ⟨e.errorCode, e.stderr.trimAscii.toString⟩
   | .ok job =>
-    let report := if l.wants .notice then some (listener l) else none
+    let report := if l.wants .warn then some (listener l) else none
     let client := {job.session.client with profile := .arborist (o.arb.text "cache"), report}
     let settings := {job.settings with
       prune := cmd == .prune || Plan.enabled (o.arb.get "prune")

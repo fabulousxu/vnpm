@@ -65,17 +65,13 @@ def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored
 
 /-- Delay storing a new 200 response until the caller has validated
     the body. Revalidation only updates metadata for existing content. -/
-def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outcome := do
+def Client.receiveWithState (cl : Client) (req : Request) (anonymous := false) :
+    IO (Except Failure (Response × Registry.FetchLog.CacheState)) := do
   let send := fun input prior fresh =>
     if anonymous then cl.publicGet input prior fresh else cl.get input prior fresh
-  let started ← cl.started
-  let deliver := fun (r : Response) (state : Registry.FetchLog.CacheState) => do
-    cl.completed "GET" r started state
-    pure (.ok r : Outcome)
-  if !req.cache then
-    let result ← send req none false
-    if let .ok r := result then cl.completed "GET" r started
-    return result
+  let deliver := fun (r : Response) (state : Registry.FetchLog.CacheState) =>
+    pure (Except.ok (ε := Failure) (r,state))
+  if !req.cache then return (← send req none false).map (·, .none)
   let root := cl.cachePath
   let prior ← match ← cached root req with
     | .ok saved => pure saved
@@ -99,6 +95,12 @@ def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outco
       DiskCache.insert root {prev.entry with time := ← DiskCache.clock, metadata := some info}
       return ← deliver prev.response .revalidated
     deliver r state
+
+def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outcome := do
+  let started ← cl.started
+  let result ← cl.receiveWithState req anonymous
+  if let .ok (r,state) := result then cl.completed "GET" r started state
+  return result.map Prod.fst
 
 def Client.save (cl : Client) (req : Request) (r : Response) (alg := Integrity.Algorithm.sha512) :
     IO Response := do

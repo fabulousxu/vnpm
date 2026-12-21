@@ -1,4 +1,5 @@
 import Vnpm.Arborist.Command
+import Vnpm.Arborist.IntegrityError
 import Vnpm.Resolver.Progress
 import Vnpm.Config.Redact
 
@@ -53,6 +54,7 @@ structure Context where
   requiredBy : Option String := none
   invalid : Option (Nat × String) := none
   exception : Option String := none
+  mismatch : Option (String × Integrity.Hash) := none
 
 def requester (owner : Option String) : Json.Fields :=
   match owner with
@@ -85,12 +87,15 @@ def errorFields (path : String) (err : Graph.Error) (extra : Context) : Json.Fie
     else code
   fields ++ requester extra.requiredBy
 
-def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) : String :=
+def failure (path : String) (err : Graph.Error) (color : Bool) (extra : Context := {}) (brief := false) : String :=
   let base := extra.exception.getD (errorName err.code) ++ ": " ++ err.message
   let rows := (errorFields path err extra).map fun (k,v) => "  " ++ k ++ ": " ++ value v color
   let rows := if err.code == "EJSONPARSE" then
       rows ++ (extra.invalid.map fun (_, msg) => "  systemError: SyntaxError: " ++ msg).toList
     else rows
+  let rows := match extra.mismatch with
+    | some (expected, actual) => rows ++ IntegrityError.rows expected actual color brief
+    | none => rows
   if rows.isEmpty then base else
     base ++ " {\n" ++ String.intercalate ",\n" rows ++ "\n}"
 

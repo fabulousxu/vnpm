@@ -43,6 +43,7 @@ structure PackageError where
   status : Option Nat := none
   result : Result
   missing : Option (String × String) := none
+  mismatch : Option (String × Integrity.Hash) := none
   deriving Repr
 
 /-- Only the displayed response loses a duplicate notice. The transfer and

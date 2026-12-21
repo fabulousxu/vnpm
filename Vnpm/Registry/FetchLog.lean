@@ -29,6 +29,7 @@ inductive Event where
   | http (line : String)
   | notice (text : String)
   | detail (text : String)
+  | warning (text : String)
   deriving Repr, DecidableEq
 
 def attempt (verb url : String) (number : Nat) (reason : String) : Event :=

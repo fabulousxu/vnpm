@@ -159,6 +159,14 @@ def cacheRequests : IO Unit := do
       [["content-v2","sha512","00","00",String.ofList (List.replicate 124 '0')]] &&
       (Runtime.Unpack.candidates (Integrity.parse (weaker ++ " sha512-short"))).isEmpty &&
       (Runtime.Unpack.candidates []).isEmpty do throw (IO.userError "Content address selection")
+  let some (h,_) := Runtime.CacheRepair.address sri | throw (IO.userError "Missing address")
+  let discard := Runtime.CacheRepair.evict h
+  let bad := {h with digest := "bad"}
+  unless discard bad 1 true true && !discard h 1 true true && !discard bad 2 true true &&
+      !discard bad 1 false true && !discard bad 1 true false &&
+      !discard {bad with alg := .sha256} 1 true true &&
+      (Runtime.CacheRepair.address (sri ++ " " ++ weaker)).isNone do
+    throw (IO.userError "Cache cleanup may only evict confirmed corrupt files")
   let eligible := fun a b c => Runtime.Unpack.eligible a b c "https://example.invalid" (some sri)
   unless eligible false false false && !eligible true false false && !eligible false true false &&
       !eligible false false true && !Runtime.Unpack.eligible false false false "" (some sri) &&

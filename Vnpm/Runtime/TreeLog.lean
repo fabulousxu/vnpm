@@ -104,7 +104,7 @@ def Listener.fail (l : Listener) (start : Nat) (err : Graph.Error) (pending := t
   let report := fun color => Log.failure (l.opts.arb.text "path") err color extra
   l.emit .error report
   let _ ← l.timer (l.opts.timer "init") start
-  if l.opts.loglevel != "silent" then IO.eprintln (report false)
+  if l.opts.loglevel != "silent" then IO.eprintln (Log.failure (l.opts.arb.text "path") err false extra true)
   if pending then l.emit .error (Log.dangling (l.opts.timer "script"))
   return 1
 

@@ -1,4 +1,5 @@
 import Vnpm.Registry.Download
+import Vnpm.Runtime.CacheRepair
 import Vnpm.Archive.Content
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.RegistryManifest
@@ -112,7 +113,11 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
   let target := {target with expected := target.expected.orElse (fun _ => localIntegrity)}
   let mut notice := ""
   for attempt in [:2] do
-    let mut response ← cl.receive req
+    let started ← cl.started
+    let result ← cl.receiveWithState req
+    if let .ok (r,state) := result then
+      if r.status != 200 then cl.completed "GET" r started state
+    let mut response := result.map Prod.fst
     if let .ok res := response then
       if res.status >= 400 then response := .ok (← cl.forDisplay res)
     let r ← match RegistryError.check cfg req response with
@@ -130,11 +135,23 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
     let actual ← measure alg r.body
     match Vnpm.Archive.capture target.expected r.body actual with
     | .error cause =>
+      if let some emit := cl.report then
+        emit (FetchLog.attempt "GET" r.url r.attempts cause.code)
+        let msg := "tarball tarball data for " ++ target.origin ++ " (" ++ target.expected.getD "null" ++
+          ") seems to be corrupted. Trying again."
+        emit (.warning (Config.redact msg))
+      if let .arborist _ := cl.profile then
+        -- A failed online refresh can find a bad file even though
+        -- --prefer-online bypassed the initial cache stream. Recheck it
+        -- locally, never discard a valid copy due to an HTTP response.
+        if let some claim := target.expected then CacheRepair.discard cl.cachePath claim
       notice := notice ++ retryWarning cfg target.origin target.expected
       if attempt == 0 then continue
       let err := Download.failure target.expected actual r.body.size cause
-      return .error (tarError (commandError cfg err.code err.message) notice err.code err.message)
+      let problem := tarError (commandError cfg err.code err.message) notice err.code err.message
+      return .error {problem with mismatch := target.expected.map (·,actual)}
     | .ok payload =>
+      if let .ok (_,state) := result then cl.completed "GET" r started state
       -- When a lock and a newly recovered manifest provide distinct
       -- claims, checking only the strongest algorithm of the union could
       -- lose the lock's constraint. Check each before storing any bytes.
