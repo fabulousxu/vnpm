@@ -1,0 +1,7 @@
+{
+  "name": "libnpmaccess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmaccess",
+  "main": "lib/index.js"
+}

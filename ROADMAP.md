@@ -309,7 +309,8 @@
 - [x] P11.12d.2b.2 核对 HTTP 响应、重定向和挑战。
 - [x] P11.12d.2b.3a 核对流式条目、分块、事件顺序与查询投影。
 - [x] P11.12d.2b.3b 核对两个公开库和原始 TAP。
-- [ ] P11.12d.2c 对照权限与搜索库。
+- [x] P11.12d.2c.1 对照权限库、单次回退和变更保护。
+- [ ] P11.12d.2c.2 对照搜索库、查询与流式结果。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
 - [ ] P11.13 复核启动器与其他平台，重跑安装分发和冒烟测试。
 - [ ] P11 交付、命令和选项矩阵、原测追踪、性能与跨平台复核。
@@ -1692,3 +1693,9 @@
 - 先构建 `lake build vnpm-api` 并运行 `python3 scripts/api_runtime.py`，从开发树加载 [libnpmorg](workspaces/libnpmorg/lib/index.js) 和 [libnpmteam](workspaces/libnpmteam/lib/index.js)。公开成员的参数个数、名字和类型在对照中核实。同步参数校验、延迟执行、删除返回值、成员与清单原型、可收集和逐项读取的流均使用前面的 Lean 计划。上游 `team.edit` 明确抛出的未实现错误保持一致。
 - [回环测试](scripts/js/membership-live.cjs)对照 319 组，含请求和重试、抛错时机、HTTP 错误、成员与角色、映射回调、分片和暂停恢复。三种分片响应均等待客户端读到第一条记录才继续，另有 28 组防护。原版库和 vnpm 分开执行 [TAP](scripts/api_tap.py)，两包各 1 个原测试文件，适配器各加 5 个测试文件，四项 JS 覆盖率均为 100%。
 - 预演仍在开发树中。以上不含发布、真实网络、任意原型访问器、未绑定的回调异常或所有取消时序。对端不能利用返回数据的 `__proto__` 键覆盖对象原型。离线缓存预检修正及测试记录见[上游地图](docs/UPSTREAM.md)。
+
+### P11.12d.2c.1 权限库
+
+- [libnpmaccess](workspaces/libnpmaccess/lib/index.js) 接入七个异步入口，使用[权限计划](Vnpm/Api/Access.lean)解析包名、版本、别名、原始描述对象和团队。只有 `getPackages` 的 E404 具有一次用户查询回退。MFA 三种请求体沿用 CLI 的 `Setting.body`，权限值仍由调用者提供。开发构建和运行库安装步骤与组织库相同。
+- [820 组回环差分](scripts/js/access-live.cjs)核对七个方法的参数和错误、作用域注册表、请求顺序、URL、头、内容、返回值与日志。另有 49 组保护及 25 组双边差异。原版可能以缺失包名请求 `/package/undefined/access` 或不含 `package` 的变更，以残缺团队标识发 DELETE，或在离线无缓存时联网。vnpm 均在发送前拒绝。
+- 原版 TAP 和适配器 TAP 分开通过，后者包含 1 个原始测试文件与 4 个新增文件，JS 四项覆盖率均为 100%。[10 条定理](Vnpm/Proofs/ApiAccess.lean)核对注册表来源、包名、团队段、计划中的回退范围、MFA 与变更字段。未证明调用者 getter、代理对象、序列化副作用与所有异常求值次序。

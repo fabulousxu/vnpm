@@ -149,6 +149,34 @@ def streams : IO Unit := do
     let .error e ← Runtime.Api.dispatch "registry.stream" wrong | throw (IO.userError "stream method")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "invalid stream name")
 
+def access : IO Unit := do
+  let ask := fun xs => request "access.plan" (.arr xs)
+  let .arr [q,.arr [.str "E404",fallback]] ← ask [.str "getPackages",.str "@a:b:c"] |
+    throw (IO.userError "access fallback")
+  unless q.text "path" == "/-/team/a/b/package" && fallback.text "path" == "/-/user/a/package" do
+    throw (IO.userError "team package list")
+  let .arr [grant,.null] ← ask [.str "setPermissions",.str "@org name:t",.str "@a/p@1"] |
+    throw (IO.userError "grant reply")
+  unless grant.text "spec" == "@a/p@1" && grant.text "method" == "PUT" &&
+      grant.text "scope" == "org%20name" && grant.get "body" ==
+        .arr [.arr [.str "package",.arr [.str "literal",.str "@a/p"]],
+          .arr [.str "permissions",.arr [.str "argument",.num 2]]] do
+    throw (IO.userError "team permission request")
+  let .arr [mfa,.null] ← ask [.str "setMfa",.arr [.str "@a/pkg",.str "1"],.str "automation"] |
+    throw (IO.userError "mfa result")
+  unless mfa.text "path" == "/-/package/@a%2fpkg/access" && mfa.text "method" == "POST" &&
+      mfa.get "body" == .arr [.arr [.str "publish_requires_tfa",.arr [.str "literal",.bool true]],
+        .arr [.str "automation_token_overrides_tfa",.arr [.str "literal",.bool true]]] do
+    throw (IO.userError "direct package MFA")
+  for (arg,code) in [(Json.arr [.str "getPackages",.str "a:.."],"EINVALIDPATH"),
+      (.arr [.str "setAccess",.str "npm:p"],"EINVALIDPACKAGENAME"),
+      (.arr [.str "setMfa",.null,.null],""),
+      (.arr [.str "getVisibility",.str "a@@"] ,"EINVALIDTAGNAME"),
+      (.arr [.str "setPermissions",.str "bad",.str "p"],""),
+      (.arr [.str "getPackages",.num 1],"EAPIPROTOCOL"), (.null,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch "access.plan" arg | throw (IO.userError "invalid permission")
+    unless e.code == code do throw (IO.userError "unexpected access error")
+
 def run : IO Unit := do
   values
   graphs
@@ -157,5 +185,6 @@ def run : IO Unit := do
   transport
   http
   streams
+  access
 
 end Tests.Api

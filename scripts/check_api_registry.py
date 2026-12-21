@@ -68,7 +68,8 @@ def private_api_check(npm, module, trace, expected):
             record = json.loads(line)
             original += int(record["original"])
             total += 1
-    if original != expected["direct"] or total != 2 * original + expected["protection"]:
+    pairs = expected["direct"] + expected.get("contrasts", 0)
+    if original != pairs or total != 2 * original + expected["protection"]:
         raise AssertionError((work, total, original))
     print(f"{module}: {expected}. Raw traces in {work}.")
 

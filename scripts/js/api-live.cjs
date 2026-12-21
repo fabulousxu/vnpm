@@ -159,8 +159,16 @@ const runCases = async (filename, libs, tests) => {
     ++counts.protection
     return b
   }
+  const contrast = async (tag, invoke, referenceReplies, candidateReplies = []) => {
+    const original = await one(false, tag, invoke, referenceReplies)
+    const native = await one(true, tag, invoke, candidateReplies)
+    assert.equal(original.requests.length, referenceReplies.length)
+    assert.equal(native.requests.length, candidateReplies.length)
+    counts.contrasts = (counts.contrasts || 0) + 1
+    return { original, native }
+  }
   try {
-    await tests(compare, protect, origin)
+    await tests(compare, protect, origin, contrast)
     process.stdout.write(JSON.stringify(counts))
   } finally {
     clearTimeout(timer)

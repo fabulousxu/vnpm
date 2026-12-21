@@ -16,7 +16,8 @@ from reference import BIN, ROOT, export_reference
 from upstream import full_reference, workspace_test
 
 
-REGISTRY = ("libnpmorg", "libnpmteam")
+MEMBERSHIP = ("libnpmorg", "libnpmteam")
+REGISTRY = (*MEMBERSHIP, "libnpmaccess")
 SUITES = {name: {"test/index.js": "../lib/index.js"} for name in ("libnpmfund", *REGISTRY)}
 
 
@@ -73,7 +74,9 @@ def run(target, node, env, name):
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
     print(f"Routing {name} tests to {adapter}", flush=True)
     added = []
-    shared_tests = ("registry", "stream", "membership") if name in REGISTRY else ()
+    shared_tests = ("registry", "stream") if name in REGISTRY else ()
+    if name in MEMBERSHIP:
+        shared_tests += ("membership",)
     for suite in ("bridge", *shared_tests, name):
         source = ROOT / "scripts/js" / f"tap-{suite}.cjs"
         dest = workspace / "test" / f"vnpm-{suite}.js"

@@ -22,3 +22,8 @@ def check_membership_plan(npm, env):
 
 def check_membership_live(npm):
     private_api_check(npm, "membership-live", "membership.jsonl", {"direct": 319, "protection": 28})
+
+
+def check_api_access(npm):
+    private_api_check(npm, "access-live", "access.jsonl",
+                      {"direct": 820, "protection": 49, "contrasts": 25})

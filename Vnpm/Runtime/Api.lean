@@ -4,6 +4,7 @@ import Vnpm.Api.TreeOptions
 import Vnpm.Api.Membership
 import Vnpm.Api.HttpReply
 import Vnpm.Api.Stream
+import Vnpm.Api.Access
 
 namespace Vnpm.Runtime.Api
 
@@ -17,6 +18,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "registry.report" => pure (HttpReply.report data)
   | "registry.redirect" => pure (HttpReply.redirect data)
   | "registry.plan" => pure (Transport.plan data)
+  | "access.plan" => pure (Access.plan data)
   | "membership.plan" => pure (Membership.plan data)
   | "arborist.prepare" => pure (TreeOptions.prepare data)
   | "fund.read" => ApiFunding.load data
