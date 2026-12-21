@@ -1,5 +1,6 @@
 'use strict'
 
+const { resolve } = require('node:path')
 const { homedir } = require('node:os')
 const { call, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
@@ -47,7 +48,12 @@ const objects = async (job, opts, first) => {
   const cache = first ? path : prepare({ path })
   const rules = first ? '' : await source.globalRules(opts.globalIgnoreFile)
   try {
-    return await send('pack.gitStore', [job.input, cache, rules, picker.settings(opts)])
+    const args = [job.input, cache, rules, picker.settings(opts)]
+    if (job.network) {
+      const ca = opts.cafile ? resolve(opts.cafile) : ''
+      return await send('pack.gitNetwork', [...args, !!opts.offline, ca, job.hint ?? null])
+    }
+    return await send('pack.gitStore', args)
   } catch (error) {
     if (error.pickIssue) {
       throw picker.failure(error.pickIssue, error.pickDoc, opts)
@@ -76,7 +82,7 @@ const manifest = async (job, opts) => {
   await download.begin(opts)
   if (!job.target) {
     const { metadata: pkg } = await objects(job, opts, true)
-    return { pkg, resolved: pkg.resolved, pin: null, claim: pkg.claim }
+    return { pkg, resolved: pkg.resolved, pin: null, claim: pkg.claim, hint: pkg.hint }
   }
   const claim = opts.integrity ? String(opts.integrity) : null
   const first = await archive(job, opts, claim)
@@ -91,6 +97,7 @@ const build = async (raw, entry, opts) => {
   const first = await plan(raw, opts, true, opts.integrity)
   const info = await manifest(first, opts)
   const next = await plan(info.resolved, opts, false, info.claim)
+  next.hint = info.hint
   const [, , late] = await steps(entry, opts.cache)
   const tarball = await archive(next, opts, info.claim)
   // Object-store manifests pin the commit. A hosted manifest has a

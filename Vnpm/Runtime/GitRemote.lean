@@ -5,7 +5,8 @@ namespace Vnpm.Runtime.GitRemote
 
 open CLI Config Package.GitRemote System
 
-private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : Bool) :
+private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : Bool)
+    (hint : Clone := .mirror) :
     IO (Except Result ByteArray) := do
   let mut env := #[("GIT_CONFIG_NOSYSTEM", some "1"), ("GIT_CONFIG_GLOBAL", some "/dev/null"),
     ("GIT_ALLOW_PROTOCOL", some u.transport.name), ("GIT_TERMINAL_PROMPT", some "0"),
@@ -20,7 +21,7 @@ private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : B
   let ms := max 1 (HttpClient.number cfg "fetch-timeout" 300000)
   let output ← IO.Process.binOutput {
     cmd := "/usr/bin/timeout", cwd := some dir, inheritEnv := false, env,
-    args := #["--kill-after=5", toString ((ms + 999) / 1000), "/usr/bin/git"] ++ (if inspect then listArgs u else args u) }
+    args := #["--kill-after=5", toString ((ms + 999) / 1000), "/usr/bin/git"] ++ (if inspect then listArgs u else args u hint) }
     (some ByteArray.empty)
   if output.exitCode == 124 then
     return .error (commandError cfg "ETIMEDOUT" "Git fetch timed out")
@@ -43,17 +44,18 @@ private def inspect (cl : HttpClient.Client) (u : Endpoint) (dir : FilePath) :
 
 private def load {α : Type} (cl : HttpClient.Client) (u : Endpoint) (path : FilePath)
     (select : List Package.GitSource.Ref → Run String)
-    (use : String → Option String → Run α) : Run α := do
+    (use : String → Option String → Run α) (narrow range : Bool) : Run α := do
   let refs ← inspect cl u path
   let ref ← select refs
-  let _ ← ExceptT.mk (transfer cl.cfg u path false)
+  let hint := if narrow then discovery refs ref range else .mirror
+  let _ ← ExceptT.mk (transfer cl.cfg u path false hint)
   use (path / "store").toString (some (pin refs ref))
 
 /-- The callback reads only the objects. Do not retain the temporary path or
     rely on a remote worktree, local Git configuration, agents or helpers. -/
 def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
     (select : List Package.GitSource.Ref → Run String)
-    (use : String → Option String → Run α) : Run α := do
+    (use : String → Option String → Run α) (narrow := false) : Run α := do
   let cfg := cl.cfg
   match route (cfg.flag "offline") g with
   | .error .offline => throw (commandError cfg "ENOTCACHED" "Cannot fetch remote Git repository in offline mode")
@@ -62,7 +64,7 @@ def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
   | .ok (.fetch u) =>
     ExceptT.mk <| IO.FS.withTempDir fun path => do
       let path ← IO.FS.realPath path
-      (load cl u path select use).run
+      (load cl u path select use narrow g.attrs.range.isSome).run
 
 private def checkedDir (path : FilePath) : IO Bool := do
   let .ok info ← path.symlinkMetadata.toBaseIO | return false
@@ -92,7 +94,7 @@ def storedDirectory (path : FilePath) : IO Bool := do
 /-- A submodule has an exact ID in the parent tree, so a new advertised
     branch list is neither required nor permitted to select a different ID. -/
 def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.Origin)
-    (use : String → Run α) : Run α := do
+    (use : String → Run α) (hint : Clone := .mirror) : Run α := do
   let cfg := cl.cfg
   match child with
   | .disk anchor dir =>
@@ -104,7 +106,7 @@ def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.O
     unless admissible u do throw (commandError cfg "EGIT" "Unsupported Git submodule URL")
     ExceptT.mk <| IO.FS.withTempDir fun path => do
       let path ← IO.FS.realPath path
-      match ← transfer cfg u path false with
+      match ← transfer cfg u path false hint with
       | .error err => return .error err
       | .ok _ => (use (path / "store").toString).run
 

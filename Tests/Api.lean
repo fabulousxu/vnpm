@@ -631,6 +631,41 @@ def packGitStore : IO Unit := do
       base ++ String.ofList (List.replicate 40 'a') ++ "::path:sub","not-a-git-reference"] do
     let .error _ := PackGitStore.confirm j id raw | throw (IO.userError "changed Git selection")
 
+def packGitNetwork : IO Unit := do
+  let sha := String.ofList (List.replicate 40 'a')
+  let other := String.ofList (List.replicate 40 'b')
+  let .some id := Package.GitSource.id? sha | throw (IO.userError "Git ID")
+  let base := "git+https://repo.example/path/project.git#"
+  let input := fun ref root offline ca mode => Json.arr [
+    .arr [.str "/work",.str "/home",.str (base ++ ref),.obj [],.bool root],
+    .str "/build/cache",.str "",.obj [],.bool offline,.str ca,mode]
+  let .ok j := PackGitNetwork.request (input "main::path:dir" true false "/home/ca.pem" .null) |
+    throw (IO.userError "Git HTTPS source")
+  let refs : List Package.GitSource.Ref := [⟨"HEAD",other⟩,⟨"refs/heads/stable",sha⟩,
+    ⟨"refs/tags/v1.0.0",other⟩,⟨"refs/tags/v1.0.0^{}",sha⟩]
+  let .ok msg := PackGitNetwork.metadata j refs id (.obj [("hint",.str "-b")]) |
+    throw (IO.userError "Git branch")
+  let ref := sha ++ "::path:dir"
+  unless msg.metadata.text "resolved" == base ++ ref && msg.metadata.text "hint" == "stable" do
+    throw (IO.userError "unexpected Git follow-up")
+  let .ok job := PackGitNetwork.request (input ref false false "" (msg.metadata.get "hint")) |
+    throw (IO.userError "Git follow-up")
+  unless job.hint == .branch "stable" && job.endpoint == j.endpoint do throw (IO.userError "Git origin")
+  for (name,range,mode) in [("HEAD",false,Package.GitRemote.Clone.bare),("other",false,.mirror),
+      ("v1.0.0",false,.branch "v1.0.0"),(sha,true,.branch "v1.0.0"),(sha,false,.branch "stable"),
+      ("refs/tags/v1.0.0",false,.branch "v1.0.0"),("HEAD~1",false,.mirror)] do
+    unless Package.GitRemote.discovery refs name range == mode do throw (IO.userError ("ref " ++ name))
+  let .error e := PackGitNetwork.request (input "main" true true "" .null) |
+    throw (IO.userError "offline Git connection")
+  unless e.code == "ENOTCACHED" do throw (IO.userError "offline policy")
+  for value in [input "main" false false "" .null, input ref false false "/unsafe\npath" .null,
+      input ref false false "" (.str "--bare"),input ref false false "" (.str "../untrusted"),
+      input ref false false "" (.str "HEAD@{2}"),input ref false false "" (.num 0)] do
+    let .error _ := PackGitNetwork.request value | throw (IO.userError "unsafe clone")
+  for raw in [base ++ sha,base ++ other ++ "::path:dir","git+https://other.example/p#" ++ ref,
+      "git+file:///work/repo#" ++ ref] do
+    let .error _ := PackGitNetwork.confirm job id raw | throw (IO.userError "changed Git URL")
+
 def run : IO Unit := do
   values
   graphs
@@ -660,5 +695,6 @@ def run : IO Unit := do
   packAttest
   packGit
   packGitStore
+  packGitNetwork
 
 end Tests.Api

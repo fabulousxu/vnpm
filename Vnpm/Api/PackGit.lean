@@ -43,6 +43,7 @@ def describe (s : Source) : Json :=
   .obj [("from",.str (GitHosted.fromSpec s.git)),
     ("fetch",(s.git.fetch.map Json.str).getD .null),
     ("resolved",(pin.map fun f => .str f.target.packageId).getD .null),
+    ("network",.bool (GitSource.localRepo (GitHosted.transport s.git)).isNone),
     ("target",value),("warnings",.arr (s.git.attrs.warnings.map Json.str))]
 
 def plan (raw : Json) : Result := (read raw).map describe

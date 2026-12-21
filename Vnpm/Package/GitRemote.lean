@@ -89,8 +89,18 @@ private def common : Array String :=
     "-c", "credential.helper=", "-c", "http.followRedirects=false",
     "-c", "http.sslVerify=true", "-c", "fetch.fsckObjects=true", "-c", "maintenance.auto=false"]
 
-def args (u : Endpoint) : Array String :=
-  common ++ #["clone", "--mirror", "--no-local", "--no-recurse-submodules", "--template=", "--", u.url, "store"]
+inductive Clone
+  | mirror | bare | branch (ref : String)
+  deriving Repr, BEq
+
+/-- A branch hint only affects discovery. No worktree is created, even
+    when the caller has selected the default branch or a tag. -/
+def args (u : Endpoint) (hint : Clone := .mirror) : Array String :=
+  let mode := match hint with
+    | .mirror => #["--mirror"]
+    | .bare => #["--bare"]
+    | .branch ref => if GitSource.safeRef ref then #["--bare","--branch=" ++ ref] else #["--mirror"]
+  common ++ #["clone"] ++ mode ++ #["--no-local","--no-recurse-submodules","--template=","--",u.url,"store"]
 
 def listArgs (u : Endpoint) : Array String := common ++ #["ls-remote", "--", u.url]
 
@@ -110,6 +120,25 @@ def announced (refs : List Ref) (ref : String) : String := _root_.Id.run do
 
 def pin (refs : List Ref) (ref : String) : String :=
   if validId ref then ref else announced refs ref
+
+/-- Prefer a directly requested branch/tag, a version tag for a range,
+    or the first name of the object in the provider's advertisement.
+    An unadvertised revision expression still requires a mirror. -/
+def discovery (refs : List Ref) (wanted : String) (range : Bool) : Clone := _root_.Id.run do
+  let sha := pin refs wanted
+  if !validId sha then return .mirror
+  let index := Std.HashMap.ofList (refs.map fun r => (r.name,r.sha))
+  if index["HEAD"]? == some sha then return .bare
+  for r in refs do
+    let tag := r.name.startsWith "refs/tags/"
+    if (!tag && !r.name.startsWith "refs/heads/") || r.name.endsWith "^{}" then continue
+    let short := (r.name.drop (if tag then 10 else 11)).toString
+    if !safeRef short then continue
+    if range then
+      if !tag || (version short).isNone then continue
+    else if !validId wanted && r.name != wanted && short != wanted then continue
+    if index[r.name ++ "^{}"]?.getD r.sha == sha then return .branch short
+  return .mirror
 
 abbrev Cache := List (String × Nat × String)
 

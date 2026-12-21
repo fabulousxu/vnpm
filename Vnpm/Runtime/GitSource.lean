@@ -16,6 +16,12 @@ abbrev Run := ExceptT Result IO
 /-- A library caller can supply the picker settings from its own options
     and receive the original failure fields before CLI formatting. -/
 structure Observer where
+  /-- The package library fetched and selected the commit in its first
+      process. The follow-up can clone the exact commit without a second
+      advertisement. Always verify the actual commit in the new mirror. -/
+  follow : Option Package.GitRemote.Clone := none
+  narrow : Bool := false
+  advertise : List Ref → IO Unit := fun _ => pure ()
   options : Option Registry.Pick.Options := none
   selection : Json → Registry.Pick.Options → String → Registry.Pick.Error → IO Unit :=
     fun _ _ _ _ => pure ()
@@ -50,6 +56,7 @@ private def text (cfg : Layers) (bytes : ByteArray) : Run String := do
 private def selectRef (o : Observer) (cl : Client) (g : Package.Spec.Git) (name : Option String) (refs : List Ref) :
     Run String := do
   let cfg := cl.cfg
+  o.advertise refs
   let opts := o.options.getD (Registry.ReleasePolicy.direct cfg (← DiskCache.clock) cl.platform.node)
   let ref ← match requested g name refs opts with
     | .ok ref => pure ref
@@ -181,7 +188,13 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
   let select := selectRef o cl g (if cl.command == "cache" then spec.request.name else none)
   let mode := Package.GitRemote.route (cfg.flag "offline") g
   if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
-  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir)
+  if !root && pack && g.attrs.range.isNone then
+    if let some hint := o.follow then
+      if let some id := g.attrs.commit.bind id? then
+        if let .ok (.fetch u) := mode then
+          return ← GitRemote.withPinned cl (.remote u) (fun dir =>
+            readStore o cl pack g select subdir dir (some id.text)) hint
+  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir) o.narrow
   return {snapshot with notice}
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=

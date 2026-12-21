@@ -1,4 +1,4 @@
-import Vnpm.Api.PackGitStore
+import Vnpm.Api.PackGitNetwork
 import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.ApiTrust
 import Vnpm.Runtime.GitArchive
@@ -41,24 +41,29 @@ def cliError (e : CLI.Result) : Api.Error := Id.run do
 
 /-- No user or project configuration is read by the library. The selector
     and its diagnostics use the caller's picker options. -/
-def objects (job : PackGitStore.Job) : IO (Except Api.Error GitPrepare.Snapshot) := do
+def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Options)
+    (net : Option (String × Package.GitRemote.Clone) := none) :
+    IO (Except Api.Error (GitPrepare.Snapshot × List Package.GitSource.Ref)) := do
   let some exe ← ApiTrust.node | return .error invalid
   let ctx := {(← Runtime.context) with nodeExe := exe}
   let cfg := (({} : Config.Layers).set .defaults (Config.defaults ctx)).set .cli
-    {bindings := [("json",.flag true),("offline",.flag true),("allow-git",.text "all"),
-      ("cache",.text (Config.Path.parent job.cache))]}
+    {bindings := [("json",.flag true),("offline",.flag net.isNone),("allow-git",.text "all"),
+      ("cache",.text (Config.Path.parent cache)),("cafile",.text ((net.map Prod.fst).getD ""))]}
   let loaded : Loaded := {ctx,config := cfg,paths := ⟨ctx.cwd,ctx.defaultPrefix⟩,exportConfig := cfg}
   let .ok client ← HttpClient.client loaded "pack" | return .error invalid
-  let cl := {client with profile := .arborist job.cache}
+  let cl := {client with profile := .arborist cache}
   let issue ← IO.mkRef (none : Option Api.Error)
+  let refs ← IO.mkRef []
   let o : GitSource.Observer := {
-    options := some job.picker
+    follow := if s.root then none else net.map Prod.snd
+    narrow := net.isSome
+    advertise := refs.set
+    options := some picker
     selection := fun doc opts wanted e => issue.set (some (PackGitStore.selection doc opts wanted e))
     missing := fun ref => issue.set (some (PackGitStore.missing ref))}
-  let s := job.source
   match ← (GitSource.read cl s.spec s.root (!s.root) o).run with
   | .error e => return .error ((← issue.get).getD (cliError e))
-  | .ok snapshot => return .ok snapshot
+  | .ok snapshot => return .ok (snapshot,← refs.get)
 
 def store (data : Json) (body : ByteArray) : IO Wire.Reply := do
   if !body.isEmpty then return .error invalid
@@ -68,10 +73,24 @@ def store (data : Json) (body : ByteArray) : IO Wire.Reply := do
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
     unless ← GitRemote.storedDirectory job.dir do return .error PackGit.unsupported
-    match ← objects job with
+    match ← objects job.source job.cache job.picker with
     | .error e => return .error e
-    | .ok snapshot =>
+    | .ok (snapshot,_) =>
       if job.source.root then return PackGitStore.metadata job snapshot.revision snapshot.pkg
+      repack job.cache job.source.home job.rules snapshot
+  catch e => return .error {code := "EGIT",message := e.toString}
+
+def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
+  if !body.isEmpty then return .error invalid
+  let job ← match PackGitNetwork.request data with
+    | .error e => return .error e
+    | .ok j => pure j
+  try
+    unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
+    match ← objects job.source job.cache job.picker (some (job.ca,job.hint)) with
+    | .error e => return .error e
+    | .ok (snapshot,refs) =>
+      if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
       repack job.cache job.source.home job.rules snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 

@@ -35,6 +35,7 @@ def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   | "pack.record", _ => ApiStore.record data body
   | "pack.save", _ => ApiStore.save data body
   | "pack.cached", _ => ApiStore.read data body
+  | "pack.gitNetwork", _ => ApiGit.network data body
   | "pack.gitStore", _ => ApiGit.store data body
   | "pack.gitArchive", _ => ApiGit.hosted data body
   | "pack.tar", _ => ApiPack.tar data body
