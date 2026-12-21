@@ -58,13 +58,17 @@ def Client.forDisplay (cl : Client) (r : Response) : IO Response := do
   return r
 
 def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true)
-    (respectCutoff := true) :
+    (respectCutoff := true) (recheck : Option (IO (Option Json)) := none) :
     IO (Except PackageError Packument) := do
   let full := full || (respectCutoff && (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome)
   let mut req := packumentRequest cl.cfg target full
   let mut result ← cl.fetch req
   if let .ok r := result then
     if !full && r.status == 404 then
+      -- pacote retries with a full Accept header, retaining its original
+      -- cache key. Consult that memory cache again before a second GET.
+      if let some lookup := recheck then
+        if let some doc ← lookup then return .ok ⟨doc,""⟩
       req := packumentRequest cl.cfg target true
       result ← cl.fetch req
   if let .ok r := result then result := .ok (← cl.forDisplay r)

@@ -55,7 +55,9 @@ def auditObserver (m : TreeLog.Monitor) : AuditClient.Observer :=
       m.listener.emit .verbose (AuditError.describe err)
       if m.listener.wants .silly then m.listener.message .silly (AuditError.detail err)
     showData := fun title body =>
-      m.listener.emit .silly (fun color => title ++ " " ++ Config.redact (Inspect.value (some body) color 10)) }
+      m.listener.emit .silly (fun color =>
+        let data := if title == "audit report" then AuditError.safeBody 32 body else body
+        title ++ " " ++ Config.redact (Inspect.value (some data) color 10)) }
 
 def Trace.observer (t : Trace) (pruning : Bool) : Reify.Observer :=
   let m := t.monitor

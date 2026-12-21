@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Arborist.Timers
+import Vnpm.Runtime.TreeAudit
 import Vnpm.Runtime.Unpack
 import Vnpm.Runtime.TreeScripts
 import Vnpm.Lifecycle.LinkedBuild
@@ -238,7 +239,24 @@ def audit : IO Unit := do
     throw (IO.userError "audit endpoint rejected")
   unless cfg.string "registry" == url do throw (IO.userError "audit endpoint changed")
 
+def advisoryEntries : IO Unit := do
+  let one := Json.obj [("id",.num 17)]
+  let two := Json.obj [("id",.num 18)]
+  let .ok entries := AuditReport.entries (.obj [("p",.arr [one,two]), ("q",.arr [two])]) |
+    throw (IO.userError "invalid report")
+  unless entries == [("p", one), ("p", two), ("q", two)] do
+    throw (IO.userError "wrong report order")
+  for item in [Json.bool false,.str "one",.num 9,.null] do
+    let .error e := AuditReport.entries (.obj [("p",.arr [item])]) |
+      throw (IO.userError "scalar advisory")
+    unless e.started == (if item == .null then none else some "p") do
+      throw (IO.userError "advisory constructor")
+  let groups : Audit.Bulk.Groups := Std.HashMap.ofList [("p",[])]
+  unless Runtime.TreeAudit.inScope groups [("p",one)] && !Runtime.TreeAudit.inScope groups entries do
+    throw (IO.userError "foreign metadata accepted")
+
 def run : IO Unit := do
+  advisoryEntries
   audit
   retirement
   rejection

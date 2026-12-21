@@ -35,7 +35,7 @@ def failed(reply):
     return reply.status >= 400 or isinstance(reply.body, bytes)
 
 
-def stack(npm, reply, color):
+def stack(npm, reply, color, explicit=False):
     """Require each JS frame, with the exact error constructor site."""
     path = str(npm / "workspaces/arborist/lib/audit-report.js")
     deps = npm / "node_modules"
@@ -58,6 +58,10 @@ def stack(npm, reply, color):
         site = "342:14"
     rows.extend([f"    at async #getReport ({path}:{site})",
                  f"    at async AuditReport.run ({path}:101:19) {{"])
+    if explicit:
+        caller = npm / "workspaces/arborist/lib/arborist/index.js"
+        rows[-1] = rows[-1].removesuffix(" {")
+        rows.append(f"    at async Arborist.audit ({caller}:286:24) {{")
     return ("".join("\n" + prefix + row for row in rows) + "\n").encode()
 
 

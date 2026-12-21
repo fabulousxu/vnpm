@@ -68,7 +68,12 @@ def prepare (s : Session) (name : String) : Run Document := do
 
 def loadDocument (session : Session) (name : String) (req : Package.Spec.Request) (full : Bool)
     (k : String) (previous : Option Json) : Run Json := do
-  let pack ← if let some doc := previous then pure doc else match ← session.cl.packument req full with
+  let recheck := do
+    let hit := (← session.cache.get).documents[k]?
+    if let some emit := session.cl.report then emit (FetchLog.lookup k hit.isSome)
+    pure hit
+  let pack ← if let some doc := previous then pure doc
+    else match ← session.cl.packument req full (recheck := some recheck) with
     | .ok packet => do
       session.cache.modify fun c => {c with documents := c.documents.insert k packet.data}
       if let some emit := session.cl.report then emit (FetchLog.store k packet.data)
@@ -99,15 +104,15 @@ def store (cl : Client) (key text : String) : IO Unit := do
   let time ← DiskCache.clock
   DiskCache.insert cl.cachePath {key,integrity := h.render,time,size := some (Utf16.length text)}
 
-def readRow (s : Session) (diskKey : String) : Run Json := do
-  let row ← cached s.cl diskKey
-  s.stop ("metavuln:cache:get:" ++ diskKey)
-  return row
-
 /-- The source ID can be supplied by the server. Escape controls in the
     timing label only. Keep cache and graph identities byte-for-byte. -/
 def labelKey (k : String) : String :=
   ((Json.str (redact k)).render.drop 1 |>.dropEnd 1).toString
+
+def readRow (s : Session) (diskKey : String) : Run Json := do
+  let row ← cached s.cl diskKey
+  s.stop ("metavuln:cache:get:" ++ labelKey diskKey)
+  return row
 
 def compute (s : Session) (name : String) (source : Json) (parent : Option Advisory) : Run Advisory := do
   let k := key name source
@@ -116,7 +121,7 @@ def compute (s : Session) (name : String) (source : Json) (parent : Option Advis
   s.start ("metavuln:calculate:" ++ label)
   let id := Binary.base64 (← digest .sha512 (Advisory.identity name source).toUTF8)
   let diskKey := Advisory.cacheKey name id
-  s.start ("metavuln:cache:get:" ++ diskKey)
+  s.start ("metavuln:cache:get:" ++ labelKey diskKey)
   let plan ← prepare s name
   -- Finish an in-memory lookup first. On a miss, read the local advisory
   -- before waiting for the registry. Both reads precede advisory.load.
@@ -130,9 +135,9 @@ def compute (s : Session) (name : String) (source : Json) (parent : Option Advis
   let a ← value s.cl.cfg (Advisory.load name id source pack parent row)
   s.stop ("metavuln:load:" ++ label)
   if a.updated then
-    s.start ("metavuln:cache:put:" ++ diskKey)
+    s.start ("metavuln:cache:put:" ++ labelKey diskKey)
     let write ← (store s.cl diskKey a.json.render).toBaseIO
-    s.stop ("metavuln:cache:put:" ++ diskKey)
+    s.stop ("metavuln:cache:put:" ++ labelKey diskKey)
     if let .error _ := write then
       log (Install.Command.warning s.cl.cfg "audit" "Unable to cache advisory data")
   s.cache.modify fun c => {c with computed := c.computed.insert k a}

@@ -134,12 +134,15 @@ def Observer.received (obs : Observer) (p : Option Json) (answer : Answer) : IO 
   if Package.Update.truthy body then obs.start "auditReport:init"
   return Package.Update.truthy body
 
-def observed (node : String) (cl : Client) (s : Bulk.Scope) (observer : Option Observer) :
-    IO ((Answer × String) × Bool) := do
-  let some obs := observer | return (← query node cl s, false)
-  let p := preview (cl.cfg.flag "offline") s
+def reportPayload (enabled offline : Bool) (s : Bulk.Scope) :=
+  if enabled then preview offline s else none
+
+def observed (node : String) (cl : Client) (s : Bulk.Scope) (observer : Option Observer)
+    (enabled := true) : IO ((Answer × String) × Bool) := do
+  let some obs := observer | return (← query node cl s enabled, false)
+  let p := reportPayload enabled (cl.cfg.flag "offline") s
   obs.begin p
-  let result ← query node cl s
+  let result ← query node cl s enabled
   return (result, ← obs.received p result.1)
 
 end Vnpm.Runtime.AuditClient
