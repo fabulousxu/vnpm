@@ -30,6 +30,7 @@ import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
 import Tests.GitHosted
+import Tests.Paths
 import Tests.Arborist
 import Tests.Doctor
 import Tests.Writer
@@ -219,6 +220,7 @@ def main (args : List String) : IO Unit := do
     | ["platformChecks"] => pure Tests.PickProbe.platform
     | ["diffPatch"] => pure Tests.Diff.patchProbe
     | ["doctor"] => pure Tests.Doctor.probe
+    | ["workspacePaths"] => pure Tests.Paths.probe
     | ["arboristOptions"] => pure Tests.Arborist.probe
     | ["arboristInventory"] => pure Tests.Arborist.inventory
     | ["gitHosted"] => pure Tests.GitHosted.probe

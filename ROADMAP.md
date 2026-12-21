@@ -276,7 +276,9 @@
 - [x] P11.12a 生成[工作区导出表](docs/WORKSPACES.md)，核对 Arborist 诊断参数解析。
 - [x] P11.12b 建立独立的 Arborist 诊断入口，核对实际树、虚拟树和日志。
 - [x] P11.12c.1 核对 Arborist 资助、许可证与五类只读索引。
-- [ ] P11.12c.2 核对 Arborist 理想树、选项和保存结果。
+- [x] P11.12c.2a 核对外部目录请求，证明按工作区重写文件依赖时的路径往返。
+- [ ] P11.12c.2b 核对 Arborist 理想树、选项和保存结果。
+- [ ] P11.12c.2c 核对 Arborist 求解时的日志、计时与错误路径。
 - [ ] P11.12c.3 核对 Arborist reify 和 prune 的安装、预演、清理和写入。
 - [ ] P11.12c.4 核对 Arborist 审计与修复。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
@@ -1451,3 +1453,9 @@
 - [查询](Vnpm/Arborist/Query.lean)和[读取](Vnpm/Runtime/TreeQuery.lean)先尝试原始版本至少为 2 的锁，失败或旧版时回退到磁盘。保留原来的日志级别、空行、计时、许可证计数及按数量和英语顺序排序的行为。资助查询按安装名匹配，信息写入 info 日志。区域排序沿用现有 ASCII 权重，未验证完整 ICU。
 - **上游位置参数缺陷**。原版把余下参数留在 bin._，两个命令读取的却是 arb._，普通位置参数调用会在 shift 处抛出 TypeError。vnpm 接受帮助文本中的 `license . MIT` 和 `funding . foo`。原版和 vnpm 都可用重复的 `--_=MIT --_=tail` 产生数组到达真实查询实现。保留 20 组未经改写的崩溃记录，另与原版数组用法交叉验证，单独记为兼容差异。
 - [对应 inventory.js 和两个命令的差分](scripts/check_arborist_query.py)包含 836 组索引、456 组 CLI 直接匹配和 84 组无锁回退时 JS 栈与 Lean 错误的分别断言。涉及磁盘回调顺序时双方用一个 libuv 工作线程。[11 条定理](Vnpm/Proofs/ArboristQuery.lean)约束索引查询与顺序筛选的等价、许可证优先级和计数、未声明许可证和资助筛选。
+
+### P11.12c.2a 工作区与外部文件依赖
+
+- 原版 `build-ideal-tree.js` 让多个选中工作区共享添加列表，最后写入的同名相对路径可能在另一个目录指向不同位置。同时选中根和 `pkgs/b`，添加 `../p` 时，原版可能把子包的 `file:../../../p` 写到根项目，访问原目标以外的路径。两个请求各自的输出必须重新指回同一外部目录。vnpm [保留各自的相对路径](Vnpm/Resolver/Requests.lean)，没有外部路径时仍复用共享列表，以保持项目内工作区行为。
+- [13 条路径定理](Vnpm/Proofs/Relative.lean)覆盖切分、归一化、共同前缀消除和往返。[5 条请求定理](Vnpm/Proofs/Requests.lean)连接 `fromFile`、`resolvedSpec`、外部目标判断与请求列表选择。`external_preserved` 证明给请求者解析出的外部文件依赖在其自有列表中时，整组依赖沿用自有的拼写。结论只涉及 POSIX 词法路径。符号链接、硬链接、权限和并发替换依赖运行时检查。
+- [4,476 组对照](scripts/check_paths.py)使用 Node 内置 `path.posix`，逐项核对目标、相对拼写、二次解析与目录边界，覆盖多层回退、相邻前缀、Unicode、空串和重复分隔符。另在 [Lean 回归](Tests/Paths.lean)中检查根项目、嵌套工作区和相似目录名。

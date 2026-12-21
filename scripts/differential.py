@@ -189,6 +189,7 @@ from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
+from check_paths import check_paths
 from check_arborist import check_options as check_arborist_options
 from check_arborist_cli import check_arborist_cli
 from check_arborist_query import check_queries as check_arborist_queries
@@ -252,6 +253,7 @@ def main():
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")
+        check_paths(npm, env, BIN / "dataProbe")
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)

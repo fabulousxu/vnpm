@@ -38,6 +38,7 @@ import Tests.GitRemote
 import Tests.GitModules
 import Tests.GitBins
 import Tests.GitHosted
+import Tests.Paths
 import Tests.Arborist
 import Tests.GitPrepare
 import Tests.Bundles
@@ -302,6 +303,7 @@ def main : IO Unit := do
   Tests.GitModules.run
   Tests.GitBins.run
   Tests.GitHosted.run
+  Tests.Paths.run
   Tests.Arborist.run
   Tests.GitPrepare.run
   Tests.DiffFiles.run

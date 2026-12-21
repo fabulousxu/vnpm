@@ -6,24 +6,26 @@ namespace Vnpm.Config
     retain the spelling that node:path.resolve would produce. -/
 namespace Path
 
+def sections (path : String) : List String :=
+  (path.split '/').toList.map String.Slice.copy
+
+def push (stack : List String) (part : String) : List String :=
+  if part == "" || part == "." then stack
+  else if part == ".." then stack.tail
+  else part :: stack
+
 def components (path : String) : List String :=
-  ((path.splitOn "/").foldl push []).reverse
-where
-  push (stack : List String) (part : String) : List String :=
-    match part with
-    | "" | "." => stack
-    | ".." => stack.tail
-    | s => s :: stack
+  ((sections path).foldl push []).reverse
 
 def absolute (cwd value : String) : String :=
-  let full := if value.startsWith "/" then value else cwd ++ "/" ++ value
+  let full := if value.startsWith '/' then value else cwd ++ "/" ++ value
   "/" ++ String.intercalate "/" (components full)
 
 def resolveHome (cwd home value : String) : String :=
   if value.startsWith "~/" && !home.isEmpty then absolute home (value.drop 2).toString
   else absolute cwd value
 
-private def relativeParts : List String → List String → List String
+def relativeParts : List String → List String → List String
   | [], ys => ys
   | xs, [] => List.replicate xs.length ".."
   | x :: xs, y :: ys =>

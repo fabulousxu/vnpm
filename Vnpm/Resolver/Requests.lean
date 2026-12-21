@@ -95,6 +95,18 @@ def edit (tree : Tree) (target : Node) (change : Change) (specs : List (String �
   let next ← Tree.build tree.opts nodes (.obj tree.lock.toList)
   return (next, result.warnings)
 
+/-- An external directory's file: spec is relative to its own requester.
+    Reusing a workspace's spelling at a different depth can point outside
+    the project at an unrelated package. -/
+def external (root : String) (target : Node) (spec : String) : Bool := Id.run do
+  if !spec.startsWith "file:" then return false
+  let path := Config.Path.absolute target.realpath (spec.drop 5).toString
+  let rel := Config.Path.relative root path
+  return rel == ".." || rel.startsWith "../"
+
+def additionsFor (root : String) (target : Node) (own shared : List (String × String)) :=
+  if own.any (fun pair => external root target pair.2) then own else shared
+
 /-- Apply all requests in memory. A missing workspace or invalid
     argument does not expose a partial tree. -/
 def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tree)
@@ -117,10 +129,13 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
     -- resolution. Save still needs the original (absent) edge name.
     let specs := additions.toList.flatMap Prod.snd
     missingName := specs.any (·.1.isEmpty)
-    let shared := specs.map fun (key, spec) => (if key.isEmpty then "undefined" else key, spec)
+    let normalize := fun (pair : String × String) =>
+      (if pair.1.isEmpty then "undefined" else pair.1, pair.2)
+    let shared := specs.map normalize
     for (loc, specs) in additions do
       let some target := tree.node? loc | throw ⟨"EWORKSPACES", "Missing workspace " ++ loc⟩
-      let (next, notes) ← ExceptT.mk (pure (edit tree target change shared))
+      let args := additionsFor tree.opts.root target (specs.map normalize) shared
+      let (next, notes) ← ExceptT.mk (pure (edit tree target change args))
       tree := next
       warnings := warnings ++ notes
       explicit := explicit ++ (specs.filter (!·.1.isEmpty)).map (fun r => (loc, r.1))
