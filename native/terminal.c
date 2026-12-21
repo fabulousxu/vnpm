@@ -61,15 +61,15 @@ static int acquire(void) {
     return 1;
 }
 
-LEAN_EXPORT lean_obj_res vnpm_term_acquire(lean_obj_arg world) {
+LEAN_EXPORT lean_obj_res vnpm_term_acquire(void) {
     return lean_io_result_mk_ok(lean_box_uint32(acquire()));
 }
 
-LEAN_EXPORT lean_obj_res vnpm_term_release(lean_obj_arg world) {
+LEAN_EXPORT lean_obj_res vnpm_term_release(void) {
     return lean_io_result_mk_ok(lean_box_uint32(release()));
 }
 
-LEAN_EXPORT lean_obj_res vnpm_term_read(uint32_t timeout, lean_obj_arg world) {
+LEAN_EXPORT lean_obj_res vnpm_term_read(uint32_t timeout) {
     struct pollfd desc = { .fd = STDIN_FILENO, .events = POLLIN };
     int n;
     do { n = poll(&desc, 1, (int)timeout); } while (n < 0 && errno == EINTR);

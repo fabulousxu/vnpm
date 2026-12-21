@@ -150,6 +150,7 @@ from check_registry_manifest import cases as registry_funding_cases, check_manif
 from check_pick import check_pick, check_platform
 from check_integrity import check_integrity
 from check_cache import check_cache
+from check_native import check_native
 from check_cache_cli import cases as cache_cases
 from check_cache_verify import check_mutations
 from check_ping import check_ping
@@ -237,6 +238,7 @@ def main():
         writer_dir = base / "packaging"
         writer_dir.mkdir()
         writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
+        check_native()
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")

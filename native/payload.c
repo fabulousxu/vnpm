@@ -10,7 +10,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-LEAN_EXPORT lean_obj_res vnpm_payload_open(b_lean_obj_arg data, lean_obj_arg world) {
+LEAN_EXPORT lean_obj_res vnpm_payload_open(b_lean_obj_arg data) {
     int fd = (int)syscall(SYS_memfd_create, "vnpm-body", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (fd < 0) goto failed;
     if (fchmod(fd, S_IRUSR) != 0) goto failed;
@@ -31,7 +31,7 @@ failed:
     return lean_io_result_mk_ok(lean_box_uint32(0));
 }
 
-LEAN_EXPORT lean_obj_res vnpm_payload_close(uint32_t token, lean_obj_arg world) {
+LEAN_EXPORT lean_obj_res vnpm_payload_close(uint32_t token) {
     int status = close((int)(token - 1));
     return lean_io_result_mk_ok(lean_box_uint32(status == 0));
 }
