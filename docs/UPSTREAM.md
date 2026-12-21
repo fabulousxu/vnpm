@@ -246,3 +246,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 ### P11.12 嵌套安装超时
 
 分支顺序快照的 [子依赖保留测试](../scripts/check_retention.py)遇到一次原版 npm `i --no-save --install-strategy=nested --ignore-scripts --no-audit --json` 进程超过 40 秒。超时异常里没有原始用例编号。用同一命令、同一组 21 种输入和同一超时交替执行 1,280 次，逐次对比两端退出、双流、缓存和项目内容，全部通过。没有捕获到进程挂起，不能将这次超时归因于早先的 Node 退出故障。未修改此测试或原版 VM 参数。
+
+### P11.12 工作区中的双缺失路径
+
+在脚本回滚阶段的全量差分遇到一次 `diff --workspaces --diff=./old --diff=./new --diff-name-only`。原版报缺少 old/new/package.json，vnpm 报 old/old/package.json。上游 `workspaces/libnpmdiff/lib/index.js` 通过 Promise.all 并发读取两个清单，两个路径在工作区下都不存在。保持初始条件重复四种工作区选项共 1,536 次，11 次先报第二个文件，核对原始结果，只有标准错误中的两处路径不同。两侧固定 `UV_THREADPOOL_SIZE=1` 后 1,536 次均吻合。
+
+[差分脚本](../scripts/check_diff_cli.py)只对这四个双缺失场景和新增的反序对照固定文件工作线程，仍按字节比较两处路径。另加八个保留默认并发的同路径双缺失对照。330 组完整命令和 16 组各重复 64 次通过。默认并发下先完成哪个读取没有固定保证。

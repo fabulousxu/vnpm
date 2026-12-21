@@ -129,7 +129,12 @@ def more_cases():
                  "project/new/package.json": '{"name":"b","version":"2.0.0"}'}
     for scope in ["-w a", "-w new", "--workspaces", "-w missing", "-w a --include-workspace-root"]:
         for flags in ["", "--diff=./new", "--diff=./old --diff=./new", "--diff=1"]:
-            yield Case(f"diff {scope} {flags} --diff-name-only", files=ws), package_route()
+            # libnpmdiff reads both manifests with Promise.all. Each
+            # workspace has neither child, so keep the first ENOENT
+            # deterministic without obscuring any path in the comparison.
+            dual = flags == "--diff=./old --diff=./new" and scope != "-w missing"
+            env = {"UV_THREADPOOL_SIZE": "1"} if dual else {}
+            yield Case(f"diff {scope} {flags} --diff-name-only", files=ws, env=env), package_route()
     for opts in ["", "--diff=1", "--diff=../new", "--diff=../new --diff=."]:
         yield Case("diff " + opts, files=ws, cwd="project/old"), package_route()
     for store in [False, True]:
@@ -146,6 +151,12 @@ def more_cases():
         yield Case(cmd, files=base | {"project/old/package.json": '{"name":"p","version":"1.0.0","scripts":{"prepare":"exit 72"}}'},
                    env={"npm_config_ignore_scripts": "true"}), Reply()
         yield Case(cmd, files=base, links={"project/old/log": "../new/cli.js"}), Reply()
+
+    for scope in ["-w a", "-w new", "--workspaces", "-w a --include-workspace-root"]:
+        for first, second in [("new", "old"), ("old", "old"), ("new", "new")]:
+            env = {"UV_THREADPOOL_SIZE": "1"} if first != second else {}
+            args = f"diff {scope} --diff=./{first} --diff=./{second} --diff-name-only"
+            yield Case(args, files=ws, env=env), package_route()
 
 
 def check_integrity_boundary(npm, binary, isolated_env):
