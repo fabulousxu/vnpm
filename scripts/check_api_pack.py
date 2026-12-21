@@ -61,3 +61,9 @@ def check_pack_metadata(npm):
 def check_api_pack_registry(npm):
     private_api_check(npm, "pack-registry", "registry.jsonl",
                       {"direct": 396, "failed": 78, "writes": 100, "cross": 8, "contrasts": 7, "protection": 4})
+
+
+def check_pack_signatures(npm):
+    private_api_check(npm, "pack-signatures", "signatures.jsonl",
+                      {"direct": 184, "failed": 70, "signed": 90, "unsigned": 24, "contrasts": 4,
+                       "protection": 24})

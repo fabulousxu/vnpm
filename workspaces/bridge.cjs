@@ -12,7 +12,7 @@ const maxBuffer = 64 * 1024 * 1024
 const problem = (code, message) => Object.assign(new Error(message), { code })
 
 const options = () => {
-  const env = { NODE_DISABLE_COMPILE_CACHE: '1' }
+  const env = { NODE_DISABLE_COMPILE_CACHE: '1', VNPM_API_NODE: process.execPath }
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ']) {
     if (process.env[key] !== undefined) {
       env[key] = process.env[key]

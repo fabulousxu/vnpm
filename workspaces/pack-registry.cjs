@@ -4,6 +4,7 @@ const { call, problem } = require('./bridge.cjs')
 const { request, read } = require('./packument.cjs')
 const { pick } = require('./pack-pick.cjs')
 const { merge } = require('./pack-claims.cjs')
+const trust = require('./pack-trust.cjs')
 const remote = require('./pack-remote.cjs')
 const download = require('./pack-download.cjs')
 
@@ -37,7 +38,7 @@ const apply = (pkg, changes) => {
   }
 }
 
-const inspect = async (entry, doc, opts) => {
+const inspect = async (entry, doc, opts, registry) => {
   const pkg = await pick(doc, entry.rawSpec.trim(), opts)
   const fields = [entry.name, entry.rawSpec, doc.time, pkg, versions(doc, pkg)]
   const dist = pkg.dist
@@ -47,6 +48,11 @@ const inspect = async (entry, doc, opts) => {
   const { claim, input } = await merge(advertised, opts)
   if (claim) {
     pkg._integrity = claim
+  }
+  if (opts.verifySignatures) {
+    await trust.verify(registry, pkg, doc.time?.[pkg.version], input, opts)
+  }
+  if (claim) {
     if (dist.signatures) {
       pkg._signatures = dist.signatures
     }
@@ -58,12 +64,12 @@ const inspect = async (entry, doc, opts) => {
 }
 
 const manifest = async (entry, opts) => {
-  if (opts.verifySignatures || opts.verifyAttestations) {
+  if (opts.verifyAttestations) {
     throw problem('ENOTSUP', 'Registry verification requested but unavailable')
   }
   const ticket = await request(entry, opts, !!opts.verifySignatures)
   const doc = await read(ticket, opts)
-  const result = await inspect(entry, doc, opts)
+  const result = await inspect(entry, doc, opts, ticket.registry)
   return { ...result, registry: ticket.plan.base }
 }
 

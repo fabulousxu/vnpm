@@ -31,7 +31,7 @@ def headerData (headers : Http.Headers) :=
   Json.obj (headers.map fun (k,v) => (k,Json.str v))
 
 def Document.json (d : Document) (input : Json) (p : Transport.Prepared) :=
-  Json.obj [("key",.str d.key),("spec",.str d.initial.packageId),
+  Json.obj [("key",.str d.key),("spec",.str d.initial.packageId),("registry",.str d.registry),
     ("headers",headerData d.initial.headers),
     ("fallback",(d.retry.map fun r => headerData r.headers).getD .null),
     ("input",input),("plan",p.json.set "permit"

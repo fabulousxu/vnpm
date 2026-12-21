@@ -1,4 +1,5 @@
 import Vnpm.Runtime.ApiWire
+import Vnpm.Runtime.ApiTrust
 import Vnpm.Api.PackSteps
 import Vnpm.Api.PackRemote
 import Vnpm.Api.Packument
@@ -34,6 +35,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
   | "pack.merge" => pure ((PackClaims.plan data).map PackClaims.Plan.sri)
+  | "pack.signatures" => ApiTrust.signatures data
   | "pack.registry" => pure (PackRegistry.plan data)
   | "pack.pick" => pure (PackPick.plan data)
   | "pack.document" => pure (Packument.plan data)

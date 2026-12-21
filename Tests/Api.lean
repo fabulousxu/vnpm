@@ -544,6 +544,23 @@ def registryPack : IO Unit := do
     let .error _ ← Runtime.Api.dispatch "pack.registry" (args "p" (pkg.set "dist" value) found) |
       throw (IO.userError "invalid dist field")
 
+def packTrust : IO Unit := do
+  let url := "https://registry.test/x"
+  let measured ← Runtime.measure .sha512 "payload".toUTF8
+  let claim := Json.arr [.null,.obj [("integrity",.str measured.render)],.bool true]
+  let sig := Json.obj [("keyid",.str "fixture"),("sig",.str "untrusted")]
+  let input := fun facts => Json.arr [.str "p",.str "1.0.0",.str url,.null,facts,.arr [sig],.arr []]
+  let .ok plan := PackTrust.read (input claim) | throw (IO.userError "registry signature plan")
+  let m := plan.metadata
+  unless m.info.id == "p@1.0.0" && m.integrity == some measured.render &&
+      m.published == Audit.Signatures.missingTime do throw (IO.userError "signed inputs")
+  let .error bad := PackTrust.reply m (Audit.Signatures.assess m plan.ring []) |
+    throw (IO.userError "missing signing key")
+  unless bad.code == "EMISSINGSIGNATUREKEY" do throw (IO.userError "signature failure")
+  for value in [input (.arr [.null,.obj [],.bool true]),input .null,
+      input (.arr [.null,.obj [("integrity",.str "sha512-xyz")],.bool true]),.null] do
+    let .error _ := PackTrust.read value | throw (IO.userError "invalid registry signature request")
+
 def run : IO Unit := do
   values
   graphs
@@ -569,5 +586,6 @@ def run : IO Unit := do
   packPick
   claims
   registryPack
+  packTrust
 
 end Tests.Api
