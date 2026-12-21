@@ -5,7 +5,27 @@ namespace Tests.Integrity
 
 open Vnpm Vnpm.Integrity
 
+private def backends : IO Unit := do
+  let large := Id.run do
+    let mut buf := ByteArray.emptyWithCapacity (1024 * 1024)
+    for i in [:1024 * 1024] do
+      buf := buf.push (UInt8.ofNat (i * 101 + i / 17))
+    return buf
+  for sample in [ByteArray.empty, ⟨#[0, 255, 128, 1, 0]⟩, large] do
+    let tasks ← algorithms.mapM fun alg =>
+      IO.asTask (prio := .dedicated) (Runtime.digest alg sample)
+    for alg in algorithms, job in tasks do
+      let result ← IO.wait job
+      let .ok bytes := result | throw (IO.userError ("digest task failed: " ++ alg.label))
+      let expected ← Runtime.Digest.isolated alg sample
+      unless bytes == expected && bytes.size == alg.bytes do
+        throw (IO.userError ("digest backend mismatch: " ++ alg.label))
+      for invalid in [ByteArray.empty, bytes.extract 1 bytes.size, bytes.push 0] do
+        if (Runtime.Digest.checked alg invalid).isOk then
+          throw (IO.userError ("invalid digest size accepted: " ++ alg.label))
+
 def run : IO Unit := do
+  backends
   -- ssri.checkData: byte streams, multiple algorithms, error precedence and noncanonical encoding.
   let data := "abc".toUTF8
   let sri := "sha256-ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="

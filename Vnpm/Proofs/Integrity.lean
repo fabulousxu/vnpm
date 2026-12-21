@@ -57,3 +57,26 @@ theorem canonical (s : String) (data : ByteArray) (h : decode64 s = some data) :
   · cases h
 
 end Vnpm.Binary
+
+namespace Vnpm.Runtime.Digest
+
+open Vnpm.Integrity
+
+theorem checked_iff (alg : Algorithm) (raw out : ByteArray) :
+    checked alg raw = .ok out ↔ raw.size = alg.bytes ∧ raw = out := by
+  unfold checked
+  split <;> simp_all
+
+theorem bad_width (alg : Algorithm) (raw : ByteArray) (h : raw.size ≠ alg.bytes) :
+    checked alg raw = .error ("digest backend failed for " ++ alg.label) := by
+  simp [checked, h]
+
+theorem unambiguous_algorithm (a b : Algorithm) (bytes x y : ByteArray)
+    (hx : checked a bytes = .ok x) (hy : checked b bytes = .ok y) :
+    a = b ∧ x = y := by
+  obtain ⟨ha, rfl⟩ := (checked_iff _ _ _).mp hx
+  obtain ⟨hb, rfl⟩ := (checked_iff _ _ _).mp hy
+  have eq := ha.symm.trans hb
+  cases a <;> cases b <;> simp_all [Algorithm.bytes]
+
+end Vnpm.Runtime.Digest

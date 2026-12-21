@@ -24,12 +24,17 @@ name = "terminalInput"
 path = "native/terminal.c"
 text = true
 
+[[input_file]]
+name = "evpDigest"
+path = "native/digest.c"
+text = true
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput"]
+moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest"]
 
 [[lean_exe]]
 name = "vnpm"
