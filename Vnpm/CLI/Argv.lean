@@ -137,42 +137,57 @@ private def canonical (table : Table) (st : Scan) (word : String) : Except Strin
 
 /-- Split on '=' only at the flag currently being consumed. Subsequent '=' characters
     in a value (e.g. registry queries and script parameters) remain part of that value. -/
-private def parts (table : Table) (next : Scan) : List String → Except String Scan
-  | [] => .ok next
+private def parts (table : Table) (next : Scan) : List String → Except String (Scan × List String)
+  | [] => .ok (next, [])
   | piece :: rest => do
     let key := (piece.dropWhile (· == '-')).toString
     let expanded ← expand table key
     let scanned ← match expanded with
       | some tokens => tokens.foldlM (canonical table) next
       | none => startFlag table next key (!rest.isEmpty)
-    if rest.isEmpty then return scanned
+    let pieces := expanded.getD [piece]
+    if rest.isEmpty then return (scanned, pieces)
     let value := String.intercalate "=" rest
     let (more, used) := offer scanned value
-    if used then return more
-    if isTerminator value then return { more with stopped := true }
+    if used then return (more, pieces ++ [value])
+    if isTerminator value then return ({ more with stopped := true }, pieces ++ ["--"])
     if !value.startsWith "-" || value == "-" then
-      return { more with reversed := value :: more.reversed }
-    parts table more rest
+      return ({ more with reversed := value :: more.reversed }, pieces ++ [value])
+    let (done, tail) ← parts table more rest
+    return (done, pieces ++ tail)
 
-def stepWith (table : Table) (st : Scan) (word : String) : Except String Scan :=
-  if st.stopped then .ok { st with reversed := word :: st.reversed }
+/-- The same transition yields both the recognized options and the cooked
+    spelling used for diagnostics. Do not split a value consumed by a flag. -/
+def transition (table : Table) (st : Scan) (word : String) : Except String (Scan × List String) :=
+  if st.stopped then .ok ({ st with reversed := word :: st.reversed }, [word])
   else
     let (next, used) := offer st word
-    if used then .ok next
-    else if isTerminator word then .ok { next with stopped := true }
+    if used then .ok (next, [word])
+    else if isTerminator word then .ok ({ next with stopped := true }, ["--"])
     else if !word.startsWith "-" || word == "-" then
-      .ok { next with reversed := word :: next.reversed }
+      .ok ({ next with reversed := word :: next.reversed }, [word])
     else parts table next (word.splitOn "=")
+
+def stepWith (table : Table) (st : Scan) (word : String) : Except String Scan :=
+  (transition table st word).map Prod.fst
 
 def step := stepWith {}
 
+def traceStep (state : Scan × Array String) (word : String) :
+    Except String (Scan × Array String) := do
+  let (next, words) ← transition {} state.1 word
+  return (next, state.2 ++ words.toArray)
+
 /-- Config checks multi-letter single-hyphen shorthands across the original argv
     before nopt sees the option terminator. -/
-def parse (args : List String) : Except String Argv := do
+def parseTraced (args : List String) : Except String (Argv × List String) := do
   if let some (key, _) := shorthands.find? (fun (s, _) => s.length > 1 && args.contains ("-" ++ s)) then
     throw s!"-{key} is not a valid single-hyphen cli flag. Did you mean --{key}?"
-  let st ← args.foldlM step {}
-  return st.finish
+  let (st, words) ← args.foldlM traceStep ({}, #[])
+  return (st.finish, words.toList)
+
+def parse (args : List String) : Except String Argv :=
+  (parseTraced args).map Prod.fst
 
 end Argv
 

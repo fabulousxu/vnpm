@@ -34,7 +34,7 @@ function parse(args) {
     const defaults = c.data.get('default').data
     const inherited = Object.fromEntries(['globalconfig','global-ignore-file'].map(k =>
       [k, Object.getOwnPropertyDescriptor(defaults,k).value ?? null]))
-    return {remain:c.parsedArgv.remain, warnings, invalid, inherited, keys:Object.keys(data), values:data}
+    return {remain:c.parsedArgv.remain, cooked:c.parsedArgv.cooked, warnings, invalid, inherited, keys:Object.keys(data), values:data}
   } catch (e) {
     if (e.code !== 'EUNKNOWNCONFIG') throw e
     return {error:e.message}

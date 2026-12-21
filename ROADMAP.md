@@ -1339,3 +1339,8 @@
 - 打包模式按上游 `scripts/smoke-tests.sh` 的顺序，让 vnpm 自己执行版本变更、pack 和安装。使用上游的完整 40 位 Git 提交号标识兼容版本（vnpm 本库是 64 位）。直接使用独立 Python 分发包会和模拟发布所用的 tarball 摘要不同，首次试跑因此取包失败；改用同一 pack 流程后两种布局的模拟发布和全局自替换都通过。
 - [入口](Vnpm/Runtime/Launcher.lean)只从已核对引导文件的安装目录中读取常规清单文件，原包名加规范 SemVer 可选用安装版本，其余保留兼容基线。[选择器](Vnpm/Proofs/Launcher.lean)与[版本报告](Vnpm/Proofs/Version.lean)新增四条定理，约束版本来源、配置优先级及同名项目。新增 27 个版本相关进程用例。
 - 初次两套 TAP 都通过 3 个文件。保留断网的 large-install 与 proxy、缺日志的 index 以及 npm-replace-global 的 JS 延迟加载注入失败。该注入要写入 JS 版的 `lib/cli/exit-handler.js`，原生执行路径目前没有这个模块。
+
+### P11.9b 诊断参数
+
+- [参数扫描器](Vnpm/CLI/Argv.lean)在同一次转换中记录 nopt 的展开形式和已识别选项，兼容简写、等号、多重否定、带短横线的选项值与分隔符。[两条定理](Vnpm/Proofs/Argv.lean)分别验证任意输入的状态投影（含错误）和停止解析后的逐字后缀。
+- 在原有 871 个基础用例与 7,331 个类型检查用例中额外逐一比较成功解析后的 `parsedArgv.cooked`，错误仍按原文比较。未脱敏参数只在进程内传递，不能直接写入诊断流。

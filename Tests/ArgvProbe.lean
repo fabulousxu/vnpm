@@ -5,19 +5,20 @@ import Vnpm.Runtime.Config
 open Lean Vnpm.CLI Vnpm.Config
 
 private def inspectArgs (words : List String) : Json :=
-  match Argv.parse words with
+  match Argv.parseTraced words with
   | .error e => Json.mkObj [("error", toJson e)]
-  | .ok parsed => Json.mkObj [
+  | .ok (parsed, cooked) => Json.mkObj [
       ("remain", toJson parsed.positional),
+      ("cooked", toJson cooked),
       ("command", toJson parsed.command),
       ("version", toJson parsed.isVersion),
       ("warnings", toJson parsed.warnings)
     ]
 
 private def inspectOptions (ctx : Context) (words : List String) : IO Json := do
-  match Argv.parse words with
+  match Argv.parseTraced words with
   | .error e => return Json.mkObj [("error", toJson e)]
-  | .ok parsed =>
+  | .ok (parsed, cooked) =>
     let options ← Vnpm.Runtime.prepareDates parsed.options
     let (parsedLayer, invalid) := Validation.clean ctx .cli {bindings := options}
     let cfg := loadLayer (({} : Layers).set .defaults (defaults ctx)) .cli parsedLayer
@@ -27,6 +28,7 @@ private def inspectOptions (ctx : Context) (words : List String) : IO Json := do
       (key, ((cfg.read .defaults key).getD .null).json)
     return Json.mkObj [
       ("remain",toJson parsed.positional),
+      ("cooked",toJson cooked),
       ("warnings",toJson parsed.warnings),
       ("invalid",toJson invalid),
       ("keys",toJson cli.keys),

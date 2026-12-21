@@ -41,7 +41,7 @@ function parse (args) {
     const flags = config.data.get('cli').data
     const warnings = config.getUnknownPositionals().map(
       arg => '"' + arg + '" is being parsed as a normal command line argument.')
-    return { remain, version: !!flags.version,
+    return { remain, cooked: config.parsedArgv.cooked, version: !!flags.version,
       command: flags.versions ? ['version'] : remain, warnings }
   } catch (e) {
     if (e.code !== 'EUNKNOWNCONFIG') throw e

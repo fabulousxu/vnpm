@@ -107,7 +107,7 @@ theorem text_delimiter (st : Scan) (key : String) (eq : Bool)
   dsimp only
   rw [List.foldlM_cons]
   have skip : isTerminator "--" = true := by decide
-  simp [step, stepWith, active, offer, Pending.consume?, Pending.isBool, skip]
+  simp [step, stepWith, transition, Except.map, active, offer, Pending.consume?, Pending.isBool, skip]
   exact stopped_suffix _ _ rfl
 
 end Vnpm.CLI.Argv
