@@ -176,6 +176,7 @@ import Vnpm.Proofs.QuickAudit
 import Vnpm.Proofs.AuditRepair
 import Vnpm.Proofs.QueryVuln
 import Vnpm.Proofs.Signatures
+import Vnpm.Proofs.RegistrySignature
 import Vnpm.Proofs.ResponseCache
 import Vnpm.Runtime.Fetch
 import Vnpm.Proofs.View

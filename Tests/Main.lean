@@ -77,6 +77,7 @@ import Tests.QuickAudit
 import Tests.AuditRepair
 import Tests.QueryVuln
 import Tests.Signatures
+import Tests.RegistrySignature
 import Tests.Outdated
 import Tests.Search
 import Tests.View
@@ -317,6 +318,7 @@ def main : IO Unit := do
   Tests.AuditRepair.run
   Tests.QueryVuln.run
   Tests.Signatures.run
+  Tests.RegistrySignature.run
   Tests.SemVer.run
   Tests.Version.run
   Tests.Export.run

@@ -2,6 +2,7 @@ import Tests.AllowScripts
 import Tests.Qr
 import Tests.AuditReport
 import Tests.Signatures
+import Tests.RegistrySignature
 import Tests.Advisory
 import Vnpm.Registry.TokenCreate
 import Tests.Review
@@ -109,6 +110,9 @@ def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
+  if args == ["registrySignature"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.RegistrySignature.probe)).compress
+    return
   if args == ["npx"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Npx.probe)).compress
     return
