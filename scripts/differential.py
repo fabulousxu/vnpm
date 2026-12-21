@@ -182,6 +182,7 @@ from check_env import check_env
 from check_spec import check_registry, check_specs
 from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
+from check_error_context import check_error_context
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
@@ -264,6 +265,7 @@ def main():
         check_workspace_api(npm, env)
         check_json(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")
+        check_error_context(npm, env, BIN / "dataProbe")
         check_inspect(npm, env, BIN / "dataProbe")
         check_query(npm, env, BIN / "dataProbe")
         check_versions(npm, env, BIN / "dataProbe")

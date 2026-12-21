@@ -290,6 +290,9 @@ def main (args : List String) : IO Unit := do
       let .ok v := Vnpm.Json.parse input | return .null
       return Lean.toJson [Vnpm.Inspect.value (some v), Vnpm.Inspect.value (some v) true,
         Vnpm.Inspect.asString v]
+    | ["jsonErrorContext"] => pure (fun s =>
+      let (pos, msg) := Vnpm.JsonError.original s
+      Lean.Json.arr #[Lean.toJson pos, .str msg, .str (Vnpm.JsonError.describe s)])
     | ["jsonError"] => pure fun s => Lean.toJson [Vnpm.JsonError.describe s false, Vnpm.JsonError.describe s]
     | ["suggest"] => pure fun raw => Lean.Json.str (Vnpm.CLI.Suggest.hints raw .null)
     | ["distance"] => pure (fun s =>

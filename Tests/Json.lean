@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Data.Json
+import Vnpm.Data.JsonError
 
 namespace Tests.Json
 
@@ -41,6 +42,18 @@ private def scalarTests : IO Unit := do
 
 def run : IO Unit := do
   scalarTests
+  let message := JsonError.describe "🐣"
+  unless message == "Unexpected token \"\\ud83d\" (0xD83D), \"🐣\" is not valid JSON while parsing '🐣'" &&
+      (JsonError.original "🐣").2 == "Unexpected token '�', \"🐣\" is not valid JSON" &&
+      -- The token is at UTF-16 offset 6. V8 only reports that offset in
+      -- the missing-colon diagnostic. The unexpected-token form omits it.
+      Utf16.length "{\"🐣\":" == 6 &&
+      (JsonError.original "{\"🐣\":}") == (0, "Unexpected token '}', \"{\"🐣\":}\" is not valid JSON") &&
+      (JsonError.original "{\"🐣\" }").1 == 6 &&
+      JsonContext.render true [0xd83d, 0xdc23, 0xdabc] == "🐣\\udabc" &&
+      JsonContext.render false [0xdddc, 65] == "�A" &&
+      JsonContext.window [1,2,3,4] 1 1 == [1,2] do
+    throw (IO.userError ("JSON context: " ++ message))
   -- package.json iteration order matters for did-you-mean, pkg get and run.
   let source := "{\"z\":true,\"11\":1,\"3\":2,\"01\":[],\"a\":null,\"z\":\"last\"}"
   let .ok value := Json.parse source | throw <| IO.userError "valid object rejected"

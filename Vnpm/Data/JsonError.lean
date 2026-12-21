@@ -1,5 +1,4 @@
-import Vnpm.Data.Json
-import Vnpm.Data.Utf16
+import Vnpm.Data.JsonContext
 
 namespace Vnpm.JsonError
 
@@ -108,50 +107,47 @@ private def position (input : String) (i : Nat) : String :=
   let column := width (lines.getLast?.getD "") + 1
   s!" at position {width before} (line {lines.length} column {column})"
 
-private def context (input : String) (i limit : Nat) (quote : Bool) : String :=
-  let start := i - limit
-  let stop := i + limit
-  let left := if start > 0 then "..." else ""
-  let right := if stop < input.length then "..." else ""
-  let part := ((input.drop start).take (stop - start)).toString
-  if quote then
-    (if start == 0 && stop ≥ input.length then "" else "near ") ++ Json.quote (left ++ part ++ right)
-  else if input.length ≤ 2 * limit then "\"" ++ input ++ "\""
-  else left ++ "\"" ++ part ++ "\"" ++ right
-
-private def code (ch : Char) : String :=
-  let hex := "0123456789ABCDEF".toList
-  let out := [4096, 256, 16, 1].map fun n => hex[ch.toNat / n % 16]?.getD '0'
-  "0x" ++ String.ofList (if ch.toNat < 256 then out.drop 2 else out)
-
 private def format (input : String) (failure : Failure) (enhanced : Bool) : String := Id.run do
   let suffix := fun (i : Option Nat) =>
     if !enhanced then ""
     else if input.isEmpty then " while parsing empty string"
     else " while parsing " ++ match i with
-      | some pos => context input pos 20 true
-      | none => "'" ++ (input.take 40).toString ++ "'"
+      | some pos => JsonContext.context input pos 20 true
+      | none => "'" ++ JsonContext.render false ((Utf16.units input).take 40) ++ "'"
   match failure with
-  | .endInput => return "Unexpected end of JSON input" ++ suffix (some (input.length - 1))
+  | .endInput => return "Unexpected end of JSON input" ++ suffix (some (width input - 1))
   | .expected msg rest =>
     let i := input.length - rest.length
-    return msg ++ position input i ++ suffix (some i)
+    return msg ++ position input i ++ suffix (some (width (input.take i).toString))
   | .unexpected rest =>
     let i := input.length - rest.length
     let c := rest.headD ' '
     if c.isDigit || c == '"' then
       let kind := if c.isDigit then "number" else "string"
-      return s!"Unexpected {kind} in JSON" ++ position input i ++ suffix (some i)
+      return s!"Unexpected {kind} in JSON" ++ position input i ++ suffix (some (width (input.take i).toString))
     let special := ["undefined", "Infinity", "NaN", "[object Object]"].contains input
-    let token := if enhanced then Json.quote (String.singleton c) ++ " (" ++ code c ++ ")"
-      else "'" ++ String.singleton c ++ "'"
+    let token := JsonContext.token c enhanced
     let lead := if special then "" else "Unexpected token " ++ token ++ ", "
-    return lead ++ context input i 10 false ++ " is not valid JSON" ++ suffix none
+    return lead ++ JsonContext.context input (width (input.take i).toString) 10 false ++ " is not valid JSON" ++ suffix none
 
 def describe (text : String) (enhanced := true) : String :=
   let input := if enhanced then (text.dropPrefix "\uFEFF").toString else text
   match scan input.toList [.value false] (input.length + 1) with
   | .error failure => format input failure enhanced
   | .ok () => "JSON input exceeds parser limits"
+
+/-- Original syntax diagnostic and offset retained by json-parse-even-better-errors.
+    Count UTF-16 units and do not try to infer an offset from quoted contents. -/
+def original (text : String) : Nat × String := Id.run do
+  let s := (text.dropPrefix "\uFEFF").toString
+  let .error err := scan s.toList [.value false] (s.length + 1) |
+    return (0, "JSON input exceeds parser limits")
+  let pos := match err with
+    | .endInput => width s - 1
+    | .expected _ rest => width (s.take (s.length - rest.length)).toString
+    | .unexpected rest =>
+      let c := rest.headD ' '
+      if c.isDigit || c == '"' then width (s.take (s.length - rest.length)).toString else 0
+  return (pos, format s err false)
 
 end Vnpm.JsonError
