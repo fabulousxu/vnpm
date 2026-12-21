@@ -109,11 +109,38 @@ def transport : IO Unit := do
     let .error e ← Runtime.Api.dispatch "registry.plan" raw | throw (IO.userError "traversal")
     unless e.code == "ERR_INVALID_URL" do throw (IO.userError "wrong registry path error")
 
+def http : IO Unit := do
+  let origin := "https://reg.test/team/"
+  let input := Json.obj [("registry",.str origin),("path",.str "/org"),("fields",.arr [
+    .str "//reg.test/team/:_authToken",.str "//reg.test/team/secret/:_authToken"])]
+  let msg := Json.obj [("status",.str "302"),("method",.str "POST"),("url",.str (origin ++ "org")),
+    ("location",.str "another"),("input",input),("hops",.str "19")]
+  unless (← request "registry.redirect" msg) == .arr [.str (origin ++ "another"),.str "GET"] do
+    throw (IO.userError "registry redirect result")
+  let blocked := fun (path : String) => (msg.set "location" (.str path),"EUNSAFEREDIRECT")
+  for (data,code) in [blocked "../org",blocked "secret/member",blocked "//reg.test:8443/team/org",
+      (msg.set "location" .null,"EINVALIDREDIRECT"),(msg.set "hops" (.str "20"),"EMAXREDIRECT"),
+      (msg.set "url" (.str "invalid"),"ERR_INVALID_URL"), (.null,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch "registry.redirect" data | throw (IO.userError "redirect")
+    unless e.code == code do throw (IO.userError "wrong redirect error")
+  let ask := msg.set "status" (.str "401")
+  let problem ← request "registry.failure" (ask.set "challenge" (.str "basic,Otp, IPAddress"))
+  unless problem == .arr [.str "HttpErrorAuthIPAddress",.str "EAUTHIP",
+      .str "Login is not allowed from your IP address",.str "org",.bool false] do
+    throw (IO.userError "login challenge precedence")
+  let challenge ← request "registry.failure" (ask.set "hint" (.bool true))
+  unless challenge == .arr [.str "HttpErrorAuthOTP",.str "EOTP",.str "OTP required for authentication",
+      .str "org",.bool true] do throw (IO.userError "OTP in response body")
+  for name in ["registry.report","registry.failure","registry.redirect"] do
+    let .error e ← Runtime.Api.dispatch name (.obj []) | throw (IO.userError "invalid status")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "invalid HTTP message")
+
 def run : IO Unit := do
   values
   graphs
   actual
   membership
   transport
+  http
 
 end Tests.Api

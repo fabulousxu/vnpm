@@ -306,7 +306,7 @@
 - [x] P11.12d.1b.2 核对实际目录异步读取、程序入口和原版 TAP。
 - [x] P11.12d.2a 核对组织与团队的参数、重载和请求构造。
 - [x] P11.12d.2b.1 固定传输依赖，校验请求范围、凭据、缓存策略。
-- [ ] P11.12d.2b.2 核对 HTTP 响应、重定向和挑战。
+- [x] P11.12d.2b.2 核对 HTTP 响应、重定向和挑战。
 - [ ] P11.12d.2b.3 核对流式条目和两个公开库。
 - [ ] P11.12d.2c 对照权限与搜索库。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
@@ -1675,3 +1675,8 @@
 - 运行 `python3 scripts/api_runtime.py` 从固定 Git 导出离线提取 make-fetch-happen 16.0.1、minipass 7.1.3、jsonparse 1.3.1 及传递依赖，共 40 个，位于 `.lake/build/lib/vnpm-registry`。不安装 npm、npm-registry-fetch、npm-package-arg 或 Arborist。[加载器](workspaces/provider.cjs)核对整个目录摘要及文件类型。开发目录与 Node 仍是信任边界，未解决验证后被替换或调用者预先修改模块加载器的情况。
 - [Lean 规划](Vnpm/Api/Transport.lean)选定注册表，检查同源和路径范围，逐级选择鉴权方式，区分离线和在线缓存优先级。JS 仅传递凭据选项的键名与存在性，[Node 端](workspaces/registry-options.cjs)在选中后组装真实字段，不传递令牌、密码、证书内容。请求中的用户自定义 URL 与包名仍需由调用者避免嵌入秘密。
 - [526 组请求对照](scripts/js/registry-options.cjs)在原版传输前截获请求，复查方法、URL、头、证书和缓存参数，含 20 组额外的离线限制，535 帧核对模拟秘密未进入参数、标准输入和子进程环境。拒绝 3 种异常运行库布局。[12 条定理](Vnpm/Proofs/ApiTransport.lean)覆盖选择条件、匹配优先级、请求范围与离线写许可。不含网络行为的等价证明。
+
+### P11.12d.2b.2 HTTP 响应、重定向和挑战
+
+- [Lean 响应规则](Vnpm/Api/HttpReply.lean)在每次跳转前检查两个端点、路径前缀、端口和凭据选择，控制方法变化和跳数。也负责认证挑战排序、错误信息、状态与日志。[JS 传输](workspaces/registry.cjs)连接固定的 make-fetch-happen，使用手动重定向，保留 JSON、字节、gzip、缓存与调用方提供的验证码回调。仅支持当前接口使用的请求体，尚未适配任意流式请求体或所有代理。
+- [回环差分](scripts/js/registry-http.cjs)在独立网络命名空间逐个比较 140 组结果、请求头、请求字节、重试、缓存读写互通、日志与错误属性。另有 32 组防护。离线时不允许写入或连接，越出注册表目录或更换凭据的跳转报 EUNSAFEREDIRECT，读取也受限。原版在部分情况下继续请求。[10 条定理](Vnpm/Proofs/ApiHttpReply.lean)核对实际跳转结果、许可、方法和 OTP 条件，未证明 Node 传输或响应解析器本身。
