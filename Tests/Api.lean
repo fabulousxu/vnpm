@@ -588,6 +588,27 @@ def packAttest : IO Unit := do
     unless PackAttest.permitted "/home/u" "/home/u/p" path == allowed do
       throw (IO.userError "trust roots")
 
+def packGit : IO Unit := do
+  let sha := String.ofList (List.replicate 40 'a')
+  let input := fun name mode first => Json.arr [.str "/work",.str "/home",.str name,
+    .obj [("git",.str mode)],.bool first]
+  let spec := "gitlab:org/w#" ++ sha
+  let raw := input spec "root" true
+  let job ← request "pack.git" raw
+  let url := "https://gitlab.com/api/v4/projects/org%2Fw/repository/archive.tar.gz?sha=" ++ sha
+  unless job.text "resolved" == "git+ssh://git@gitlab.com/org/w.git#" ++ sha &&
+      (job.get "target").text "resolved" == url do throw (IO.userError "Git archive target")
+  let .ok h := PackGit.request (.arr [raw,.str "/build/cache",.str ""]) |
+    throw (IO.userError "hosted archive request")
+  unless h.pin.sha.text == sha && h.pin.target.expected.isNone do
+    throw (IO.userError "archive pin")
+  for value in [input spec "root" false,input spec "none" true,input "local" "all" true,
+      input "gh/alpha#main::path:../bad" "all" false,input "git+https://u:key@example.test/p" "all" false,
+      .null,.arr []] do
+    let .error _ := PackGit.read value | throw (IO.userError "invalid Git archive")
+  for data in [Json.arr [raw,.str "/",.str ""],.arr [input "gh/alpha#main" "all" true,.str "/cache",.str ""]] do
+    let .error _ := PackGit.request data | throw (IO.userError "unpinned Git target or cache root")
+
 def run : IO Unit := do
   values
   graphs
@@ -615,5 +636,6 @@ def run : IO Unit := do
   registryPack
   packTrust
   packAttest
+  packGit
 
 end Tests.Api

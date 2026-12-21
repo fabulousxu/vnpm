@@ -115,6 +115,9 @@ const exchange = async (plan, opts, body, start) => {
       }
       if (next) {
         res.body.resume()
+        if (plan.fixed) {
+          throw Object.assign(new Error('Unexpected Git archive redirect'), { code: 'EUNSAFEREDIRECT' })
+        }
         // The provider forwards the preceding Request's normalized
         // Headers, including the connection policy added by the agent.
         const replay = new fetch.Headers(settings.headers)

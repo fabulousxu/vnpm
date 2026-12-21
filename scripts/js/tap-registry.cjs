@@ -8,7 +8,7 @@ const { verify } = require('../vnpm-adapter/workspaces/provider.cjs')
 const { prepare } = require('../vnpm-adapter/workspaces/registry-options.cjs')
 const { applyRequest } = require('../vnpm-adapter/workspaces/request.cjs')
 const { receive } = require('../vnpm-adapter/workspaces/receive.cjs')
-const { send } = require('../vnpm-adapter/workspaces/registry.cjs')
+const { send, sendPrepared } = require('../vnpm-adapter/workspaces/registry.cjs')
 const registry = 'https://registry.test/'
 const options = { registry, retry: { retries: 0 } }
 nock.disableNetConnect()
@@ -112,6 +112,9 @@ t.test('OTP and redirects', async t => {
   await t.rejects(send('/x', options), { code: 'EINVALIDREDIRECT' })
   mock.get('/x').reply(302, '', { location: 'https://other.test/' })
   await t.rejects(send('/x', options), { code: 'EUNSAFEREDIRECT' })
+  mock.get('/archive').reply(302, '', { location: '/wrong' })
+  const plan = { ...prepare('/archive', options), fixed: true }
+  await t.rejects(sendPrepared(plan, options), { code: 'EUNSAFEREDIRECT' })
   mock.post('/x').reply(303, '', { location: '/p' })
   mock.get('/p').reply(307, '', { location: '/q' })
   mock.get('/q').reply(300, 'done')

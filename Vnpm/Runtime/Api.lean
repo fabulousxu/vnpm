@@ -42,6 +42,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "pack.pick" => pure (PackPick.plan data)
   | "pack.document" => pure (Packument.plan data)
   | "pack.remote" => pure (PackRemote.plan data)
+  | "pack.git" => pure (PackGit.plan data)
   | "pack.route" => pure (PackRemote.route data)
   | "pack.follow" => pure (PackFetch.resolved data)
   | "pack.lookup" => pure (PackFetch.lookup data)

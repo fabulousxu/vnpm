@@ -75,10 +75,10 @@ private def directory (c : Context) (cl : Client) (root : FilePath)
   | .ok data => return data
   | .error msg => throw (commandError cfg "" msg)
 
-private def withSnapshot (cl : Client) (s : Snapshot) (read : FilePath → Run Pack.Directory) :
-    IO (Except Result Pack.Directory) := do
-  let _ ← DiskCache.directory cl.cachePath ["tmp"] true
-  let dir := cl.cachePath / "tmp" / ("git-clone" ++ (← uuid).replace "-" "")
+private def withSnapshot {ε : Type} (cache : FilePath) (s : Snapshot)
+    (read : FilePath → ExceptT ε IO Pack.Directory) : IO (Except ε Pack.Directory) := do
+  let _ ← DiskCache.directory cache ["tmp"] true
+  let dir := cache / "tmp" / ("git-clone" ++ (← uuid).replace "-" "")
   IO.FS.createDir dir
   try
     IO.Prim.setAccessRights dir 0o700
@@ -91,24 +91,24 @@ private def withSnapshot (cl : Client) (s : Snapshot) (read : FilePath → Run P
     | .ok info =>
       if info.type == .dir then IO.FS.removeDirAll dir else IO.FS.removeFile dir
 
+/-- Only committed files. No installation, hook or other project code
+    runs when reading the stored bundle, including for ungranted sources. -/
+def passive (cache : FilePath) (home : String) (s : Snapshot) (opts : Vnpm.Archive.Packlist.Options) :
+    IO (Except String Pack.Directory) := do
+  if !(s.pkg.get "bundleDependencies").items.isEmpty then
+    return ← withSnapshot cache s fun dir => ExceptT.mk (Pack.directory dir s.doc s.pkg opts home)
+  return (Vnpm.Archive.GitTree.prepare s.doc s.pkg s.blobs s.files opts).map fun (entries,warnings) =>
+    ⟨entries,warnings⟩
+
 def run (c : Context) (cl : Client) (s : Snapshot) (opts : Vnpm.Archive.Packlist.Options) :
     IO (Except Result Pack.Directory) := do
   let cfg := cl.cfg
   let entries := c.access.entries ++ Lifecycle.AllowScripts.fromConfig cfg [.cli]
   match plan {c.access with entries} (s.pkg.text "_resolved") s.pkg (history c.loaded.ctx.env) with
   | .skip =>
-    if !(s.pkg.get "bundleDependencies").items.isEmpty then
-      -- Only load the already committed files. No install or script
-      -- invocation in this branch, including for an ungranted package.
-      return ← withSnapshot cl s fun dir => do
-        match ← Pack.directory dir s.doc s.pkg opts c.loaded.ctx.home with
-        | .ok data => return data
-        | .error msg => throw (commandError cfg "" msg)
-    return match Vnpm.Archive.GitTree.prepare s.doc s.pkg s.blobs s.files opts with
-      | .error msg => .error (commandError cfg "" msg)
-      | .ok (entries, warnings) => .ok ⟨entries, warnings⟩
+    return (← passive cl.cachePath c.loaded.ctx.home s opts).mapError (commandError cfg "")
   | .overflow => return .error (commandError cfg "EGIT" "Git preparation recursion limit exceeded")
-  | .directory => withSnapshot cl s fun dir => directory c cl dir none opts
-  | .install trail => withSnapshot cl s fun dir => directory c cl dir (some trail) opts
+  | .directory => withSnapshot cl.cachePath s fun dir => directory c cl dir none opts
+  | .install trail => withSnapshot cl.cachePath s fun dir => directory c cl dir (some trail) opts
 
 end Vnpm.Runtime.GitPrepare

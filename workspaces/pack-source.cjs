@@ -121,4 +121,4 @@ const retry = async (from, integrity, load) => {
   }
 }
 
-module.exports = { plan, policies, manifest, directory, verified, compress, retry }
+module.exports = { plan, policies, globalRules, manifest, directory, verified, compress, retry }

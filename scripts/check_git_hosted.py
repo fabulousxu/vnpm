@@ -92,7 +92,7 @@ def archive_paths(sha):
 
 
 @contextmanager
-def service(base, listener, commits, policy):
+def service(base, listener, commits, policy, *, archive_suffixes=('',)):
     cert, key = base/"git.pem", base/"key.pem"
     names = ",".join("DNS:" + h for h in [*PROJECTS, 'codeload.github.com'])
     subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes",
@@ -107,8 +107,9 @@ def service(base, listener, commits, policy):
     for sha in commits:
         data = subprocess.check_output(["/usr/bin/git", "archive", "--format=tar.gz", "--prefix=p-1/", sha],
                                        env=git_env(), cwd=base/"source", timeout=30)
-        for hostname, tail in archive_paths(sha).values():
-            archives[hostname,tail] = data
+        for suffix in archive_suffixes:
+            for hostname, tail in archive_paths(sha + suffix).values():
+                archives[hostname,tail] = data
 
     def handle(url, method, path, headers, data):
         if (headers["host"], path) in archives:

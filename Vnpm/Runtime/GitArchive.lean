@@ -13,6 +13,27 @@ inductive ResultKind where
   | fallback (notice : String)
   | ready (value : GitPrepare.Snapshot)
 
+inductive Failure where
+  | invalid (message : String)
+  | missing
+  | malformed (message : String)
+  | git (message : String)
+
+def Failure.describe (cfg : Layers) : Failure → Result
+  | .invalid msg => commandError cfg "TAR_BAD_ARCHIVE" msg
+  | .missing => commandError cfg "ENOENT" "package.json missing from hosted Git archive"
+  | .malformed msg => CLI.PackageError.malformed cfg msg
+  | .git msg => commandError cfg "EGIT" msg
+
+def snapshot (g : Package.Spec.Git) (fixed : Fixed) (subdir : String) (entries : Array Vnpm.Archive.Entry) :
+    Except Failure GitPrepare.Snapshot := do
+  let contents ← (collect subdir entries).mapError Failure.invalid
+  let some content := contents.files["package.json"]? | throw .missing
+  let doc ← (Package.decode "package.json" (Utf8.decode content)).mapError Failure.malformed
+  let bins ← (Vnpm.Archive.GitBins.discover doc.content (contents.items.map (·.name))).mapError Failure.git
+  let pkg := Package.GitSource.manifest g fixed.sha (Package.Normalize.withBins doc.content bins)
+  return ⟨doc,pkg,contents.items,contents.files,""⟩
+
 def load (cl : Client) (g : Package.Spec.Git) (fixed : Fixed) (subdir : String) :
     Run ResultKind := do
   let cfg := cl.cfg
@@ -31,19 +52,10 @@ def load (cl : Client) (g : Package.Spec.Git) (fixed : Fixed) (subdir : String) 
       if msg.startsWith "unsafe" || msg.contains "exceeds" then
         throw (commandError cfg "TAR_BAD_ARCHIVE" msg)
       return .fallback (warnTar cfg "tar" "TAR_BAD_ARCHIVE: Unrecognized archive format")
-  let contents ← match collect subdir entries with
-    | .ok c => pure c
-    | .error msg => throw (commandError cfg "TAR_BAD_ARCHIVE" msg)
-  let some content := contents.files["package.json"]? |
-    throw (commandError cfg "ENOENT" "package.json missing from hosted Git archive")
-  let doc ← match Package.decode "package.json" (Utf8.decode content) with
-    | .ok d => pure d
-    | .error err => throw (CLI.PackageError.malformed cfg err)
-  let bins ← match Vnpm.Archive.GitBins.discover doc.content (contents.items.map (·.name)) with
-    | .ok value => pure value
-    | .error msg => throw (commandError cfg "EGIT" msg)
+  let result ← match snapshot g fixed subdir entries with
+    | .ok s => pure s
+    | .error err => throw (err.describe cfg)
   let _ ← cl.save req r
-  let pkg := Package.GitSource.manifest g fixed.sha (Package.Normalize.withBins doc.content bins)
-  return .ready ⟨doc,pkg,contents.items,contents.files,""⟩
+  return .ready result
 
 end Vnpm.Runtime.GitArchive

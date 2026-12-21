@@ -4,6 +4,7 @@ import Vnpm.Api.PackReceipt
 import Vnpm.Api.PackClaims
 import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.ApiStore
+import Vnpm.Runtime.ApiGit
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.Digest
 
@@ -34,6 +35,7 @@ def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   | "pack.record", _ => ApiStore.record data body
   | "pack.save", _ => ApiStore.save data body
   | "pack.cached", _ => ApiStore.read data body
+  | "pack.gitArchive", _ => ApiGit.hosted data body
   | "pack.tar", _ => ApiPack.tar data body
   | "archive.verify", .null => verifyBytes none body
   | "archive.verify", .str sri => verifyBytes (some sri) body
