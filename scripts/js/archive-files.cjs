@@ -1,6 +1,7 @@
 'use strict'
 
 const fs = require('node:fs')
+const { paths } = require('./fixture-paths.cjs')
 const assert = require('node:assert/strict')
 const { homedir } = require('node:os')
 const { join, resolve } = require('node:path')
@@ -21,12 +22,11 @@ const reset = () => {
 }
 
 const capture = () => Object.fromEntries([root, home].flatMap(dir =>
-  fs.readdirSync(dir, { recursive: true }).sort().map(name => {
-    const path = join(dir, name)
+  paths(dir).map(([name, path]) => {
     const st = fs.lstatSync(path)
     const value = st.isFile() ? fs.readFileSync(path).toString('base64') :
       st.isSymbolicLink() ? fs.readlinkSync(path) : null
-    return [path.slice(process.cwd().length + 1), [st.mode, value]]
+    return [join(dir, name).slice(process.cwd().length + 1), [st.mode, value]]
   })))
 
 // Validate every raw bucket before masking its two wall-clock fields.

@@ -4,6 +4,7 @@
 // Do not run any script from the package, including when ignoreScripts is absent.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const { paths } = require('./fixture-paths.cjs')
 const { join, resolve } = require('node:path')
 const { homedir } = require('node:os')
 const { inspect } = require('node:util')
@@ -45,12 +46,11 @@ const sample = async version => {
 }
 
 const snapshot = () => Object.fromEntries([root, home].flatMap(dir =>
-  fs.readdirSync(dir, { recursive: true }).sort().map(name => {
-    const path = join(dir, name)
+  paths(dir).map(([name, path]) => {
     const info = fs.lstatSync(path)
     const bytes = info.isFile() ? (info.size > capacity ? info.size : encode(fs.readFileSync(path))) :
       info.isSymbolicLink() ? fs.readlinkSync(path) : null
-    return [path.slice(base.length + 1), [info.mode, bytes]]
+    return [join(dir, name).slice(base.length + 1), [info.mode, bytes]]
   })))
 
 // Preserve the raw row. Normalize only the measured start duration and

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict')
 const { resolve, join, dirname } = require('node:path')
 const { inspect } = require('node:util')
 const fs = require('node:fs')
+const { paths } = require('./fixture-paths.cjs')
 const reference = require(join(process.argv[2], 'workspaces/libnpmpack'))
 const cache = require(join(process.argv[2], 'node_modules/cacache'))
 const { plan } = require('../../workspaces/pack-source.cjs')
@@ -33,8 +34,7 @@ const file = (name, content) => {
   fs.mkdirSync(dirname(path), { recursive: true })
   fs.writeFileSync(path, content)
 }
-const snapshot = () => fs.readdirSync(root, { recursive: true }).sort().map(name => {
-  const path = join(root, name)
+const snapshot = () => paths(root).map(([name, path]) => {
   const stat = fs.lstatSync(path)
   return [name, stat.mode, stat.isFile() ? fs.readFileSync(path).toString('base64') :
     stat.isSymbolicLink() ? fs.readlinkSync(path) : null]

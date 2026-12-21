@@ -4,6 +4,7 @@
 // cache as well as the same writeFile call made by libnpmpack.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const { paths } = require('./fixture-paths.cjs')
 const { resolve, join } = require('node:path')
 const { createHash } = require('node:crypto')
 const { inspect } = require('node:util')
@@ -22,8 +23,7 @@ const setup = () => {
   fs.rmSync(root, { force: true, recursive: true })
   fs.mkdirSync(root)
 }
-const snapshot = () => Object.fromEntries(fs.readdirSync(root, { recursive: true }).sort().map(p => {
-  const file = join(root, p)
+const snapshot = () => Object.fromEntries(paths(root).map(([p, file]) => {
   const st = fs.lstatSync(file)
   return [p, [st.mode, st.isFile() ? fs.readFileSync(file).toString('base64') :
     st.isSymbolicLink() ? fs.readlinkSync(file) : null]]
@@ -156,6 +156,9 @@ const main = async () => {
   fs.symlinkSync('sentinel', target)
   await refuse(() => store.write(data, pkg, root, false), 'EPACKUNSAFE')
   fs.symlinkSync(root, join(root, 'link'))
+  const aliases = Array.from({ length: 41 }, (_, depth) =>
+    ['link', 'sentinel', 'p-1.tgz'].map(name => 'link/'.repeat(depth) + name))
+  assert.deepStrictEqual(Object.keys(snapshot()), aliases.flat().sort())
   await refuse(() => store.write(data, pkg, join(root, 'link'), false), 'EPACKUNSAFE')
   await refuse(() => store.put(data, join(root, 'link/cache')), 'EPACKUNSAFE')
   await refuse(() => store.get(join(root, 'link'), data.integrity), 'EPACKUNSAFE')
