@@ -983,6 +983,45 @@ def submission : IO Unit := do
   unless Submission.fits 8 6 && !Submission.fits 8 7 && !Submission.fits 3 1 do
     throw (IO.userError "base64 limit")
 
+def publicationProof : IO Unit := do
+  let pkg := Json.obj [("name",.str "@s/p"),("version",.str "1.0.0")]
+  let hints := Json.obj [("registry",.str "https://registry.test/")]
+  let fields := Json.arr [pkg,.str "24",.null,.null,.str "latest",.arr [.str "sha512"],
+    .bool false,.bool false,hints]
+  let some path := (Vnpm.Archive.path "package/package.json").toOption.join |
+    throw (IO.userError "publication proof path")
+  let archive := fun (m : Json) => Vnpm.Archive.Writer.write #[{path,mode := 420,bytes := m.render.toUTF8}]
+  let .ok raw := archive pkg | throw (IO.userError "unsigned fixture")
+  let .ok other := archive (pkg.set "description" (.str "changed")) | throw (IO.userError "changed fixture")
+  let binary := Runtime.ApiWire.dispatch
+  let args := fun generate supplied offline => Json.arr [fields,.bool generate,.bool supplied,.bool offline]
+  for (arg,code) in [(args true true false,"EUSAGE"),(args true false true,"ENOTCACHED"),
+      (args false true true,"ENOTCACHED"),(args false false false,"EAPIPROTOCOL"),(.null,"EAPIPROTOCOL")] do
+    let .error e ← binary "publish.subject" arg raw | throw (IO.userError "unexpected subject")
+    unless e.code == code do throw (IO.userError "subject permission")
+  let .ok job ← binary "publish.subject" (args false true false) raw | throw (IO.userError "subject")
+  let s := job.metadata.get "subject"
+  unless s.text "name" == "pkg:npm/%40s/p@1.0.0" &&
+      (s.get "digest").text "sha512" == Binary.hex (← Runtime.digest .sha512 raw) &&
+      job.metadata.text "kind" == "supplied" do throw (IO.userError "unbound subject")
+  let makeBundle := fun (items : List Json) =>
+    let payload := Binary.base64 (Json.obj [("subject",.arr items)]).render.toUTF8
+    Json.obj [("mediaType",.str "test/🛠"),("dsseEnvelope",.obj [("payload",.str payload)])]
+  let b := makeBundle [s]
+  unless (← request "publish.inspect" (.arr [s,b])) == .bool true do throw (IO.userError "inspect")
+  for malformed in [Json.null,makeBundle [],makeBundle [s,s],makeBundle [s.set "name" (.str "x")],
+      makeBundle [s.set "digest" (.obj [])]] do
+    let .error _ ← Runtime.Api.dispatch "publish.inspect" (.arr [s,malformed]) |
+      throw (IO.userError "malformed bundle not rejected")
+  let frame := Json.arr [fields,b]
+  let .ok reply ← binary "publish.attach" frame raw | throw (IO.userError "fixture attachment")
+  let .ok doc := Json.parse (String.fromUTF8! reply.body) | throw (IO.userError "attachment JSON")
+  let parts := doc.get "_attachments"
+  unless parts.get "@s/p-1.0.0.sigstore" == Registry.Provenance.attachment b &&
+      parts.get "@s/p-1.0.0.tgz" == Registry.Publish.attachment raw do throw (IO.userError "attachment data")
+  let .error e ← binary "publish.attach" frame other | throw (IO.userError "subject reuse")
+  unless e.message == Registry.Provenance.wrongDigest do throw (IO.userError "subject mismatch")
+
 def run : IO Unit := do
   values
   graphs
@@ -1024,5 +1063,6 @@ def run : IO Unit := do
   diffBuffers
   withdrawal
   submission
+  publicationProof
 
 end Tests.Api

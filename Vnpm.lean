@@ -260,6 +260,7 @@ import Vnpm.Proofs.ApiDiffSource
 import Vnpm.Proofs.ApiDiffCompare
 import Vnpm.Proofs.ApiWithdraw
 import Vnpm.Proofs.ApiSubmission
+import Vnpm.Proofs.ApiPublishProof
 import Vnpm.Proofs.ApiStore
 import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest

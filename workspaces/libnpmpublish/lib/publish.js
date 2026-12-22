@@ -4,6 +4,7 @@ const { send } = require('../../binary.cjs')
 const { call, problem } = require('../../bridge.cjs')
 const { hints, prepare } = require('../../registry-options.cjs')
 const { sendPrepared } = require('../../registry.cjs')
+const { verifyProvenance } = require('./provenance.js')
 
 // Snapshot the same fields used to authorize the operation. In particular
 // JSON conversion must never make an inherited private marker disappear.
@@ -21,6 +22,22 @@ const manifestInput = manifest => {
   return result
 }
 
+const proven = async (fields, bytes, options) => {
+  const job = [fields, options.provenance === true, !!options.provenanceFile, !!options.offline]
+  const { metadata } = await send('publish.subject', job, bytes)
+  if (metadata.kind === 'supplied') {
+    let packet
+    await verifyProvenance(metadata.subject, options.provenanceFile, async bundle => {
+      packet = await send('publish.attach', [fields, bundle], bytes)
+    })
+    if (!packet) {
+      throw problem('EAPIPROTOCOL', 'Missing provenance attachment')
+    }
+    return packet
+  }
+  throw problem('ENOTSUP', 'Automatic provenance requires a supported CI environment')
+}
+
 const publish = async (manifest, tarballData, opts) => {
   const pkg = manifestInput(manifest)
   const options = { access: null, defaultTag: 'latest', algorithms: ['sha512'], ...opts, spec: '' }
@@ -31,11 +48,10 @@ const publish = async (manifest, tarballData, opts) => {
     await call('publish.plan', fields)
     throw problem('EINVALIDTARBALL', 'Expected a tarball Buffer')
   }
-  if (options.provenance === true || options.provenanceFile) {
-    await call('publish.plan', fields)
-    throw problem('ENOTSUP', 'Publication requires a provenance provider')
-  }
-  const { metadata, body } = await send('publish.prepare', fields, Buffer.from(tarballData))
+  const bytes = Buffer.from(tarballData)
+  const { metadata, body } = options.provenance === true || options.provenanceFile
+    ? await proven(JSON.parse(JSON.stringify(fields)), bytes, options)
+    : await send('publish.prepare', fields, bytes)
   const input = { ...options, method: metadata.method, spec: metadata.spec,
     body: JSON.parse(body.toString('utf8')), ignoreBody: !stage }
   const plan = prepare(metadata.path, input)

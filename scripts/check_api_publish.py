@@ -2,6 +2,8 @@
 
 from check_api_registry import private_api_check
 from check_archive import encoded, package_bytes, tar_bytes
+from check_provenance import cases
+import signed_repository as tuf
 
 
 def check_withdraw_api(npm):
@@ -31,3 +33,16 @@ def submission_fixtures():
 def check_submission_api(npm):
     private_api_check(npm, "submission", "submission.jsonl",
                       {"direct": 378, "protection": 39, "contrasts": 36}, fixture=submission_fixtures())
+
+
+def proof_fixtures(npm):
+    records = [row for row in cases(npm) if "bundle" in row]
+    repo = tuf.signed(npm, {"trusted_root.json": tuf.seed(npm, "trusted_root.json")})
+    return {"records": records, "repository": repo}
+
+
+def check_proof_api(npm):
+    private_api_check(npm, "pub-proof", "pub-proof.jsonl",
+                      {"direct": 104, "protection": 17}, fixture=proof_fixtures(npm))
+    private_api_check(npm, "pub-files", "pub-files.jsonl",
+                      {"direct": 192, "protection": 16, "contrasts": 16})

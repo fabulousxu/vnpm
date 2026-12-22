@@ -1,5 +1,5 @@
 import Vnpm.Api.Archive
-import Vnpm.Api.Submission
+import Vnpm.Api.PublishProof
 import Vnpm.Api.DiffCompare
 import Vnpm.Runtime.DiffInstalled
 import Vnpm.Api.PackDigest
@@ -20,17 +20,29 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
   | .error e => return .error e
   | .ok alg => return Api.Archive.checked claim body (← measure alg body)
 
+def publication (data : Json) (body : ByteArray) (bundle : Option Json) : IO Reply := do
+  match Submission.plan data with
+  | .error e => return .error e
+  | .ok p =>
+    if !Submission.fits Runtime.Archive.limit body.size then return .error tooLarge
+    match ← Runtime.Archive.read body with
+    | .error message => return .error {code := "TAR_BAD_ARCHIVE",message}
+    | .ok entries =>
+      let make := match bundle with
+        | none => Submission.compose p
+        | some doc => PublishProof.attach p doc
+      return make body (← digest .sha1 body) (← digest .sha512 body) entries.toList
+
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
-  | "publish.prepare", _ =>
-    match Submission.plan data with
+  | "publish.prepare", _ => publication data body none
+  | "publish.subject", .arr [fields,.bool generate,.bool supplied,.bool offline] =>
+    match Submission.plan fields with
     | .error e => return .error e
-    | .ok p =>
-      if !Submission.fits Runtime.Archive.limit body.size then return .error tooLarge
-      match ← Runtime.Archive.read body with
-      | .error message => return .error {code := "TAR_BAD_ARCHIVE",message}
-      | .ok entries =>
-        return Submission.compose p body (← digest .sha1 body) (← digest .sha512 body) entries.toList
+    | .ok p => return PublishProof.start p (← digest .sha512 body) generate supplied offline
+  | "publish.subject", _ => return .error invalid
+  | "publish.attach", .arr [fields,bundle] => publication fields body (some bundle)
+  | "publish.attach", _ => return .error invalid
   | "diff.compare", _ =>
     match DiffCompare.read body data with
     | .error e => return .error e

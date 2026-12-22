@@ -220,7 +220,7 @@ from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_binary import check_api_binary
-from check_api_publish import check_withdraw_api, check_submission_api
+from check_api_publish import check_withdraw_api, check_submission_api, check_proof_api
 from check_api_diff import check_diff_format_api, check_diff_untar_api, check_diff_installed_api, \
     check_diff_fetch_api, check_diff_pair_api, check_diff_buffer_api
 from check_api_pack import (check_pack_source, check_pack_store, check_pack_directory, check_pack_digest,
@@ -374,6 +374,7 @@ def main():
         check_diff_pair_api(npm)
         check_withdraw_api(npm)
         check_submission_api(npm)
+        check_proof_api(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)

@@ -428,3 +428,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - Git 归档回退修订的整套回归中，原版 npm 在 40 秒内未完成 `audit fix --maxsockets=1 --ignore-scripts --color=always --dry-run --force`。按相同限制分别重复 `scripts/check_audit_fix.py` 中匹配的 14 组各 128 次，1,792 组退出状态、双流、文件、HTTP 均相同。没有确认这次超时的成因。整套重新运行。
 - 直接调用发布库首次比较 400 时发现错误对象 pkgid 缺少版本。改用原始解析规格后增加 16 个 409 响应。第 331 对在无包名的暂存请求上发现原版实际发送 `POST /mock/-/stage/package/undefined`，归档可为空。保留 vnpm 零请求断言，对 5 种空名称分别增加空字节与正常归档的原版写请求对照。普通发布时原版同样拒绝这些名称。
 - 仅向测试命名空间内的临时服务发送合成请求。原版库的 dryRun 和 offline 各自单独设置时，PUT 和暂存 POST 均能发出。测试明确区分原版 201 与 vnpm 的 EDRYRUN 或 ENOTCACHED。所有失败保留实际请求记录与原始日志。
+
+### 发布库文件来源
+
+- 直接 JS 使用 `scripts/sigstore_runtime.py` 生成的同一份 5.0.0 闭包。文件读取、包摘要、DSSE、主体、附件与外部验证的边界见 [ROADMAP](../ROADMAP.md)。测试中的签名仓库、根及缓存均仅对临时进程有效，真实 SDK 使用原始 3 个签名包与原版信任材料。原发布 TAP 验证成功的路径使用了替换的 `sigstore.verify`，单独以真实 SDK 验证该样本，两边均报 TIMESTAMP_ERROR。
+- [模拟文件验证](../scripts/js/pub-files.cjs)中的校验器分别拒绝、替换文件、改写调用方的 Buffer 或改写传入校验器的对象。原版最后一种行为会上传被改的对象。vnpm 上传最初交付校验器的快照。已保留独立的失败传播、异步顺序和零请求断言。
