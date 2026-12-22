@@ -1751,7 +1751,23 @@ def arbOptional : IO Unit := do
       unless Resolver.Optional.active seed inert == !(seed || inert) do
         throw (IO.userError "Optional dependency live user")
 
+def arbPeerSets : IO Unit := do
+  for valid in [true,false] do
+    for peer in [true,false] do
+      for isTop in [true,false] do
+        let step := Resolver.PeerGroup.entry valid peer
+        unless step.accepts isTop == (valid && (!peer || isTop)) &&
+            Resolver.PeerGroup.follow valid peer == (valid && peer) do
+          throw (IO.userError "Peer entry and traversal policy")
+  let probe := fun (id : Json) => request "arb.peerSets" (.arr [id, ArbGather.indices [1,3,5]])
+  unless (← probe (.num 3)) == .bool true && (← probe (.num 2)) == .bool false &&
+      (← probe (.num 0)) == .bool false do throw (IO.userError "Unrelated peer entry")
+  let .error er := ArbPeerSets.plan (.arr [.num 1, ArbGather.indices [2,1]])
+    | throw (IO.userError "Unordered peer group")
+  unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Invalid peer group diagnostic")
+
 def run : IO Unit := do
+  arbPeerSets
   arbOptional
   arbGather
   arbNesting

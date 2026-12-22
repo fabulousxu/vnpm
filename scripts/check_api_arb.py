@@ -107,3 +107,7 @@ def check_arb_gather_api(npm):
 
 def check_arb_optional_api(npm):
     private_api_check(npm, "arb-optional", "arb-optional.jsonl", {"direct": 6757, "protection": 4})
+
+
+def check_arb_peer_sets_api(npm):
+    private_api_check(npm, "arb-peer-sets", "arb-peer-sets.jsonl", {"direct": 12428, "protection": 7})

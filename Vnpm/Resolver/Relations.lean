@@ -128,7 +128,31 @@ def canDedupe (t : Tree) (n : Node) (prefer explicitRequest overridden := false)
   let order := compareVersions other n
   return prefer || order == some .eq || (!overridden && !n.overridden && order == some .gt) || explicitRequest
 
-def peer (e : Edge) := e.kind.isPeer && e.problem.isNone
+namespace PeerGroup
+
+def follow (valid isPeer : Bool) := valid && isPeer
+
+inductive Entry where
+  | skip | include | top
+  deriving Repr, DecidableEq
+
+def entry (valid isPeer : Bool) : Entry :=
+  if !valid then .skip else if isPeer then .top else .include
+
+def Entry.accepts (isTop : Bool) : Entry → Bool
+  | .skip => false
+  | .include => true
+  | .top => isTop
+
+def enters (t : Tree) (e : Edge) :=
+  (entry e.problem.isNone e.kind.isPeer).accepts ((t.node? e.src).any (·.isTop))
+
+def relevant {α : Type} [BEq α] [Hashable α] (group : Std.HashSet α) (focus : α) :=
+  group.contains focus
+
+end PeerGroup
+
+def peer (e : Edge) := PeerGroup.follow e.problem.isNone e.kind.isPeer
 
 def peerUnion (t : Tree) (start : String) : Except Graph.Error Locations :=
   let both := fun loc => ((t.edgesOut loc).filter peer).filterMap (·.dest) ++
@@ -139,18 +163,20 @@ structure PeerEntry where
   edge : Edge
   members : Locations
 
-/-- Peer entry sets are directed from each entry. A shared peer need not
-    bring in every other package which depends on it. -/
+/-- The initial undirected union identifies possible entries. Only
+    directed peer paths determine membership in a particular group. -/
+def peerEntriesAt (t : Tree) (loc target : String) : Except Graph.Error (List PeerEntry) := do
+  let entries := (t.edgesIn target).filter (PeerGroup.enters t)
+  if entries.isEmpty then return []
+  let reachable ← dependencySet t [target] peer
+  if !PeerGroup.relevant reachable loc then return []
+  return entries.map fun e => ⟨e,reachable⟩
+
 def peerEntries (t : Tree) (loc : String) : Except Graph.Error (List PeerEntry) := do
   let group ← peerUnion t loc
   let mut out := []
   for target in group do
-    let entries := (t.edgesIn target).filter fun e =>
-      e.problem.isNone && (!e.kind.isPeer || (t.node? e.src).any (·.isTop))
-    if entries.isEmpty then continue
-    let reachable ← dependencySet t [target] peer
-    if reachable.contains loc then
-      for e in entries do out := ⟨e, reachable⟩ :: out
+    for entry in ← peerEntriesAt t loc target do out := entry :: out
   return out.reverse
 
 end Vnpm.Resolver
