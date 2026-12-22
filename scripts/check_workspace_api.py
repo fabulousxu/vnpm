@@ -20,8 +20,9 @@ PORTS = {
                "config options", "加载与层优先级、校验、凭据和写回。未实现同名可变对象。"),
     "libnpmaccess": ("Registry/Access Commands/Access Api/Access Api/Transport Api/HttpReply",
                      "access api_membership api_registry", "七个权限库方法、查询回退、可见性、MFA、团队权限。"),
-    "libnpmdiff": ("Runtime/Diff Commands/Diff", "diff diff_files diff_cli",
-                   "来源读取、文件筛选、比较和补丁文本。"),
+    "libnpmdiff": ("Runtime/Diff Commands/Diff Api/DiffSource Runtime/DiffInstalled Api/DiffFiles "
+                   "Api/DiffCompare Api/DiffFormat", "diff diff_files diff_cli api_diff",
+                   "异步比较入口、来源与授权、安装槽、归档对、文件筛选和补丁文本。"),
     "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec", "exec_command exec_sources exec_tty",
                    "可执行文件、本地与远端来源、交互与进程结果。"),
     "libnpmfund": ("Graph/Funding Commands/Fund Api/Funding Api/FundingTree Runtime/ApiFunding",

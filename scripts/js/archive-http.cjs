@@ -28,11 +28,14 @@ const serving = async (label, receive) => {
     for await (const part of req) {
       parts.push(part)
     }
-    const [code, headers, bytes] = receive({ label, url: req.url, method: req.method,
+    const [code, headers, bytes, beforeReply] = receive({ label, url: req.url, method: req.method,
       headers: req.rawHeaders, body: Buffer.concat(parts).toString('base64') })
     if (!code) {
       res.destroy()
       return
+    }
+    if (beforeReply) {
+      await beforeReply()
     }
     res.writeHead(code, { date: 'Mon, 10 Jun 2024 08:00:00 GMT', ...headers })
     if (Buffer.isBuffer(bytes) && bytes.length > 3) {

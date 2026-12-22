@@ -257,6 +257,7 @@ import Vnpm.Proofs.ApiDiffFormat
 import Vnpm.Proofs.ApiDiffFiles
 import Vnpm.Proofs.ApiDiffInstalled
 import Vnpm.Proofs.ApiDiffSource
+import Vnpm.Proofs.ApiDiffCompare
 import Vnpm.Proofs.ApiStore
 import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest

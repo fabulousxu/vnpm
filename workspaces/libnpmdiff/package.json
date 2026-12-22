@@ -1,0 +1,7 @@
+{
+  "name": "libnpmdiff",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmdiff",
+  "main": "lib/index.js"
+}

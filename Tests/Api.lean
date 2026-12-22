@@ -857,6 +857,29 @@ def diffSource : IO Unit := do
     let .error e ← Runtime.Api.dispatch "diff.transfer" input | throw (IO.userError "diff target accepted")
     unless e.code == code do throw (IO.userError "wrong diff target failure")
 
+def diffPair : IO Unit := do
+  let some x := (Vnpm.Archive.path "package/x").toOption.join | throw (IO.userError "x")
+  let some y := (Vnpm.Archive.path "package/y").toOption.join | throw (IO.userError "y")
+  let some z := (Vnpm.Archive.path "package/z").toOption.join | throw (IO.userError "z")
+  let file := fun path (text : String) => ({path,mode := 0o644,bytes := text.toUTF8} : Vnpm.Archive.Entry)
+  let .ok a := Vnpm.Archive.Writer.write #[file z "old", file x "same", file z "new"] |
+    throw (IO.userError "before")
+  let .ok b := Vnpm.Archive.Writer.write #[file x "same", file y "add", file z "old"] |
+    throw (IO.userError "after")
+  let call := fun (a b : ByteArray) (filters : List String) (len : Nat) =>
+    Runtime.ApiWire.dispatch "diff.compare" (.arr [
+      .arr [.str "3",.bool false,.bool false,.bool true,.bool false,.str "",.str "",.str ""],
+      .arr (filters.map Json.str),.arr [.str "1",.str (toString len)],
+      .arr [.str "2",.str (toString b.size)]]) (a ++ b)
+  for (left,right,paths,want) in [(a,b,[],"z\ny"),(b,a,[],"y\nz"),(a,a,[],""),(a,b,["z"],"z"),
+      (a,b,["x"],"")] do
+    let .ok reply ← call left right paths left.size | throw (IO.userError "comparison")
+    unless reply.metadata == .str want && reply.body.isEmpty do throw (IO.userError "double tar order")
+  for (left,right,len,want) in [(a,b,a.size+1,"EAPIPROTOCOL"),(a,b,0,"EAPIPROTOCOL"),
+      (a,.empty,a.size,"EDIFFUNTAR"),(.empty,b,0,"EDIFFUNTAR")] do
+    let .error e ← call left right [] len | throw (IO.userError "comparison failure")
+    unless e.code == want do throw (IO.userError "comparison error code")
+
 def run : IO Unit := do
   values
   graphs
@@ -894,5 +917,6 @@ def run : IO Unit := do
   diffUntar
   installedDiff
   diffSource
+  diffPair
 
 end Tests.Api
