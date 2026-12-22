@@ -1611,7 +1611,17 @@ def arbLockSpec : IO Unit := do
       !(ArbLockSpec.plan (.arr [])).isOk do
     throw (IO.userError "legacy lock fallback")
 
+def arbResolution : IO Unit := do
+  let cmd := fun v => Json.arr [.str "base",.bool v,.bool true,.str "file",.str "/x/y.tgz"]
+  let parent ← request "arb.resolution" (cmd false)
+  let source ← request "arb.resolution" (cmd true)
+  unless parent == .str "/x" && source == .arr [.str "sourceReference",.str "root",.str "realpath"] &&
+      Lockfile.Legacy.fileValue "/a/p.tgz" (some "/a/b") == "file:../p.tgz" &&
+      !(ArbResolution.plan (.arr [])).isOk do
+    throw (IO.userError "Arborist resolved path")
+
 def run : IO Unit := do
+  arbResolution
   arbLockSpec
   arbSpec
   execPure

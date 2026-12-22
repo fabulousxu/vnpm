@@ -106,4 +106,13 @@ const parse = (arg, where) => {
   return decode('parse', where, arg)
 }
 
-module.exports = { parse, resolve, materialize }
+// Only bad package arguments and ordinary property access errors mean
+// an unavailable spec. A failed transport must reach the caller.
+const recover = error => {
+  if (error?.code && !['EINVALIDTAGNAME', 'EINVALIDPACKAGENAME', 'ERR_INVALID_URL',
+    'EUNSUPPORTEDPROTOCOL'].includes(error.code)) {
+    throw error
+  }
+}
+
+module.exports = { parse, resolve, materialize, recover }

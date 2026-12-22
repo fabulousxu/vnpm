@@ -67,3 +67,7 @@ def check_arb_spec_api(npm):
 
 def check_arb_lock_spec_api(npm):
     private_api_check(npm, "arb-lock-spec", "arb-lock-spec.jsonl", {"direct": 2575, "protection": 5, "contrasts": 3})
+
+
+def check_arb_resolution_api(npm):
+    private_api_check(npm, "arb-resolution", "arb-resolution.jsonl", {"direct": 1774, "protection": 5, "contrasts": 3})

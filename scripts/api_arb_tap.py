@@ -28,11 +28,13 @@ IMPORTS = {
     "inventory": ["inventory"] * 2,
     "relpath": ["relpath"],
     "spec-from-lock": ["spec-from-lock"],
+    "consistent-resolve": ["consistent-resolve"],
+    "from-path": ["from-path"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution"]
 
 
 def run(target, node, env):

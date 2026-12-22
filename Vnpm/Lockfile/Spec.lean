@@ -74,12 +74,35 @@ def portable (path : String) := path.map fun c => if c == '\\' then '/' else c
 
 def relative (base path : String) := portable (Path.relative base path)
 
+def useHttps (authenticated secure : Bool) := authenticated || secure
+
 def gitUrl (git : Spec.Git) : String :=
   match git.hosted with
   | none => git.save
   | some repo =>
-    if !repo.auth.isEmpty || repo.scheme == "https" then repo.https
+    if useHttps (!repo.auth.isEmpty) (repo.scheme == "https") then repo.https
     else { repo with scheme := "ssh" }.render
+
+inductive Format where
+  | localPath | hosted | saved | raw | requested
+  deriving Repr, DecidableEq
+
+def format (kind : String) (hosted wildcard : Bool) : Format :=
+  if kind == "file" || kind == "directory" then .localPath
+  else if hosted then .hosted
+  else if kind == "git" then .saved
+  else if wildcard then .raw else .requested
+
+def fileValue (fetch : String) (dest : Option String) :=
+  "file:" ++ (dest.map (relative · fetch)).getD fetch
+
+def normalized (spec : Spec.Result) (dest : Option String := none) : String :=
+  let repo := match spec.source with | .git g => some g | _ => none
+  match format spec.type (repo.any (·.hosted.isSome)) (spec.request.rawSpec == "*") with
+  | .localPath => fileValue (spec.fetch?.getD "") dest
+  | .hosted | .saved => (repo.map gitUrl).getD ""
+  | .raw => spec.request.raw
+  | .requested => spec.request.rawSpec
 
 def fromBase (base name : String) : Option (String × String) := do
   let parts := ((name.replace "%2F" "/").replace "%2f" "/").splitOn "/"

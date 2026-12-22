@@ -2265,3 +2265,8 @@
 
 - [共享决策树](Vnpm/Lockfile/Spec.lean)描述版本、完整性、Git、from、resolved 的回退顺序。CLI 直接执行，库按[导出的指令](Vnpm/Api/ArbLockSpec.lean)惰性读取对象，保留两次取值返回不同结果的行为。无效元数据回退到版本，版本仍无法解析返回空对象。
 - [9 条定理](Vnpm/Proofs/ApiArbLockSpec.lean)包括指令编码单射、成功规格源于三个候选字段、版本优先和失败回退。[2,575 组对照](scripts/js/arb-lock-spec.cjs)及 5 组报文拒绝通过。另 3 组有意差异，原版吞下 getter 抛出的 EACCES、EIO、EAPIPROCESS，vnpm 传播带非规格错误码的故障。JS 宿主的读取顺序由测试检查。累积 9 个原文件、8 个补充文件、19 次加载、4,729 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.3 边的基准目录与统一来源
+
+- [基准目录和分支选择](Vnpm/Api/ArbResolution.lean)处理覆盖、虚拟根、归档、目录与项目。库的 [consistent-resolve](workspaces/arborist/lib/consistent-resolve.js) 和[虚拟树](Vnpm/Graph/Virtual.lean)共用文件路径、格式分支及协议选择。库使用已验证版本的宿主对象生成托管仓库方法的具体文本，命令行使用 Lean 渲染。
+- [9 条定理](Vnpm/Proofs/ApiArbResolution.lean)涵盖分支充要条件、归档父目录、认证时选择 HTTPS、相对路径、Git 与路径无关、绝对规格等价于原有的分类分支及解析失败保留原值。[1,774 组对照](scripts/js/arb-resolution.cjs)、5 组拒绝和 3 组明确的 getter 故障传播差异通过。累积 11 个原文件、9 个补充文件、21 次加载、4,730 份摘要，适配 JS 四项 100%。

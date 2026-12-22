@@ -1,17 +1,8 @@
 'use strict'
 
-const { resolve } = require('../../arb-spec.cjs')
+const { resolve, recover } = require('../../arb-spec.cjs')
 const { call } = require('../../arb-client.cjs')
 const [program, fallback] = call('arb.lockSpec', null)
-
-// Only bad package arguments and ordinary property access errors mean
-// "try the version again". A failed transport must reach the caller.
-const recover = error => {
-  if (error?.code && !['EINVALIDTAGNAME', 'EINVALIDPACKAGENAME', 'ERR_INVALID_URL',
-    'EUNSUPPORTEDPROTOCOL'].includes(error.code)) {
-    throw error
-  }
-}
 
 const test = (key, lock, current) => {
   if (key === 'registry') {
