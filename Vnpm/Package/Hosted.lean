@@ -14,7 +14,7 @@ structure Repo where
   ref : String
   scheme : String
   auth : String := ""
-  deriving Repr, BEq
+  deriving Repr, BEq, DecidableEq
 
 def Repo.shortcut (r : Repo) := r.provider ++ ":" ++ r.project ++ r.ref
 

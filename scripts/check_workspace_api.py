@@ -28,8 +28,10 @@ PORTS = {
                    "fund api_values api_funding api_read", "出资信息、合法性、遍历、按名称查询及四个库函数。"),
     "libnpmorg": ("Registry/Membership Commands/Membership Api/Membership Api/Transport Api/HttpReply Api/Stream",
                   "membership api_membership api_registry", "组织成员、角色、列表和流式库调用。"),
-    "libnpmpack": ("Archive/Pack Runtime/PackCommand", "pack pack_cycle pack_registry",
-                   "目录收集、归档、生命周期、远端与输出。"),
+    "libnpmpack": ("Archive/Pack Runtime/PackCommand Api/PackInput Api/Pack Api/PackSteps Api/PackRegistry "
+                   "Api/PackDigest Api/PackReceipt Runtime/ApiGit Api/PackTrust Api/PackAttest",
+                   "pack pack_cycle pack_registry api_pack api_pack_git api_git_prepare api_git_hosted",
+                   "异步打包入口、来源策略、目录与 Git 钩子、归档、缓存、远端校验与输出。"),
     "libnpmpublish": ("Registry/Publish Commands/Publish Commands/Unpublish", "publish publish_cli unpublish",
                       "发布文档、附件、版本撤回和删除。仅用合成服务测试。"),
     "libnpmsearch": ("Registry/Search Commands/Search Api/Search Api/Stream",

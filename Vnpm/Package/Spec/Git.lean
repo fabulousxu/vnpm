@@ -39,7 +39,7 @@ structure Git where
   fetch : Option String
   attrs : GitAttributes
   hosted : Option Hosted.Repo := none
-  deriving Repr, BEq
+  deriving Repr, BEq, DecidableEq
 
 def fromHosted (repo : Hosted.Repo) : Except Error Git := do
   let attrs ← gitAttributes (repo.ref.dropPrefix "#").toString

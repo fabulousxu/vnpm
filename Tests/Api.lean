@@ -740,6 +740,27 @@ def prepareGit : IO Unit := do
       "/cache/tmp/git-clone1234.5","/cache/tmp/git-clone12345字","/cache2/tmp/git-clone123456"] do
     if cwd path then throw (IO.userError ("Invalid workspace " ++ path))
 
+def packInput : IO Unit := do
+  let plan := fun name raw policy => Json.arr [
+    .str "/app",.str "/home",.str "work/./pkg",name,.str raw,policy,.bool false,.bool true]
+  let frame := fun name raw => request "pack.input" (plan name raw (.obj []))
+  for (arg,route) in [("file:.", "directory"), ("x.tgz", "file"), ("@foo/p", "registry"),
+      ("alias@npm:@foo/p@1", "registry"),("https://example.org/one.tgz", "remote"),
+      ("git+file:///tmp/repo", "git")] do
+    let .arr [.str actual,.str raw,data] ← frame .null arg | throw (IO.userError "Pack route shape")
+    unless raw == arg && actual == route && data.get "write" == .bool true &&
+        data.get "hooks" == .bool (route == "directory") do throw (IO.userError ("Pack route " ++ arg))
+  let .arr [.str "directory",.str "p@../src",entry] ← frame (.str "p") "../src" |
+    throw (IO.userError "Explicit directory")
+  unless entry.text "fetch" == "/app/work/src" do throw (IO.userError "Directory base")
+  let .error e := PackInput.plan (plan (.str "p") "https://example.org/p.tgz" (.obj [("remote",.str "none")])) |
+    throw (IO.userError "Expected remote denial")
+  unless e.code == "EALLOWREMOTE" do throw (IO.userError "Remote denial code")
+  let .ok g := Package.Spec.parse ⟨"/app","/home"⟩ "git+file:///tmp/repo" | throw (IO.userError "Git parse")
+  let spoof := {g with request := {g.request with raw := "git+file:///other"}}
+  if (PackInput.decideSource ⟨"/app","/home"⟩ spoof (.obj []) false true).isOk then
+    throw (IO.userError "Git replayed at another address")
+
 def run : IO Unit := do
   values
   graphs
@@ -772,5 +793,6 @@ def run : IO Unit := do
   packGitNetwork
   gitFallback
   prepareGit
+  packInput
 
 end Tests.Api

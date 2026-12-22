@@ -14,6 +14,11 @@ def check_pack_source(npm):
                       {"direct": 707, "failed": 176, "archives": 110, "protection": 8})
 
 
+def check_pack_entry(npm):
+    private_api_check(npm, "pack-entry", "entry.jsonl",
+                      {"direct": 246, "failed": 37, "writes": 33, "protection": 6})
+
+
 def check_pack_store(npm):
     private_api_check(npm, "pack-store", "store.jsonl",
                       {"direct": 125, "failed": 63, "cross": 40, "protection": 26})

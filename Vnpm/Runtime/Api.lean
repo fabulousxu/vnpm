@@ -1,6 +1,7 @@
 import Vnpm.Runtime.ApiWire
 import Vnpm.Runtime.ApiTrust
 import Vnpm.Api.PackSteps
+import Vnpm.Api.PackInput
 import Vnpm.Api.PackRemote
 import Vnpm.Api.Packument
 import Vnpm.Api.PackPick
@@ -52,6 +53,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "pack.retry" => pure (PackSteps.retry data)
   | "pack.phases" => pure (PackSteps.phases data)
   | "pack.steps" => pure (PackSteps.plan data)
+  | "pack.input" => pure (PackInput.plan data)
   | "pack.plan" => pure (Pack.plan data)
   | "pack.manifest" => ApiPack.manifest data
   | "hook.env" => pure (Hook.plan data)
