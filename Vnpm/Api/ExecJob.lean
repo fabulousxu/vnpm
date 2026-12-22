@@ -102,4 +102,27 @@ def node (root : String) (n : Graph.Node) : Graph.Node := Id.run do
 def project (t : Graph.Tree) : Json :=
   .arr ((inventory t.all).map fun n => ExecMatch.project (node t.opts.root n))
 
+/-- Only an explicit write operation can hand off to the transaction.
+    Invalid requests fail before cache setup or transport selection. -/
+inductive Operation where
+  | ideal
+  | reify
+  deriving DecidableEq
+
+def operation : String → Option Operation
+  | "exec.ideal" => some .ideal
+  | "exec.reify" => some .reify
+  | _ => none
+
+/-- The observer may see recoverable optional fetch failures before the
+    failure that actually aborts a build. Give the latter precedence. -/
+structure Causes where
+  solver : Option Error := none
+  strict : Option Error := none
+  child : Option Error := none
+  download : Option Error := none
+
+def Causes.choose (c : Causes) (fallback : Error) : Error :=
+  (c.solver <|> c.strict <|> c.child <|> c.download).getD fallback
+
 end Vnpm.Api.ExecJob

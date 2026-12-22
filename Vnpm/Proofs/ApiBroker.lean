@@ -85,4 +85,18 @@ theorem errors_not_responses (id : Nat) (seq code msg : String) (bytes : ByteArr
   simp only [reply]
   split <;> rfl
 
+theorem recognized_kind {kind label url pkg name : String}
+    (accepted : source? kind label url pkg = some name) :
+    kind = "packument" ∨ kind = "tarball" := by
+  unfold source? at accepted
+  split at accepted <;> simp_all
+
+theorem scoped_name {req : Http.Request} {s : String} (selected : scope req = some s) :
+    ∃ kind label name, req.headers.lookup "pacote-req-type" = some kind ∧
+      req.headers.lookup "pacote-pkg-id" = some label ∧
+      source? kind label req.url req.packageId = some name ∧
+      Package.Name.validOld name = true ∧ Package.Name.scope? name = some s := by
+  simp [scope,Option.bind_eq_some_iff,guard] at selected
+  grind
+
 end Vnpm.Api.Broker

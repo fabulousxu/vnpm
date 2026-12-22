@@ -21,8 +21,9 @@ const reset = () => {
   fs.mkdirSync(out)
 }
 
-const capture = () => Object.fromEntries([root, home].flatMap(dir =>
-  paths(dir).map(([name, path]) => {
+const capture = () => captureLinked()
+const captureLinked = nested => Object.fromEntries([root, home].flatMap(dir =>
+  paths(dir, nested).map(([name, path]) => {
     const st = fs.lstatSync(path)
     const value = st.isFile() ? fs.readFileSync(path).toString('base64') :
       st.isSymbolicLink() ? fs.readlinkSync(path) : null
@@ -72,4 +73,4 @@ const make = async (pack, version) => {
   return Buffer.from(bytes)
 }
 
-module.exports = { root, cache, out, reset, capture, normalize, make }
+module.exports = { root, cache, out, reset, capture, captureLinked, normalize, make }

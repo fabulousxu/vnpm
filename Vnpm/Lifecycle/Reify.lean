@@ -35,6 +35,18 @@ def strict (cfg : Layers) : Bool :=
   cfg.flag "strict-allow-scripts" && !cfg.flag "ignore-scripts" &&
     !cfg.flag "dangerously-allow-all-scripts"
 
+/-- An archive may explicitly signal an install hook even when its
+    registry record omitted the marker. Otherwise normal hydration decides
+    which hooks can actually run. Only strict review sees this extra signal.
+    The archive cannot grant
+    a new identity or append commands to the execution queue. -/
+def Access.evidence (a : Access) (o : Build.Settings) (pkg : String → Option Json)
+    (x : Build.Item) : Option Build.Item := do
+  guard (a.oneOff && o.strict && !o.ignore && !o.bypass && !x.node.isLink)
+  let data ← pkg x.node.location
+  guard (Package.Update.truthy (data.get "hasInstallScript"))
+  return {x with target := Build.remember x.target (data.get "scripts")}
+
 def changes := ["predependencies","dependencies","postdependencies"]
 
 def root (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=

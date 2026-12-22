@@ -1,4 +1,5 @@
 import Vnpm.Lifecycle.Reify
+import Vnpm.Lifecycle.LinkedBuild
 import Vnpm.Proofs.Build
 import Vnpm.Proofs.Object
 
@@ -71,5 +72,25 @@ theorem explicit_workspace (cmd : String) (policy : AllowScripts.Resolution)
     (member : x.node.workspace = true) (separate : x.payload = false) :
     allowed ((explicit cmd policy).build cfg payload) x = true := by
   simp [allowed,Access.build,explicit,member,separate]
+
+theorem no_cache_proxy (policy : AllowScripts.Resolution) (cfg : Layers) (global : Bool) :
+    LinkedBuild.includeRoot ((cacheAccess policy).build cfg) global = false := by
+  simp [LinkedBuild.includeRoot, Access.build, cacheAccess]
+
+theorem same_identity {a : Access} {o : Settings} {pkg : String → Option Json}
+    {x y : Item} (found : a.evidence o pkg x = some y) :
+    a.oneOff = true ∧ o.strict = true ∧ o.ignore = false ∧ o.bypass = false ∧
+    x.node.isLink = false ∧ y.identity = x.identity ∧ y.node = x.node ∧
+    y.payload = x.payload ∧ y.target.path = x.target.path ∧
+    ∃ data, pkg x.node.location = some data ∧ Package.Update.truthy (data.get "hasInstallScript") ∧
+      y.target.pkg.get? "scripts" = some (data.get "scripts") := by
+  simp [Access.evidence,Option.bind_eq_some_iff,guard] at found
+  obtain ⟨⟨a,b,c,e,f⟩,d,hd,marker,rfl⟩ := found
+  exact ⟨a,b,c,e,f,rfl,rfl,rfl,rfl,d,hd,marker,record_scripts ..⟩
+
+theorem no_project_evidence (cmd : String) (policy : AllowScripts.Resolution)
+    (o : Settings) (pkg : String → Option Json) (x : Item) :
+    (explicit cmd policy).evidence o pkg x = none := by
+  rfl
 
 end Vnpm.Lifecycle.Reify

@@ -81,7 +81,14 @@ const reader = (opts, policy) => async (url, scope, fields) => {
 const run = (method, cache, add, opts) => {
   const config = settings(opts)
   const dir = resolve(opts.cache || resolve(homedir(), '.npm/_cacache'))
-  return session(method, [cache.key, cache.path, dir, add, config], reader(opts, config))
+  return session(method, [cache.key, cache.path, dir, add, config], reader(opts, config)).catch(error => {
+    // Script exit status can be numeric or null. The envelope's code is a string.
+    if (error.code === 'EAPISCRIPT' && Object.hasOwn(error, 'childCode')) {
+      error.code = error.childCode
+      delete error.childCode
+    }
+    throw error
+  })
 }
 
 module.exports = { run, reader, settings }

@@ -1,4 +1,5 @@
 import Vnpm.Api.Wire
+import Vnpm.Package.Name
 import Vnpm.Registry.Submit
 import Vnpm.Registry.ResponseCache
 
@@ -15,6 +16,25 @@ def readable (line : String × String) : Bool :=
 
 def canonical (s : String) : Bool :=
   (Address.parse s).any (fun u => u.format == s)
+
+/-- A scoped tarball label contains the complete URL after the package.
+    Strip the exact suffix before inspecting its name. A URL is not a name. -/
+def source? (kind label url packageId : String) : Option String := do
+  match kind with
+  | "packument" => return (← label.dropPrefix? "registry:").toString
+  | "tarball" =>
+    if let some rest := label.dropPrefix? "remote:" then
+      return (← rest.dropSuffix? ("@" ++ url)).toString
+    let raw ← label.dropPrefix? "registry:"
+    return (← raw.dropSuffix? ("@" ++ packageId)).toString
+  | _ => none
+
+def scope (req : Http.Request) : Option String := do
+  let kind ← req.headers.lookup "pacote-req-type"
+  let label ← req.headers.lookup "pacote-pkg-id"
+  let name ← source? kind label req.url req.packageId
+  guard (Package.Name.validOld name)
+  Package.Name.scope? name
 
 def authority (anonymize : Bool) (base target : URL) : Option String :=
   if !anonymize && base.query.isEmpty && Submit.under base target then some base.format else none

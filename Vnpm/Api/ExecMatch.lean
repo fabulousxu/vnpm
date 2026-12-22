@@ -35,7 +35,7 @@ def choose : Json → Result
 
 def project (n : Graph.Node) : Json :=
   let fields := n.pkg.fields.filter fun (key,_) =>
-    ["name","version","bin","_id","resolved","_resolved","_from"].contains key
+    ["name","version","bin","dependencies","_id","resolved","_resolved","_from"].contains key
   .arr [.str n.location,.str n.name,.str n.path,.str n.realpath,.str n.pkgid,.bool n.isTop,.obj fields]
 
 def actual (_ : String) (tree : Graph.Tree) : Result :=

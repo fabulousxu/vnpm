@@ -34,6 +34,18 @@ def run : IO Unit := do
       Build.runnable (ordinary.build cfg) member &&
       !Build.unreviewed (ordinary.build cfg) false member do
     throw (IO.userError "cache manifest acquired project script permission")
+  let lookup := fun (_ : String) => some (pkg.set "hasInstallScript" (.bool true))
+  let hidden := {item with target := Build.remember n .null}
+  let some record := temporary.evidence (temporary.build cfg) lookup hidden
+    | throw (IO.userError "missing cache script evidence")
+  unless Build.unreviewed (temporary.build cfg) false record &&
+      (Build.commands hidden false).isEmpty &&
+      (temporary.evidence strict (fun _ => some pkg) hidden).isNone &&
+      (ordinary.evidence (ordinary.build cfg) lookup hidden).isNone &&
+      (temporary.evidence {strict with ignore := true} lookup hidden).isNone &&
+      (temporary.evidence {strict with strict := false} lookup hidden).isNone &&
+      !LinkedBuild.includeRoot {temporary.build cfg with bypass := true} false do
+    throw (IO.userError "unexpected cache script policy")
   let checkOnly := {strict with reviewOnly := some approved}
   let owner := {strict with owners := [n.realpath]}
   unless Build.unreviewed strict false item && !Build.unreviewed checkOnly false item &&

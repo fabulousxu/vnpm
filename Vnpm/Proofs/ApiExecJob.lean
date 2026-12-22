@@ -86,4 +86,31 @@ theorem physical_paths (root : String) (n : Graph.Node) :
   unfold node
   split <;> simp <;> split <;> simp
 
+theorem write_iff (name : String) : operation name = some .reify ↔ name = "exec.reify" := by
+  unfold operation
+  split <;> simp_all
+
+theorem ideal_iff (name : String) : operation name = some .ideal ↔ name = "exec.ideal" := by
+  unfold operation
+  split <;> simp_all
+
+theorem solver_failure (c : Causes) (e fallback : Error) :
+    ({c with solver := some e} : Causes).choose fallback = e := by
+  rfl
+
+theorem strict_failure (child download : Option Error) (e fallback : Error) :
+    ({strict := some e,child,download} : Causes).choose fallback = e := by
+  rfl
+
+theorem child_failure (download : Option Error) (e fallback : Error) :
+    ({child := some e,download} : Causes).choose fallback = e := by
+  rfl
+
+theorem download_failure (e fallback : Error) :
+    ({download := some e} : Causes).choose fallback = e := by
+  rfl
+
+theorem other_failure (e : Error) : ({} : Causes).choose e = e := by
+  rfl
+
 end Vnpm.Api.ExecJob

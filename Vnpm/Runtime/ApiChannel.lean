@@ -43,18 +43,10 @@ private def send (r : Result) : IO Unit := do
     and only issue the next sequence number after a complete response. -/
 abbrev State := Std.Mutex (Option Nat)
 
-private def scope (req : Request) : Option String := do
-  let label ← req.headers.lookup "pacote-pkg-id"
-  let name ← label.dropPrefix? "registry:"
-  guard (name.startsWith "@")
-  let s := (name.takeWhile (· != '/')).toString
-  guard (name.contains '/')
-  return s
-
 def relay (state : State) (cfg : Config.Layers) (req : Request) (anon : Bool) :
     IO Outcome := state.atomically do
   let some id ← get | return .error Broker.malformed
-  let base := HttpClient.registry cfg (scope req)
+  let base := HttpClient.registry cfg (Broker.scope req)
   let .ok ticket := Broker.ticket id base req anon | return .error Broker.malformed
   set (none : Option Nat)
   send (.ok ticket.json)

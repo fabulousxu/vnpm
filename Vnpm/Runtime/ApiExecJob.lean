@@ -4,6 +4,7 @@ import Vnpm.Runtime.ApiTrust
 import Vnpm.Runtime.ApiChannel
 import Vnpm.Runtime.TreeResolve
 import Vnpm.Runtime.ExecuteInstall
+import Vnpm.Runtime.TreeScripts
 
 namespace Vnpm.Runtime.ApiExecJob
 
@@ -35,28 +36,53 @@ def job (state : ApiChannel.State) (j : Job) : IO (Except Api.Error Reify.Contex
     return .error (ApiFunding.graphError dir e)
   return .ok result
 
-/-- Keep the solver's structured failure. A CLI may render its code in
-    stderr without carrying that code in the final CLI.Result. -/
-def solve (ctx : Reify.Context) : IO Result := do
-  let reason ← IO.mkRef (none : Option Graph.Error)
+def realize (op : Operation) (ctx : Reify.Context) : IO (Except CLI.Result Graph.Tree) := do
+  match op with
+  | .ideal => return (← Reify.resolve ctx).map (·.tree)
+  | .reify =>
+    match ← Reify.reify ctx with
+    | .error e => return .error e
+    | .ok done =>
+      if let some e ← Reify.onChanges ctx done then return .error e
+      return .ok done.tree
+
+def childError (issue : TreeScripts.Problem) : Api.Error :=
+  let fields := issue.fields.filterMap fun (key,v) =>
+    v.map fun value => (if key == "code" then "childCode" else key,value)
+  {message := issue.message,details := fields, code := "EAPISCRIPT"}
+
+/-- Preserve structured errors even when CLI rendering would discard them.
+    Observed optional failures do not turn a successful install into an error. -/
+def solve (op : Operation) (ctx : Reify.Context) : IO Result := do
+  let causes ← IO.mkRef ({} : Causes)
   let settled := fun (out : Except Resolve.Failure Resolve.Solution) => do
-    if let .error f := out then reason.set (some f.rejection.error.reason)
-  let prepared := {ctx with observer.settled := settled}
-  match ← Reify.resolve prepared with
-  | .error e =>
-    if let some cause ← reason.get then
+    if let .error f := out then
+      let cause := f.rejection.error.reason
       if !cause.code.isEmpty || !cause.message.isEmpty then
-        return .error {code := cause.code,message := Config.redact cause.message}
-    return .error (failure e)
-  | .ok p => return .ok (project p.tree)
+        let e : Api.Error := {code := cause.code,message := Config.redact cause.message}
+        causes.modify fun c => {c with solver := some e}
+  let unpack := fun (issue : HttpClient.PackageError) => do
+    if !issue.code.isEmpty && !issue.message.isEmpty then
+      let e : Api.Error := {code := issue.code,message := Config.redact issue.message}
+      causes.modify fun c => {c with download := some e}
+  let build : BuildScripts.Observer := {
+    strict := fun msg => causes.modify fun c =>
+      {c with strict := some {code := "ESTRICTALLOWSCRIPTS",message := Config.redact msg}}
+    rejected := fun n event body result interrupted => do
+      if let some issue := TreeScripts.problem n event body result interrupted then
+        causes.modify fun c => {c with child := c.child <|> some (childError issue)} }
+  let prepared := {ctx with observer := {settled,unpackFailure := unpack,build}}
+  match ← realize op prepared with
+  | .error e => return .error ((← causes.get).choose (failure e))
+  | .ok t => return .ok (project t)
 
 def handle (state : ApiChannel.State) (method : String) (data : Json) : IO Result := do
-  if method != "exec.ideal" then return .error unknown
+  let some op := operation method | return .error unknown
   let j ← match read data with
     | .error e => return .error e
     | .ok j => pure j
   match ← job state j with
   | .error e => return .error e
-  | .ok ctx => solve ctx
+  | .ok ctx => solve op ctx
 
 end Vnpm.Runtime.ApiExecJob

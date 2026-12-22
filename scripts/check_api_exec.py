@@ -58,3 +58,8 @@ def check_exec_channel_api(npm):
 def check_exec_solve_api(npm):
     private_api_check(npm, "exec-solve", "exec-solve.jsonl",
                       {"direct": 91, "failed": 8, "entries": 175, "protection": 12})
+
+
+def check_exec_reify_api(npm):
+    private_api_check(npm, "exec-reify", "exec-reify.jsonl",
+                      {"direct": 132, "failed": 9, "entries": 250, "protection": 15, "contrasts": 1})
