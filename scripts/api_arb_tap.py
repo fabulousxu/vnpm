@@ -34,7 +34,8 @@ IMPORTS = {
     "dep-valid": ["dep-valid"],
     "deepest-nesting-target": ["deepest-nesting-target"],
     "gather-dep-set": ["gather-dep-set"],
-    "optional-set": ["optional-set"],
+    "calc-dep-flags": ["calc-dep-flags"],
+    "optional-set": ["optional-set", "calc-dep-flags"],
     "peer-entry-sets": ["peer-entry-sets"],
     "patched-dependencies": ["patched-dependencies"],
     "patch": ["patch"],
@@ -43,7 +44,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags"]
 
 
 def raw_coverage(workspace):

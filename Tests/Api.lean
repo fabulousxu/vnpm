@@ -1766,7 +1766,25 @@ def arbPeerSets : IO Unit := do
     | throw (IO.userError "Unordered peer group")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Invalid peer group diagnostic")
 
+def arbFlags : IO Unit := do
+  let rules ← request "arb.flags" .null
+  unless (rules.get "link").items == ["dev","optional","devOptional","peer","extraneous"].map Json.str &&
+      (rules.get "edge").items.length == 5 do
+    throw (IO.userError "Dependency flag order")
+  let masks : List Graph.Flags := [Graph.Flags.initial,{}, {dev := true}, {optional := true},
+    {devOptional := true}, {peer := true}, {extraneous := true}]
+  for src in masks do
+    for dst in masks do
+      for kind in [Graph.Kind.prod,.dev,.optional,.peer,.peerOptional,.workspace] do
+        for b in ArbFlags.edgeOrder do
+          unless ArbFlags.resulting src dst (ArbFlags.role kind) b ==
+              b.get (dst.meet (src.through kind)) do
+            throw (IO.userError "Arborist dependency flags")
+  let .error er := ArbFlags.plan (.arr []) | throw (IO.userError "Invalid flags request")
+  unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Flag rule rejection")
+
 def run : IO Unit := do
+  arbFlags
   arbPeerSets
   arbOptional
   arbGather
