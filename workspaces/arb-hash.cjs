@@ -4,9 +4,8 @@ const { spawnSync } = require('node:child_process')
 const { binary, options, request, problem } = require('./bridge.cjs')
 const { header, decode } = require('./frame.cjs')
 
-const hashFile = (format, bytes) => {
-  const text = Buffer.from(`${format}`).toString()
-  const fields = request('arb.hashFile', text)
+const digest = (method, meta, bytes) => {
+  const fields = request(method, meta)
   // Use Buffer.concat's own input type checks, including the list index
   // in TypeError diagnostics. Keep the bytes out of JSON and argv.
   const body = Buffer.concat([Buffer.alloc(0), bytes])
@@ -25,4 +24,8 @@ const hashFile = (format, bytes) => {
   return reply.metadata
 }
 
-module.exports = { hashFile }
+const hashFile = (format, bytes) => digest('arb.hashFile', Buffer.from(`${format}`).toString(), bytes)
+const patchIntegrity = data => digest('arb.patchIntegrity', null,
+  Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8'))
+
+module.exports = { hashFile, patchIntegrity }

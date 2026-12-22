@@ -1669,7 +1669,25 @@ def arbRegistry : IO Unit := do
       !(ArbRegistry.plan (.arr [.str "key", .null])).isOk do
     throw (IO.userError "Arborist registry origins")
 
+def arbPatches : IO Unit := do
+  let choose := fun (specs : List String) => request "arb.patches" (.arr [.str "choose",.str "p",.str "1.2.3",
+    .arr (specs.map Json.str)])
+  unless (← choose ["*", "^1", "~1.2"]) == .num 2 &&
+      (← choose ["*", "1.2.3", "~1.2"]) == .num 1 &&
+      (← choose ["^2"]) == .null &&
+      (← request "arb.patches" (.arr [.str "parse",.str "@s/p@^1"])) ==
+        .obj [("name",.str "@s/p"),("spec",.str "^1")] do
+    throw (IO.userError "Patch selector identity")
+  let .error conflict := ArbPatches.plan (.arr [.str "choose",.str "p",.str "1.2.3",
+    .arr [.str ">=1.1 <2",.str ">=1 <1.4"]])
+    | throw (IO.userError "Ambiguous patch selectors accepted")
+  let .error invalid := ArbPatches.plan (.arr [.str "path",.str "/app",.str "../p.patch"])
+    | throw (IO.userError "Patch outside project")
+  unless conflict.code == "EPATCHAMBIGUOUS" && invalid.code == "EPATCHUNSAFE" do
+    throw (IO.userError "Arborist patch diagnostics")
+
 def run : IO Unit := do
+  arbPatches
   arbRegistry
   arbIdentity
   arbValidity

@@ -36,6 +36,7 @@ def publication (data : Json) (body : ByteArray) (bundle : Option Json) : IO Rep
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "arb.patchIntegrity", .null => return .ok {metadata := .str (← measure .sha512 body).render}
   | "arb.hashFile", _ =>
     match ArbHash.input data body with
     | .error e => return .error e

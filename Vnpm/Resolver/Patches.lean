@@ -33,16 +33,20 @@ def Selector.range? (s : Selector) (name version : String) : Option (Selector ×
   guard (range.satisfies version)
   return (s, range)
 
-def pick (name version : String) (initial : Selector × SemVer.Range)
-    (tail : List (Selector × SemVer.Range)) : Except Graph.Error Selector := do
-  let mut best := initial
-  for candidate in tail do
-    if candidate.2.subset best.2 then best := candidate
-    else if !best.2.subset candidate.2 then
-      throw ⟨"EPATCHAMBIGUOUS", s!"Ambiguous patch selectors for {name}@{version}: " ++
-        s!"\"{best.1.key}\" and \"{candidate.1.key}\" overlap but neither " ++
-        s!"is a subset. Add an exact \"{name}@{version}\" entry to disambiguate."⟩
-  return best.1
+def ambiguous (name version prior next : String) : Graph.Error :=
+  ⟨"EPATCHAMBIGUOUS", s!"Ambiguous patch selectors for {name}@{version}: " ++
+    s!"\"{prior}\" and \"{next}\" overlap but neither " ++
+    s!"is a subset. Add an exact \"{name}@{version}\" entry to disambiguate."⟩
+
+/-- Compare candidates in declaration order, retaining the later member
+    of an equivalent pair. Incomparable ranges fail before examining the tail. -/
+def pick (name version : String) (best : Selector × SemVer.Range) :
+    List (Selector × SemVer.Range) → Except Graph.Error Selector
+  | [] => .ok best.1
+  | candidate :: rest =>
+    if candidate.2.subset best.2 then pick name version candidate rest
+    else if best.2.subset candidate.2 then pick name version best rest
+    else .error (ambiguous name version best.1.key candidate.1.key)
 
 def choose (rules : List Selector) (name version : String) : Except Graph.Error (Option Selector) := do
   if let some exact := rules.find? (·.exact name version) then return some exact
@@ -95,11 +99,18 @@ def registryEdge (opts : Graph.Options) (edge : Edge) : Except Graph.Error Bool 
   let spec ← (Spec.parse ⟨opts.root, opts.home⟩ edge.spec).mapError fun e => ⟨e.code, e.message⟩
   return spec.registry
 
+def nonRegistry (name version key : String) : Graph.Error :=
+  ⟨"EPATCHNONREGISTRY", s!"Cannot patch non-registry dependency {name}@{version} " ++
+    s!"(selector \"{key}\"). Only registry dependencies can be patched."⟩
+
+def workspaceError (name : String) : Graph.Error :=
+  ⟨"EPATCHWORKSPACE", "patchedDependencies is only supported in the root package.json, " ++
+    s!"but was found in workspace \"{name}\". Move the entry to the root."⟩
+
 def validateTarget (t : Tree) (n : Node) (s : Selector) : Except Graph.Error Unit := do
   for e in t.edgesIn n.location do
     if !(← registryEdge t.opts e) then
-      throw ⟨"EPATCHNONREGISTRY", s!"Cannot patch non-registry dependency {n.name}@{n.version} " ++
-        s!"(selector \"{s.key}\"). Only registry dependencies can be patched."⟩
+      throw (nonRegistry n.name n.version s.key)
 
 def unusedError (rules : List Selector) : Graph.Error :=
   let lines := rules.map (fun s => "  " ++ s.key ++ " -> " ++ Inspect.asString s.path)
@@ -124,8 +135,7 @@ def resolve {m : Type → Type} [Monad m] (t : Tree) (read : Read m) (rm : List 
   for n in t.all do
     if n.workspace then
       if !(selectors n.pkg).isEmpty then
-        throw ⟨"EPATCHWORKSPACE", "patchedDependencies is only supported in the root package.json, " ++
-          s!"but was found in workspace \"{n.name}\". Move the entry to the root."⟩
+        throw (workspaceError n.name)
       continue
     if n.isRoot then continue
     let some s ← ExceptT.mk (pure (choose rules n.name n.version)) | do

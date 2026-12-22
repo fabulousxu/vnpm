@@ -32,12 +32,13 @@ IMPORTS = {
     "from-path": ["from-path"],
     "release-age-exclude": ["release-age-exclude"],
     "dep-valid": ["dep-valid"],
+    "patched-dependencies": ["patched-dependencies"],
     "registry-resolved": ["registry-package-name", "registry-resolved"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches"]
 
 
 def raw_coverage(workspace):
