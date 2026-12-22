@@ -2150,3 +2150,8 @@
 
 - [Lean](Vnpm/Api/ConfigSelection.lean)按原读取顺序生成 saveType 变更表、互补类型、依赖条件组、别名和安装策略。[JS 适配器](workspaces/config-selection.cjs)在原对象按顺序读写，保留 Set 身份语义、推入旧数组的副作用、NODE_ENV、动态函数引用、工作位置和锁选项联动。
 - [10 条定理](Vnpm/Proofs/ApiConfigSelection.lean)覆盖标签唯一性、判定表与稳定输入的一致性、清除条件、peerOptional 的组合拆分和幂等性。[877 组对照](scripts/js/config-selection.cjs)覆盖另外 22 个转换、512 组依赖条件和共享或冻结数组、读值会改变的访问器，另测 3 组协议错误。
+
+### P11.12d.8d.6 用户代理和工作区关联
+
+- [CLI](Vnpm/Lifecycle/Environment.lean)与[库](Vnpm/Api/ConfigAgent.lean)按相同顺序处理大小写不敏感的六类占位符、首尾 JS 空白和[CI 主机](Vnpm/Config/CI.lean)。[适配器](workspaces/config-agent.cjs)复用真实 URL、进程与 ci-info，对 JS 函数、含美元扩展的替换串和自定义对象保留原生替换语义，写回环境变量。此步覆盖剩余 3 个独立转换。
+- [10 条定理](Vnpm/Proofs/ApiConfigAgent.lean)覆盖占位符识别、主机后缀和两条执行路径。[294 组对照](scripts/js/config-agent.cjs)含 GitHub Actions、其他 CI、工作区、嵌套替换、回调和错误，另有 3 组协议拒绝。复测[版本生命周期](scripts/check_lifecycle.py)全部 79 组 CLI，新增 4 组代理字符串。

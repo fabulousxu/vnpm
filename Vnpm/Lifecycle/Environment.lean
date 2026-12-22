@@ -1,5 +1,6 @@
 import Vnpm.Config.Export
 import Vnpm.Config.WorkspaceSelection
+import Vnpm.Config.Agent
 import Vnpm.Data.Inspect
 
 namespace Vnpm.Lifecycle
@@ -12,21 +13,9 @@ structure Platform where
   arch : String
   deriving BEq, Repr
 
-def userAgent (cfg : Layers) (platform : Platform) (ci := "") : String := Id.run do
-  let vars := [
-    ("node-version", "v" ++ platform.node), ("npm-version", cfg.string "npm-version"),
-    ("platform", platform.os), ("arch", platform.arch),
-    ("workspaces", toString (Workspaces.requested cfg)), ("ci", ci)]
-  let parts := (cfg.string "user-agent").splitOn "{"
-  let mut result := parts.headD ""
-  for piece in parts.tail do
-    let key := (piece.takeWhile (· != '}')).toString
-    let some value := vars.lookup key.toLower |
-      result := result ++ "{" ++ piece
-      continue
-    if key.length == piece.length then result := result ++ "{" ++ piece
-    else result := result ++ value ++ (piece.drop (key.length + 1)).toString
-  return result.trimAscii.toString
+def userAgent (cfg : Layers) (platform : Platform) (ci := "") : String :=
+  Agent.render (cfg.string "user-agent") (Agent.variables ("v" ++ platform.node)
+    (cfg.string "npm-version") platform.os platform.arch (Workspaces.requested cfg) ci)
 
 def commandEnv (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci := "") : Environment :=

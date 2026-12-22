@@ -25,19 +25,22 @@ def circle (env : Environment) := enabled env && present env "CIRCLECI"
 def vendor (env : Environment) : Option String :=
   if enabled env then (vendors.reverse.find? fun v => matchesEnv env v.2).map Prod.fst else none
 
+def serverName (host runner : String) : String :=
+  if host.isEmpty then ""
+  else if host == "github.com" then
+    match runner with
+    | "github-hosted" => "dotcom-hosted"
+    | "self-hosted" => "dotcom-selfhosted"
+    | _ => "dotcom"
+  else if host == "ghe.com" || host.endsWith ".ghe.com" then "ghecom"
+  else "ghes"
+
 def server (raw runner : String) : String := Id.run do
   let some url := url? raw | return ""
   let _ :: body :: _ := url.splitOn "://" | return ""
   let authority := (body.takeWhile fun (c : Char) => !"/?#".contains c).toString
   let host := (((authority.splitOn "@").getLast?.getD "").splitOn ":").headD "" |>.toLower
-  if host.isEmpty then return ""
-  if host == "github.com" then
-    return match runner.trimAscii.toString with
-    | "github-hosted" => "dotcom-hosted"
-    | "self-hosted" => "dotcom-selfhosted"
-    | _ => "dotcom"
-  if host == "ghe.com" || host.endsWith ".ghe.com" then return "ghecom"
-  return "ghes"
+  return serverName host (JS.trim runner)
 
 def agent (env : Environment) : String := Id.run do
   let some name := vendor env | return ""

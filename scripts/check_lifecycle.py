@@ -52,6 +52,9 @@ def version_hooks():
     for flag in ["", "--json --no-audit --no-fund", "--node-options=--no-warnings", "--scope=foo",
                  "--omit=dev --include=prod", "--omit=peer --omit=optional", "--no-progress",
                  "--user-agent=check/{NODE-version}/{arch}/{ci}", "--editor=code",
+                 "--user-agent={{nOdE-VeRsion}/{arch}{ArcH}/{{ci}}",
+                 "--user-agent={npm-version}:{workspaces}:{ci}:{platform}:{missing}",
+                 "--user-agent=中文/{{ci}/{unfinished", "--user-agent={CI}{cI}{C}I",
                  "--color=always", "--preid=abc", "--node-gyp=alternate"]:
         cases.append(make({"version": inspect}, flag))
     cases.append(make({"version": inspect}, env={"NODE_ENV": "production", "EDITOR": "vi"}))

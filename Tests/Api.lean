@@ -1424,7 +1424,19 @@ def configSelection : IO Unit := do
       !(ConfigSelection.plan (.arr [])).isOk do
     throw (IO.userError "save type toggle table")
 
+def configAgent : IO Unit := do
+  let host : List Json := [.str "v1",.str "linux",.str "x64",.str "github actions",.bool true,
+    .str "github.com",.str " github-hosted ",.bool false]
+  let req := fun v => Json.arr ([.str " {NPM-version} {node-VERSION} {ci} {workspaces} ",v] ++ host)
+  unless (← request "config.agent" (req (.str "{arch}"))) ==
+        .str "x64 v1 ci/github-actions/dotcom-hosted false" &&
+      (← request "config.agent" (req (.str "$&"))) ==
+        .arr [.str "ci/github-actions/dotcom-hosted",.bool false] &&
+      !(ConfigAgent.plan .null).isOk do
+    throw (IO.userError "agent substitutions")
+
 def run : IO Unit := do
+  configAgent
   configSelection
   configProjection
   configCatalog
