@@ -1350,7 +1350,19 @@ def configCredential : IO Unit := do
       !(ConfigCredential.plan (.arr [.str "clear",.null])).isOk do
     throw (IO.userError "credential update order")
 
+def configAuth : IO Unit := do
+  let off := Json.arr [.bool false,.bool true]
+  let flags := [off,off,off,off,.arr [.bool true,.bool false],off,.arr [.bool true,.bool true],off,off]
+  let row := Json.arr [.str "user",.str "//host/",.arr flags]
+  let .arr [.str msg,.arr [orphan,email]] ← request "config.auth" (.arr [row]) |
+    throw (IO.userError "auth problems")
+  unless msg.contains "username" && orphan.text "action" == "delete" &&
+      email.text "to" == "//host/:email" && !(ConfigAuth.check (.arr [.null])).isOk &&
+      !(ConfigAuth.moves (.str "bad")).isOk do
+    throw (IO.userError "auth repair selection")
+
 def run : IO Unit := do
+  configAuth
   configCredential
   configExport
   configRoot

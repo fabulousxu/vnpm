@@ -6,6 +6,7 @@ const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
 const exportEnv = require('./set-envs.js')
+const validation = require('../../config-validation.cjs')
 const credentials = require('../../config-credential.cjs')
 const projects = require('../../config-project.cjs')
 const loader = require('../../config-load.cjs')
@@ -114,6 +115,10 @@ class Config {
   async loadLocalPrefix () { await projects.local(this) }
   loadUserConfig () { return loader.loadFile(this, read(this, 'userconfig'), 'user') }
   loadGlobalConfig () { return loader.loadFile(this, read(this, 'globalconfig'), 'global') }
+
+  get valid () { return validation.current(this) }
+  validate (where) { return validation.validate(this, where) }
+  repair (problems) { validation.repair(this, problems) }
 
   isDefault (key) { return owner(this, key) === 'default' }
 

@@ -40,3 +40,7 @@ def check_config_env_api(npm):
 
 def check_config_credential_api(npm):
     private_api_check(npm, "config-credential", "config-credential.jsonl", {"direct": 290, "protection": 7})
+
+
+def check_config_validate_api(npm):
+    private_api_check(npm, "config-validate", "config-validate.jsonl", {"direct": 596, "protection": 7})

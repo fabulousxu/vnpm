@@ -54,7 +54,7 @@ private def present (cfg : Layers) (loc : Location) (key : String) : Bool :=
   | none | some .null | some (.text "") | some (.flag false) => false
   | _ => true
 
-private def paired (key : String) : Option String :=
+def paired (key : String) : Option String :=
   match key with
   | "username" => some "_password"
   | "_password" => some "username"
@@ -62,15 +62,19 @@ private def paired (key : String) : Option String :=
   | "certfile" => some "keyfile"
   | _ => none
 
+def obsolete := ["_authtoken", "-authtoken"]
+def fields := ["_auth", "_authToken", "username", "_password", "email", "certfile", "keyfile"]
+
+def inspect (loc : Location) (scope key : String) (found partner : Bool) : Option Problem :=
+  if !found then none else
+    let drop := obsolete.contains key || ((paired key).isSome && !partner)
+    some ⟨loc,key,if drop then none else some (scope ++ ":" ++ key)⟩
+
 def problems (cfg : Layers) (scope : String) : List Problem :=
   locations.flatMap fun loc =>
     let existsInFile := present cfg loc
-    let obsolete := ["_authtoken", "-authtoken"]
-    let credentials := ["_auth", "_authToken", "username", "_password", "email", "certfile", "keyfile"]
-    (obsolete ++ credentials).filterMap fun key =>
-      if !existsInFile key then none else
-        let drop := obsolete.contains key || (paired key).any (!existsInFile ·)
-        some ⟨loc, key, if drop then none else some (scope ++ ":" ++ key)⟩
+    (obsolete ++ fields).filterMap fun key =>
+      inspect loc scope key (existsInFile key) ((paired key).all existsInFile)
 
 def selected (cfg : Layers) (issues : List Problem) : List Problem :=
   if (cfg.find "location").any (·.1 != .defaults) then
