@@ -8,3 +8,7 @@ def check_arb_canonical_api(npm):
 
 def check_arb_selectors_api(npm):
     private_api_check(npm, "arb-selectors", "arb-selectors.jsonl", {"direct": 1460, "protection": 8})
+
+
+def check_arb_match_api(npm):
+    private_api_check(npm, "arb-match", "arb-match.jsonl", {"direct": 944, "protection": 6})

@@ -1465,7 +1465,17 @@ def arbSelectors : IO Unit := do
       !(ArbSelectors.plan (.arr [.str "rules"])).isOk do
     throw (IO.userError "Arborist rule validation")
 
+def arbMatch : IO Unit := do
+  let read := fun (probe : Bool) (v : String) => request "arb.match" (.arr [.bool probe,.arr [
+    .arr [.str "lib@^1",.str "lib",.str "^1"],.arr [.str "lib",.str "lib",.null]],.str "lib",.str v])
+  unless (← read true "1.2.3") == .bool true &&
+      (← read false "2.0.0") == .arr [.bool true,.str "1"] &&
+      (← read false "1.0.0").items[1]? == some (.str "EEXTENSIONCONFLICT") &&
+      !(ArbMatch.plan (.arr [.bool false,.arr [.null],.str "lib",.str "1"])).isOk do
+    throw (IO.userError "Arborist extension match")
+
 def run : IO Unit := do
+  arbMatch
   arbSelectors
   arbCanonical
   configAuthError

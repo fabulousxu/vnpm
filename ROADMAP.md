@@ -2180,3 +2180,8 @@
 
 - [规则读取](Vnpm/Package/Extensions.lean)一次给出错误码、消息、选择器和字段位置。CLI 取前两项，[库](Vnpm/Api/ArbSelectors.lean)通过独立的结果封装还原可枚举的 name 等属性。[JS](workspaces/arb-selectors.cjs)仅传递校验所需的形状和删除标记，保留 ext 引用。
 - [8 条定理](Vnpm/Proofs/ApiArbSelectors.lean)涵盖两入口读取一致、成功读取逐项保留原顺序并校验、无版本限制与语义版本命中的必要条件。[1,460 组直接对照](scripts/js/arb-selectors.cjs)和 8 组报文拒绝覆盖复合选择器、宽松范围、新旧命名、不同层次的非法字段与优先级。支持普通数据对象，尚未保证任意代理和嵌套访问器的求值时机。
+
+### P11.12d.9a.3 探测、匹配与冲突
+
+- [查询入口](Vnpm/Api/ArbMatch.lean)复用 Table.wouldMatch 和 Table.select，重叠时支持非抛错探测，同时在精确匹配中报告完整的有序冲突列表。[JS 桥](workspaces/arb-match.cjs)按每次调用时的下标返回原有选择器。
+- [8 条定理](Vnpm/Proofs/ApiArbMatch.lean)覆盖下标、命中、唯一匹配、无匹配、冲突充要条件及错误字段。[944 组直接对照](scripts/js/arb-match.cjs)含规则重排、重复公开键、范围交叉、同名冲突和返回身份，另 6 组协议拒绝。
