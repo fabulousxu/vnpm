@@ -478,3 +478,11 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiConfigEnv 原版 audit fix 第 247 例计时合计超出外层 141,140 ns。保留计时约束和原始快照。
 
 - p11apiConfigCredential 原版 labels preview 第 7 例合计超出外层 677,276 ns，保留原时长约束。
+
+### 配置工作区的 JS 调用边界
+
+- `python3 scripts/api_tap.py config` 在隔离导出中运行 11 个原测文件和 6 个补充文件。[加载适配](../scripts/js/config-tap.cjs)只定向原测请求和 ci-info 模拟键，保留 libtap 的独立模块和缓存。独立运行原版按文件记录 195 次首次加载（定义模块重复加载 173 次），vnpm 按文件逐次核对，并阻止原库 lib 路径参与实现。原测试、快照和额外夹具在运行前后核对摘要。
+- cfgTapA 的 set-envs 比较发现私有 node-gyp 路径不同，cafile 的读取故障还提前作用于依赖校验。完整性校验现读取真实内建 fs，业务文件读取继续使用可注入的 fs。cfgTapB 的先决条件发现原版开发树比固定提交的 106 个 node-gyp 文件多 CHANGELOG.md、README.md 和 gyp/docs/README.md，106 个同名文件全相同。临时工作区为测试与实现链接同一份固定包，运行前后检查开发树和固定包，保留原 require.resolve 和错误测试。
+- cfgTapC 断言通过但分支只有 93.09%。cfgTapD 为 99.87%，补上等长且内容相同的数组测试。cfgTapE 与 11 库联合验证均达到 100% 四项 JS 覆盖率，所有测试超时保持不变。脚本 `scripts/config_runtime.py` 和 `scripts/child_runtime.py` 准备开发库的锁定依赖，差分入口也会自动准备。
+- p11apiConfigSave 的上游 labels 第 7 例与 p11apiConfigCatalog 的上游 audit fix 第 153 例计时合计分别超出外层 196,107 和 52,347 ns。保留独立失败记录和原断言。
+- 进程监测记录到 Codex 父进程给验证组发送 SIGTERM。p11apiExecRunB、p11apiBrokerB，以及 p11apiExecTapB、p11maskB、p11apiConfigFieldB、p11apiConfigStoreB、p11apiExecRunBB、p11apiBrokerBB、p11apiConfigEnvB、p11apiConfigCredentialB 和这八份各自下一次重跑、p11apiConfigDefinition、p11apiConfigHelp 均无完整结果。中止批次不用作通过证据。

@@ -1,6 +1,6 @@
 'use strict'
 
-const catalog = require('../../../config-catalog.cjs')
-const create = require('../../../config-definitions.cjs')
+const definitions = require('./definitions.js')
+const { shared } = require('../../../config-definitions.cjs')
 
-module.exports = create(catalog())
+module.exports = { ...shared, definitions }

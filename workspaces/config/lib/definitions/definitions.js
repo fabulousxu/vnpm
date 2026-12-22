@@ -1,3 +1,3 @@
 'use strict'
 
-module.exports = require('./index.js').definitions
+module.exports = require('../../../config-definitions.cjs').shared.definitions

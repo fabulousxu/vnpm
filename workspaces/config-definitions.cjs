@@ -40,4 +40,5 @@ const create = ({ rows, ...metadata }) => {
   return { defaults, definitions, flatten, nerfDarts, proxyEnv, shorthands }
 }
 
-module.exports = create
+const shared = create(require('./config-catalog.cjs')())
+module.exports = { create, shared }

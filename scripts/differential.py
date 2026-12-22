@@ -424,7 +424,7 @@ def main():
         check_exec_entry_api(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff",
-                        "libnpmpublish", "libnpmexec"], cwd=ROOT, check=True)
+                        "libnpmpublish", "libnpmexec", "config"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)

@@ -18,7 +18,9 @@ for (const [request, adapter] of Object.entries(entries)) {
 
 // libtap creates its own Module subclass for each t.mock() call. Keep
 // the real mock resolver and serve the same mapped paths to its cache.
-if (exec) {
+if (config.config) {
+  require('./config-tap.cjs')(config)
+} else if (exec) {
   require('./exec-tap.cjs')(config)
 } else if (publish && process.argv[1] && testFiles.has(resolve(process.argv[1]))) {
   const find = Module._resolveFilename
@@ -65,7 +67,7 @@ if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
-  if (!exec && !publish && testFiles.has(parent?.filename)) {
+  if (!config.config && !exec && !publish && testFiles.has(parent?.filename)) {
     // Only tarball.js replaces pacote.tarball on the shared object.
     // untar.js reads the fixtures with the unmodified reference pacote.
     if (tarball && request === 'pacote' && parent.filename === resolve(workspace, 'test/tarball.js')) {

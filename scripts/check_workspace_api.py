@@ -16,8 +16,9 @@ DEST = ROOT / "docs/WORKSPACES.md"
 PORTS = {
     "arborist": ("Runtime/Actual Runtime/Virtual Resolver/Ideal Resolver/Place Runtime/Unpack",
                  "actual ideal solve reify", "实际树、虚拟树、放置、解包。另见下方模型。"),
-    "config": ("Runtime/Config Config/Layers Config/Auth Commands/Config",
-               "config options", "加载与层优先级、校验、凭据和写回。未实现同名可变对象。"),
+    "config": ("Runtime/Config Config/Layers Config/Auth Commands/Config Api/ConfigStore Api/ConfigLoad "
+               "Api/ConfigSave Api/ConfigCredential Api/ConfigCatalog Api/ConfigProjection Api/ConfigSelection",
+               "config options api_config", "配置对象、分层加载、校验和凭据、保存、类型与 191 个内置定义。"),
     "libnpmaccess": ("Registry/Access Commands/Access Api/Access Api/Transport Api/HttpReply",
                      "access api_membership api_registry", "七个权限库方法、查询回退、可见性、MFA、团队权限。"),
     "libnpmdiff": ("Runtime/Diff Commands/Diff Api/DiffSource Runtime/DiffInstalled Api/DiffFiles "
