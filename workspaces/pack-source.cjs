@@ -53,14 +53,14 @@ const manifest = async (dir, initial) => {
   return pkg
 }
 
-const globalRules = async file => {
+const globalRules = async (file, emit = (...args) => process.emit('log', ...args)) => {
   if (!file) {
     return ''
   }
   try {
     const rules = await readFile(file, 'utf8')
     if (rules) {
-      process.emit('log', 'silly', 'global-ignore-file', `applied rules from ${file}`)
+      emit('silly', 'global-ignore-file', `applied rules from ${file}`)
     }
     return rules
   } catch (e) {

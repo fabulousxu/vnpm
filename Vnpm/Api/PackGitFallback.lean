@@ -30,6 +30,24 @@ def dispatch : Json → Except Api.Error Transfer
     http n raw
   | _ => .error invalid
 
+/-- Accept an unrecognized response only if the parser rejected the
+    very first header. Never turn extraction failures, gzip errors or
+    valid entries followed by damage into a different transport. -/
+def unrecognized (bytes : ByteArray) : Bool :=
+  let head := bytes.extract 0 Vnpm.Archive.Tar.block
+  !bytes.isEmpty && !(bytes[0]? == some 31 && bytes[1]? == some 139) &&
+    head.data.any (· != 0) && (Vnpm.Archive.Tar.header head).isNone
+
+def archiveError (bytes : ByteArray) (message : String) : Api.Error :=
+  let retry := message == "invalid tar header" && unrecognized bytes
+  {code := "TAR_BAD_ARCHIVE",message,details := if retry then [("retryGit",.bool true)] else []}
+
+def fallback (input : Json) (bytes : ByteArray) : Except Api.Error Transfer :=
+  match input with
+  | .arr [raw,.null] =>
+    if bytes.size ≤ Vnpm.Archive.Tar.block && unrecognized bytes then recover raw else .error invalid
+  | _ => if bytes.isEmpty then dispatch input else .error invalid
+
 def mismatch : Api.Error :=
   {code := "EGITCHECKOUT",message := "Downloaded Git commit does not match the requested revision"}
 

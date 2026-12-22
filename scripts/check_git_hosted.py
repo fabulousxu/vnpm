@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import gzip
 import io
 import json
 import os
@@ -118,12 +119,23 @@ def service(base, listener, commits, policy, *, archive_suffixes=('',)):
                 raise AssertionError((method, path, headers))
             if policy[0] == "sequence":
                 status = policy[1].pop(0)
+                if status == "html":
+                    return Reply(b"<html>sign in</html>", headers={"content-type": "text/html",
+                                                                    "cache-control": "no-store"})
                 if status != 200:
                     return Reply({"error": "archive temporarily unavailable"}, status)
             if policy[0] == "404":
                 return Reply({"error": "archive unavailable"}, 404)
             if policy[0] == "invalid":
                 return Reply(b"<html>sign in</html>", headers={"content-type":"text/html", "cache-control":"no-store"})
+            if policy[0] == "broken-gzip":
+                return Reply(b"\x1f\x8b\x08\x00cut")
+            if policy[0] == "truncated":
+                return Reply(gzip.decompress(bad_member("pkg/package.json"))[:512])
+            if policy[0] == "late-header":
+                return Reply(gzip.decompress(bad_member("pkg/package.json"))[:1024] + b"broken")
+            if policy[0] == "empty":
+                return Reply(b"")
             if policy[0] == "escape":
                 return Reply(bad_member("pkg/../wrong"))
             if policy[0] == "dotgit":

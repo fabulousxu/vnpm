@@ -689,6 +689,18 @@ def gitFallback : IO Unit := do
   for input in [data spec true, data "gh/project#main" false,
       data ("git+https://git.example/p#" ++ sha) false,data ("git+file:///repo#" ++ sha) false] do
     let .error _ := PackGitFallback.http 404 input | throw (IO.userError "Git recovery policy")
+  let html := "<html>sign in</html>".toUTF8
+  let request := Json.arr [data spec false,.null]
+  unless (PackGitFallback.fallback request html).isOk do throw (IO.userError "unrecognized Git reply")
+  let tar := Archive.Writer.header (Archive.Writer.split "package/package.json") 420 7 48
+  for blocked in [tar, .empty, ⟨#[31,139,42]⟩, Archive.Writer.zeroes 512, html ++ tar] do
+    let .error _ := PackGitFallback.fallback request blocked | throw (IO.userError "unwanted recovery")
+  for message in ["unsafe archive path","truncated tar entry","archive exceeds input limit",
+      "archive exceeds expanded size limit","invalid gzip stream"] do
+    unless (PackGitFallback.archiveError html message).details.isEmpty do
+      throw (IO.userError "archive rejection")
+  unless (PackGitFallback.archiveError html "invalid tar header").details ==
+      [("retryGit",.bool true)] do throw (IO.userError "Git format diagnosis")
   let .ok t := PackGitFallback.dispatch (.arr [data spec false,.str "404"]) |
     throw (IO.userError "Git recovery for known provider")
   unless t.job.endpoint.url == "https://github.com/gh/project.git" && !t.reuse && t.shallow do

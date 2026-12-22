@@ -115,6 +115,11 @@ t.test('OTP and redirects', async t => {
   mock.get('/archive').reply(302, '', { location: '/wrong' })
   const plan = { ...prepare('/archive', options), fixed: true }
   await t.rejects(sendPrepared(plan, options), { code: 'EUNSAFEREDIRECT' })
+  mock.get('/archive').reply(200, 'received')
+  const completions = []
+  const onReply = (...event) => completions.push(event)
+  t.equal(await (await sendPrepared({ ...plan, onReply }, options)).text(), 'received')
+  t.match(completions, [['http', 'fetch', /^GET 200 https:\/\/registry\.test\/archive \d+ms$/]])
   mock.post('/x').reply(303, '', { location: '/p' })
   mock.get('/p').reply(307, '', { location: '/q' })
   mock.get('/q').reply(300, 'done')

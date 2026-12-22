@@ -1,6 +1,7 @@
 'use strict'
 
-const { resolve } = require('node:path')
+const { mkdtemp, rmdir } = require('node:fs/promises')
+const { join, resolve } = require('node:path')
 const { homedir } = require('node:os')
 const { call, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
@@ -35,26 +36,72 @@ const hosted = async (job, opts) => {
     throw problem('EGIT', 'Expected a pinned hosted Git archive')
   }
   const { prepared, options } = await remote.prepare(job.target, remote.publicOptions(opts), null)
+  // Record completion at stream end. An invalid header is diagnosed
+  // before the HTTP report, as with the upstream streaming parser.
+  let complete
+  const onReply = (...args) => { complete = args }
+  const report = () => {
+    if (complete) {
+      const event = complete
+      complete = undefined
+      process.emit('log', ...event)
+    }
+  }
   let res
   try {
-    res = await sendPrepared({ ...prepared, fixed: true }, options)
+    res = await sendPrepared({ ...prepared, fixed: true, onReply }, options)
   } catch (error) {
     if (typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 600) {
       return objects(job, opts, false, String(error.statusCode))
     }
     throw error
   }
-  const bytes = await remote.collect(res.body)
-  const cache = prepare({ path: download.cacheDir(opts) })
-  const rules = await source.globalRules(opts.globalIgnoreFile)
-  const args = [job.input, cache, rules]
-  return send('pack.gitArchive', args, bytes)
+  const cache = download.cacheDir(opts)
+  let dir
+  try {
+    const bytes = await remote.collect(res.body)
+    dir = await mkdtemp(join(cache, 'tmp', 'git-clone'))
+    const events = []
+    const rules = await source.globalRules(opts.globalIgnoreFile, (...event) => events.push(event))
+    const args = [job.input, cache, rules]
+    let packet
+    try {
+      packet = await send('pack.gitArchive', args, bytes, dir)
+    } catch (error) {
+      if (!error.retryGit) {
+        throw error
+      }
+      log.warn('tar', 'TAR_BAD_ARCHIVE: Unrecognized archive format')
+      process.emit('log', 'silly', 'tar', {
+        recoverable: false, cwd: dir, code: error.code, tarCode: error.code,
+      })
+      report()
+      return await objects(job, opts, false, null, { dir, prefix: bytes.subarray(0, 512), rules, events })
+    }
+    report()
+    prepare({ path: cache })
+    for (const event of events) {
+      process.emit('log', ...event)
+    }
+    return packet
+  } finally {
+    try {
+      report()
+    } finally {
+      if (dir) {
+        await rmdir(dir)
+      }
+    }
+  }
 }
 
-const objects = async (job, opts, first, recovery) => {
+const objects = async (job, opts, first, recovery, archive) => {
   const path = download.cacheDir(opts)
   const cache = first ? path : prepare({ path })
-  const rules = first ? '' : await source.globalRules(opts.globalIgnoreFile)
+  const rules = first ? '' : archive?.rules ?? await source.globalRules(opts.globalIgnoreFile)
+  for (const event of archive?.events ?? []) {
+    process.emit('log', ...event)
+  }
   try {
     const args = [job.input, cache, rules, picker.settings(opts)]
     if (job.network) {
@@ -63,7 +110,8 @@ const objects = async (job, opts, first, recovery) => {
       const shallow = opts.gitShallow === false ? false : opts.gitShallow ? true : null
       const input = [data, shallow, job.hint !== undefined]
       if (recovery !== undefined) {
-        const { metadata: [warnings, hint], body } = await send('pack.gitFallback', [input, recovery])
+        const { metadata: [warnings, hint], body } = await send('pack.gitFallback', [input, recovery],
+          archive?.prefix, archive?.dir)
         job.hint = hint
         return { metadata: warnings, body }
       }

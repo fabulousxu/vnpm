@@ -47,14 +47,14 @@ const failure = async (method, res, opts) => {
   throw error
 }
 
-const report = (res, method, start) => {
+const report = (res, method, start, emit = (...args) => process.emit('log', ...args)) => {
   const [label, line] = callSync('registry.report', {
     method, url: res.url, status: String(res.status),
     attempts: res.headers.get('x-fetch-attempts'),
     cache: res.headers.get('x-local-cache-status'),
     elapsed: String(Math.max(0, Date.now() - start)),
   })
-  process.emit('log', 'http', label, line)
+  emit('http', label, line)
 }
 
 // A redirected request must stay in the registry path and retain exactly
@@ -141,7 +141,7 @@ const exchange = async (plan, opts, body, start) => {
       report(res, plan.method, start)
       return { otp: await failure(plan.method, res, opts) }
     }
-    res.body.once('end', () => report(res, plan.method, start))
+    res.body.once('end', () => report(res, plan.method, start, plan.onReply))
     if (opts.ignoreBody) {
       res.body.resume()
     }

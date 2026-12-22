@@ -26,7 +26,7 @@ def hosted (data : Json) (bytes : ByteArray) : IO Wire.Reply := do
     | .ok j => pure j
   let entries ← match ← Runtime.Archive.read bytes with
     | .ok entries => pure entries
-    | .error message => return .error {code := "TAR_BAD_ARCHIVE",message}
+    | .error message => return .error (PackGitFallback.archiveError bytes message)
   match GitArchive.snapshot job.source.git job.pin job.source.subdir entries with
   | .error e => return .error (problem e)
   | .ok s =>
@@ -98,8 +98,7 @@ def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
   catch e => return .error {code := "EGIT",message := e.toString}
 
 def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
-  if !body.isEmpty then return .error invalid
-  let action ← match PackGitFallback.dispatch data with
+  let action ← match PackGitFallback.fallback data body with
     | .error e => return .error e
     | .ok j => pure j
   let job := action.job

@@ -1,7 +1,9 @@
 """Hosted Git API reads in private HTTPS namespaces, including git-upload-pack."""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -128,6 +130,80 @@ def recovery(call, ids, policy, dest, index, groups):
     return count
 
 
+def format_cases():
+    for name, host in SPECS:
+        plain = name.startswith("https://git.sr.ht/")
+        for opts in ({"dryRun": False}, STORE):
+            yield name, host, "#SHA", 1, opts, ["html"] if plain else ["html", "html"]
+        if not plain:
+            yield name, host, "#main", 2, STORE, ["html"]
+    for name, host in SPECS[:7]:
+        for replies in (["html", 200], [200, "html"], ["html", 404]):
+            yield name, host, "#SHA", 1, STORE, replies
+
+
+def tar_events(row, folder, count):
+    # Validate the two independent workspaces before normalizing the
+    # random mkdtemp suffix. Original stdout and input remain untouched.
+    opts = json.loads((folder / "input").read_bytes())["opts"]
+    work = Path(opts["packDestination"]).parent.parent
+    cache = Path(opts["cache"]) if opts.get("cache") else work / "home/.npm/_cacache"
+    paths, events = set(), []
+    for event in row[1]:
+        if event[:2] == ["silly", "tar"]:
+            if len(event) != 3:
+                raise AssertionError(event)
+            info = event[2]
+            cwd = Path(info["cwd"])
+            if (cwd.parent != cache / "tmp" or not re.fullmatch(r"git-clone[A-Za-z0-9]{6}", cwd.name)
+                    or cwd in paths or str(cwd.relative_to(work)) in row[2]
+                    or info != {"recoverable": False, "cwd": str(cwd), "code": "TAR_BAD_ARCHIVE",
+                                "tarCode": "TAR_BAD_ARCHIVE"}):
+                raise AssertionError((folder, event))
+            prior = ["warn", "tar", "TAR_BAD_ARCHIVE: Unrecognized archive format"]
+            if not events or events[-1] != prior:
+                raise AssertionError((events, prior))
+            paths.add(cwd)
+            info = {**info, "cwd": str(cwd.parent / f"git-clone<{len(paths)}>")}
+            event = ["silly", "tar", info]
+        events.append(event)
+    if len(paths) != count:
+        raise AssertionError((count, events))
+    return row[0], events, row[2], row[3]
+
+
+def formats(call, ids, policy, dest, index, groups):
+    count = 0
+    for i, (name, host, ref, release, opts, replies) in enumerate(format_cases()):
+        if i % groups != index:
+            continue
+        sha = ids[release]
+        spec = name + ref.replace("#SHA", "#" + sha)
+        folder = dest / str(i)
+        results = []
+        for original, side in ((True, "js"), (False, "lean")):
+            policy[:] = ["sequence", list(replies)]
+            row = call(folder, spec, opts, original)
+            if policy[1]:
+                raise AssertionError((folder, side, "unconsumed replies", policy, row[0]))
+            results.append(tar_events(row, folder / side, replies.count("html")))
+        a, b = results
+        same(folder, a, b)
+        payload(b, True, VERSIONS[release])
+        if sequence(host, sha, b[3]) != recovery_steps(name, ref, replies):
+            raise AssertionError((folder, replies, b[3]))
+        count += 1
+    if index == 0:
+        for mode in ("empty", "broken-gzip", "truncated", "late-header", "escape", "dotgit"):
+            policy[:] = [mode, 0]
+            result, logs, files, traffic = call(dest / mode, "gh/alpha#" + ids[1], STORE, False)
+            if (result["error"]["own"]["code"] != "TAR_BAD_ARCHIVE" or len(traffic) != 1
+                    or any(k.startswith("project/out/") or "/tmp/git-clone" in k for k in files)
+                    or any(event[:2] == ["silly", "tar"] for event in logs)):
+                raise AssertionError((mode, result, logs, files, traffic))
+    return count
+
+
 def run(npm, index, groups, suite):
     isolate([*PROJECTS, "codeload.github.com"], "VNPM_GIT_FD")
     listener = socket.socket(fileno=int(os.environ.pop("VNPM_GIT_FD")))
@@ -148,7 +224,7 @@ def run(npm, index, groups, suite):
             def call(folder, spec, opts, original):
                 return execute(npm, root, folder, spec, {"cafile": str(cert), **opts}, original,
                                server, cert, "https")
-            count = {"depth": discovery, "recovery": recovery}[suite](call, commits, policy, dest, index, groups)
+            count = {"depth": discovery, "recovery": recovery, "format": formats}[suite](call, commits, policy, dest, index, groups)
         if prior != snapshot(repo):
             raise AssertionError("modified Git fixture")
         print(count)
@@ -178,6 +254,11 @@ def check_git_discovery(npm):
 def check_git_recovery(npm):
     check(npm, "recovery", 105)
     print("Hosted Git HTTP fallback: 105 exact archive/clone sequences, with first and second failures.")
+
+
+def check_git_format(npm):
+    check(npm, "format", 74)
+    print("Hosted Git invalid format: 74 exact responses after checked mkdtemp suffixes and 6 refusals.")
 
 
 if __name__ == "__main__":

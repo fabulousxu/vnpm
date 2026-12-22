@@ -31,13 +31,17 @@ const decode = output => {
 // Send the binary part without processing it through JSON, UTF-8, base64
 // or argv. Use the body returned by Lean after validation, never an input
 // buffer which might have been changed by the parent in the meantime.
-const send = (method, fields, body = Buffer.alloc(0)) => new Promise((resolve, reject) => {
+const send = (method, fields, body = Buffer.alloc(0), workspace) => new Promise((resolve, reject) => {
   if (!Buffer.isBuffer(body)) {
     throw invalid()
   }
   const payload = request(method, fields)
   const prefix = header(payload.length, body.length)
   const opts = { ...options(), encoding: 'buffer', maxBuffer: capacity + maxBuffer + 8 }
+  if (workspace !== undefined) {
+    opts.cwd = workspace
+    opts.env.TMPDIR = workspace
+  }
   let writeError
   const child = execFile(binary, ['--binary'], opts, (err, stdout, stderr) => {
     if (err || writeError || stderr.length) {
