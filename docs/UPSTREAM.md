@@ -540,3 +540,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 配置定义把 null 放在地址列表头部。在网卡列表为空时只剩一个 null，原版把这个值作为单独的日志参数发出。addrZeroA 确认 CLI 打印 `Must be null`。上次推送时差分失败的 `Must be ` 来自选项探针的原始事件数组拼接，末尾有空格。两者均与仅可选 null 时的 `Must be one of: null` 不同。addrZeroB 另检出 `config set local-address=null` 验证前未做 nopt 的类型转换。
 - [选项探针](../scripts/check_options.py)在原有逐项比较之外增加原始事件参数。addrOptB 中旧的 argvProbe 缺少新增字段，按默认差分入口显式执行 `lake build argvProbe` 后，addrOptC、addrOptD 和 addrZeroE 在空接口和独立回环中通过。在默认差分里再用独立网络命名空间验证空接口，启动原版前核对该域确为 `[null]`，保持原环境不变。此用例需要 Linux 的非特权 user 和 net 命名空间支持。addrWriteA 的扩大样本另外发现 before=0 和 before=1 写入会多报警告，单独处理。
+
+- arbOptA 在 6,754 组比较后发现缺少 edgesIn 时原版错误指向 node，适配层指向 parent。保留完整 TypeError 断言，统一迭代器参数名后 arbOptB 的 6,757 组比较和 4 组协议拒绝通过，重新运行 arbOptTapB 的两轮覆盖均通过。

@@ -103,3 +103,7 @@ def check_arb_nesting_api(npm):
 
 def check_arb_gather_api(npm):
     private_api_check(npm, "arb-gather", "arb-gather.jsonl", {"direct": 4177, "protection": 16})
+
+
+def check_arb_optional_api(npm):
+    private_api_check(npm, "arb-optional", "arb-optional.jsonl", {"direct": 6757, "protection": 4})

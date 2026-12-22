@@ -1738,7 +1738,21 @@ def arbGather : IO Unit := do
       !(ArbGather.again [1] []) && !(ArbGather.again [2,3] [2,3]) do
     throw (IO.userError "Dependency rescan")
 
+def arbOptional : IO Unit := do
+  let encoded ← request "arb.optional" .null
+  unless encoded == .obj [("ascend",.arr [.bool true,.bool false]),
+      ("incoming",.arr [.arr [.bool true,.bool false],.null])] do
+    throw (IO.userError "Optional dependencies must stop at the seed boundary")
+  let .error bad := ArbOptional.plan (.str "untrusted")
+    | throw (IO.userError "Malformed optional-set call")
+  unless bad.code == "EAPIPROTOCOL" do throw (IO.userError "Optional-set rejection")
+  for seed in [true,false] do
+    for inert in [true,false] do
+      unless Resolver.Optional.active seed inert == !(seed || inert) do
+        throw (IO.userError "Optional dependency live user")
+
 def run : IO Unit := do
+  arbOptional
   arbGather
   arbNesting
   arbPatchFile

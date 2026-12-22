@@ -85,12 +85,27 @@ def omitFlags (f : Flags) (omitted : List String) : Bool :=
 def shouldOmit (t : Tree) (n : Node) (omitted : List String) : Bool :=
   omitFlags (t.flagsAt n.location) omitted && (top? t n).any (fun p => p.isRoot || p.workspace)
 
+namespace Optional
+
+def ascend (optional : Bool) : Bool := !optional
+
+/-- A target already in the seed region is protected even if another
+    incoming edge points to it. Otherwise consult the source's live flag. -/
+def active (intoSeed inert : Bool) : Bool := !intoSeed && !inert
+
+def parents (t : Tree) (loc : String) : List String :=
+  ((t.edgesIn loc).filter fun e => ascend e.kind.isOptional).map (·.src)
+
+def consider (seeds inert : Locations) (e : Edge) : Bool :=
+  active (e.dest.any seeds.contains) (inert.contains e.src)
+
+end Optional
+
 /-- Walk up only through required edges, then down, removing nodes with
     other live users. This requires flags calculated on the input tree. -/
 def optionalSet (t : Tree) (inert : Locations) (loc : String) : Except Graph.Error Locations := do
-  let parents := fun k => ((t.edgesIn k).filter (!·.kind.isOptional)).map (·.src)
-  let seeds ← Walk.reachableFrom parents (Walk.Queue.push {} loc) t.nodes.size
-  gather t seeds.toList fun e => !e.dest.any seeds.contains && !inert.contains e.src
+  let seeds ← Walk.reachableFrom (Optional.parents t) (Walk.Queue.push {} loc) t.nodes.size
+  gather t seeds.toList (Optional.consider seeds inert)
 
 def deactivate (t : Tree) (inert : Locations) (loc : String) : Except Graph.Error Locations := do
   return (← optionalSet t inert loc).fold (init := inert) fun seen item => seen.insert item
