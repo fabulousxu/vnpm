@@ -899,6 +899,40 @@ def diffBuffers : IO Unit := do
     unless e.name == "TypeError" && e.code.isEmpty && e.message == "value.split is not a function" do
       throw (IO.userError "incorrect buffer error")
 
+def withdrawal : IO Unit := do
+  let raw := Json.str "@s/p@1.2.3"
+  let spec := Json.arr [.str "@s/p",.str "1.2.3"]
+  let target := Json.arr [.str "/@s%2fp",raw]
+  unless (← request "withdraw.start" raw) == target && (← request "withdraw.start" spec) == target do
+    throw (IO.userError "unpublish spec")
+  let compact := Json.obj [("name",.str "@s/p"),("version",.str "1.2.3"),("_rev",.str "old"),
+    ("dist-tags",.obj [("latest",.str "1.2.3")])]
+  let base := "https://registry.test/r/"
+  let file := "@s/p/-/p-1.2.3.tgz"
+  let dist := Json.obj [("dist",.obj [("tarball",.str (base ++ file))])]
+  let pkg := compact.set "versions" (.obj [("1.2.3",dist),("1.2.1",.obj [])])
+  let plan := fun p dry => Json.arr [raw,.str base,p,.bool dry]
+  let skip := Json.arr [.str "skip"]
+  let path := Json.str "/@s%2fp/-rev/old"
+  unless (← request "withdraw.plan" (plan pkg true)) == skip &&
+      (← request "withdraw.plan" (plan compact false)) == .arr [.str "DELETE",path] do
+    throw (IO.userError "unpublish deletion")
+  let .arr [.str "PUT",url,doc,.str archive] ← request "withdraw.plan" (plan pkg false) |
+    throw (IO.userError "unpublish update")
+  unless url == path && archive == file && (doc.get "dist-tags").text "latest" == "1.2.1" &&
+      ((doc.get "versions").get? "1.2.3").isNone && (← request "withdraw.plan" (plan doc false)) == skip do
+    throw (IO.userError "unpublish revision")
+  let remove := fun f p => Json.arr [raw,.str f,p]
+  unless (← request "withdraw.remove" (remove file (doc.set "_rev" (.str "new")))) ==
+      .str ("/" ++ file ++ "/-rev/new") do throw (IO.userError "new revision needed")
+  for (method,data) in [("withdraw.start",.str "a@next"),("withdraw.start",.str "file:./a"),
+      ("withdraw.plan",plan (compact.erase "version") false),
+      ("withdraw.plan",plan (compact.set "time" (.obj [("1.0.0",.num 1)])) false),
+      ("withdraw.plan",plan (pkg.set "_rev" (.str "../r")) false),
+      ("withdraw.remove",remove "other" doc),("withdraw.remove",remove file pkg)] do
+    let .error e ← Runtime.Api.dispatch method data | throw (IO.userError "unpublish expected refusal")
+    unless e.code == "EUNPUBLISH" do throw (IO.userError "unpublish refusal code")
+
 def run : IO Unit := do
   values
   graphs
@@ -938,5 +972,6 @@ def run : IO Unit := do
   diffSource
   diffPair
   diffBuffers
+  withdrawal
 
 end Tests.Api

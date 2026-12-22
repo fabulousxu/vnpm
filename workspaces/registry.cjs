@@ -116,7 +116,8 @@ const exchange = async (plan, opts, body, start) => {
       if (next) {
         res.body.resume()
         if (plan.fixed) {
-          throw Object.assign(new Error('Unexpected Git archive redirect'), { code: 'EUNSAFEREDIRECT' })
+          const message = plan.fixed === 'registry' ? 'Unexpected registry redirect' : 'Unexpected Git archive redirect'
+          throw Object.assign(new Error(message), { code: 'EUNSAFEREDIRECT' })
         }
         // The provider forwards the preceding Request's normalized
         // Headers, including the connection policy added by the agent.

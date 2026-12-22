@@ -115,6 +115,10 @@ t.test('OTP and redirects', async t => {
   mock.get('/archive').reply(302, '', { location: '/wrong' })
   const plan = { ...prepare('/archive', options), fixed: true }
   await t.rejects(sendPrepared(plan, options), { code: 'EUNSAFEREDIRECT' })
+  mock.get('/archive').reply(307, '', { location: '/wrong' })
+  await t.rejects(sendPrepared({ ...plan, fixed: 'registry' }, options), {
+    code: 'EUNSAFEREDIRECT', message: 'Unexpected registry redirect',
+  })
   mock.get('/archive').reply(200, 'received')
   const completions = []
   const onReply = (...event) => completions.push(event)

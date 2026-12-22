@@ -18,6 +18,7 @@ import Vnpm.Api.Access
 import Vnpm.Api.Search
 import Vnpm.Api.Version
 import Vnpm.Api.Document
+import Vnpm.Api.Withdraw
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -37,6 +38,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "withdraw.start" => pure (Withdraw.start data)
+  | "withdraw.plan" => pure (Withdraw.plan data)
+  | "withdraw.remove" => pure (Withdraw.remove data)
   | "pack.merge" => pure ((PackClaims.plan data).map PackClaims.Plan.sri)
   | "pack.attestationRoute" => pure (PackAttest.route data)
   | "pack.attestations" => ApiTrust.attestations data
