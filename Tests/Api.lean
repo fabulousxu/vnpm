@@ -1474,7 +1474,19 @@ def arbMatch : IO Unit := do
       !(ArbMatch.plan (.arr [.bool false,.arr [.null],.str "lib",.str "1"])).isOk do
     throw (IO.userError "Arborist extension match")
 
+def arbApply : IO Unit := do
+  let deps := Json.obj [("dependencies",.obj [("p",.num 1)])]
+  let add := fun (pkg ext : Json) => request "arb.apply" (.arr [.str "a",pkg,ext])
+  let missing := Json.obj [("peerDependenciesMeta",.obj [("p",.obj [])])]
+  let success ← add (.obj []) deps
+  unless (success.items[1]?.getD Json.null).get "pkg" == deps &&
+      (← add deps deps).items[1]? == some (.str "EEXTENSIONDUPDEP") &&
+      (← add deps missing).items[1]? == some (.str "EEXTENSIONORPHANMETA") &&
+      !(ArbApply.apply "key" deps (.obj [("foo",.obj [])])).isOk do
+    throw (IO.userError "Arborist extension application")
+
 def run : IO Unit := do
+  arbApply
   arbMatch
   arbSelectors
   arbCanonical

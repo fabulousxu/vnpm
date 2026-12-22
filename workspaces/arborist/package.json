@@ -1,0 +1,6 @@
+{
+  "name": "@npmcli/arborist",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development submodules for the vnpm implementation of @npmcli/arborist"
+}

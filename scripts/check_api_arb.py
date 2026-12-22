@@ -12,3 +12,7 @@ def check_arb_selectors_api(npm):
 
 def check_arb_match_api(npm):
     private_api_check(npm, "arb-match", "arb-match.jsonl", {"direct": 944, "protection": 6})
+
+
+def check_arb_apply_api(npm):
+    private_api_check(npm, "arb-apply", "arb-apply.jsonl", {"direct": 366, "protection": 8, "contrasts": 3})

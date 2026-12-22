@@ -2185,3 +2185,8 @@
 
 - [查询入口](Vnpm/Api/ArbMatch.lean)复用 Table.wouldMatch 和 Table.select，重叠时支持非抛错探测，同时在精确匹配中报告完整的有序冲突列表。[JS 桥](workspaces/arb-match.cjs)按每次调用时的下标返回原有选择器。
 - [8 条定理](Vnpm/Proofs/ApiArbMatch.lean)覆盖下标、命中、唯一匹配、无匹配、冲突充要条件及错误字段。[944 组直接对照](scripts/js/arb-match.cjs)含规则重排、重复公开键、范围交叉、同名冲突和返回身份，另 6 组协议拒绝。
+
+### P11.12d.9a.4 PackageExtensions.apply 和工作区子模块
+
+- [工作区入口](workspaces/arborist/lib/package-extensions.js)保留公开选择器、静态属性、输入与输出引用关系。依赖值、元数据值用[本次调用的下标](workspaces/arb-apply.cjs)往返，[Lean 入口](Vnpm/Api/ArbApply.lean)校验字段和槽位形状并复用安装路径的字段合并。重名和孤立元数据失败保留选择器和属性信息。
+- [10 条定理](Vnpm/Proofs/ApiArbApply.lean)覆盖输入边界、重复依赖、跨字段禁止覆盖、同伴替换和元数据约束。[366 组对照](scripts/js/arb-apply.cjs)检查冻结输入、引用、覆盖次序、错误和来源，另 8 组报文拒绝。3 组独立差异中，JS 向空表的 __proto__ 键赋对象会替换该表原型，vnpm 定义自有字段，未触碰全局原型。坏清单中的真值非对象依赖表、符号属性和深层访问器仍需专门核对。

@@ -154,17 +154,29 @@ def owns (pkg : Json) (field name : String) :=
 def existing (pkg : Json) (name : String) :=
   normal.find? (fun k => owns pkg k name)
 
-def insertNormal (pkg : Json) (key field name : String) (spec : Json) : Except Error Json := do
+def insertNormal (pkg : Json) (key field name : String) (spec : Json) : Except Issue Json := do
   if let some old := existing pkg name then
-    throw ⟨"EEXTENSIONDUPDEP",
+    throw (failure key ⟨"EEXTENSIONDUPDEP",
       s!"{label key}.{field}.{name} conflicts with the package's existing {old}.{name}. " ++
       "Use overrides to change a dependency version; packageExtensions only adds missing dependencies."⟩
+      (atField field name ++ [("existingField",.str old)]))
   return pkg.set field ((pkg.get field).set name spec)
 
 def overlay (prior data : Json) :=
   data.fields.foldl (fun obj p => obj.set p.1 p.2) (Json.obj (Update.entries prior))
 
-def extend (pkg : Json) (r : Rule) : Except Error Applied := do
+def insertPeer (pkg : Json) (key field name : String) (value : Json) : Except Issue Json := do
+  let properties := pkg.get field
+  let newValue := if field == "peerDependenciesMeta" then
+      Json.object (overlay (properties.get name) value).fields
+    else value
+  let next := pkg.set field (properties.set name newValue)
+  if field == "peerDependenciesMeta" && !owns next "peerDependencies" name then
+    throw (failure key ⟨"EEXTENSIONORPHANMETA", s!"{label key}.{field}.{name} " ++
+      s!"has no corresponding peerDependencies.{name} after extension application."⟩ [("name",.str name)])
+  return next
+
+def applyRule (pkg : Json) (r : Rule) : Except Issue Applied := do
   let mut next := pkg
   let mut applied := Json.obj [("selector", .str r.key)]
   for field in fields do
@@ -174,20 +186,15 @@ def extend (pkg : Json) (r : Rule) : Except Error Applied := do
     let mut names := #[]
     for (name, value) in additions.fields do
       if normal.contains field then next ← insertNormal next r.key field name value
-      else
-        let properties := next.get field
-        let newValue := if field == "peerDependenciesMeta" then
-            Json.object (overlay (properties.get name) value).fields
-          else value
-        next := next.set field (properties.set name newValue)
-        if field == "peerDependenciesMeta" && !owns next "peerDependencies" name then
-          throw ⟨"EEXTENSIONORPHANMETA", s!"{label r.key}.{field}.{name} " ++
-            s!"has no corresponding peerDependencies.{name} after extension application."⟩
+      else next ← insertPeer next r.key field name value
       names := names.push (.str name)
     if !names.isEmpty then
       next := next.set field (Json.object (next.get field).fields)
       applied := applied.set field (.arr names.toList)
   return ⟨next, some applied⟩
+
+def extend (pkg : Json) (r : Rule) : Except Error Applied :=
+  (applyRule pkg r).mapError Issue.cause
 
 def Table.apply (table : Table) (pkg : Json) : Except Error Applied := do
   let name := pkg.text "name"
