@@ -507,3 +507,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiConfigAuthError 的原版计时重叠观察与 p11apiConfigIntegrated 的原版 labels 检查分别超出外层 268,673 和 146,711 ns。保留原始计时断言和同树重跑。
 
 - p11apiConfigAuthBB 原版 audit fix 中 audit 与 reify 合计超出外层 580,839 ns，保留计时断言。重跑仍从完全相同的 Git 树导出。
+
+- p11apiConfigTapBB 在建立快照时与开发目录的增量构建并发，复制 ApiPackTrust 等缓存文件时出现 13 条找不到路径的诊断，尚未开始运行测试。后续从单独保存的固定构建缓存复制，再在目标源码树运行完整 Lake 构建、测试与差分。
+- p11apiArbSelectors、p11apiArbMatch、p11apiArbHash、p11apiArbLoader 的原版 audit 和 reify 耗时合计分别超过外层 2,264,505、1,998,699、1,292,812、1,067,215 ns。与前述原版计时重叠相同，保留完整断言、输出和同树重跑。
+- `python3 scripts/check_chars.py` 用隔离的 Node 枚举从 0 到 0x10ffff 的每个码位，按已固定的 npm 匹配器使用的字符类别交集分段。检查 [Lean 数据](../Vnpm/Registry/CharacterData.lean)逐字节相同，包含 Unicode 版本。无网络或系统区域依赖。只有显式指定 `--write` 才重新生成文件。
+- p11apiArbApply 的原版 labels 重叠 56,889 ns，保存诊断后同树验证。
+- 发布时间过滤第一轮 6,888 组库输入出现 204 处差异。额外 14,976 组中，空花括号选项和从字母序列经过反斜杠产生的空字符串在根斜杠上行为不同，分别固定回归。初次扩大注册表命令样例时，原测试辅助函数只列举了旧模式的可接受目标，对新字符类命中 p 报错。为新模式单列对应目标，原例的目标、错误码、请求数、文件和原始时间检查不变。
+- p11apiConfigEnvBBBB 的原版 labels 检查重叠 771,709 ns，仍保留计时检查。

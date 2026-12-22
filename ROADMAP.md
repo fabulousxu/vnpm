@@ -2275,3 +2275,9 @@
 
 - 库对照发现现有实现将 `p/**` 匹配到裸包 p，可能无意取消最小发布年龄或 before 限制。[共享的名字匹配](Vnpm/Registry/Exclusion.lean)要求末尾的 globstar 实际消费路径段，仍允许 `@org/**` 和 `@org/**/p` 匹配 `@org/p`。[6 条定理](Vnpm/Proofs/RegistryExclusion.lean)包括单段拒绝、作用域匹配和与实际发布时间过滤的联系。
 - 扩充[选版](scripts/check_solve.py)、[过期依赖](scripts/check_outdated.py)、[注册表打包](scripts/check_pack_registry.py)的直连与别名用例。模拟仓库独立重跑 250 棵依赖树、182 组 outdated、279 组注册表打包及 60 组最小发布时间验证通过，保留所有拒绝、请求和文件比较。完整 minimatch 语法尚未覆盖。
+
+### P11.12d.9d.4b 名字模式、别名与最小发布时间
+
+- [库入口](workspaces/arborist/lib/release-age-exclude.js)保留数组空位、身份相等、短路和属性访问次序。[Lean 路由](Vnpm/Api/ArbAge.lean)选择实际注册表别名目标，与 CLI 共用[字符和 UTF-16 匹配](Vnpm/Registry/NameSegment.lean)、[字符组](Vnpm/Registry/NameClass.lean)、[花括号](Vnpm/Registry/NameBrace.lean)和路径段选择。旧实现将 `[!]`、`[^]` 匹配到单字母包名，现保留这些名字的发布时间限制。[字符表检查](scripts/check_chars.py)用固定 Node 的 Unicode 17 对照全部 1,114,112 个码位。
+- [10 条定理](Vnpm/Proofs/ApiArbAge.lean)涵盖身份路由、库与实际策略的一致性、长度和资源拒绝、无效区间、星号可到达位置等。[22,232 组直接对照](scripts/js/arb-age.cjs)、9 组保护、12 份原测和 10 份补充文件通过，核验 22 次加载及 4,731 份摘要，JS 四项覆盖率均为 100%。CLI 及求解器另核对 188 组 outdated、315 组注册表打包、96 组相对时间限制和 262 棵依赖树。
+- 未证明全体 minimatch 语法等价。畸形嵌套、孤立 UTF-16 代理项与超大输入仍有限制。超过 65,536 个 UTF-16 单元的模式在库中按原版报错，CLI 不用超长通配符放行。若展开超过 100,000 项或累计处理 4,000,000 个字符，则放弃该模式的通配匹配，不使用部分展开结果。严格相等仍先于模式解析。

@@ -227,7 +227,7 @@ from check_api_arb import check_arb_apply_api, check_arb_hash_api, check_arb_dis
 from check_api_arb import check_arb_loader_api, check_arb_transform_api, check_arb_changes_api
 from check_api_arb import check_arb_paths_api, check_arb_case_map_api, check_arb_debug_api
 from check_api_arb import check_arb_inventory_api, check_arb_client_api, check_arb_spec_api
-from check_api_arb import check_arb_lock_spec_api, check_arb_resolution_api
+from check_api_arb import check_arb_lock_spec_api, check_arb_resolution_api, check_arb_age_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -255,6 +255,7 @@ from check_api_git_prepare import check_git_hooks_api
 from check_api_git_hosted import check_git_discovery, check_git_recovery, check_git_format
 from check_api_version import check_api_version, check_api_documents, check_hook_env, check_version_live
 from check_api_values import check_api_values
+from check_chars import check_chars
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
 from check_api_membership import check_membership_plan, check_membership_live, check_api_access
@@ -349,6 +350,7 @@ def main():
         check_options(npm, env, BIN / "argvProbe")
         check_paths(npm, env, BIN / "dataProbe")
         check_api_values(npm, env)
+        check_chars(env)
         check_api_tree(npm, env)
         check_api_read(npm)
         check_membership_plan(npm, env)
@@ -432,6 +434,7 @@ def main():
         check_arb_spec_api(npm)
         check_arb_lock_spec_api(npm)
         check_arb_resolution_api(npm)
+        check_arb_age_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

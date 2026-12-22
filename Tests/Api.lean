@@ -1620,7 +1620,20 @@ def arbResolution : IO Unit := do
       !(ArbResolution.plan (.arr [])).isOk do
     throw (IO.userError "Arborist resolved path")
 
+def arbAge : IO Unit := do
+  let route ← request "arb.age" (.arr [.str "route",.bool true,.bool true])
+  let nested ← request "arb.age" (.arr [.str "check",.str "@n/p2",.str "@{a,n}/{p,q}{1..3}"])
+  let exempt := Registry.ReleasePolicy.exempt
+  unless route == .arr [.str "subSpec",.str "name"] && nested == .bool true &&
+      exempt "p" ["[[:alpha:]]"] && exempt "😀" ["??"] && !exempt "😀" ["?"] &&
+      !exempt "p" ["[!]","[^]","p/**","*/**","[z-a]"] && !exempt "p1" ["p{1..100001}"] &&
+      exempt "p04" ["p{08..02..2}"] && exempt "@org/p" ["@org/q/../p"] &&
+      !exempt "@org/p" ["@org/./p"] && !exempt "a" ["!q","[!a]","!(a)"] &&
+      !(ArbAge.plan (.arr [.str "check",.str "x",.null])).isOk do
+    throw (IO.userError "Registry age exclusions")
+
 def run : IO Unit := do
+  arbAge
   arbResolution
   arbLockSpec
   arbSpec
