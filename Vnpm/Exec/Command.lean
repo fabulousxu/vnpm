@@ -88,15 +88,33 @@ def canonical (ctx : Spec.Context) (raw : String) : Except Spec.Error String := 
 def selectByName (spec : Spec.Result) (cache : Bool) :=
   spec.registry && spec.type != "tag" && !(cache && spec.request.name == some spec.request.raw)
 
-def matchesRequest (spec : Spec.Result) (cache shallow : Bool) (n : Node) : Bool :=
-  let req := spec.request
-  selectByName spec cache && (!shallow || n.isTop) && req.name == some n.packageName &&
-    (req.rawSpec == "*" || (spec.type == "version" && n.pkgid == req.raw) ||
-      (!cache && (SemVer.Range.parse req.rawSpec).any (·.satisfies (n.pkg.text "version"))))
+structure PackageView where
+  name : String
+  version : String
+  pid : String
+  top : Bool
+  resolved : String
+  realpath : String
+  deriving Repr
 
-def matchesManifest (spec : Spec.Result) (cache : Bool) (pkg : Json) (n : Node) : Bool :=
+def view (n : Node) : PackageView :=
+  ⟨n.packageName,n.pkg.text "version",n.pkgid,n.isTop,n.pkg.text "resolved",n.realpath⟩
+
+def byName (spec : Spec.Result) (cache shallow : Bool) (p : PackageView) : Bool :=
+  let req := spec.request
+  selectByName spec cache && (!shallow || p.top) && req.name == some p.name &&
+    (req.rawSpec == "*" || (spec.type == "version" && p.pid == req.raw) ||
+      (!cache && (SemVer.Range.parse req.rawSpec).any (·.satisfies p.version)))
+
+def bySource (spec : Spec.Result) (cache : Bool) (pkg : Json) (p : PackageView) : Bool :=
   let url := pkg.text "_resolved"
   !selectByName spec cache && (cache || spec.type != "directory") &&
-    n.packageName == pkg.text "name" && !url.isEmpty && (n.pkg.text "resolved" == url || n.realpath == url)
+    p.name == pkg.text "name" && !url.isEmpty && (p.resolved == url || p.realpath == url)
+
+def matchesRequest (spec : Spec.Result) (cache shallow : Bool) (n : Node) : Bool :=
+  byName spec cache shallow (view n)
+
+def matchesManifest (spec : Spec.Result) (cache : Bool) (pkg : Json) (n : Node) : Bool :=
+  bySource spec cache pkg (view n)
 
 end Vnpm.Exec

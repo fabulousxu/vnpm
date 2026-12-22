@@ -23,6 +23,7 @@ import Vnpm.Api.PublishBuild
 import Vnpm.Api.ExecLookup
 import Vnpm.Runtime.ApiExec
 import Vnpm.Api.ExecLock
+import Vnpm.Api.ExecMatch
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -43,6 +44,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
   | "exec.bin" => pure (ExecLookup.choose data)
+  | "exec.request" => pure ((ExecMatch.parse data).map ExecMatch.describe)
+  | "exec.find" => pure (ExecMatch.choose data)
+  | "exec.actual" => ApiFunding.load data ExecMatch.actual
   | "exec.lockCheck" => pure (ExecLock.check data)
   | "exec.lockStart" => pure (ExecLock.initial data)
   | "exec.lockInspect" => pure (ExecLock.inspect data)

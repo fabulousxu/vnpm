@@ -29,3 +29,8 @@ def check_exec_lock_api(npm):
     install(npm, BIN.parent)
     private_api_check(npm, "exec-lock", "exec-lock.jsonl",
                       {"direct": 28, "protection": 82, "contrasts": 6})
+
+
+def check_exec_actual_api(npm):
+    private_api_check(npm, "exec-actual", "exec-actual.jsonl",
+                      {"direct": 210, "protection": 9, "entries": 180, "failed": 18})

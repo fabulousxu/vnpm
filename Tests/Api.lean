@@ -1148,6 +1148,25 @@ def execLock : IO Unit := do
     let check ← request "exec.lockInspect" (.arr [.str now,.str "3200",exact])
     unless check == .arr [.bool stale,.num 5000] do throw (IO.userError "expiration boundary")
 
+def execMatch : IO Unit := do
+  let context := fun raw => Json.arr [.str "/cwd",.str "/h",.str "/root",.str raw]
+  let file ← request "exec.request" (context "file:../other")
+  unless file.items[4]? == some (.str "/other") do throw (IO.userError "directory canonicalization")
+  let node := fun version top => Json.arr [.str "p",.str version,.str ("p@" ++ version),
+    .bool top,.str "file:../x",.str "/real"]
+  let rows := Json.arr [node "1.0.1" false,node "1.2.0" true,node "2.0.0" true]
+  let resolvedEntry := fun path => Json.obj [("name",.str "p"),("_resolved",.str path)]
+  let find := fun raw cache shallow pkg =>
+    request "exec.find" (.arr [context raw,.bool cache,.bool shallow,pkg,rows])
+  for (raw,cache,shallow,url,expected) in [
+      ("p",false,false,"",Json.num 0),("p",true,false,"",.null),
+      ("p",true,false,"/real",.num 0),("p",false,true,"",.num 1),
+      ("p@1.2.0",true,false,"",.num 1),("p@^1",true,false,"",.null),
+      ("p@^1",false,false,"",.num 0),("p@^2",false,true,"",.num 2),
+      ("p@latest",false,false,"/real",.num 0),("p@latest",false,false,"",.null),
+      ("file:../x",false,false,"/real",.null),("file:../x",true,false,"file:../x",.num 0)] do
+    unless (← find raw cache shallow (resolvedEntry url)) == expected do throw (IO.userError ("exec " ++ raw))
+
 def run : IO Unit := do
   values
   graphs
@@ -1195,5 +1214,6 @@ def run : IO Unit := do
   execPolicy
   execRun
   execLock
+  execMatch
 
 end Tests.Api
