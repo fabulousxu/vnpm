@@ -17,13 +17,15 @@ def strictText (rows : List String) (help : String) :=
 def strictError (cfg : Layers) (rows : List String) (help : String) :=
   commandError cfg "ESTRICTALLOWSCRIPTS" (strictText rows help)
 
+def oneOffHelp :=
+  "Pass --allow-scripts=<pkg> for one-off approval, or bypass this check with --dangerously-allow-all-scripts."
+
 def strict (cfg : Layers) (xs : List Entry) (oneOff := false) : Option Result := Id.run do
   if xs.isEmpty then return none
   let rows := xs.map fun e =>
     let name := if e.node.packageName.isEmpty then e.node.name else e.node.packageName
     "  " ++ label name e.node.version ++ " (" ++ describe e.scripts ++ ")"
-  let help := if oneOff then
-    "Pass --allow-scripts=<pkg> for one-off approval, or bypass this check with --dangerously-allow-all-scripts."
+  let help := if oneOff then oneOffHelp
     else if cfg.isGlobal then
     "Allow them with `--allow-scripts`, persist them with `" ++ suggest xs ++
       "`, or bypass this check with `--dangerously-allow-all-scripts`."

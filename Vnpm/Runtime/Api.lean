@@ -21,6 +21,7 @@ import Vnpm.Api.Document
 import Vnpm.Api.Withdraw
 import Vnpm.Api.PublishBuild
 import Vnpm.Api.ExecLookup
+import Vnpm.Runtime.ApiExec
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -42,6 +43,8 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.permission" => pure (Version.permission data)
   | "exec.bin" => pure (ExecLookup.choose data)
   | "exec.paths" => pure (ExecLookup.paths data)
+  | "exec.required" => pure (ExecPolicy.start data)
+  | "exec.review" => ApiExec.review data
   | "publish.ciFields" => pure (PublishBuild.keys data)
   | "publish.permission" => pure (PublishBuild.permission data)
   | "publish.statement" => pure (PublishBuild.statement data)

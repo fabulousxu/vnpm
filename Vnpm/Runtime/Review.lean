@@ -32,16 +32,19 @@ def binding (path : String) : IO Bool := do
   let .ok stat ← (System.FilePath.mk path / "binding.gyp").metadata.toBaseIO | return false
   return stat.type == .file
 
-def scripts (n : Node) (registry : Bool) : IO Json.Fields := do
-  let gyp ← if considerGyp n.pkg then binding n.path else pure false
-  let fallback := (explicit n.pkg registry).isEmpty && Lockfile.Rebuild.script n.pkg
-  let disk ← if fallback || (gyp && Package.Update.truthy (n.pkg.get "version")) then do
-      let (data,error) ← Actual.readManifest n.path
+def detect (pkg : Json) (path : String) (registry : Bool) : IO Json.Fields := do
+  let gyp ← if considerGyp pkg then binding path else pure false
+  let fallback := (explicit pkg registry).isEmpty && Lockfile.Rebuild.script pkg
+  let disk ← if fallback || (gyp && Package.Update.truthy (pkg.get "version")) then do
+      let (data,error) ← Actual.readManifest path
       match error with
       | none => pure (Disk.manifest data)
       | some err => pure (if ["ENOENT","ENOTDIR"].contains err.code then .missing else .unreadable)
     else pure Disk.missing
-  return enumerate n.pkg registry gyp disk
+  return enumerate pkg registry gyp disk
+
+def scripts (n : Node) (registry : Bool) : IO Json.Fields :=
+  detect n.pkg n.path registry
 
 /-- For pruning, retain script-free packages to distinguish absent packages
     from unused grants. Otherwise return unreviewed packages only. -/

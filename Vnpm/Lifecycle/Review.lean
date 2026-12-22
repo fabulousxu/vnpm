@@ -15,9 +15,12 @@ structure Options where
 
 def enabled (o : Options) : Bool := !o.bypass && (!o.ignore || o.includeIgnored)
 
+def included (root workspace link bundled inert disconnected : Bool) : Bool :=
+  !root && !workspace && !link && !bundled && !inert && !disconnected
+
 def candidate (o : Options) (t : Tree) (n : Node) (s : Subject) : Bool :=
-  !n.isRoot && !n.workspace && !n.isLink && !s.bundled && !o.inert.contains n.location &&
-    !(o.skipExtraneous && (t.flagsAt n.location).extraneous && n.parent.isNone && s.links.isEmpty)
+  included n.isRoot n.workspace n.isLink s.bundled (o.inert.contains n.location)
+    (o.skipExtraneous && (t.flagsAt n.location).extraneous && n.parent.isNone && s.links.isEmpty)
 
 def pending (o : Options) (t : Tree) (n : Node) (s : Subject) : Bool :=
   enabled o && candidate o t n s && (AllowScripts.verdict s o.entries).isNone

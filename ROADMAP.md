@@ -1977,3 +1977,9 @@
 - [命令名](workspaces/libnpmexec/lib/get-bin-from-manifest.js)只投影实际枚举顺序、目标等价类与真假，不序列化目标。与 CLI 共用 [selectBin、localBins](Vnpm/Exec/Command.lean)，同一目标的别名优先使用首项，多目标才检查去掉作用域的包名。[目录查找](Vnpm/Api/ExecLookup.lean)使用 Node 的 Unicode 小写投影检查截止目录，按原拼写由近至远调用 stat，检查根目录自身，无匹配边界时查至文件系统根。仅检查普通文件，不执行内容。
 - [9 条定理](Vnpm/Proofs/ApiExecLookup.lean)涉及别名、来源、候选目录、边界与查找次序。清点 846 个模块、34,927 个内核声明、2,166 条手写定理。复验原有 742 组命令数据、718 组 npm exec 和 117 组 npx。
 - [627 组库差分](scripts/js/exec-lookup.cjs)比较同步结果、异常、Promise 和每个实际 stat 路径，另有 9 组非法输入、10 组继承字段差异。原版对多个不同目标的 `bin` 可从原型取到 constructor、toString、valueOf、hasOwnProperty 或 __proto__，即使没有对应命令也返回名字。vnpm 仅从显式条目选择，保留这些名称作为自有键的对照。
+
+### P11.12d.7b libnpmexec 严格脚本预检
+
+- [预检入口](workspaces/libnpmexec/lib/strict-allow-scripts-preflight.js)只在必要时等待调用者提供的 buildIdealTree。投影包、入边、链接与解析地址后，[Lean](Vnpm/Api/ExecPolicy.lean)与 CLI 共用脚本来源判定、[排除规则](Vnpm/Lifecycle/Review.lean)、[磁盘检查](Vnpm/Runtime/Review.lean)与单次授权提示。prepare 的列举条件与可信来源分开，明确批准或拒绝均算已审核。无磁盘路径时不从当前目录补读。预检不运行脚本，不改节点。
+- [11 条定理](Vnpm/Proofs/ApiExecPolicy.lean)覆盖开关、来源缺失、存储链接、筛选和报告。清点 849 个模块、35,025 个内核声明、2,177 条手写定理。[657 组差分](scripts/js/exec-review.cjs)包括构树次数与错误传播、无入链的孤立项、别名、伪造包名、版本错配、binding.gyp 与锁文件占位符，另有 8 组坏帧。初次将包含工作路径的夹具全文编码成目录名，在长路径触发 ENAMETOOLONG，改为顺序编号，数据未改。
+- 11 组差异分别记录。两个旁路开关仅接受布尔真，拒绝把非空字符串、数字、数组或对象当作授权。严格模式在构树后仍缺 inventory 时返回 EINVALIDTREE。先固定自有布尔授权项，不接受构树回调补写的放行项。仍信任调用者提供的图与文件系统视图，此检查本身不保证后续执行时文件未变。

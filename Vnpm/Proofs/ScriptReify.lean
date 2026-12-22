@@ -38,7 +38,7 @@ theorem review_only (a : Access) (cfg : Layers) (payload : List String) (entries
 theorem inert_not_pending {a : Access} {cfg : Layers} {inert : Locations} {t : Tree}
     {n : Node} {s : ScriptIdentity.Subject} (inactive : inert.contains n.location) :
     Review.pending (a.options cfg inert) t n s = false := by
-  simp [Review.pending,Review.candidate,Access.options,inactive]
+  simp [Review.pending,Review.candidate,Review.included,Access.options,inactive]
 
 theorem record_scripts (n : Node) (data : Json) :
     (remember n data).pkg.get? "scripts" = some data :=

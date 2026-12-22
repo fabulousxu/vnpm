@@ -8,7 +8,7 @@ theorem pending_unreviewed {o : Options} {t : Tree} {n : Node} {s : Subject}
     (h : pending o t n s) :
     AllowScripts.verdict s o.entries = none ∧ n.isRoot = false ∧ n.workspace = false ∧
     n.isLink = false ∧ s.bundled = false ∧ ¬ n.location ∈ o.inert := by
-  simp [pending,candidate] at h
+  simp [pending,candidate,included] at h
   grind
 
 theorem ignored_excluded (o : Options) (t : Tree) (n : Node) (s : Subject)

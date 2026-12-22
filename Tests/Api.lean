@@ -1079,6 +1079,35 @@ def execLookup : IO Unit := do
     let .error e ← Runtime.Api.dispatch op input | throw (IO.userError "bad lookup frame")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "bad lookup code")
 
+def execPolicy : IO Unit := do
+  for strict in [false,true] do
+    for ignore in [false,true] do
+      for danger in [false,true] do
+        let flags := Json.arr [.bool strict,.bool ignore,.bool danger]
+        let check ← request "exec.required" flags
+        unless check == .bool (strict && !ignore && !danger) do throw (IO.userError "script gate")
+  let tree := fun path src isLink => Json.arr [
+    .str "/root",.str "/root",.str path,.str "",.str "q",
+    .obj [("version",.str "9"),("scripts",.obj [("prepare",.str "pre"),("install",.str "build")])],
+    .null,.bool true,.str src,.arr [],.arr [],.bool true,.bool false,
+    .bool false,.bool false,.bool isLink,.bool false,.bool false,.bool false,.bool true]
+  let reg := tree "" "https://localhost/p/-/p-1.0.0.tgz" false
+  let localPkg := tree "" "file:q" false
+  let review := fun policy items => Json.arr [.str "/h",.obj policy,.arr items]
+  for value in [true,false] do
+    let ok ← request "exec.review" (review [("p",.bool value)] [reg,tree "" "file:q" true])
+    unless ok == .null do throw (IO.userError "resolved policy")
+  let .error err ← Runtime.Api.dispatch "exec.review" (review [("q",.bool true)] [localPkg,reg])
+    | throw (IO.userError "manifest granted permission")
+  unless err.code == "ESTRICTALLOWSCRIPTS" &&
+      err.message.contains "2 package(s)" &&
+      err.message.contains "\n  q@9 (install: build; prepare: pre)\n  q@9 (install: build)\n" do
+    throw (IO.userError "preflight events")
+  for invalidRow in [tree "relative" "" false,.null,.arr [],tree "/a\x00b" "" false] do
+    let .error e ← Runtime.Api.dispatch "exec.review" (review [] [invalidRow])
+      | throw (IO.userError "bad review item")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "bad review frame")
+
 def run : IO Unit := do
   values
   graphs
@@ -1123,5 +1152,6 @@ def run : IO Unit := do
   publicationProof
   publishBuild
   execLookup
+  execPolicy
 
 end Tests.Api
