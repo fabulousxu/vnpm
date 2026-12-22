@@ -72,3 +72,7 @@ def check_exec_calls_api(npm):
 def check_exec_entry_api(npm):
     private_api_check(npm, "exec-entry", "exec-entry.jsonl",
                       {"direct": 62, "failed": 10, "protection": 4})
+
+
+def check_exec_pure_api(npm):
+    private_api_check(npm, "exec-pure", "exec-pure.jsonl", {"direct": 0, "protection": 103})

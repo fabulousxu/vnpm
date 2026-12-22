@@ -116,3 +116,32 @@ t.test('invalid inputs and incomplete script evidence', async t => {
   const inventory = new Set([{ name: 'p', path, isProjectRoot: true }])
   t.equal(await review({ idealTree: { inventory } }, opts), undefined)
 })
+
+t.test('overlapping public jobs release only their last synchronous worker', async t => {
+  const { callSync, invoke } = require('../vnpm-adapter/workspaces/exec-pure.cjs')
+  const listeners = () => ['beforeExit', 'exit'].map(key => process.listenerCount(key))
+  const base = listeners()
+  const query = () => callSync('exec.initial', ['', [], []])
+  const active = base.map(count => count + 1)
+  t.strictSame(query(), [true, false])
+  t.strictSame(listeners(), base)
+  let release
+  const first = invoke(async () => {
+    t.strictSame(query(), [true, false])
+    await new Promise(resolve => { release = resolve })
+    t.strictSame(query(), [true, false])
+  })
+  try {
+    t.strictSame(listeners(), active)
+    t.strictSame(query(), [true, false])
+    await t.rejects(invoke(async () => {
+      t.strictSame(query(), [true, false])
+      throw new TypeError('failed')
+    }), { message: 'failed' })
+    t.strictSame(listeners(), active)
+  } finally {
+    release()
+    await first
+  }
+  t.strictSame(listeners(), base)
+})

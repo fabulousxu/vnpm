@@ -1582,7 +1582,15 @@ def arbPure : IO Unit := do
       | throw (IO.userError "Unexpected operation in the synchronous channel")
     unless e.code == "EAPIMETHOD" do throw (IO.userError "Unexpected method error")
 
+def execPure : IO Unit := do
+  let .ok (.bool true) := ExecPure.dispatch "exec.required" (.arr [.bool true,.bool false,.bool false])
+    | throw (IO.userError "Exec direct policy")
+  for method in ["exec.manifest","arb.paths","exec.lockStart","exec.prepare"] do
+    let .error e := ExecPure.dispatch method .null | throw (IO.userError "unexpected exec operation")
+    unless e.code == "EAPIMETHOD" do throw (IO.userError "unexpected operation error")
+
 def run : IO Unit := do
+  execPure
   arbPure
   arbInventory
   arbDebug

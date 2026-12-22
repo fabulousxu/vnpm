@@ -112,7 +112,7 @@ t.test('blocking API worker preserves application frames and reports shutdown fa
   let failure
   let closing
   inject('arb-worker.cjs', {
-    'node:worker_threads': { workerData: port },
+    'node:worker_threads': { workerData: { port, mode: true } },
     'calls.cjs': { open: pure => {
       t.equal(pure, true)
       return {
@@ -158,6 +158,22 @@ t.test('limited socket carries only pure Arborist requests', async t => {
     await t.rejects(pure.call('arb.retire', null), { code: 'EAPIMETHOD' })
     t.equal(await pure.call('arb.paths', ['relative', '/x', '/x/y']), 'y')
     t.strictSame(await pure.frame('arb.paths', ['portable', 'a']), ['vnpm/1', true, 'a'])
+  } finally {
+    await pure.close()
+  }
+})
+
+t.test('exec synchronous projections cannot reach disk, locking or other workspaces', async t => {
+  const pure = open('exec')
+  try {
+    for (const method of ['exec.manifest', 'exec.actual', 'exec.prepare', 'exec.lockCheck',
+      'config.discover', 'arb.paths', 'exec.reify', 'exec.review']) {
+      await t.rejects(pure.call(method, null), { code: 'EAPIMETHOD' })
+    }
+    const request = ['/cwd', '/home', '.', 'p@1.0.0']
+    t.equal((await pure.call('exec.request', request))[1], 'p')
+    await t.rejects(pure.call('exec.initial', null), { code: 'EAPIPROTOCOL' })
+    t.strictSame(await pure.call('exec.initial', ['', [], []]), [true, false])
   } finally {
     await pure.close()
   }

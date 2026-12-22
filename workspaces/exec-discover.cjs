@@ -2,7 +2,7 @@
 
 const { homedir } = require('node:os')
 const { dirname, resolve } = require('node:path')
-const { callSync } = require('./bridge.cjs')
+const { callSync } = require('./exec-pure.cjs')
 const { request, missing } = require('./exec-match.cjs')
 const { localFileExists, fileExists } = require('./libnpmexec/lib/file-exists.js')
 const getBin = require('./libnpmexec/lib/get-bin-from-manifest.js')

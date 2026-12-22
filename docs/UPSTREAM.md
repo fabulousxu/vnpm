@@ -499,3 +499,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiConfigTapB 中 libnpmexec 的 test/registry.js 第 20 项触发 TAP 超时，文件共用 30.229 秒，同一快照独立运行该工作区 25 文件通过，registry.js 用时 20.424 秒。p11apiConfigDefinitionB 的原版 repair-errors #59 中 audit 与 reify 计时合计超出外层 1,136,031 ns，保留所有断言。
 - 同步通道首轮 arbClientTapA 检出 calls.cjs 对两类端点的选择尚未直接覆盖。追加真实受限端点的成功、拒绝与关闭测试，libnpmexec 25 文件通过，四项覆盖率恢复 100%。Arborist 的通道测试同时检查进程内模拟错误和真实 Worker。进程测量使用 Linux /proc，只向独立测试拥有且核对过完整 argv 的 Lean 进程发信号。
+
+- p11apiConfigCatalogB 的原版独立重叠观察和 p11apiExecRunBBBBB 的 labels 默认引擎 preview 第 1 例中，audit 与 reify 的计时之和分别超出外层 1,297,118 和 76,905 ns。保持全部原始顺序、时长和断言，按同树重跑。
+- 尝试异步化 exec 的初始选择时，arbExecEntryA 第一个用例的立即事件顺序变化。保留同步入口后，arbExecEntryB 又在多包查询时观察到读取清单与查询交错次序变化。两次改动均已撤回。改为按同步协议复用进程，arbExecEntryC 的 12 组套件通过，但 arbExecTapC 观察到大量短时模块实例会积累进程退出监听器。现将 exec 的共享通道绑定到仍有调用在进行的库实例，重叠调用结束和异常退出时检查回收。arbExecTapD 的 registry.js 用时 17.247 秒，26 文件通过且未再打印监听器告警。不能单据本轮时长断言原超时已排除。

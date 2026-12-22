@@ -5,10 +5,10 @@ const { options, problem, request, unpack } = require('./bridge.cjs')
 
 const broken = () => problem('EAPIPROCESS', 'vnpm synchronous session failed')
 
-const connect = () => {
+const connect = mode => {
   const { port1, port2 } = new MessageChannel()
   const worker = new Worker(require.resolve('./arb-worker.cjs'), {
-    workerData: port2, transferList: [port2], execArgv: [], env: options().env,
+    workerData: { port: port2, mode }, transferList: [port2], execArgv: [], env: options().env,
   })
   worker.unref()
   let failure
@@ -45,7 +45,7 @@ const connect = () => {
 
 // Inputs (cwd, HOME, path handling, etc.) are explicit. Only pure operations
 // use this transport. No remaining reference should keep the caller alive.
-const session = (open = connect) => {
+const session = (mode = true) => {
   let client
   let idle
   const reset = () => {
@@ -67,7 +67,7 @@ const session = (open = connect) => {
   const call = (method, args) => {
     const bytes = request(method, args)
     if (!client) {
-      client = open()
+      client = connect(mode)
       process.once('beforeExit', close)
       process.once('exit', close)
       idle = setTimeout(close, 2000).unref()
@@ -85,4 +85,4 @@ const session = (open = connect) => {
   return { call, close }
 }
 
-module.exports = { ...session(), session }
+module.exports = { ...session(), exec: session('exec') }

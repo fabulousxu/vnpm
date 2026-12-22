@@ -20,7 +20,7 @@ import Vnpm.Api.Version
 import Vnpm.Api.Document
 import Vnpm.Api.Withdraw
 import Vnpm.Api.PublishBuild
-import Vnpm.Api.ExecLookup
+import Vnpm.Api.ExecPure
 import Vnpm.Runtime.ApiExec
 import Vnpm.Api.ExecLock
 import Vnpm.Api.ExecMatch
@@ -100,27 +100,18 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.descriptions" => pure (ConfigType.descriptions data)
   | "config.replace" => pure (ConfigText.replacements data)
   | "config.list" => pure (ConfigText.scripts data)
-  | "exec.bin" => pure (ExecLookup.choose data)
-  | "exec.request" => pure ((ExecMatch.parse data).map ExecMatch.describe)
-  | "exec.initial" => pure (ExecSearch.initial data)
   | "exec.prepare" => ApiExecCache.prepare data
   | "exec.record" => pure (ExecCache.record data)
-  | "exec.add" => pure (ExecCache.addition data)
   | "exec.confirm" => pure (ExecCache.confirm data)
   | "exec.reply" => pure (ExecCache.reply data)
-  | "exec.lookup" => pure (ExecSearch.lookup data)
-  | "exec.find" => pure (ExecMatch.choose data)
   | "exec.actual" => ApiFunding.load data ExecMatch.actual
   | "exec.lockCheck" => pure (ExecLock.check data)
   | "exec.lockStart" => pure (ExecLock.initial data)
   | "exec.lockInspect" => pure (ExecLock.inspect data)
   | "exec.paths" => pure (ExecLookup.paths data)
-  | "exec.required" => pure (ExecPolicy.start data)
   | "exec.review" => ApiExec.review data
-  | "exec.plan" => pure (ExecRun.plan data)
   | "exec.ciKeys" => pure (if data == .null then .ok (.arr (Exec.markers.map Json.str)) else .error invalid)
   | "exec.ci" => pure (ExecRun.platform data)
-  | "exec.prompt" => pure (ExecRun.prompt data)
   | "exec.manifest" => ApiExec.manifest data
   | "publish.ciFields" => pure (PublishBuild.keys data)
   | "publish.permission" => pure (PublishBuild.permission data)
@@ -168,7 +159,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "fund.read" => ApiFunding.load data
   | "fund.readTree" => pure (Funding.Tree.run data)
   | "fund.isValidFunding" => pure (Funding.validate data)
-  | _ => pure (ArbPure.dispatch method data)
+  | _ => pure (match ExecPure.select method with
+    | some run => run data
+    | none => ArbPure.dispatch method data)
 
 def receive (stdin : IO.FS.Stream) : IO (Except Error (String × Json)) := do
   let mut raw := ByteArray.empty

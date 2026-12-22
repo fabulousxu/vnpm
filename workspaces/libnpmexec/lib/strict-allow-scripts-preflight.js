@@ -2,7 +2,8 @@
 
 const { homedir } = require('node:os')
 const { resolve } = require('node:path')
-const { call, callSync, problem } = require('../../bridge.cjs')
+const { call, problem } = require('../../bridge.cjs')
+const { callSync } = require('../../exec-pure.cjs')
 
 const edges = node => Array.from(node.edgesIn || [], edge => [edge.name, edge.spec])
 const links = node => Array.from(node.linksIn || [], target =>

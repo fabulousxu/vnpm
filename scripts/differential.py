@@ -233,6 +233,7 @@ from check_api_config import (check_config_text_api, check_config_types_api, che
                               check_config_validate_api, check_config_save_api, check_config_definition_api,
                               check_config_help_api, check_config_catalog_api, check_config_projection_api,
                               check_config_selection_api, check_config_agent_api, check_config_errors_api, check_config_integrated_api)
+from check_api_exec import check_exec_pure_api
 from check_api_exec import (check_exec_lookup_api, check_exec_review_api, check_exec_run_api,
                             check_exec_live_api, check_exec_lock_api, check_exec_actual_api,
                             check_exec_discover_api, check_exec_cache_api, check_exec_manifest_api,
@@ -440,6 +441,7 @@ def main():
         check_exec_solve_api(npm)
         check_exec_reify_api(npm)
         check_exec_calls_api(npm)
+        check_exec_pure_api(npm)
         check_exec_entry_api(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff",

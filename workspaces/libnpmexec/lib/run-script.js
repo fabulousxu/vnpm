@@ -1,7 +1,8 @@
 'use strict'
 
 const { resolve } = require('node:path')
-const { call, callSync } = require('../../bridge.cjs')
+const { call } = require('../../bridge.cjs')
+const { callSync } = require('../../exec-pure.cjs')
 const ciInfo = require('../../exec-ci.cjs')
 const runScript = require('../../run-script.cjs')
 const { log } = require('../../log.cjs')

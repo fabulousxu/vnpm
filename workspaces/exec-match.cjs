@@ -1,7 +1,7 @@
 'use strict'
 
 const { homedir } = require('node:os')
-const { callSync } = require('./bridge.cjs')
+const { callSync } = require('./exec-pure.cjs')
 
 const request = (value, path = '.') => {
   const context = [process.cwd(), homedir(), path, value]

@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('./bridge.cjs')
+const { callSync } = require('./exec-pure.cjs')
 const prepare = require('./exec-cache.cjs')
 const confirm = require('./exec-consent.cjs')
 const { missing } = require('./exec-match.cjs')

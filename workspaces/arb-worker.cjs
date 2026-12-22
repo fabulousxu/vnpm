@@ -2,9 +2,9 @@
 
 // One serial client per worker. Keep application failures encoded until
 // unpacked on the caller's thread, so they retain the normal JS prototype.
-const { workerData: port } = require('node:worker_threads')
+const { workerData: { port, mode } } = require('node:worker_threads')
 const { open } = require('./calls.cjs')
-const client = open(true)
+const client = open(mode)
 port.on('message', async ([latch, bytes]) => {
   try {
     if (bytes === null) {
