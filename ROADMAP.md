@@ -2099,3 +2099,8 @@
 
 - [加载器](workspaces/config-load.cjs)实现默认值、前缀与主目录、命令行、环境以及内置、用户和全局文件的独立入口。保留原文对象、读取错误、动态 globalconfig 和 global-ignore-file 访问器。私有 nopt 与 ini 只在 JS 库中使用。纯转换计划按层批处理，环境替换与实际写入逐键完成。选择环境键只需键名及空值标记，选项检查只需匹配的短名；转换时原始配置字符串会通过进程内的私有管道传给本地子进程。
 - [Lean 规则](Vnpm/Api/ConfigLoad.lean)决定冲突抛错、环境项被显式命令行项压制、前缀与重复来源诊断。[9 条证明](Vnpm/Proofs/ApiConfigLoad.lean)覆盖拒绝与优先级。[187 组比较](scripts/js/config-load.cjs)逐步观察成功及失败时各层、来源、原文、不可用文件、参数、未识别键和日志。另验 10 组协议错误。尚未走完完整的 load。
+
+### P11.12d.8b.4 项目、工作区与目录发现
+
+- [目录发现](Vnpm/Runtime/ApiConfigRoot.lean)沿祖先查找 package.json 或 node_modules，复用 CLI 的 [workspaceMapWith](Vnpm/Runtime/Workspaces.lean) 检查所有匹配包及重复名称。[库入口](workspaces/config-project.cjs)保留先发现的目录和清单状态，再报告父工作区错误。损坏清单用带文件身份检查的读取器复现，若错误不能复现就拒绝。全局模式或项目和用户配置同名时登记忽略原因。
+- [8 条证明](Vnpm/Proofs/ApiConfigRoot.lean)涵盖停止点、最近目录与 CLI 的一致性、已有前缀、候选目录、提升与项目文件。242 组[直接比较](scripts/js/config-project.cjs)覆盖重复加载、链接、否定模式、冲突和无效清单中的异常、部分状态和日志，另有 10 组协议错误。目录深度、模式语法与 symlink 遍历仍受原有工作区模型限制。

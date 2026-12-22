@@ -5,6 +5,7 @@ const { callSync } = require('../../bridge.cjs')
 const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
+const projects = require('../../config-project.cjs')
 const loader = require('../../config-load.cjs')
 const typeDefs = require('./type-defs.js')
 const parseField = require('./parse-field.js')
@@ -79,6 +80,8 @@ class Config {
   loadCLI () { loader.cli(this) }
 
   loadBuiltinConfig () { return loader.loadFile(this, resolve(this.npmPath, 'npmrc'), 'builtin') }
+  async loadProjectConfig () { await projects.project(this) }
+  async loadLocalPrefix () { await projects.local(this) }
   loadUserConfig () { return loader.loadFile(this, read(this, 'userconfig'), 'user') }
   loadGlobalConfig () { return loader.loadFile(this, read(this, 'globalconfig'), 'global') }
 

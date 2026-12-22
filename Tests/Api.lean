@@ -1321,7 +1321,17 @@ def configLoad : IO Unit := do
       !(ConfigLoad.global (.arr [.bool true,.bool false,.bool true,.bool false])).isOk do
     throw (IO.userError "config input decisions")
 
+def configRoot : IO Unit := do
+  let root : ConfigRoot.Search := ⟨"/A/b/c",some "/A",none,false⟩
+  let base := ConfigRoot.locate root [⟨"/A/b/c",false,true⟩,⟨"/A/b",true,false⟩]
+  unless ConfigRoot.directories root == ["/A/b/c","/A/b"] && base.dir == some "/A/b/c" &&
+      base.pkg == some false && base.candidates.map Config.Marker.path == ["/A/b"] &&
+      (← request "config.project" (.arr [.bool false,.bool false])) == .null &&
+      !(ConfigRoot.parse (.arr [.str "local",.null,.null,.bool false])).isOk do
+    throw (IO.userError "workspace discovery order")
+
 def run : IO Unit := do
+  configRoot
   configLoad
   configNotice
   configStore

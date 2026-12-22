@@ -33,7 +33,7 @@ inductive WorkspaceError where
 
 /-- Enumerate all selected manifests, not just the one containing the cwd.
     A sibling with a conflicting name must also make discovery fail. -/
-def workspaceMap (root : String) (pkg : Json) : IO (Except WorkspaceError (List Member)) := do
+def workspaceMapWith (read : String → IO (Except String Json)) (root : String) (pkg : Json) : IO (Except WorkspaceError (List Member)) := do
   let rules ← match patterns pkg with
     | .error message => return .error (.config message)
     | .ok rules => pure rules
@@ -45,10 +45,13 @@ def workspaceMap (root : String) (pkg : Json) : IO (Except WorkspaceError (List 
   for name in rules.order dirs do
     let path := Path.absolute root name
     if !(← isFile (Path.absolute path "package.json")) then continue
-    match ← readPackage path with
+    match ← read path with
     | .ok content => found := member path content :: found
     | .error err => return .error (.invalidManifest path err)
   return (validate found.reverse).mapError WorkspaceError.duplicate
+
+def workspaceMap (root : String) (pkg : Json) :=
+  workspaceMapWith readPackage root pkg
 
 def workspaceParent (cfg : Layers) (localDir : String) (files : List Marker) :
     IO (Except String (Option String)) := do
