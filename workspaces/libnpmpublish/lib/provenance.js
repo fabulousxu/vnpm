@@ -4,6 +4,19 @@ const { constants } = require('node:fs')
 const { open } = require('node:fs/promises')
 const { call, maxBuffer, problem } = require('../../bridge.cjs')
 const sigstore = require('../../sigstore.cjs')
+const { environment, signing } = require('../../publication-ci.cjs')
+
+const generateProvenance = async (subject, opts, ...context) => {
+  const env = context[0]?.env ?? environment()
+  const [type, text] = await call('publish.statement', [env, subject])
+  const signed = await sigstore.attest(Buffer.from(text), type, signing(opts || {}))
+  const bundle = JSON.parse(JSON.stringify(signed))
+  const url = await call('publish.receipt', [text, bundle])
+  if (context.length) {
+    context[0].transparencyLogUrl = url
+  }
+  return bundle
+}
 
 const read = async path => {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -60,4 +73,4 @@ const verifyProvenance = async (subject, provenancePath, ...hooks) => {
   return bundle
 }
 
-module.exports = { verifyProvenance }
+module.exports = { generateProvenance, verifyProvenance }

@@ -4,7 +4,9 @@ const { send } = require('../../binary.cjs')
 const { call, problem } = require('../../bridge.cjs')
 const { hints, prepare } = require('../../registry-options.cjs')
 const { sendPrepared } = require('../../registry.cjs')
-const { verifyProvenance } = require('./provenance.js')
+const { environment } = require('../../publication-ci.cjs')
+const { log } = require('../../log.cjs')
+const { generateProvenance, verifyProvenance } = require('./provenance.js')
 
 // Snapshot the same fields used to authorize the operation. In particular
 // JSON conversion must never make an inherited private marker disappear.
@@ -22,6 +24,47 @@ const manifestInput = manifest => {
   return result
 }
 
+const visible = async (path, metadata, options) => {
+  if (path === null) {
+    return null
+  }
+  const input = { ...options, registry: metadata.base, spec: metadata.spec,
+    body: undefined, ignoreBody: false, method: 'GET' }
+  const plan = prepare(path, input)
+  if (plan.base !== metadata.base) {
+    throw problem('EAPIPROTOCOL', 'Visibility registry changed')
+  }
+  try {
+    const result = await sendPrepared({ ...plan, fixed: 'registry' }, input)
+    return (await result.json()).public === true
+  } catch (error) {
+    if (error.code === 'E404' && error.statusCode === 404) {
+      return false
+    }
+    throw error
+  }
+}
+
+const automatic = async (fields, bytes, options, metadata) => {
+  const env = environment()
+  const path = await call('publish.permission', [fields, env])
+  const evidence = await visible(path, metadata, options)
+  const provider = await call('publish.permission', [fields, env, evidence])
+  // Visibility diagnostics precede archive errors. No signing operation
+  // is attempted until the actual attachment passes the archive checks.
+  await send('publish.prepare', fields, bytes)
+  const context = { env }
+  const bundle = await generateProvenance([metadata.subject], options, context)
+  const packet = await send('publish.attach', [fields, bundle], bytes)
+  const { command = 'publish' } = options
+  log.notice(command, 'Signed provenance statement with source and build information from ' + provider)
+  if (context.transparencyLogUrl) {
+    packet.transparencyLogUrl = context.transparencyLogUrl
+    log.notice(command, 'Provenance statement published to transparency log: ' + context.transparencyLogUrl)
+  }
+  return packet
+}
+
 const proven = async (fields, bytes, options) => {
   const job = [fields, options.provenance === true, !!options.provenanceFile, !!options.offline]
   const { metadata } = await send('publish.subject', job, bytes)
@@ -35,7 +78,10 @@ const proven = async (fields, bytes, options) => {
     }
     return packet
   }
-  throw problem('ENOTSUP', 'Automatic provenance requires a supported CI environment')
+  if (metadata.kind !== 'generate') {
+    throw problem('EAPIPROTOCOL', 'Unexpected provenance mode')
+  }
+  return automatic(fields, bytes, options, metadata)
 }
 
 const publish = async (manifest, tarballData, opts) => {
@@ -49,7 +95,7 @@ const publish = async (manifest, tarballData, opts) => {
     throw problem('EINVALIDTARBALL', 'Expected a tarball Buffer')
   }
   const bytes = Buffer.from(tarballData)
-  const { metadata, body } = options.provenance === true || options.provenanceFile
+  const { metadata, body, transparencyLogUrl } = options.provenance === true || options.provenanceFile
     ? await proven(JSON.parse(JSON.stringify(fields)), bytes, options)
     : await send('publish.prepare', fields, bytes)
   const input = { ...options, method: metadata.method, spec: metadata.spec,
@@ -60,6 +106,9 @@ const publish = async (manifest, tarballData, opts) => {
     throw problem('EAPIPROTOCOL', 'Publication target changed')
   }
   const res = await sendPrepared({ ...plan, fixed: 'registry' }, input)
+  if (transparencyLogUrl) {
+    res.transparencyLogUrl = transparencyLogUrl
+  }
   if (stage) {
     res.stageId = (await res.json()).stageId
   }

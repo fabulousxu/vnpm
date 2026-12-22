@@ -19,6 +19,7 @@ import Vnpm.Api.Search
 import Vnpm.Api.Version
 import Vnpm.Api.Document
 import Vnpm.Api.Withdraw
+import Vnpm.Api.PublishBuild
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -38,6 +39,10 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "publish.ciFields" => pure (PublishBuild.keys data)
+  | "publish.permission" => pure (PublishBuild.permission data)
+  | "publish.statement" => pure (PublishBuild.statement data)
+  | "publish.receipt" => pure (PublishBuild.confirm data)
   | "publish.inspect" => pure (PublishProof.checkInput data)
   | "publish.plan" => pure ((Submission.plan data).map Submission.Plan.json)
   | "withdraw.start" => pure (Withdraw.start data)

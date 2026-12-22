@@ -46,3 +46,12 @@ def check_proof_api(npm):
                       {"direct": 104, "protection": 17}, fixture=proof_fixtures(npm))
     private_api_check(npm, "pub-files", "pub-files.jsonl",
                       {"direct": 192, "protection": 16, "contrasts": 16})
+
+
+def ci_fixtures(npm):
+    return [row for row in cases(npm) if "env" in row]
+
+
+def check_ci_api(npm):
+    private_api_check(npm, "pub-ci", "pub-ci.jsonl",
+                      {"direct": 308, "protection": 42, "contrasts": 36}, fixture=ci_fixtures(npm))

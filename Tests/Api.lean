@@ -1022,6 +1022,39 @@ def publicationProof : IO Unit := do
   let .error e ← binary "publish.attach" frame other | throw (IO.userError "subject reuse")
   unless e.message == Registry.Provenance.wrongDigest do throw (IO.userError "subject mismatch")
 
+def publishBuild : IO Unit := do
+  let env := Json.obj [("GITHUB_ACTIONS",.bool true),("GITHUB_REPOSITORY",.str "org/proj"),
+    ("ACTIONS_ID_TOKEN_REQUEST_URL",.bool true),("GITHUB_WORKFLOW_REF",.str "org/proj/w.yml@refs/tags/V"),
+    ("SIGSTORE_ID_TOKEN",.bool true),("CI_JOB_TOKEN",.str "never-embedded")]
+  let pkg := Json.obj [("name",.str "@s/p"),("version",.str "1.0.0")]
+  let fields := fun access => Json.arr [pkg,.str "24",.null,access,.str "latest",.arr [.str "sha512"],
+    .bool false,.bool false,.obj []]
+  let permit := fun xs => request "publish.permission" (.arr xs)
+  let yes := Json.bool true
+  unless (← permit [fields .null,env]) == .str "/-/package/@s%2fp/visibility" &&
+      (← permit [fields (.str "public"),env]) == .null &&
+      (← permit [fields .null,env,yes]) == .str "GitHub Actions" do throw (IO.userError "visibility")
+  for evidence in [Json.null,.str "true",.bool false,.obj [],.num 1] do
+    let .error e ← Runtime.Api.dispatch "publish.permission" (.arr [fields .null,env,evidence]) |
+      throw (IO.userError "visibility escalation")
+    unless e.code == "EUSAGE" do throw (IO.userError "visibility code")
+  let s := Registry.Provenance.Subject.mk "pkg:npm/%40s/p@1.0.0" "fixture"
+  let .arr [.str media,.str text] ← request "publish.statement" (.arr [env,.arr [s.json]]) |
+    throw (IO.userError "statement")
+  unless media == "application/vnd.in-toto+json" && text.contains "w.yml" &&
+      !text.contains "never-embedded" && !text.contains "SIGSTORE_ID_TOKEN" do
+    throw (IO.userError "unexpected statement")
+  let material := Json.obj [("tlogEntries",.arr [.obj [("logIndex",.num 42)]])]
+  let bundle := fun (kind content : String) =>
+    Json.obj [("verificationMaterial",material),("dsseEnvelope",.obj [("payloadType",.str kind),
+      ("payload",.str (Binary.base64 content.toUTF8))])]
+  let input := fun kind content => Json.arr [.str text,bundle kind content]
+  unless (← request "publish.receipt" (input media text)) == .str "https://search.sigstore.dev/?logIndex=42" do
+    throw (IO.userError "log index")
+  for bad in [input media (text ++ " "),input "changed" text] do
+    let .error e ← Runtime.Api.dispatch "publish.receipt" bad | throw (IO.userError "signer substitution")
+    unless e.code == "EPROVENANCE" do throw (IO.userError "signer failure")
+
 def run : IO Unit := do
   values
   graphs
@@ -1064,5 +1097,6 @@ def run : IO Unit := do
   withdrawal
   submission
   publicationProof
+  publishBuild
 
 end Tests.Api

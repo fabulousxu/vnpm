@@ -1960,3 +1960,9 @@
 - [主体与附件](Vnpm/Api/PublishProof.lean)用当前归档的 SHA-512 和解析规格的 purl 构造单一主体。先对照文件主体，再用同一份复制的归档重算，检查清单与上传字节。离线或混用两种来源时拒绝。文件以只读、不跟随末尾链接、不阻塞打开，要求普通文件，大小不超过 64 MiB，检查读取字节数和状态变化。没有对并发替换中间路径作保证。
 - [验证入口](workspaces/libnpmpublish/lib/provenance.js)向 [固定 SDK](workspaces/sigstore.cjs)交付同一份 JSON 的独立副本。仅在验证成功后提交之前准备的附件，不重新读取文件。[8 条定理](Vnpm/Proofs/ApiPublishProof.lean)检查模式、purl、摘要、主体唯一性、附件保留及 UTF-16 长度。签名、TUF 和文件系统是受信依赖。清点 842 个模块、34,793 个内核声明、2,149 条手写定理。
 - [真实 SDK 差分](scripts/js/pub-proof.cjs)104 组、17 组独立防护。固定信任材料，隔离的临时 TUF 仓库只替换下载，3 个 SLSA 签名验证通过，载荷各多一个空格的 3 个都被拒。发布库 valid-bundle 与 invalid-signature-bundle 均因时间戳被拒，不能作为真实验签成功。另以[模拟验证器](scripts/js/pub-files.cjs)比较 192 组含失败传递的上传行为，16 组非法归档、16 组对象写入差异，均不计为真实签名证据。
+
+### P11.12d.6b.3 GitHub Actions 与 GitLab CI 自动声明
+
+- [签名前置条件](Vnpm/Api/PublishBuild.lean)复用 CLI 的厂商选择、SLSA 模板与权限诊断。缺少显式 public 时先按固定作用域查询可见性，只有布尔 true 允许继续。签名前检查真实归档，限制签名端点与参数，签名后逐字节对照 DSSE 载荷与载荷类型，再对照当前包和摘要。普通发布与暂存均支持自定义日志命令与透明日志地址。
+- [CI 投影](workspaces/publication-ci.cjs)只把构造声明和识别厂商所需的字段交给 Lean。SIGSTORE_ID_TOKEN 和 Actions 请求地址只交付存在位。签名操作使用受信 SDK，不向它转发 registry 凭据、包体或用户 HTTP 头。[8 条证明](Vnpm/Proofs/ApiPublishBuild.lean)涉及字段来源、4 种令牌排除、2 种敏感值投影、签名条件、主体与载荷一致性。没有证明 SDK 或外部环境可信。清点 844 个模块、34,858 个内核声明、2,157 条手写定理。
+- [模拟签名器差分](scripts/js/pub-ci.cjs)308 组，含 204 组 CI 字段与声明生成。36 组差异含非布尔可见性、签名器返回其他载荷或类型。42 组防护包括不可信端点和无效帧。未申请真实身份、签名或发布。
