@@ -8,7 +8,7 @@ namespace Tests.Diff
 open Vnpm Vnpm.Diff
 
 private def entry (j : Json) : Option File :=
-  if j == .null then none else some ⟨j.text "content", j.text "mode"⟩
+  if j == .null then none else some ⟨j.text "content", j.text "mode", none⟩
 
 def patchProbe (input : String) : Lean.Json := Id.run do
   let .ok data := Json.parse input | return .null
@@ -57,7 +57,7 @@ def run : IO Unit := do
       hunks {context := 0} edits.toArray == "@@ -2,1 +2,1 @@\n-old\n+new\n" &&
       checks a b false edits && !(checks a b false edits.tail) && !(script a b false 1).isOk do
     throw (IO.userError "edit replay or budget")
-  let f : File := ⟨"a", "100644"⟩
+  let f : File := ⟨"a", "100644", none⟩
   let changed := {f with mode := "100755"}
   let .ok patch := Diff.format {} "1" "2"
       [⟨"old", some f, none⟩, ⟨"bin.png", none, some f⟩, ⟨"script", some f, some changed⟩] |

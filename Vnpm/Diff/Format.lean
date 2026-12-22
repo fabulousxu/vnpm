@@ -16,6 +16,9 @@ structure Options where
 structure File where
   content : String
   mode : String
+  /-- Opaque JS buffers carry a per-pair identity bit. No bytes are
+      compared or decoded in the direct formatDiff interface. -/
+  opaqueId : Option Bool
   deriving BEq, Repr, ReflBEq, LawfulBEq
 
 structure Pair where
@@ -107,9 +110,15 @@ def modes (a b : Option String) : List String × String :=
   | none, some y => (["new file mode " ++ y], "")
   | none, none => ([], "")
 
+def Pair.hasBuffer (f : Pair) :=
+  (f.a.bind File.opaqueId).isSome || (f.b.bind File.opaqueId).isSome
+
+def bufferError := "value.split is not a function"
+
 def filePatch (opts : Options) (oldVer newVer : String) (file : Pair) : Except String String := do
   if file.a == file.b then return ""
   if opts.nameOnly then return file.name ++ "\n"
+  if file.hasBuffer && textFile file.name then throw bufferError
   let fromName := (if opts.noPrefix then "" else if opts.srcPrefix.isEmpty then "a/" else opts.srcPrefix) ++ file.name
   let toName := (if opts.noPrefix then "" else if opts.dstPrefix.isEmpty then "b/" else opts.dstPrefix) ++ file.name
   let (changes, mode) := modes (file.a.map File.mode) (file.b.map File.mode)

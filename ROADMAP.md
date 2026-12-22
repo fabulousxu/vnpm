@@ -1932,3 +1932,9 @@
 - [开发接口](workspaces/libnpmdiff/lib/index.js)保留两个参数的 `EDIFFARGS` 校验、并行读取清单、两份清单成功后并行取包的次序。两包以一帧交给 [Lean 比较器](Vnpm/Api/DiffCompare.lean)，输入归档合计上限 512 MiB，输出 JSON 上限 64 MiB。分割后独立解压和筛选，按左侧顺序及右侧新增项输出。第一个归档失败即停止，不执行第二次解码。各侧解压受现有归档边界限制。
 - [成员索引](Vnpm/Api/DiffFiles.lean)以带证明的累加器遍历成员，保持顺序表无重复且与内容表同键。4 条不变量和 [13 条比较定理](Vnpm/Proofs/ApiDiffCompare.lean)覆盖分割与拼接、长度错误、每个文件恰出现一次、两侧取值、解压错误与补丁调用。证明清点涵盖 836 个模块、34,477 个内核声明和 2,115 条手写定理。
 - [公共入口差分](scripts/js/diff-pair.cjs)201 组一致，含 28 组失败与 20 次受控准备脚本。另有 3 组换包差异与 10 个非法输入。记录完整补丁、文件、HTTP、事件与错误。并发时间顺序和混合索引检查见[测试说明](docs/UPSTREAM.md)。
+
+### P11.12d.5d libnpmdiff 原测与 Buffer 身份
+
+- [直接格式化](workspaces/libnpmdiff/lib/format-diff.js)现在还支持原测使用的 Buffer。每对文件用一位区分同一个对象和两个不同对象。Lean [先判断内容身份与模式](Vnpm/Diff/Format.lean)，跳过未变条目，按 `diffNameOnly` 只报名称，二进制文件只写头部。要求解析文本时保留 TypeError。标准 tar 读取路径仍按 UTF-8 解码，使用字符串值比较。
+- [证明](Vnpm/Proofs/ApiDiffFormat.lean)区分字符串、对象标识、缺项与失败。新增 4 条定理，更新输入和错误分类。复测 3,431 组既有格式化差分，[Buffer 差分](scripts/js/diff-buffer.cjs)672 组一致，含 234 组 TypeError，另有 4 组协议拒绝。清点 836 个模块、34,500 个内核声明、2,119 条手写定理。
+- [库原测运行器](scripts/api_tap.py)同时验证 8 个开发适配器，共 66 个 TAP 文件通过。比较库保留全部 5 个原测试文件并加 12 个补测文件，核验 6 处模块导入、25 份源文件与测试材料摘要。40 个 JS 文件四项覆盖率均为 100%。详见[运行说明](docs/UPSTREAM.md)。剩余库入口包括 libnpmpublish、libnpmexec、config 和 Arborist。

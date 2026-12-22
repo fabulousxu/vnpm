@@ -74,3 +74,8 @@ def check_diff_fetch_api(npm):
 def check_diff_pair_api(npm):
     private_api_check(npm, "diff-pair", "pair.jsonl",
                       {"direct": 201, "failed": 28, "prepared": 20, "contrasts": 3, "protection": 10})
+
+
+def check_diff_buffer_api(npm):
+    private_api_check(npm, "diff-buffer", "buffer.jsonl",
+                      {"direct": 672, "failed": 234, "protection": 4})

@@ -880,6 +880,25 @@ def diffPair : IO Unit := do
     let .error e ← call left right [] len | throw (IO.userError "comparison failure")
     unless e.code == want do throw (IO.userError "comparison error code")
 
+def diffBuffers : IO Unit := do
+  let call := fun name (a b : Json) names =>
+    let options := Json.arr [.str "3",.bool false,.bool false,.bool names,.bool false,.str "",.str "",.str ""]
+    let side := fun v => Json.arr [v,.str "100644"]
+    Json.arr [options,.str "1",.str "2",.arr [.arr [.str name,side a,side b]]]
+  let a := Json.bool false
+  let b := Json.bool true
+  let check := fun f x y z => request "diff.format" (call f x y z)
+  unless (← check "file.jpg" a a false) == .str "" && (← check "file.js" b b false) == .str "" &&
+      (← check "file.jpg" a b false) ==
+        .str "diff --git a/file.jpg b/file.jpg\nindex v1..v2 100644\n--- a/file.jpg\n+++ b/file.jpg" &&
+      (← check "file.js" a (.str "") true) == .str "file.js" do
+    throw (IO.userError "binary equality or identity")
+  for next in [b,.str "",.str "x"] do
+    let .error e ← Runtime.Api.dispatch "diff.format" (call "file.js" a next false) |
+      throw (IO.userError "unexpected textual buffer")
+    unless e.name == "TypeError" && e.code.isEmpty && e.message == "value.split is not a function" do
+      throw (IO.userError "incorrect buffer error")
+
 def run : IO Unit := do
   values
   graphs
@@ -918,5 +937,6 @@ def run : IO Unit := do
   installedDiff
   diffSource
   diffPair
+  diffBuffers
 
 end Tests.Api

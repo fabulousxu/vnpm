@@ -20,17 +20,21 @@ def options : Json → Except Error Diff.Options
 
 def side : Json → Except Error (Option Diff.File)
   | .null => .ok none
-  | .arr [.str content,.str mode] => .ok (some ⟨content,mode⟩)
+  | .arr [.str content,.str mode] => .ok (some ⟨content,mode,none⟩)
+  | .arr [.bool id,.str mode] => .ok (some ⟨"",mode,some id⟩)
   | _ => .error invalid
 
 def pair : Json → Except Error Diff.Pair
   | .arr [.str name,a,b] => do return ⟨name,← side a,← side b⟩
   | _ => .error invalid
 
+def errorFor (message : String) : Error :=
+  if message == Diff.bufferError then {name := "TypeError",message} else {code := "EDIFF",message}
+
 def render (opts : Diff.Options) (a b : String) (files : List Diff.Pair) : Result :=
   match Diff.format opts a b files with
   | .ok output => .ok (.str output)
-  | .error message => .error {code := "EDIFF",message}
+  | .error message => .error (errorFor message)
 
 def format : Json → Result
   | .arr [raw,.str a,.str b,.arr rows] => do

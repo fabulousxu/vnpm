@@ -20,11 +20,14 @@ from upstream import full_reference, workspace_test
 
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
-REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", "libnpmpack")
+ARCHIVE = ("libnpmpack", "libnpmdiff")
+REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", *ARCHIVE)
 SUITES = {name: [("test/index.js", "../lib/index.js")] for name in ("libnpmfund", *REGISTRY)}
 VERSION = ("commit", "enforce-clean", "index", "read-json", "retrieve-tag", "tag", "version", "version", "write-json")
 SUITES["libnpmversion"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in VERSION]
-CHILD = ("libnpmversion", "libnpmpack")
+DIFF = ("format-diff", "index", "should-print-patch", "tarball", "untar")
+SUITES["libnpmdiff"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in DIFF]
+CHILD = ("libnpmversion", *ARCHIVE)
 MOCKS = {"@npmcli/git": "git.cjs", "@npmcli/run-script": "run-script.cjs", "proc-log": "log.cjs"}
 
 
@@ -60,8 +63,10 @@ def run(target, node, env, name, reference):
     shared = ROOT / "workspaces"
     files = [*shared.glob("*.cjs"), *((shared / name).rglob("*.js")),
              shared / name / "package.json", BIN / "vnpm-api"]
-    if name == "libnpmpack":
+    if name in ARCHIVE:
         files.append(BIN / "vnpm")
+    if name == "libnpmdiff":
+        files.extend([*(shared / "libnpmpack").rglob("*.js"), shared / "libnpmpack/package.json"])
     tracked = {}
     for src in files:
         dest = staging / src.relative_to(ROOT)
@@ -90,8 +95,16 @@ def run(target, node, env, name, reference):
     mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name == "libnpmversion" else {}
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "tests": list(dict(SUITES[name])), "mocks": mocks}
-    if name == "libnpmpack":
-        fixture = target.parent / "pack-tuf.json"
+    if name == "libnpmdiff":
+        route["tarball"] = str(staging / "workspaces/diff-fetch.cjs")
+        archive = "test/fixtures/git-test.tgz"
+        sample = target / "workspaces/libnpmpack" / archive
+        if (workspace / archive).exists() or sample.is_symlink():
+            raise AssertionError(f"unsafe supplementary Git fixture {archive}")
+        shutil.copyfile(sample, workspace / archive)
+        before[archive] = hashlib.sha256(sample.read_bytes()).hexdigest()
+    if name in ARCHIVE:
+        fixture = target.parent / f"{name}-tuf.json"
         fixture.write_text(json.dumps(attest_material(reference)))
         route["attest"] = str(fixture)
         runtime = BIN.parent / "lib/vnpm-sigstore"
@@ -118,8 +131,10 @@ def run(target, node, env, name, reference):
         shared_tests += ("document", "child")
     if name in MEMBERSHIP:
         shared_tests += ("membership",)
-    if name == "libnpmpack":
+    if name in ARCHIVE:
         shared_tests += ("pack-wire", "pack-local", "pack-git", "pack-registry", "pack-trust")
+        if name == "libnpmdiff":
+            shared_tests += ("libnpmpack",)
         source = ROOT / "scripts/js/tap-inject.cjs"
         fixture = workspace / "test/fixtures/vnpm-inject.cjs"
         if fixture.exists():
@@ -158,6 +173,9 @@ def run(target, node, env, name, reference):
     calls = [json.loads(line) for line in evidence.read_text().splitlines()]
     expected = [{"test": path, "request": request, "adapter": entries[request]}
                 for path, request in SUITES[name]]
+    if name == "libnpmdiff":
+        pos = DIFF.index("tarball")
+        expected.insert(pos, {"test": "test/tarball.js", "request": "pacote", "adapter": route["tarball"]})
     if sorted(calls, key=lambda call: call["test"]) != expected:
         raise AssertionError((calls, expected))
     print(f"Verified {len(calls)} vnpm imports and {len(before)} source digests: {before}", flush=True)

@@ -18,10 +18,15 @@ theorem missing_iff (raw : Json) : side raw = .ok none ↔ raw = .null := by
   split <;> simp_all
 
 theorem present_iff (raw : Json) (f : Diff.File) :
-    side raw = .ok (some f) ↔ raw = .arr [.str f.content,.str f.mode] := by
-  cases f
-  unfold side
-  split <;> simp_all
+    side raw = .ok (some f) ↔
+      (f.opaqueId = none ∧ raw = .arr [.str f.content,.str f.mode]) ∨
+      ∃ id, f.opaqueId = some id ∧ f.content = "" ∧ raw = .arr [.bool id,.str f.mode] := by
+  cases f with
+  | mk data mode token =>
+    cases token <;> unfold side <;> split <;> simp_all
+    · intro; exact and_comm
+    · rename_i id _ _ _ impossible
+      cases id <;> exact fun _ => by first | exact impossible.1 _ | exact impossible.2 _
 
 theorem pair_iff (raw : Json) (f : Diff.Pair) :
     pair raw = .ok f ↔ ∃ a b, raw = .arr [.str f.name,a,b] ∧
@@ -86,8 +91,26 @@ theorem success (raw : Json) (a b : String) (rows : List Json) (out : String) :
 
 theorem failure (opts : Diff.Options) (a b : String) (files : List Diff.Pair) (reason : String)
     (err : Diff.format opts a b files = .error reason) :
-    render opts a b files = .error {code := "EDIFF", message := reason} := by
+    render opts a b files = .error (errorFor reason) := by
   simp [render,err]
+
+theorem plain_error (reason : String) (ordinary : reason ≠ Diff.bufferError) :
+    errorFor reason = {code := "EDIFF", message := reason} := by simp [errorFor,ordinary]
+
+theorem buffer_error (opts : Diff.Options) (a b : String) (f : Diff.Pair)
+    (names : opts.nameOnly = false) (changed : f.a ≠ f.b) (text : Diff.textFile f.name = true)
+    (opaqueValue : f.hasBuffer = true) :
+    Diff.filePatch opts a b f = .error Diff.bufferError ∧
+    errorFor Diff.bufferError = {name := "TypeError", message := Diff.bufferError} := by
+  simp [Diff.filePatch,names,changed,text,opaqueValue,errorFor]
+  rfl
+
+theorem buffer_equivalence (a b : Bool) (x y : String) :
+    (side (.arr [.bool a,.str x]) = side (.arr [.bool b,.str y])) ↔ a = b ∧ x = y := by
+  simp [side,and_comm]
+
+theorem text_distinct (id : Bool) (s a b : String) :
+    side (.arr [.bool id,.str a]) ≠ side (.arr [.str s,.str b]) := by simp [side]
 
 theorem same_file (opts : Diff.Options) (a b name : String) (f : Option Diff.File) :
     Diff.filePatch opts a b ⟨name,f,f⟩ = .ok "" := by

@@ -52,7 +52,7 @@ def Index.put (idx : Index) (key : String) (file : File) : Index :=
   ⟨order,idx.refs.insert key file⟩
 
 def contents (bytes : ByteArray) (mode : Nat) : File :=
-  ⟨Utf8.decode bytes, "100" ++ String.ofList (Nat.toDigits 8 mode)⟩
+  ⟨Utf8.decode bytes, "100" ++ String.ofList (Nat.toDigits 8 mode), none⟩
 
 def index (entries : List Entry) (rules : List Filter) : Index := Id.run do
   let mut result : Index := {}
