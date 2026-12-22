@@ -470,3 +470,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - execTapB 的附加锁测试在只有解除引用的定时器时提前结束。补充独立限时并验证退出处理器寿命。execTapC、D 通过断言，分支覆盖率为 96.29%、98.42%。execTapE 已覆盖所有分支，但新增断言把 tap 16 的 rejects 返回值当成了错误本身。现有断言分别验证拒绝的错误码和同一 Promise 拒绝时给出的对象身份。execTapF 在保持原版 30 秒超时的条件下通过，registry.js 用时 18,972.89 毫秒。有 1 项上游 PowerShell 平台条件未在 Linux 执行。
 
 - p11apiExecPolicyBB 的原版 audit fix 第 150 例计时合计超过外层 218,930 ns。p11apiExecReify 的原版 labels 第 105 例超过 292,372 ns。保留原断言，按原快照重跑。
+
+- p11apiExecSolveB 的原版 labels 第 109 例和 p11apiCalls 的原版 labels preview 第 47 例合计各超出外层 20,029 和 44,048 ns，保留计时断言。

@@ -16,3 +16,7 @@ def check_config_types_api(npm):
 
 def check_config_fields_api(npm):
     private_api_check(npm, "config-field", "config-field.jsonl", {"direct": 966, "protection": 17})
+
+
+def check_config_store_api(npm):
+    private_api_check(npm, "config-store", "config-store.jsonl", {"direct": 217, "protection": 4})

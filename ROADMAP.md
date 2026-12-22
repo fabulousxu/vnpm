@@ -2083,3 +2083,9 @@
 
 - [字段入口](workspaces/config/lib/parse-field.js)将自定义定义投影成构造器存在性。由 [Lean](Vnpm/Api/ConfigField.lean)决定去空白、双换行列表与布尔值、null、undefined 的顺序，再展开表达式，选择日期、路径、权限掩码和数字转换。[JS 边界](workspaces/config-field.cjs)保留对象与稀疏数组、getter 的时序、主机 Date 与 path.resolve 语义。
 - [9 条定理](Vnpm/Proofs/ApiConfigField.lean)覆盖上述优先级、保留文本的条件、缺值和批次拒绝。[差分](scripts/js/config-field.cjs)对照 20 类定义组合，966 组直接比较，17 组协议错误。Windows 平台参数只验证主机路径模块下的波浪号规则。
+
+### P11.12d.8b.1 配置对象与七层存储
+
+- [配置对象](workspaces/config/lib/index.js)按 [Lean 表](Vnpm/Api/ConfigStore.lean)建立七层原型链。各层自有键的七个存在位决定来源，显式 undefined 也会遮住低位。原始对象只在三种文件层跟随改写。[JS 存储](workspaces/config-store.cjs)保留引用与访问器、有效性、合并回调、缓存身份及失效顺序。
+- [12 条定理](Vnpm/Proofs/ApiConfigStore.lean)覆盖来源与 CLI 的一致性、位编码和表长、前置层不含该键、可写位置、保存模式、校验和加载顺序。首次清单检查拒绝未分类的局部 LawfulBEq 实例，现将同一证明命名为定理再注册局部实例。
+- [217 组直接比较](scripts/js/config-store.cjs)含所有 128 种存在位与逐层删除、脏标记、合并缓存、原始对象、访问器和加载前错误，另有 4 组协议拒绝。用相同的派生类覆写 loaded 访问器隔离存储操作。此处未验证 load 与文件系统。

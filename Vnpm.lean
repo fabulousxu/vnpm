@@ -263,6 +263,7 @@ import Vnpm.Proofs.ApiSubmission
 import Vnpm.Proofs.ApiPublishProof
 import Vnpm.Proofs.ApiPublishBuild
 import Vnpm.Proofs.Umask
+import Vnpm.Proofs.ApiConfigStore
 import Vnpm.Proofs.ApiConfigField
 import Vnpm.Proofs.ApiConfigType
 import Vnpm.Proofs.ApiConfigText

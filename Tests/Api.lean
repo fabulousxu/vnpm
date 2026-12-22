@@ -1292,7 +1292,16 @@ def configFields : IO Unit := do
       !(ConfigField.plan (.arr (rows ++ [.null]))).isOk do
     throw (IO.userError "field conversion order")
 
+def configStore : IO Unit := do
+  let store ← request "config.store" .null
+  let some (.arr keys) := store.get? "owners" | throw (IO.userError "config store owners")
+  unless keys.length == 128 && keys[0]? == some .null && keys[1]? == some (.str "default") &&
+      keys[10]? == some (.str "user") && keys[127]? == some (.str "cli") &&
+      !(ConfigStore.plan (.str "")).isOk do
+    throw (IO.userError "config store priority")
+
 def run : IO Unit := do
+  configStore
   configFields
   configType
   configText
