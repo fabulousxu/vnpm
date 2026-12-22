@@ -68,31 +68,56 @@ def label (key : String) := "packageExtensions[\"" ++ key ++ "\"]"
 
 def deletes (v : Json) := v == .null || v == .bool false || v == .str "-"
 
-def validate (key : String) (ext : Json) : Except Error Unit := do
+/-- For the public library Error object. The CLI projects to code/message. -/
+structure Issue where
+  cause : Error
+  details : Json.Fields := []
+  deriving Repr
+
+def failure (key : String) (e : Error) (more : Json.Fields := []) : Issue :=
+  ⟨e, ("selector",.str key) :: more⟩
+
+def readKey (key : String) : Except Issue (String × Option String) :=
+  (parseSelector key).mapError fun e => if key.isEmpty then ⟨e,[]⟩ else failure key e
+
+def atField (field : String) (name : Option String := none) : Json.Fields :=
+  ("field",.str field) :: name.toList.map (fun n => ("name",.str n))
+
+def inspect (key : String) (ext : Json) : Except Issue Unit := do
   let title := label key
   let wrong := fun name => Lockfile.Error.mk "EEXTENSIONVALUE" (name ++ " must be an object")
-  if !object ext then throw (wrong title)
+  if !object ext then throw (failure key (wrong title))
   for (field, content) in ext.fields do
     if !fields.contains field then
-      throw ⟨"EEXTENSIONFIELD", s!"{title} has unsupported field \"{field}\". Supported fields: " ++
-        String.intercalate ", " fields ++ "."⟩
-    if !object content then throw (wrong (title ++ "." ++ field))
+      throw (failure key ⟨"EEXTENSIONFIELD", s!"{title} has unsupported field \"{field}\". Supported fields: " ++
+        String.intercalate ", " fields ++ "."⟩ (atField field))
+    if !object content then throw (failure key (wrong (title ++ "." ++ field)) (atField field))
   for field in normal ++ ["peerDependencies"] do
     for (name, val) in (ext.get field).fields do
       if deletes val then
-        throw ⟨"EEXTENSIONDELETE", s!"{title}.{field}.{name} attempts deletion, which is not supported."⟩
+        throw (failure key ⟨"EEXTENSIONDELETE",
+          s!"{title}.{field}.{name} attempts deletion, which is not supported."⟩ (atField field name))
   for (name, metadata) in (ext.get "peerDependenciesMeta").fields do
-    if !object metadata then throw (wrong (title ++ ".peerDependenciesMeta." ++ name))
+    if !object metadata then
+      throw (failure key (wrong (title ++ ".peerDependenciesMeta." ++ name))
+        (atField "peerDependenciesMeta" name))
 
-def compile (raw : Option Json) : Except Error Table := do
+def validate (key : String) (ext : Json) : Except Error Unit :=
+  (inspect key ext).mapError Issue.cause
+
+def readRule (entry : String × Json) : Except Issue Rule := do
+  let (name, range) ← readKey entry.1
+  inspect entry.1 entry.2
+  return ⟨entry.1, name, range, entry.2⟩
+
+def readTable (raw : Option Json) : Except Issue Table := do
   let some input := raw | return {}
-  if !object input then throw ⟨"EEXTENSIONROOT", "packageExtensions must be an object"⟩
-  let mut rules := #[]
-  for (key, ext) in input.fields do
-    let (name, range) ← parseSelector key
-    validate key ext
-    rules := rules.push ⟨key, name, range, ext⟩
-  return ⟨raw, rules.toList⟩
+  if !object input then throw ⟨⟨"EEXTENSIONROOT", "packageExtensions must be an object"⟩,[]⟩
+  let rules ← input.fields.mapM readRule
+  return ⟨raw, rules⟩
+
+def compile (raw : Option Json) : Except Error Table :=
+  (readTable raw).mapError Issue.cause
 
 def Rule.accepts (r : Rule) (name version : String) : Bool :=
   r.name == name && r.range.all fun raw =>

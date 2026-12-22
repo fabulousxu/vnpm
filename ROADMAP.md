@@ -2175,3 +2175,8 @@
 
 - [库入口](Vnpm/Api/ArbCanonical.lean)与[安装路径](Vnpm/Package/Extensions.lean)共用 UTF-16 字段排序和拼接。JS 负责读取访问器、字符串转义和数字格式，传递稀疏数组、缺失值及孤立代理项。Lean 生成规范文本并沿用 SHA-512 完整性接口。原生摘要属于信任边界。
 - [6 条定理](Vnpm/Proofs/ApiArbCanonical.lean)覆盖排序、同键唯一时任意重排保持文本相同、编码单元范围与缺失值处理。[242 组直接对照](scripts/js/arb-canonical.cjs)比较文本、摘要、访问顺序与错误，另拒绝 6 组非法报文。
+
+### P11.12d.9a.2 选择器、扩展字段和诊断
+
+- [规则读取](Vnpm/Package/Extensions.lean)一次给出错误码、消息、选择器和字段位置。CLI 取前两项，[库](Vnpm/Api/ArbSelectors.lean)通过独立的结果封装还原可枚举的 name 等属性。[JS](workspaces/arb-selectors.cjs)仅传递校验所需的形状和删除标记，保留 ext 引用。
+- [8 条定理](Vnpm/Proofs/ApiArbSelectors.lean)涵盖两入口读取一致、成功读取逐项保留原顺序并校验、无版本限制与语义版本命中的必要条件。[1,460 组直接对照](scripts/js/arb-selectors.cjs)和 8 组报文拒绝覆盖复合选择器、宽松范围、新旧命名、不同层次的非法字段与优先级。支持普通数据对象，尚未保证任意代理和嵌套访问器的求值时机。

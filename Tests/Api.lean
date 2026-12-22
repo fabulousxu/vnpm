@@ -1452,7 +1452,21 @@ def arbCanonical : IO Unit := do
       !(ArbCanonical.stringify (.arr [.str "object",.arr [.null]])).isOk do
     throw (IO.userError "Arborist canonical values")
 
+def arbSelectors : IO Unit := do
+  let key ← request "arb.selectors" (.arr [.str "key",.str "@vnpm/test@~1"])
+  let info := key.items[1]?.getD Json.null
+  let bad := Json.obj [("foo",.obj [("dependencies",.obj [("p",.bool false)])])]
+  let value ← request "arb.selectors" (.arr [.str "rules",bad])
+  unless info.get "name" == .str "@vnpm/test" && info.get "range" == .str "~1" &&
+      value.items[1]? == some (.str "EEXTENSIONDELETE") &&
+      (value.items[3]?.getD Json.null).get "name" == .str "p" &&
+      ArbSelectors.ranges .null (.str "bad") &&
+      !ArbSelectors.ranges (.str "*") (.str "bad") &&
+      !(ArbSelectors.plan (.arr [.str "rules"])).isOk do
+    throw (IO.userError "Arborist rule validation")
+
 def run : IO Unit := do
+  arbSelectors
   arbCanonical
   configAuthError
   configAgent
