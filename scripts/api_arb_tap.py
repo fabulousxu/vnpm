@@ -20,8 +20,9 @@ from upstream import full_reference, validate_links
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
     "package-extensions": ["package-extensions"] * 2,
+    "npm-extension": ["npm-extension"] * 2,
 }
-ADDED = ["bridge", "arb-extensions"]
+ADDED = ["bridge", "arb-extensions", "arb-loader"]
 
 
 def run(target, node, env):
@@ -45,6 +46,11 @@ def run(target, node, env):
                 for file, requests in original.items() for name in requests]
     if not original.keys() <= before.keys():
         raise AssertionError("missing Arborist test sources")
+    fixture = "test/fixtures/vnpm-inject.cjs"
+    script = ROOT / "scripts/js/tap-inject.cjs"
+    with (workspace / fixture).open("xb") as handle:
+        handle.write(script.read_bytes())
+    before[fixture] = hashlib.sha256(script.read_bytes()).hexdigest()
     files = list(original)
     for name in ADDED:
         test = f"test/vnpm-{name}.js"

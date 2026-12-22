@@ -2220,3 +2220,8 @@
 
 - [入口](workspaces/arborist/lib/npm-extension.js)保留按完整性或来源、名称、版本的标识和 JS Map 身份，命中即返回深拷贝。memoize 为假不写入，仍可读取已有正负结果。比较器使用 JS 深比较，字段过滤、排序、记录与回退标识在 [Lean](Vnpm/Api/ArbChanges.lean) 复用安装路径。
 - [8 条定理](Vnpm/Proofs/ApiArbChanges.lean)覆盖受影响名称、UTF-16 顺序、允许字段、记录的充要条件和回退键。[224 组对照](scripts/js/arb-changes.cjs)含 36 组缓存交错、负缓存、错误重试、克隆隔离和输出原型，另 7 组协议拒绝。证明不跨越 JS 的 Map、structuredClone 或自定义扩展执行。
+
+### P11.12d.9b.6 npm-extension.js 原测
+
+- [累积入口](scripts/api_arb_tap.py)新增完整的 test/npm-extension.js 和[加载、同步报文、短读与缓存补充](scripts/js/tap-arb-loader.cjs)。首次断言通过，JS 分支 99.19%。加入缺省构造参数和相对 ESM 依赖，最终 2 个原始文件加 3 个补充文件均通过，4 次导入、4,724 份摘要核对一致，适配层 JS 四项 100%。
+- NpmExtension 的 5 个[差分入口](scripts/check_api_arb.py)共 1,548 组直接对照、34 组保护、11 组独立差异。尚未计入主类集成或其他 58 个 Arborist 原版文件。

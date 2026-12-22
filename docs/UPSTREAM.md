@@ -488,3 +488,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 进程监测记录到 Codex 父进程给验证组发送 SIGTERM。p11apiExecRunB、p11apiBrokerB，以及 p11apiExecTapB、p11maskB、p11apiConfigFieldB、p11apiConfigStoreB、p11apiExecRunBB、p11apiBrokerBB、p11apiConfigEnvB、p11apiConfigCredentialB 和这八份各自下一次重跑、p11apiConfigDefinition、p11apiConfigHelp 均无完整结果。中止批次不用作通过证据。
 
 - p11apiConfigAuth 的深路径 tarWriter 第一个进程触及 40 秒超时，未开始普通路径组。退出位置为原版 Node 本地目录归档，保留超时和全部输入。对照脚本异步提交该探针，后续收取结果时才报告异常。原版及 vnpm 测试均未删减。
+
+- p11apiConfigAuthB 的 tarWriter 1+65 例通过，pack-entry 第 404 条原始记录后达 180 秒。同一快照单项复跑用 135.23 秒通过 246 对和 6 组保护。p11apiConfigSelection 的 git-pack 原版端达 40 秒，单独复跑整组远端 Git 库场景（各次超时不变）用 56.23 秒通过。p11apiConfigProjection 的 pack-registry #305 与 p11apiConfigTap 的 membership-live #314 原版在回环服务前遇到 ECONNRESET，服务端均未收到请求。前者相邻两次调用间隔 7.212 秒，不能据此确定断线原因。两份快照独立复跑分别用 73.16 秒和 13.08 秒通过 396 对和 319 对，以及各自保护和差异检查。并行负载较高，后续同树导出在私有内存盘目录错峰重跑。
+- p11apiExecRunBBBB 中原版 labels #109 的 audit 加 reify 超出外层 397,843 ns。计时原断言保持。深路径打包独立采样中一次完整重跑两组均通过，耗时 39.55 秒与 28.16 秒，前者 Node CPU 采样 5,325 次，包括 minimatch 的 slashSplit 1,894 次和 #matchGlobStarBodySections 1,477 次。未确认先前超时均有相同原因。
