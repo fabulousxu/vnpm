@@ -64,3 +64,8 @@ def check_diff_untar_api(npm):
 def check_diff_installed_api(npm):
     private_api_check(npm, "diff-installed", "installed.jsonl",
                       {"direct": 114, "archives": 66, "failures": 12, "contrasts": 12, "protection": 8})
+
+
+def check_diff_fetch_api(npm):
+    private_api_check(npm, "diff-fetch", "fetch.jsonl",
+                      {"direct": 139, "failed": 52, "hooks": 26, "contrasts": 6, "protection": 11})

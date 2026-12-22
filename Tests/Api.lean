@@ -827,6 +827,36 @@ def installedDiff : IO Unit := do
   unless !(DiffTarball.emit #[] 16000).isOk && !(DiffTarball.emit files (packet.body.size-1)).isOk do
     throw (IO.userError "installed archive limits")
 
+def diffSource : IO Unit := do
+  let dir := "/app/pkg"
+  let url := "https://example.org/pkg.tgz"
+  let root := fun src p => Json.arr [.str "/app",.str "/home",.str "pkg",.null,.str src,p]
+  let denied := Json.obj [("directory",.str "none"),("remote",.str "none")]
+  let .ok (.arr [.str "directory",.str ".",entry]) ← Runtime.Api.dispatch "diff.input" (root "." (.obj []))
+    | throw (IO.userError "diff directory input")
+  unless entry.text "fetch" == dir && entry.get "hooks" == .bool false do
+    throw (IO.userError "diff manifest must be passive")
+  let .error err ← Runtime.Api.dispatch "diff.input" (root "." denied) |
+    throw (IO.userError "unexpected local override")
+  unless err.code == "EALLOWDIRECTORY" do throw (IO.userError "wrong diff policy failure")
+  let next := fun path kind policy settings =>
+    Json.arr [.str "/app",.str "/home",.str path,.str kind,policy,.obj settings,.bool false]
+  let on := [("ignore",Json.bool false)]
+  let refusal := ("allow",Json.obj [("file:/app/pkg",.bool false)])
+  for (settings,hooks) in [([],false),(on,true),([("ignore",.str "false")],false),
+      (refusal :: on,false),(("all",.bool true) :: refusal :: on,true)] do
+    let item ← request "diff.transfer" (next dir "directory" (.obj []) settings)
+    unless item.get "hooks" == .bool hooks && item.get "write" == .bool false do
+      throw (IO.userError "diff prepare permission")
+  let remote ← request "diff.transfer" (next url "registry" denied on)
+  unless remote.get "hooks" == .bool false && remote.text "fetch" == url do
+    throw (IO.userError "registry diff URL")
+  for (input,code) in [(next url "remote" denied on,"EALLOWREMOTE"),
+      (next dir "registry" denied on,"EDIFFSOURCE"),(next "." "directory" (.obj []) on,"EDIFFSOURCE"),
+      (next url "git" denied on,"EDIFFSOURCE"),(.null,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch "diff.transfer" input | throw (IO.userError "diff target accepted")
+    unless e.code == code do throw (IO.userError "wrong diff target failure")
+
 def run : IO Unit := do
   values
   graphs
@@ -863,5 +893,6 @@ def run : IO Unit := do
   diffFormat
   diffUntar
   installedDiff
+  diffSource
 
 end Tests.Api

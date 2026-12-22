@@ -7,7 +7,7 @@ const source = require('./pack-source.cjs')
 
 // Read the original request from an npm-package-arg shaped value. Never
 // follow a supplied fetchSpec/resolved field or accept a claimed type.
-const input = async (arg, opts) => {
+const input = async (arg, opts, diff = false) => {
   const seen = new Set()
   let base
   let name = null
@@ -41,11 +41,13 @@ const input = async (arg, opts) => {
   if (typeof raw !== 'string') {
     throw new TypeError('arg.indexOf is not a function')
   }
+  if (diff) {
+    base ||= opts.where
+  }
   const invalidBase = base && typeof base !== 'string'
-  const plan = await call('pack.input', [
-    process.cwd(), homedir(), invalidBase ? '' : base || '', name, raw, source.policies(opts),
-    !!opts.ignoreScripts, opts.dryRun === false,
-  ])
+  const fields = [process.cwd(), homedir(), invalidBase ? '' : base || '', name, raw, source.policies(opts)]
+  const plan = diff ? await call('diff.input', fields) :
+    await call('pack.input', [...fields, !!opts.ignoreScripts, opts.dryRun === false])
   const [type, request, entry] = plan
   if (invalidBase && (type === 'file' || type === 'directory')) {
     try {

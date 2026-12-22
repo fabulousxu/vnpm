@@ -2,9 +2,8 @@
 
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
-const { createHash } = require('node:crypto')
-const { setImmediate: tick } = require('node:timers/promises')
-const { appendFileSync, mkdirSync, readdirSync, writeFileSync } = require('node:fs')
+const { mkdirSync, writeFileSync } = require('node:fs')
+const { settled, packageTimes } = require('./archive-cache.cjs')
 const { resolve, join } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { suite, payload, brief, sri } = require('./archive-http.cjs')
@@ -12,45 +11,6 @@ const { root, out, cache, reset, capture, normalize, make } = require('./archive
 const upstream = require(join(process.argv[2], 'workspaces/libnpmpack'))
 const npa = require(join(process.argv[2], 'node_modules/npm-package-arg'))
 const pack = require('../../workspaces/libnpmpack')
-
-// Keep a separate observation immediately on settlement. Pacote can
-// resolve its promise before cacache finishes removing the Git clone.
-// Drain outstanding asynchronous filesystem work on both sides before
-// taking the complete tree (including tmp) for strict comparison.
-const settled = async (tmp, log, original) => {
-  const clones = readdirSync(tmp)
-  appendFileSync(log, JSON.stringify({ original, tmp, clones }) + '\n')
-  for (const name of clones) {
-    assert(original)
-    assert.match(name, /^git-clone[A-Za-z0-9]{6}$/)
-  }
-  const start = Date.now()
-  do {
-    await tick()
-    assert(Date.now() - start < 10000)
-  } while (process.getActiveResourcesInfo().some(r => r.startsWith('FSReq')))
-  assert.deepStrictEqual(readdirSync(tmp), [])
-}
-
-const packageTimes = (files, start, end) => {
-  for (const [name, record] of Object.entries(files)) {
-    if (name.includes('/index-v5/') && record[1] !== null) {
-      const [head, ...rows] = Buffer.from(record[1], 'base64').toString().split('\n')
-      assert.equal(head, '')
-      assert.ok(rows.length)
-      record[1] = rows.map(row => {
-        const [hash, data] = row.split('\t')
-        assert.equal(row, hash + '\t' + data)
-        assert.equal(createHash('sha1').update(data).digest('hex'), hash)
-        const entry = JSON.parse(data)
-        assert.equal(data, JSON.stringify(entry))
-        assert(entry.key.startsWith('pacote:tarball:'))
-        assert(Number.isSafeInteger(entry.time) && entry.time >= start && entry.time <= end)
-        return data.replace('"time":' + entry.time, '"time":0')
-      })
-    }
-  }
-}
 
 const check = async (origin, foreign, run) => {
   const bytes = await make(upstream, '1.0.0')

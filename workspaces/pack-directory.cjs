@@ -9,6 +9,14 @@ const steps = (entry, cache) => call('pack.phases', [
   entry.type === 'directory', entry.hooks, Boolean(cache), entry.write,
 ])
 
+const prepare = async (path, pkg, opts, integrity) => {
+  if (pkg.scripts?.prepare) {
+    const env = { npm_package_resolved: path, npm_package_integrity: integrity }
+    const stdio = opts.foregroundScripts ? 'inherit' : 'pipe'
+    await run({ scriptShell: opts.scriptShell || undefined, path, pkg, stdio, event: 'prepare', env })
+  }
+}
+
 // Directories are explicitly selected by the library caller. Never
 // schedule these local lifecycle actions for a fetched tarball.
 const build = async (entry, opts) => {
@@ -30,10 +38,7 @@ const build = async (entry, opts) => {
         before ||= await source.manifest(path, false)
         break
       case 'prepare':
-        if (before.scripts?.prepare) {
-          const env = { npm_package_resolved: path, npm_package_integrity: integrity }
-          await run({ scriptShell: opts.scriptShell || undefined, path, pkg: before, stdio, event, env })
-        }
+        await prepare(path, before, opts, integrity)
         break
       case 'archive':
         tarball = await source.directory(path, before, { ...opts, integrity }, session)
@@ -66,4 +71,4 @@ const build = async (entry, opts) => {
   return tarball
 }
 
-module.exports = { build, steps }
+module.exports = { build, steps, prepare }

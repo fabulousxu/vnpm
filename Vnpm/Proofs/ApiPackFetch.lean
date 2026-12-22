@@ -31,7 +31,7 @@ theorem local_permission (s : Spec.Result) (path : String) (p : Json) (v : Json)
     (ok : follow s path p false = .ok v) :
     Pack.lookup p (Registry.SourcePolicy.kind s) = "all" := by
   have h := ((follow_spec ..).mp ok).2.1
-  simp [Pack.authorize,Registry.SourcePolicy.allowed] at h
+  simp [Pack.authorize,Pack.permission,Registry.SourcePolicy.allowed] at h
   exact h
 
 theorem no_resolved_hook (s : Spec.Result) (path : String) (p : Json) (registry : Bool) (v : Json)

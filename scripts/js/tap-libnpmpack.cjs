@@ -36,3 +36,23 @@ t.test('path diagnostics retain the original error and the requested package', a
   const other = inject('libnpmpack', { 'pack-input.cjs': async () => ['unknown', 'x', {}] })
   await t.rejects(other(), { code: 'EAPIPROTOCOL' })
 })
+
+t.test('comparison input uses the argument directory before the caller default', async t => {
+  const input = require('../vnpm-adapter/workspaces/pack-input.cjs')
+  const root = t.testdir({})
+  const first = await input('./dir', { where: root }, true)
+  const next = await input({ raw: './dir', where: root }, { where: '/' }, true)
+  t.same(first, next)
+  t.equal(first[0], 'directory')
+  t.equal(first[2].fetch, join(root, 'dir'))
+  t.equal(first[2].hooks, false)
+  t.equal(first[2].write, false)
+})
+
+t.test('foreground preparation gets the local package identity', async t => {
+  const scripts = { prepare: 'printf "%s" "$npm_package_resolved" > ran' }
+  const root = t.testdir({ 'package.json': JSON.stringify({ name: 'p', version: '1.0.0', scripts }) })
+  const bytes = await pack(root, { foregroundScripts: true, ignoreScripts: false })
+  t.equal(bytes.resolved, root)
+  t.equal(readFileSync(join(root, 'ran'), 'utf8'), root)
+})

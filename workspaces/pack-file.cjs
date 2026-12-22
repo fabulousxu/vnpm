@@ -82,4 +82,4 @@ const fetch = (entry, opts) => download.load(entry, opts, opts.integrity, transf
 const build = async (entry, opts) =>
   download.finish(entry, opts, await download.manifest(entry, opts, fetch), fetch)
 
-module.exports = { build, transfer }
+module.exports = { build, transfer, fetch }

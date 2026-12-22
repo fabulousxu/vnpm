@@ -7,18 +7,18 @@ namespace Vnpm.Api.Pack
 open Vnpm.Archive Package Registry.SourcePolicy
 
 theorem named_directory (s : Spec.Result) (p : Json) (h : kind s = "directory") :
-    authorize s p true false = .ok () := by simp [authorize,h]
+    authorize s p true false = .ok () := by simp [authorize,permission,h]
 
 theorem registry_download (s : Spec.Result) (p : Json) (h : kind s = "remote") :
-    authorize s p false true = .ok () := by simp [authorize,h]
+    authorize s p false true = .ok () := by simp [authorize,permission,h]
 
 theorem no_local_redirect (s : Spec.Result) (p : Json)
     (h : kind s ≠ "remote") (deny : lookup p (kind s) ≠ "all") :
-    authorize s p false true ≠ .ok () := by simp [authorize,allowed,h,deny]
+    authorize s p false true ≠ .ok () := by simp [authorize,permission,allowed,h,deny]
 
 theorem obey_policy (s : Spec.Result) (p : Json) (root : Bool)
     (h : kind s ≠ "directory") (deny : lookup p (kind s) = "none") :
-    authorize s p root false ≠ .ok () := by simp [authorize,allowed,h,deny]
+    authorize s p root false ≠ .ok () := by simp [authorize,permission,allowed,h,deny]
 
 theorem hook_scope (s : Spec.Result) (ignore write : Bool) :
     (describe s ignore write).get "hooks" = .bool true ↔

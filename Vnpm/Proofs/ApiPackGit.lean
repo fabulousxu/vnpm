@@ -35,7 +35,7 @@ theorem policy_ok (spec : Spec.Result) (root : Bool) (policy : Json) (home : Str
     (ok : accept spec root policy home = .ok s) :
     Registry.SourcePolicy.allowed (Pack.lookup policy "git") root = true := by
   obtain ⟨src,granted,_⟩ := accepted _ _ _ _ _ ok
-  simp [Pack.authorize,Registry.SourcePolicy.kind,Spec.Result.registry,Spec.Result.type,src] at granted
+  simp [Pack.authorize,Pack.permission,Registry.SourcePolicy.kind,Spec.Result.registry,Spec.Result.type,src] at granted
   exact granted
 
 theorem second_all (spec : Spec.Result) (policy : Json) (home : String) (s : Source)

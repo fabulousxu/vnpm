@@ -13,18 +13,21 @@ def absolute (p : String) : Bool :=
 def lookup (policy : Json) (kind : String) :=
   ((policy.get kind).string?).getD "all"
 
-/-- A named directory is the subject of pack. A resolved source is a
-    second fetch, allowed as a remote only for registry-typed requests. -/
-def authorize (s : Spec.Result) (policy : Json) (root registryUrl : Bool) : Except Error Unit :=
+def permission (s : Spec.Result) (policy : Json) (root exception : Bool) : Except Error Unit :=
   let kind := Registry.SourcePolicy.kind s
   let value := lookup policy kind
-  if (root && kind == "directory") || (registryUrl && kind == "remote") ||
-      Registry.SourcePolicy.allowed value root then .ok ()
+  if exception || Registry.SourcePolicy.allowed value root then .ok ()
   else
     let which := if value == "root" then " non-root" else ""
     .error {
       code := "EALLOW" ++ kind.toUpper, details := [("package",.str s.format)]
       message := s!"Fetching{which} packages of type \"{kind}\" have been disabled"}
+
+/-- A named directory is the subject of pack. A resolved source is a
+    second fetch, allowed as a remote only for registry-typed requests. -/
+def authorize (s : Spec.Result) (policy : Json) (root registryUrl : Bool) : Except Error Unit :=
+  let kind := Registry.SourcePolicy.kind s
+  permission s policy root ((root && kind == "directory") || (registryUrl && kind == "remote"))
 
 def origin (s : Spec.Result) : String :=
   match s.registryTarget? with
