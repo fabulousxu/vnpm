@@ -14,6 +14,7 @@ structure Settings where
   payload : List String := []
   reviewOnly : Option Json.Fields := none
   owners : List String := []
+  trustWorkspace : Bool := true
 
 def settings (cfg : Layers) (entries : Json.Fields) : Settings :=
   {entries, ignore := cfg.flag "ignore-scripts", bypass := cfg.flag "dangerously-allow-all-scripts"
@@ -43,7 +44,7 @@ def item (t : Tree) (idx : LinkIndex) (opts : Settings) (n target : Node) : Item
   ⟨n,target,s,t.flagsAt target.location,payload⟩
 
 def allowed (o : Settings) (x : Item) : Bool :=
-  o.bypass || (!x.payload && (x.node.workspace || AllowScripts.verdict x.identity o.entries == some true))
+  o.bypass || (!x.payload && ((o.trustWorkspace && x.node.workspace) || AllowScripts.verdict x.identity o.entries == some true))
 
 def runnable (o : Settings) (x : Item) : Bool :=
   !o.ignore && !x.storeLink && allowed o x
@@ -58,7 +59,8 @@ def commands (x : Item) (links : Bool) : Json.Fields :=
     return (ev,body)
 
 def unreviewed (o : Settings) (links : Bool) (x : Item) : Bool :=
-  o.strict && !o.ignore && !o.bypass && !x.owner && !o.owners.contains x.target.realpath &&
+  let owner := if o.trustWorkspace then x.owner else x.node.isRoot || x.target.isRoot
+  o.strict && !o.ignore && !o.bypass && !owner && !o.owners.contains x.target.realpath &&
     !x.storeLink && !x.payload && !(commands x links).isEmpty &&
     (AllowScripts.verdict x.identity (o.reviewOnly.getD o.entries)).isNone
 

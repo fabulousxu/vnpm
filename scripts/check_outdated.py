@@ -54,10 +54,12 @@ def cases():
                   "--before=2018-01-01 --min-release-age=1", "--min-release-age=1",
                   "--min-release-age=2 --min-release-age-exclude=p", "--min-release-age=0"]:
         yield Case(f"outdated {flags}", files=root()), route
-    for pattern in ["p", "alias", "!p", "!q", "#p", "@(p)", "*", "q,p", "?", "[a-z]", "q", "p*"]:
+    for pattern in ["p", "alias", "!p", "!q", "#p", "@(p)", "*", "q,p", "?", "[a-z]", "q", "p*", "p/**", "*/**", "**/p/**", "p/**/**",
+                    "[!]", "[^]", "[[:lower:]]", "{a..s}", "p/../q", "q/../p"]:
         yield Case(["outdated", "--before=2016-01-01", "--min-release-age-exclude=" + pattern],
                    files=root("npm:p@^1", key="alias", name="p")), route
-    for pattern in ["*", "**", "@org/*", "@org/p", "@other/*", "@org/p --min-release-age-exclude=x"]:
+    for pattern in ["*", "**", "@org/*", "@org/p", "@other/*", "@org/p --min-release-age-exclude=x",
+                    "@org/p/**", "@org/**", "**/p/**", "@org/**/p"]:
         yield Case(f"outdated --min-release-age=2 --min-release-age-exclude={pattern}", files=root(key="@org/p")), route
     for content, cmd in [("before=2015-01-01", "--min-release-age=1"),
                          ("min-release-age=2", "--before=2016-01-01"),

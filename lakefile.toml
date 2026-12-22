@@ -5,6 +5,11 @@ testDriver = "vnpmTests"
 moreLinkArgs = ["-iwithsysroot", "/include/clang", "-idirafter", "/usr/include", "-idirafter", "/usr/include/x86_64-linux-gnu", "-idirafter", "/usr/include/aarch64-linux-gnu"]
 
 [[input_file]]
+name = "apiChannel"
+path = "native/api-channel.c"
+text = true
+
+[[input_file]]
 name = "posixProcess"
 path = "native/process.c"
 text = true
@@ -60,6 +65,7 @@ root = "Arborist"
 [[lean_exe]]
 name = "vnpm-api"
 root = "Api"
+moreLinkObjs = ["apiChannel"]
 
 [[lean_exe]]
 name = "vnpmTests"

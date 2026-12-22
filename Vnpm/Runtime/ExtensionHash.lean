@@ -31,7 +31,7 @@ def fingerprint (root file : String) : IO (Except Lockfile.Error (Option String)
     return .error (invalid file "must be a regular file of at most 64 MiB")
   let format := if path.endsWith ".mjs" then "mjs" else "cjs"
   let raw ← IO.FS.readBinFile real
-  let digest ← measure .sha512 (("npm-extension:v1:" ++ format ++ "\n").toUTF8 ++ raw)
+  let digest ← measure .sha512 (payload format raw)
   return .ok (some digest.render)
 
 end Vnpm.Runtime.Extension

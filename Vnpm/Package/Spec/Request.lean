@@ -22,15 +22,17 @@ def Request.asString (r : Request) (save fetch : Option String) : String :=
   let values := ([r.name, some spec].filterMap id).filter (!·.isEmpty)
   if values.isEmpty then r.raw else String.intercalate "@" values
 
+def validateName (name argument : String) : Except Error Unit := do
+  let errors := Name.errors name
+  if !errors.isEmpty then
+    let reason := String.intercalate "; " errors
+    throw ⟨"EINVALIDPACKAGENAME", s!"Invalid package name \"{name}\" of package \"{argument}\": {reason}."⟩
+
 def request (name : Option String) (spec : String) (raw : Option String := none) :
     Except Error Request := do
   let name := name.filter (!·.isEmpty)
   let argument := raw.getD ((name.map (· ++ "@")).getD "" ++ spec)
-  if let some n := name then
-    let errors := Name.errors n
-    if !errors.isEmpty then
-      let reason := String.intercalate "; " errors
-      throw ⟨"EINVALIDPACKAGENAME", s!"Invalid package name \"{n}\" of package \"{argument}\": {reason}."⟩
+  if let some n := name then validateName n argument
   return ⟨argument, name, spec⟩
 
 def protocol? (text : String) : Option String := do

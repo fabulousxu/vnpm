@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Api
+import Vnpm.Api.Broker
 
 namespace Tests.Api
 
@@ -1108,7 +1109,608 @@ def execPolicy : IO Unit := do
       | throw (IO.userError "bad review item")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "bad review frame")
 
+def execRun : IO Unit := do
+  let plan := fun shell cmd args => Json.arr [shell,.str "sh",.str cmd,.arr (args.map Json.str)]
+  for (input,script,rest,change,interactive) in [
+      (plan .null "" [],Json.null,[],"shift",true),
+      (plan (.str "sh") "sh" ["a"],.str "sh",["a"],"keep",true),
+      (plan .null "" ["$a","-v"],.str "'$a'",["-v"],"replace",false),
+      (plan (.str "CMD.exe") "" ["a&b","x"],.str "^\"a^&b^\"",["x"],"replace",false),
+      (plan (.str "x\\Pwsh.EXE") "" ["a’b","--"],.str "& 'a’’b' '--'",[],"encoded",false)] do
+    unless (← request "exec.plan" input) == .arr [script,.arr (rest.map Json.str),.str change,.bool interactive] do
+      throw (IO.userError "exec invocation")
+  let .error e ← Runtime.Api.dispatch "exec.plan" (plan (.str "CMD") "" ["a%b"])
+    | throw (IO.userError "cmd expansion accepted")
+  unless e.code == "EINVALIDCOMMAND" do throw (IO.userError "cmd code")
+  let markers ← request "exec.ciKeys" .null
+  unless markers.items.contains (.str "BUILD_ID") do throw (IO.userError "CI marker")
+  for (keys,off,node,value) in [(markers,true,"",false),(markers,false,"",true),
+      (.arr [],false,"",false),(.arr [],false,"/app/.heroku/node/bin/node",true)] do
+    unless (← request "exec.ci" (.arr [keys,.bool off,.str node])) == .bool value do
+      throw (IO.userError "CI detection")
+  for (active,tty,server,n) in [(true,true,true,1),(true,true,false,2),(false,true,false,0),
+      (true,false,true,0)] do
+    let response ← request "exec.prompt" (.arr [.bool active,.bool tty,.bool server])
+    unless response.items.length == n do throw (IO.userError "prompt disposition")
+
+def execLock : IO Unit := do
+  let start ← request "exec.lockStart" .null
+  unless start == .arr [.num 100,.num 1000] do throw (IO.userError "lock initial settings")
+  let obs := fun dev ino t precise => Json.arr [.str dev,.str ino,.str t,.bool precise]
+  let exact := obs "1" "9007199254740993" "1000000000" true
+  for (active,other,ok) in [(false,exact,false),(true,exact,true),
+      (true,obs "1" "9007199254740993" "1000000001" true,false),
+      (true,obs "1" "9007199254740992" "1000000000" true,false),
+      (true,obs "2" "9007199254740993" "1000000000" true,false),
+      (true,obs "1" "9007199254740993" "1000000000" false,false)] do
+    let decision ← request "exec.lockCheck" (.arr [.bool active,exact,other])
+    unless decision == .bool ok do throw (IO.userError "strict lock observation")
+  for (now,stale) in [("60999",false),("61000",false),("61001",true)] do
+    let check ← request "exec.lockInspect" (.arr [.str now,.str "3200",exact])
+    unless check == .arr [.bool stale,.num 5000] do throw (IO.userError "expiration boundary")
+
+def execMatch : IO Unit := do
+  let context := fun raw => Json.arr [.str "/cwd",.str "/h",.str "/root",.str raw]
+  let file ← request "exec.request" (context "file:../other")
+  unless file.items[4]? == some (.str "/other") do throw (IO.userError "directory canonicalization")
+  let node := fun version top => Json.arr [.str "p",.str version,.str ("p@" ++ version),
+    .bool top,.str "file:../x",.str "/real"]
+  let rows := Json.arr [node "1.0.1" false,node "1.2.0" true,node "2.0.0" true]
+  let resolvedEntry := fun path => Json.obj [("name",.str "p"),("_resolved",.str path)]
+  let find := fun raw cache shallow pkg =>
+    request "exec.find" (.arr [context raw,.bool cache,.bool shallow,pkg,rows])
+  for (raw,cache,shallow,url,expected) in [
+      ("p",false,false,"",Json.num 0),("p",true,false,"",.null),
+      ("p",true,false,"/real",.num 0),("p",false,true,"",.num 1),
+      ("p@1.2.0",true,false,"",.num 1),("p@^1",true,false,"",.null),
+      ("p@^1",false,false,"",.num 0),("p@^2",false,true,"",.num 2),
+      ("p@latest",false,false,"/real",.num 0),("p@latest",false,false,"",.null),
+      ("file:../x",false,false,"/real",.null),("file:../x",true,false,"file:../x",.num 0)] do
+    unless (← find raw cache shallow (resolvedEntry url)) == expected do throw (IO.userError ("exec " ++ raw))
+
+def execSearch : IO Unit := do
+  let one := Json.arr [.str "name"]
+  let dir := Json.str "/project"
+  let path := Json.str "/bin"
+  let plan := fun packages project bin => request "exec.lookup" (.arr [.str "/cwd",.str "/home",
+    one,packages,project,bin])
+  unless (← plan one dir path) == .arr [.null,one,.bool false,.bool false] &&
+      (← plan (.arr []) dir path) == .arr [.null,.arr [dir],.bool false,.bool true] &&
+      (← plan (.arr []) .null path) == .arr [path,.arr [],.bool false,.bool false] &&
+      (← plan (.arr []) .null .null) == .arr [.null,one,.bool true,.bool false] do
+    throw (IO.userError "exec precedence")
+  let .error err ← Runtime.Api.dispatch "exec.lookup"
+    (.arr [.str "/cwd",.str "/home",one,.arr [.str "@p"],.null,.null])
+    | throw (IO.userError "malformed package request")
+  unless err.code == "EINVALIDTAGNAME" do throw (IO.userError s!"invalid source {err.code}")
+
+def execCache : IO Unit := do
+  let key := Json.arr [.str "/cache",.arr [.str "b",.str "a"],.arr [.str "a",.str "b"]]
+  let record ← request "exec.record" (.arr [key,.str "{\"x\":1}"])
+  unless record == .str "{\"x\":1,\"_npx\":{\"packages\":[\"b\",\"a\"]}}" do
+    throw (IO.userError "cache record order")
+  unless (← request "exec.record" (.arr [key,record])) == .null do throw (IO.userError "cache rewrite")
+  for (tty,ci,ask) in [(false,false,false),(true,true,false),(true,false,true)] do
+    let answer ← request "exec.confirm" (.arr [.arr [.str "a@",.str "b"],.null,.bool tty,.bool ci])
+    unless answer.items.head? == some (.bool ask) do throw (IO.userError "prompt or warning")
+  let .error err ← Runtime.Api.dispatch "exec.confirm" (.arr [.arr [.str "p@"],.bool false,.bool true,.bool false])
+    | throw (IO.userError "implicit yes")
+  unless err.message.endsWith "[\"p\"]" do throw (IO.userError "cancel message")
+  let req := Json.arr [.str "/root",.str "/home",.str ".",.str "q@^1"]
+  let entry := fun id => Json.obj [("name",.str "q"),("version",.str "1.1.0"),("_id",.str id)]
+  unless (← request "exec.add" (.arr [req,entry "q@1.1.0"])) == .str "q@1.1.0" do
+    throw (IO.userError "added dependency")
+  let .error e ← Runtime.Api.dispatch "exec.add" (.arr [req,entry "file:./p"])
+    | throw (IO.userError "changed cache source")
+  unless e.code == "EINVALIDTREE" do throw (IO.userError "cache source failure")
+
+def broker : IO Unit := do
+  let base := "https://registry.example/a/"
+  let url := base ++ "p"
+  let req : Registry.Http.Request := {url, headers := [("accept","text/plain")]}
+  let .ok t := Broker.ticket 7 base req false | throw (IO.userError "metadata relay")
+  unless t.json == .arr [.str "get",.str "7",.str url,.str base,.obj [("accept",.str "text/plain")]] do
+    throw (IO.userError "metadata envelope")
+  for u in ["https://registry.example/b/p","http://registry.example/a/p",
+      "https://registry.example:8080/a/p","https://other.example/a/p"] do
+    let .ok pub := Broker.ticket 0 base {req with url := u} false
+      | throw (IO.userError "public metadata relay")
+    unless pub.scope.isNone do throw (IO.userError "metadata scope")
+  for u in ["file:/tmp/data",base ++ "../private","https://a:b@registry.example/a/p",url ++ "#frag"] do
+    if (Broker.ticket 1 base {req with url := u} false).isOk then throw (IO.userError "unsafe URL")
+  for pair in [("cookie","bad"),("Host","other"),("authorization","token"),("x-unknown","s"),
+      ("accept","a\r\nb")] do
+    if (Broker.ticket 1 base {req with headers := [pair]} false).isOk then
+      throw (IO.userError "unchecked outgoing header")
+  let bytes := ByteArray.mk #[0,255,127]
+  let packet := fun (seq code : String) (hdrs : List Json) =>
+    Json.arr [.str seq,.str url,.str code,.str "OK",.arr hdrs]
+  let .ok r := Broker.reply 7 "http" (packet "7" "200" [.arr [.str "ETag",.str "a"]]) bytes
+    | throw (IO.userError "metadata reply")
+  unless r.body == bytes && r.headers == [("etag","a")] do throw (IO.userError "reply bytes")
+  for m in [packet "7" "199" [],packet "6" "200" [],packet "7" "600" [],packet "7" "NaN" [],
+      packet "7" "200" [.arr [.str "Cookie",.str "private"]],packet "7" "200" [.str "invalid"]] do
+    if (Broker.reply 7 "http" m bytes).isOk then throw (IO.userError "invalid HTTP accepted")
+  let err := Json.arr [.str "7",.str "ENOENT",.str "not found"]
+  let .error e := Broker.reply 7 "failure" err .empty | throw (IO.userError "transport failure")
+  unless e.code == "ENOENT" do throw (IO.userError "lost transport code")
+  let .error e := Broker.reply 7 "failure" err bytes | throw (IO.userError "unexpected bytes")
+  unless e == Broker.malformed do throw (IO.userError "failure envelope")
+  let seen ← IO.mkRef ([] : List (Registry.Http.Request × Bool))
+  let cl : Runtime.HttpClient.Client := {
+    cfg := {},command := "install", platform := ⟨"24","linux","x64"⟩, headers := [],
+    notices := ← IO.mkRef {}, proxy := {}, gitRefs := ← IO.mkRef [], nodeExe := ""
+    relay := some fun q publicOnly => do
+      seen.modify ((q,publicOnly) :: ·)
+      return .ok r }
+  let blocked := {cl with cfg := cl.cfg.set .cli {bindings := [("offline",.flag true)]}}
+  for read in [(fun q s f => blocked.get q s f), (fun q s f => blocked.publicGet q s f)] do
+    let .error f ← read req none false | throw (IO.userError "offline request")
+    unless f.code == "ENOTCACHED" do throw (IO.userError "cache rejection")
+    unless (← read req (some r) false).isOk do throw (IO.userError "offline cache hit")
+  let .error e ← Runtime.HttpClient.attempt cl req none (some {method := .post})
+    | throw (IO.userError "relay allowed direct access")
+  unless e.code == "ENOTSUP" && (← seen.get).isEmpty do throw (IO.userError "unexpected transport")
+  unless (← cl.get req).isOk && (← cl.publicGet req).isOk &&
+      (← seen.get) == [(req,true),(req,false)] do throw (IO.userError "wrong relay")
+
+def configText : IO Unit := do
+  let raw := "\\${foo}\\\\${missing?}${foo}${bar}${x?}"
+  let env := [("foo","${bar}"),("bar","值\\")]
+  unless Config.interpolate env raw == "${foo}\\${bar}值\\" &&
+      (← request "config.replace" (.str raw)) == .arr [
+        .str "",.arr [.str "foo",.str "${foo}",.str "${foo}"],
+        .str "\\",.arr [.str "missing",.str "",.null],
+        .str "",.arr [.str "foo",.str "${foo}",.null],
+        .str "",.arr [.str "bar",.str "${bar}",.null],
+        .str "",.arr [.str "x",.str "",.null],.str ""] do
+    throw (IO.userError "configuration variable plan")
+  unless (← request "config.list" (.arr [.str " a , b,,",.str "　a\n, "])) ==
+      .arr [.str "a",.str "b",.str "a"] &&
+      !(ConfigText.scripts (.arr [.null])).isOk && !(ConfigText.replacements .null).isOk do
+    throw (IO.userError "script list protocol")
+
+def configType : IO Unit := do
+  unless (← request "config.mask" (.arr [.str "text",.str "0o777"])) == .arr [.num 8,.str "777"] &&
+      (← request "config.mask" (.arr [.str "text",.str "511"])) == .arr [.num 10,.str "511"] &&
+      (← request "config.mask" (.arr [.str "floor",.str "512"])) == .bool false &&
+      (← request "config.mask" (.arr [.str "text",.str "09"])) == .null &&
+      (← request "config.semver" (.str "v1.2.3-a+1")) == .str "1.2.3-a" &&
+      (← request "config.semver" (.str "1.2.3-01")) == .null &&
+      !(ConfigType.mask (.arr [.str "other",.str "100"])).isOk &&
+      !(ConfigType.descriptions (.bool true)).isOk do
+    throw (IO.userError "config type validators")
+
+def configFields : IO Unit := do
+  let field := fun (list numeric : Bool) (s : String) => Json.arr [
+    .bool false,.bool true,.bool false,.bool false,.bool numeric,.bool false,.bool list,.bool false,.str s]
+  let rows := [field false false "  ",field true false " a\n\nb ",field false false "undefined",
+    field false true "false"]
+  unless (← request "config.fields" (.arr rows)) == .arr [
+      .arr [.str "literal",.bool true],.arr [.str "list",.arr [.str "a",.str "b"]],
+      .arr [.str "undefined"],.arr [.str "number",.arr [.str "false"],.null]] &&
+      !(ConfigField.plan (.arr (rows ++ [.null]))).isOk do
+    throw (IO.userError "field conversion order")
+
+def configStore : IO Unit := do
+  let store ← request "config.store" .null
+  let some (.arr keys) := store.get? "owners" | throw (IO.userError "config store owners")
+  unless keys.length == 128 && keys[0]? == some .null && keys[1]? == some (.str "default") &&
+      keys[10]? == some (.str "user") && keys[127]? == some (.str "cli") &&
+      !(ConfigStore.plan (.str "")).isOk do
+    throw (IO.userError "config store priority")
+
+def configNotice : IO Unit := do
+  let unknown := fun src k => Json.arr [.str src,.str k,.bool false,.bool false]
+  unless (← request "config.unknown" (unknown "cli" "s:bad")) == .arr [.str "bad",.null] &&
+      (← request "config.unknown" (unknown "env" "local-prefix")) == .null &&
+      (ConfigNotice.shorthand ["x","dd","v"] ["--","-x","-dd"]) == some "dd" &&
+      !(ConfigNotice.flags (.arr [.str "check",.arr [.str "dd"],.arr [.str "-dd"]])).isOk &&
+      !(ConfigNotice.unknown .null).isOk do
+    throw (IO.userError "config notices")
+
+def configLoad : IO Unit := do
+  unless (← request "config.environment" (.arr [
+      .arr [.str "npm_config__X_Y",.bool false],.arr [.str "npm_config_name",.bool true],
+      .arr [.str "NPM_CONFIG_//HOST:Auth",.bool false]])) ==
+      .arr [.str "_x-y",.null,.str "//HOST:Auth"] &&
+      (← request "config.exclusive" (.arr [.str "env",.str "a",.str "b",.bool false,.bool true])) ==
+        .bool false &&
+      !(ConfigLoad.exclusive (.arr [.str "user",.str "a",.str "b",.bool false,.bool true])).isOk &&
+      !(ConfigLoad.register (.arr [.str "global",.str "dup",.null,.str "user"])).isOk &&
+      !(ConfigLoad.global (.arr [.bool true,.bool false,.bool true,.bool false])).isOk do
+    throw (IO.userError "config input decisions")
+
+def configRoot : IO Unit := do
+  let root : ConfigRoot.Search := ⟨"/A/b/c",some "/A",none,false⟩
+  let base := ConfigRoot.locate root [⟨"/A/b/c",false,true⟩,⟨"/A/b",true,false⟩]
+  unless ConfigRoot.directories root == ["/A/b/c","/A/b"] && base.dir == some "/A/b/c" &&
+      base.pkg == some false && base.candidates.map Config.Marker.path == ["/A/b"] &&
+      (← request "config.project" (.arr [.bool false,.bool false])) == .null &&
+      !(ConfigRoot.parse (.arr [.str "local",.null,.null,.bool false])).isOk do
+    throw (IO.userError "workspace discovery order")
+
+def configExport : IO Unit := do
+  let .arr [.arr names,.arr policy] ← request "config.export"
+      (.arr [.str "one-key",.str "_hidden",.str "@p:registry",.str "//example/:key"]) |
+    throw (IO.userError "env export response")
+  unless names == [.str "npm_config_one_key",.null,.null,.null] &&
+      policy.length == 16 && policy[1]? == some (.bool true) &&
+      policy[3]? == some (.bool false) && policy[8]? == some (.bool false) &&
+      policy[12]? == some (.bool true) && !(ConfigExport.plan (.arr [.null])).isOk do
+    throw (IO.userError "configuration environment export")
+
+def configCredential : IO Unit := do
+  let req := Json.arr [.str "set",.bool false,.bool true,.bool false,.bool true,.bool true]
+  unless (← request "config.credential" req) == .arr [
+        .arr [.str "delete",.str "always-auth"],
+        .arr [.str "set",.str "certfile",.str "certfile"],
+        .arr [.str "set",.str "keyfile",.str "keyfile"],
+        .arr [.str "fail",.str "must include password"]] &&
+      !(ConfigCredential.plan (.arr [.str "clear",.null])).isOk do
+    throw (IO.userError "credential update order")
+
+def configAuth : IO Unit := do
+  let off := Json.arr [.bool false,.bool true]
+  let flags := [off,off,off,off,.arr [.bool true,.bool false],off,.arr [.bool true,.bool true],off,off]
+  let row := Json.arr [.str "user",.str "//host/",.arr flags]
+  let .arr [.str msg,.arr [orphan,email]] ← request "config.auth" (.arr [row]) |
+    throw (IO.userError "auth problems")
+  unless msg.contains "username" && orphan.text "action" == "delete" &&
+      email.text "to" == "//host/:email" && !(ConfigAuth.check (.arr [.null])).isOk &&
+      !(ConfigAuth.moves (.str "bad")).isOk do
+    throw (IO.userError "auth repair selection")
+
+def configSave : IO Unit := do
+  let req := fun a b same empty => Json.arr [a,b,.bool same,.bool empty]
+  unless (← request "config.save" (req .null .null false true)) == .str "skip" &&
+      (← request "config.save" (req .null .null false false)) == .str "create" &&
+      (← request "config.save" (req (.bool true) (.bool true) true false)) == .str "write" &&
+      (← request "config.save" (req (.bool true) (.bool true) true true)) == .str "delete" &&
+      !(ConfigSave.plan (req .null (.bool true) true false)).isOk &&
+      !(ConfigSave.plan (req (.bool false) .null false false)).isOk &&
+      !(ConfigSave.plan (req .null (.str "0") false false)).isOk do
+    throw (IO.userError "configuration save guard")
+
+def configDefinition : IO Unit := do
+  let row := Json.arr [.str "k",.str "j",.null,.bool false,.bool true,
+    .arr [.str "boolean",.str "array",.arr [.str "literal",.str "red"],.arr [.str "literal",.str "blue"]]]
+  let output ← request "config.definition" (.arr [.str "examples",.arr [row]])
+  let usage := "--no-k|-j|--k <red|blue>"
+  unless output == .arr [.arr [
+      .str "Boolean, \"red\", or \"blue\" (can be set multiple times)", .str "<k>",
+      .str (usage ++ " [" ++ usage ++ " ...]")]] &&
+      !(ConfigDefinition.plan (.arr [.str "validate",.arr [.str "k",.bool true,.arr [],.arr []]])).isOk &&
+      !(ConfigDefinition.plan (.arr [.str "examples",.arr [.str "bad"]])).isOk do
+    throw (IO.userError "definition shape or usage")
+
+def configHelp : IO Unit := do
+  let basic := Json.arr [.str "80",.str "dry",.str "false",.str "Boolean",.str "preview",.null,.null,.bool true]
+  unless (← request "config.help" basic) == .str "#### `dry`\n\n* Default: false\n* Type: Boolean\n\npreview\n\n" &&
+      ConfigHelp.wrap 5 "😀😀 x y" == "😀😀 x\ny" &&
+      ConfigHelp.format 4 "```js\n\nlong   words\n\n```\n\naaaaa b" == "```js\n\nlong   words\n\n```\n\naaaaa\nb" &&
+      ConfigHelp.format 4 "```\n\nlong   words\n\n```\n\naaaaa b" == "```\n\nlong\nwords\n\n```\n\naaaaa\nb" &&
+      !(ConfigHelp.plan .null).isOk do
+    throw (IO.userError "config markdown")
+
+def configCatalog : IO Unit := do
+  let host := Json.arr [.bool true,.bool false,.bool true,.bool true,.str "/gyp",
+    .obj [("LOCALAPPDATA",.str "C:\\Local"),("NODE_ENV",.str "production")]]
+  let .arr [defaults,shorts,.arr auth,.arr proxy] ← request "config.catalog" host |
+    throw (IO.userError "catalogue shape")
+  unless defaults.fields.length == 191 && defaults.text "cache" == "C:\\Local/npm-cache" &&
+      defaults.get "omit" == .arr [.str "dev"] && defaults.get "progress" == .bool true &&
+      shorts.get "ws" == .arr [.str "--workspaces"] && auth.length == 7 && proxy.length == 4 &&
+      !(ConfigCatalog.plan (.arr [])).isOk do
+    throw (IO.userError "catalogue defaults and shorthands")
+
+def configProjection : IO Unit := do
+  let values := Json.arr [.str "exclude",.arr [.str " @scope/p ,b",.str "b,a,,,"]]
+  unless (← request "config.projection" values) == .arr [.str "@scope/p",.str "b",.str "a"] &&
+      ConfigProjection.camel "a--b-5-C" == "a-B-5-C" &&
+      ConfigProjection.registry "@x:Registry" && !ConfigProjection.registry "@x\n:registry" &&
+      ConfigProjection.certificates "\r\n cert\r\n-----END CERTIFICATE-----\n" ==
+        ["cert\n-----END CERTIFICATE-----"] &&
+      !(ConfigProjection.plan (.arr [.str "keys",.arr [.bool true]])).isOk do
+    throw (IO.userError "config projection keys and values")
+
+def configSelection : IO Unit := do
+  let switches ← request "config.selection" .null
+  let pair := ((switches.get "save").get "save-peer").items
+  unless pair == [
+      .arr [.arr [.arr [.str "peer",.bool false],.arr [.str "peerOptional",.str "optional"]],.null],
+      .arr [.arr [.arr [.str "peerOptional",.null],.arr [.str "optional",.str "peerOptional"]],.str "peer"]] &&
+      (switches.get "filters").items.length == 4 &&
+      !(ConfigSelection.plan (.arr [])).isOk do
+    throw (IO.userError "save type toggle table")
+
+def configAgent : IO Unit := do
+  let host : List Json := [.str "v1",.str "linux",.str "x64",.str "github actions",.bool true,
+    .str "github.com",.str " github-hosted ",.bool false]
+  let req := fun v => Json.arr ([.str " {NPM-version} {node-VERSION} {ci} {workspaces} ",v] ++ host)
+  unless (← request "config.agent" (req (.str "{arch}"))) ==
+        .str "x64 v1 ci/github-actions/dotcom-hosted false" &&
+      (← request "config.agent" (req (.str "$&"))) ==
+        .arr [.str "ci/github-actions/dotcom-hosted",.bool false] &&
+      !(ConfigAgent.plan .null).isOk do
+    throw (IO.userError "agent substitutions")
+
+def configAuthError : IO Unit := do
+  let fields := Json.arr [.arr [.str "a",.str "user"],.arr [.str "b",.str "c",.str "project"]]
+  let .str msg ← request "config.authError" fields | throw (IO.userError "auth error")
+  unless msg.contains "`a` is not allowed in user config, `b` must be renamed to `c` in project config" &&
+      !(ConfigAuthError.plan (.arr [.arr []])).isOk do
+    throw (IO.userError "auth error fields")
+
+def arbCanonical : IO Unit := do
+  let a := Json.arr [.str "array",.arr [.null,.str "null",.str "true"]]
+  let o := Json.arr [.str "object",.arr [.arr [.str "z",a],.arr [.str "x",.null]]]
+  unless (← request "arb.canonical" o) == .str "{\"x\":undefined,\"z\":[,null,true]}" &&
+      (← request "arb.canonical" .null) == .null &&
+      (← request "arb.canonicalHash" (.str "null")) == .str "sha512-BPj/JoJgSGLkBb+I3hAu13EKxFwSBZV2JeTuPl9aIkHkU2FKzEUTRbkbr8iPOIBAGcdJJERZVnTpToz0vlOBfw==" &&
+      (ArbCanonical.property (.arr [.arr [.num 65536],.str "bad"])).isNone &&
+      !(ArbCanonical.stringify (.arr [.str "object",.arr [.null]])).isOk do
+    throw (IO.userError "Arborist canonical values")
+
+def arbSelectors : IO Unit := do
+  let key ← request "arb.selectors" (.arr [.str "key",.str "@vnpm/test@~1"])
+  let info := key.items[1]?.getD Json.null
+  let bad := Json.obj [("foo",.obj [("dependencies",.obj [("p",.bool false)])])]
+  let value ← request "arb.selectors" (.arr [.str "rules",bad])
+  unless info.get "name" == .str "@vnpm/test" && info.get "range" == .str "~1" &&
+      value.items[1]? == some (.str "EEXTENSIONDELETE") &&
+      (value.items[3]?.getD Json.null).get "name" == .str "p" &&
+      ArbSelectors.ranges .null (.str "bad") &&
+      !ArbSelectors.ranges (.str "*") (.str "bad") &&
+      !(ArbSelectors.plan (.arr [.str "rules"])).isOk do
+    throw (IO.userError "Arborist rule validation")
+
+def arbMatch : IO Unit := do
+  let read := fun (probe : Bool) (v : String) => request "arb.match" (.arr [.bool probe,.arr [
+    .arr [.str "lib@^1",.str "lib",.str "^1"],.arr [.str "lib",.str "lib",.null]],.str "lib",.str v])
+  unless (← read true "1.2.3") == .bool true &&
+      (← read false "2.0.0") == .arr [.bool true,.str "1"] &&
+      (← read false "1.0.0").items[1]? == some (.str "EEXTENSIONCONFLICT") &&
+      !(ArbMatch.plan (.arr [.bool false,.arr [.null],.str "lib",.str "1"])).isOk do
+    throw (IO.userError "Arborist extension match")
+
+def arbApply : IO Unit := do
+  let deps := Json.obj [("dependencies",.obj [("p",.num 1)])]
+  let add := fun (pkg ext : Json) => request "arb.apply" (.arr [.str "a",pkg,ext])
+  let missing := Json.obj [("peerDependenciesMeta",.obj [("p",.obj [])])]
+  let success ← add (.obj []) deps
+  unless (success.items[1]?.getD Json.null).get "pkg" == deps &&
+      (← add deps deps).items[1]? == some (.str "EEXTENSIONDUPDEP") &&
+      (← add deps missing).items[1]? == some (.str "EEXTENSIONORPHANMETA") &&
+      !(ArbApply.apply "key" deps (.obj [("foo",.obj [])])).isOk do
+    throw (IO.userError "Arborist extension application")
+
+def arbHash : IO Unit := do
+  let data := ByteArray.mk #[0,1,255,127]
+  let .ok result ← Runtime.ApiWire.dispatch "arb.hashFile" (.str "mjs") data |
+    throw (IO.userError "extension hash frame")
+  let measured ← Runtime.measure .sha512 ("npm-extension:v1:mjs\n".toUTF8 ++ data)
+  unless result.metadata == .str measured.render && result.body.isEmpty &&
+      !(← Runtime.ApiWire.dispatch "arb.hashFile" .null data).isOk do
+    throw (IO.userError "extension hash payload")
+
+def arbDiscovery : IO Unit := do
+  let select := fun file flags => ArbDiscovery.plan
+    (.arr [.str "/repo",.str "/repo",.str file,.arr flags])
+  let .ok found := select "" [.bool false,.bool true] | throw (IO.userError "automatic cjs")
+  unless found == .arr [.str "/repo/.npm-extension.cjs",.str "cjs"] &&
+      !(select "" [.bool true,.bool true]).isOk &&
+      !(select "x.cjs" [.bool false]).isOk && !(select "../x.mjs" [.bool true]).isOk &&
+      (select "custom/../file.mjs" [.bool true]).isOk && !(select "" [.bool true]).isOk do
+    throw (IO.userError "NpmExtension discovery")
+
+def arbLoader : IO Unit := do
+  let source := Json.arr [.str "/",.str "/a.mjs",.str "mjs",.str "sha512-data"]
+  let req := fun digest => Json.arr [.str "load",source,source,.str digest]
+  unless (← request "arb.loader" (req "sha512-data")) == .arr [.str "module",.str "?h=sha512-data"] &&
+      !(ArbLoader.plan (req "changed")).isOk &&
+      !(ArbLoader.plan (.arr [.str "export",.bool false,.bool true])).isOk &&
+      (← request "arb.loader" (.arr [.str "export",.null,.bool true])) == .bool false do
+    throw (IO.userError "extension loader")
+
+def arbTransform : IO Unit := do
+  let test := fun names fields => Json.arr [.str "check",.str "p",.str "1",.arr names,fields]
+  let valid := Json.obj [("peerDependenciesMeta",.obj [("a",.obj [])]),
+    ("dependencies",.obj [("x",.str "")])]
+  let invalid := Json.obj [("dependencies",.obj [("x",.null)])]
+  let .error issue := ArbTransform.plan (test [.str "bin"] invalid) |
+    throw (IO.userError "unsupported field")
+  unless issue.code == "ENPMEXTENSIONFIELD" && !(ArbTransform.plan (test [] invalid)).isOk &&
+      (← request "arb.transform" (test [] valid)) ==
+        .arr [.str "dependencies",.str "peerDependenciesMeta"] &&
+      !(ArbTransform.plan (.arr [.str "promise",.str "p",.str "1"])).isOk do
+    throw (IO.userError "NpmExtension return values")
+
+def arbChanges : IO Unit := do
+  let data := Json.obj [("dependencies",.obj [
+    ("z",.bool false),("a",.bool false),("q",.bool true)])]
+  let run := fun changes => request "arb.changes" (.arr [.str "changes",changes])
+  let changes ← run data
+  unless changes.get "dependencies" == .arr [.str "a",.str "z"] &&
+      changes.get "extensionPoint" == .str "transformManifest" &&
+      (← run (.obj [])) == .null && ArbChanges.identity "src" "p" "1" == "src:p@1" &&
+      !(ArbChanges.plan (.arr [.str "changes",.obj [("unknown",.obj [])]])).isOk do
+    throw (IO.userError "NpmExtension change record")
+
+def arbPaths : IO Unit := do
+  let found ← request "arb.paths" (.arr [.str "version",.str "other",.str "a-1.0.0.tgz",
+    .str "/repo/@p%2Fa/-/a-1.0.0.tgz"])
+  unless found == .obj [("name",.str "@p/a"),("version",.str "1.0.0")] &&
+      (← request "arb.paths" (.arr [.str "relative",.str "/p/lib",.str "/p/a\\b"])) ==
+        .str "../a/b" &&
+      (← request "arb.retire" (.arr [.str "/path/to/some",.str "thing",.str "/path/to/some/thing"])) ==
+        .str "/path/to/some/.thing-4GeEMv8c" &&
+      !(ArbPaths.plan (.arr [.str "relative",.null,.str ""])).isOk do
+    throw (IO.userError "Arborist paths")
+
+def arbCaseMap : IO Unit := do
+  let .arr [.str form,.arr units] ← request "arb.caseMap" .null |
+    throw (IO.userError "case table response")
+  unless form == "NFKD" && units.length == 102 &&
+      units.contains (.num 64) && !units.contains (.num 65) && !units.contains (.num 90) &&
+      units.contains (.num 91) && units.contains (.num 127) && !units.contains (.num 128) &&
+      !(ArbCaseMap.plan (.bool false)).isOk do
+    throw (IO.userError "case table bounds")
+
+def arbDebug : IO Unit := do
+  unless ArbDebug.enabled "" "foo,arborist-x" "" "" false &&
+      !ArbDebug.enabled "0" "arborist" "@npmcli/arborist" "test" true &&
+      (← request "arb.debug" (.arr [.str "log",.str "1",.str "abc",.str "x\ny",.bool false])) ==
+        .str "1 abc x\n1 abc y" && !(ArbDebug.plan .null).isOk do
+    throw (IO.userError "Arborist debug")
+
+def arbInventory : IO Unit := do
+  let rules ← request "arb.inventory" .null
+  unless (rules.get "columns").items.length == 5 &&
+      (rules.get "remove") == .arr [.arr [.str "defined"], .arr [.str "package"]] &&
+      (rules.get "actions") == .arr [.arr [.str "insert", .str "insert"],
+        .arr [.str "replace", .str "keep"]] &&
+      Graph.Inventory.license (.obj [("licenses",.arr []),("licences",.arr [.str "BSD"])]) == none &&
+      !(ArbInventory.plan (.bool true)).isOk do
+    throw (IO.userError "Arborist inventory")
+
+def arbPure : IO Unit := do
+  let .ok (.str "y") := ArbPure.dispatch "arb.paths" (.arr [.str "relative",.str "/x",.str "/x/y"])
+    | throw (IO.userError "Arborist pure operation")
+  for method in ["config.discover","exec.lookup","arb.retire","arb.canonicalHash","unknown"] do
+    let .error e := ArbPure.dispatch method .null
+      | throw (IO.userError "Unexpected operation in the synchronous channel")
+    unless e.code == "EAPIMETHOD" do throw (IO.userError "Unexpected method error")
+
+def execPure : IO Unit := do
+  let .ok (.bool true) := ExecPure.dispatch "exec.required" (.arr [.bool true,.bool false,.bool false])
+    | throw (IO.userError "Exec direct policy")
+  for method in ["exec.manifest","arb.paths","exec.lockStart","exec.prepare"] do
+    let .error e := ExecPure.dispatch method .null | throw (IO.userError "unexpected exec operation")
+    unless e.code == "EAPIMETHOD" do throw (IO.userError "unexpected operation error")
+
+def arbSpec : IO Unit := do
+  let req := Json.arr [.str "parse",.str "/p",.str "/home",.str "/p",.str "@s/x@npm:a@2"]
+  let response ← request "arb.spec" req
+  let fields := response.items.headD .null
+  unless fields.get "type" == .str "alias" && fields.get "escapedName" == .str "@s%2fx" &&
+      (fields.get "subSpec").get "name" == .str "a" && ! (ArbSpec.plan .null).isOk do
+    throw (IO.userError "Arborist package arguments")
+  let .error err := ArbSpec.plan (.arr [.str "name", .str "", .str "p"])
+    | throw (IO.userError "expected invalid package name")
+  unless err.code == "EINVALIDPACKAGENAME" do throw (IO.userError "Arborist error code")
+
+def arbLockSpec : IO Unit := do
+  let ctx : Package.Spec.Context := ⟨"/x","/home"⟩
+  let lock := Json.obj [("version",.str "2.0.0"),("from",.str "^2"),("resolved",.str "bad source")]
+  let some s := Lockfile.Legacy.spec? ctx (some "p") lock
+    | throw (IO.userError "expected a valid legacy spec")
+  let instructions ← request "arb.lockSpec" .null
+  unless s.type == "version" && s.request.raw == "p@2.0.0" &&
+      instructions.items.getLast? == some (.str "version") &&
+      !(ArbLockSpec.plan (.arr [])).isOk do
+    throw (IO.userError "legacy lock fallback")
+
+def arbResolution : IO Unit := do
+  let cmd := fun v => Json.arr [.str "base",.bool v,.bool true,.str "file",.str "/x/y.tgz"]
+  let parent ← request "arb.resolution" (cmd false)
+  let source ← request "arb.resolution" (cmd true)
+  unless parent == .str "/x" && source == .arr [.str "sourceReference",.str "root",.str "realpath"] &&
+      Lockfile.Legacy.fileValue "/a/p.tgz" (some "/a/b") == "file:../p.tgz" &&
+      !(ArbResolution.plan (.arr [])).isOk do
+    throw (IO.userError "Arborist resolved path")
+
+def arbAge : IO Unit := do
+  let route ← request "arb.age" (.arr [.str "route",.bool true,.bool true])
+  let nested ← request "arb.age" (.arr [.str "check",.str "@n/p2",.str "@{a,n}/{p,q}{1..3}"])
+  let exempt := Registry.ReleasePolicy.exempt
+  unless route == .arr [.str "subSpec",.str "name"] && nested == .bool true &&
+      exempt "p" ["[[:alpha:]]"] && exempt "😀" ["??"] && !exempt "😀" ["?"] &&
+      !exempt "p" ["[!]","[^]","p/**","*/**","[z-a]"] && !exempt "p1" ["p{1..100001}"] &&
+      exempt "p04" ["p{08..02..2}"] && exempt "@org/p" ["@org/q/../p"] &&
+      !exempt "@org/p" ["@org/./p"] && !exempt "a" ["!q","[!a]","!(a)"] &&
+      !(ArbAge.plan (.arr [.str "check",.str "x",.null])).isOk do
+    throw (IO.userError "Registry age exclusions")
+
+def arbValidity : IO Unit := do
+  let check := fun args => request "arb.validity" (.arr args)
+  unless (← check [.str "version",.str "01.02.03",.str "^1.0.0"]) == .bool true &&
+      (← check [.str "link",.bool true,.bool true,.bool true]) == .str "paths" &&
+      (← check [.str "paths",.str "/app",.str "q/../lib",.str "/app/lib"]) == .bool true &&
+      (← check [.str "file",.str "file:\\p.tgz",.str "/p.tgz"]) == .bool true &&
+      (← check [.str "locked",.str "main",.str "next"]) == .bool false &&
+      (← check [.str "repo",.bool false,.bool false]) ==
+        .arr (["dependencies","optionalDependencies","devDependencies","peerDependencies"].map Json.str) &&
+      !(ArbValidity.plan .null).isOk do
+    throw (IO.userError "Arborist validity rules")
+
+def arbIdentity : IO Unit := do
+  let row := fun name root peer alias => Json.arr [.str name,.bool root,.bool peer,.bool alias]
+  let claims := [row "peer" false true false,row "shadowed" false false false,
+    row "target" false true true,row "root" true false false,row "target" false false true]
+  let chosen ← request "arb.identity" (.arr [.str "names", .arr claims])
+  unless chosen == .arr [.str "root",.str "target"] &&
+      (← request "arb.identity" (.arr [.str "names", .arr []])) == .null &&
+      !(ArbIdentity.plan (.arr [.str "names",.arr [.null]])).isOk do
+    throw (IO.userError "Arborist trusted registry names")
+
+def arbRegistry : IO Unit := do
+  let atHost := fun host path secrets => Json.arr [.str "https",.str host,.str path,.bool secrets]
+  let reg := atHost "mirror" "/npm/a" false
+  let old := atHost "upstream" "/npm/b" false
+  let src := fun secrets => atHost "upstream" "/npm/b/p.tgz" secrets
+  let rewrite := fun arg => request "arb.registry" (.arr [.str "rewrite",arg,reg,.str "",old])
+  let allowed := fun arg rs => request "arb.registry" (.arr [.str "allowed",arg,.arr rs])
+  let remote := atHost "mirror" "/npm/a/p.tgz" false
+  unless (← rewrite (src false)) == .str "/npm/a/p.tgz" &&
+      (← rewrite (src true)) == .null && (← allowed remote [reg,reg]) == .bool true &&
+      (← allowed remote [reg,old]) == .bool false &&
+      (← allowed (atHost "mirror" "/npm/abc" false) [reg]) == .bool false &&
+      !(ArbRegistry.plan (.arr [.str "key", .null])).isOk do
+    throw (IO.userError "Arborist registry origins")
+
 def run : IO Unit := do
+  arbRegistry
+  arbIdentity
+  arbValidity
+  arbAge
+  arbResolution
+  arbLockSpec
+  arbSpec
+  execPure
+  arbPure
+  arbInventory
+  arbDebug
+  arbCaseMap
+  arbPaths
+  arbChanges
+  arbTransform
+  arbLoader
+  arbDiscovery
+  arbHash
+  arbApply
+  arbMatch
+  arbSelectors
+  arbCanonical
+  configAuthError
+  configAgent
+  configSelection
+  configProjection
+  configCatalog
+  configHelp
+  configDefinition
+  configSave
+  configAuth
+  configCredential
+  configExport
+  configRoot
+  configLoad
+  configNotice
+  configStore
+  configFields
+  configType
+  configText
+  broker
   values
   graphs
   actual
@@ -1153,5 +1755,10 @@ def run : IO Unit := do
   publishBuild
   execLookup
   execPolicy
+  execRun
+  execLock
+  execMatch
+  execSearch
+  execCache
 
 end Tests.Api

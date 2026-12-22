@@ -108,10 +108,11 @@ from check_writer import check_writer
 from check_extension import cases as extension_cases
 from check_argv import check_argv
 from config_data import check_defaults
+from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
-from check_config import auth_cases, editor_cases, read_cases, validation_cases, write_cases
+from check_config import auth_cases, editor_cases, mask_cases, read_cases, validation_cases, write_cases
 from check_pkg import edit_cases, fix_cases, get_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
@@ -120,6 +121,7 @@ from check_npx import check_npx
 from check_exec import check_exec
 from check_exec_tty import check_ci_info, check_exec_tty
 from check_exec_sources import check_exec_sources
+from check_exec_owners import check_exec_owners
 from check_exec_lock import check_exec_lock
 from check_exec_command import check_exec_command
 from check_external_init import check_external_init
@@ -220,7 +222,25 @@ from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_binary import check_api_binary
-from check_api_exec import check_exec_lookup_api, check_exec_review_api
+from check_api_arb import check_arb_canonical_api, check_arb_selectors_api, check_arb_match_api
+from check_api_arb import check_arb_apply_api, check_arb_hash_api, check_arb_discovery_api
+from check_api_arb import check_arb_loader_api, check_arb_transform_api, check_arb_changes_api
+from check_api_arb import check_arb_paths_api, check_arb_case_map_api, check_arb_debug_api
+from check_api_arb import check_arb_inventory_api, check_arb_client_api, check_arb_spec_api
+from check_api_arb import check_arb_lock_spec_api, check_arb_resolution_api, check_arb_age_api
+from check_api_arb import check_arb_validity_api, check_arb_identity_api, check_arb_registry_api
+from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
+                              check_config_store_api, check_config_notice_api, check_config_load_api,
+                              check_config_project_api, check_config_env_api, check_config_credential_api,
+                              check_config_validate_api, check_config_save_api, check_config_definition_api,
+                              check_config_help_api, check_config_catalog_api, check_config_projection_api,
+                              check_config_selection_api, check_config_agent_api, check_config_errors_api, check_config_integrated_api)
+from check_api_exec import check_exec_pure_api
+from check_api_exec import (check_exec_lookup_api, check_exec_review_api, check_exec_run_api,
+                            check_exec_live_api, check_exec_lock_api, check_exec_actual_api,
+                            check_exec_discover_api, check_exec_cache_api, check_exec_manifest_api,
+                            check_exec_channel_api, check_exec_solve_api, check_exec_reify_api, check_exec_calls_api,
+                            check_exec_entry_api)
 from check_api_publish import check_withdraw_api, check_submission_api, check_proof_api, check_ci_api
 from check_api_diff import check_diff_format_api, check_diff_untar_api, check_diff_installed_api, \
     check_diff_fetch_api, check_diff_pair_api, check_diff_buffer_api
@@ -236,6 +256,7 @@ from check_api_git_prepare import check_git_hooks_api
 from check_api_git_hosted import check_git_discovery, check_git_recovery, check_git_format
 from check_api_version import check_api_version, check_api_documents, check_hook_env, check_version_live
 from check_api_values import check_api_values
+from check_chars import check_chars
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
 from check_api_membership import check_membership_plan, check_membership_live, check_api_access
@@ -330,6 +351,7 @@ def main():
         check_options(npm, env, BIN / "argvProbe")
         check_paths(npm, env, BIN / "dataProbe")
         check_api_values(npm, env)
+        check_chars(env)
         check_api_tree(npm, env)
         check_api_read(npm)
         check_membership_plan(npm, env)
@@ -377,11 +399,65 @@ def main():
         check_submission_api(npm)
         check_proof_api(npm)
         check_ci_api(npm)
+        check_config_text_api(npm)
+        check_config_types_api(npm)
+        check_config_fields_api(npm)
+        check_config_store_api(npm)
+        check_config_notice_api(npm)
+        check_config_load_api(npm)
+        check_config_project_api(npm)
+        check_config_env_api(npm)
+        check_config_credential_api(npm)
+        check_config_validate_api(npm)
+        check_config_save_api(npm)
+        check_config_definition_api(npm)
+        check_config_help_api(npm)
+        check_config_catalog_api(npm)
+        check_config_projection_api(npm)
+        check_config_selection_api(npm)
+        check_config_agent_api(npm)
+        check_config_errors_api(npm)
+        check_config_integrated_api(npm)
+        check_arb_canonical_api(npm)
+        check_arb_selectors_api(npm)
+        check_arb_match_api(npm)
+        check_arb_apply_api(npm)
+        check_arb_hash_api(npm)
+        check_arb_discovery_api(npm)
+        check_arb_loader_api(npm)
+        check_arb_transform_api(npm)
+        check_arb_changes_api(npm)
+        check_arb_paths_api(npm)
+        check_arb_case_map_api(npm)
+        check_arb_debug_api(npm)
+        check_arb_inventory_api(npm)
+        check_arb_client_api(npm)
+        check_arb_spec_api(npm)
+        check_arb_lock_spec_api(npm)
+        check_arb_resolution_api(npm)
+        check_arb_age_api(npm)
+        check_arb_validity_api(npm)
+        check_arb_identity_api(npm)
+        check_arb_registry_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
+        check_exec_run_api(npm)
+        check_exec_live_api(npm)
+        check_exec_lock_api(npm)
+        check_exec_actual_api(npm)
+        check_exec_discover_api(npm)
+        check_exec_cache_api(npm)
+        check_exec_manifest_api(npm)
+        check_exec_channel_api(npm)
+        check_exec_solve_api(npm)
+        check_exec_reify_api(npm)
+        check_exec_calls_api(npm)
+        check_exec_pure_api(npm)
+        check_exec_entry_api(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff",
-                        "libnpmpublish"], cwd=ROOT, check=True)
+                        "libnpmpublish", "libnpmexec", "config"], cwd=ROOT, check=True)
+        subprocess.run([sys.executable, ROOT / "scripts/api_arb_tap.py"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)
@@ -497,6 +573,7 @@ def main():
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
+        check_catalog(npm, env)
         check_vendors(npm)
         check_env(npm, env, BIN / "dataProbe")
         check_script_data(npm, env, BIN / "dataProbe")
@@ -547,6 +624,7 @@ def main():
         check_cases("Config writes", write_cases(), npm, local_bin, isolated_env)
         check_cases("Config auth", auth_cases(), npm, local_bin, isolated_env)
         check_cases("Config editor", editor_cases(), npm, local_bin, isolated_env)
+        check_cases("Config masks", list(mask_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
@@ -652,6 +730,7 @@ def main():
         check_browse(npm, local_bin, isolated_env)
         check_exec(npm, local_bin, isolated_env)
         check_exec_sources(npm, local_bin, isolated_env)
+        check_exec_owners(npm, local_bin, isolated_env)
         check_exec_tty(npm, local_bin, isolated_env)
         check_exec_lock(npm, local_bin, isolated_env)
         check_run(npm, local_bin, isolated_env)

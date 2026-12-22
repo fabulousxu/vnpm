@@ -9,12 +9,19 @@ abbrev Error := Lockfile.Error
 def normal := ["dependencies", "optionalDependencies"]
 def fields := normal ++ ["peerDependencies", "peerDependenciesMeta"]
 
+abbrev Entry := List Nat × String
+
+def before (a b : Entry) : Bool := a.1 <= b.1
+
+def sorted (entries : List Entry) : List Entry := entries.mergeSort before
+
+def renderFields (entries : List Entry) : String :=
+  "{" ++ String.intercalate "," ((sorted entries).map Prod.snd) ++ "}"
+
 def canonical (j : Json) : String :=
   match j with
   | .obj pairs =>
-    let encoded := pairs.map fun p => (p.1, Json.quote p.1 ++ ":" ++ canonical p.2)
-    let sorted := encoded.mergeSort (fun a b => Utf16.units a.1 <= Utf16.units b.1)
-    "{" ++ String.intercalate "," (sorted.map Prod.snd) ++ "}"
+    renderFields (pairs.map fun p => (Utf16.units p.1, Json.quote p.1 ++ ":" ++ canonical p.2))
   | .arr xs => "[" ++ String.intercalate "," (xs.map canonical) ++ "]"
   | scalar => scalar.render
 termination_by sizeOf j
@@ -61,31 +68,56 @@ def label (key : String) := "packageExtensions[\"" ++ key ++ "\"]"
 
 def deletes (v : Json) := v == .null || v == .bool false || v == .str "-"
 
-def validate (key : String) (ext : Json) : Except Error Unit := do
+/-- For the public library Error object. The CLI projects to code/message. -/
+structure Issue where
+  cause : Error
+  details : Json.Fields := []
+  deriving Repr
+
+def failure (key : String) (e : Error) (more : Json.Fields := []) : Issue :=
+  ⟨e, ("selector",.str key) :: more⟩
+
+def readKey (key : String) : Except Issue (String × Option String) :=
+  (parseSelector key).mapError fun e => if key.isEmpty then ⟨e,[]⟩ else failure key e
+
+def atField (field : String) (name : Option String := none) : Json.Fields :=
+  ("field",.str field) :: name.toList.map (fun n => ("name",.str n))
+
+def inspect (key : String) (ext : Json) : Except Issue Unit := do
   let title := label key
   let wrong := fun name => Lockfile.Error.mk "EEXTENSIONVALUE" (name ++ " must be an object")
-  if !object ext then throw (wrong title)
+  if !object ext then throw (failure key (wrong title))
   for (field, content) in ext.fields do
     if !fields.contains field then
-      throw ⟨"EEXTENSIONFIELD", s!"{title} has unsupported field \"{field}\". Supported fields: " ++
-        String.intercalate ", " fields ++ "."⟩
-    if !object content then throw (wrong (title ++ "." ++ field))
+      throw (failure key ⟨"EEXTENSIONFIELD", s!"{title} has unsupported field \"{field}\". Supported fields: " ++
+        String.intercalate ", " fields ++ "."⟩ (atField field))
+    if !object content then throw (failure key (wrong (title ++ "." ++ field)) (atField field))
   for field in normal ++ ["peerDependencies"] do
     for (name, val) in (ext.get field).fields do
       if deletes val then
-        throw ⟨"EEXTENSIONDELETE", s!"{title}.{field}.{name} attempts deletion, which is not supported."⟩
+        throw (failure key ⟨"EEXTENSIONDELETE",
+          s!"{title}.{field}.{name} attempts deletion, which is not supported."⟩ (atField field name))
   for (name, metadata) in (ext.get "peerDependenciesMeta").fields do
-    if !object metadata then throw (wrong (title ++ ".peerDependenciesMeta." ++ name))
+    if !object metadata then
+      throw (failure key (wrong (title ++ ".peerDependenciesMeta." ++ name))
+        (atField "peerDependenciesMeta" name))
 
-def compile (raw : Option Json) : Except Error Table := do
+def validate (key : String) (ext : Json) : Except Error Unit :=
+  (inspect key ext).mapError Issue.cause
+
+def readRule (entry : String × Json) : Except Issue Rule := do
+  let (name, range) ← readKey entry.1
+  inspect entry.1 entry.2
+  return ⟨entry.1, name, range, entry.2⟩
+
+def readTable (raw : Option Json) : Except Issue Table := do
   let some input := raw | return {}
-  if !object input then throw ⟨"EEXTENSIONROOT", "packageExtensions must be an object"⟩
-  let mut rules := #[]
-  for (key, ext) in input.fields do
-    let (name, range) ← parseSelector key
-    validate key ext
-    rules := rules.push ⟨key, name, range, ext⟩
-  return ⟨raw, rules.toList⟩
+  if !object input then throw ⟨⟨"EEXTENSIONROOT", "packageExtensions must be an object"⟩,[]⟩
+  let rules ← input.fields.mapM readRule
+  return ⟨raw, rules⟩
+
+def compile (raw : Option Json) : Except Error Table :=
+  (readTable raw).mapError Issue.cause
 
 def Rule.accepts (r : Rule) (name version : String) : Bool :=
   r.name == name && r.range.all fun raw =>
@@ -122,17 +154,29 @@ def owns (pkg : Json) (field name : String) :=
 def existing (pkg : Json) (name : String) :=
   normal.find? (fun k => owns pkg k name)
 
-def insertNormal (pkg : Json) (key field name : String) (spec : Json) : Except Error Json := do
+def insertNormal (pkg : Json) (key field name : String) (spec : Json) : Except Issue Json := do
   if let some old := existing pkg name then
-    throw ⟨"EEXTENSIONDUPDEP",
+    throw (failure key ⟨"EEXTENSIONDUPDEP",
       s!"{label key}.{field}.{name} conflicts with the package's existing {old}.{name}. " ++
       "Use overrides to change a dependency version; packageExtensions only adds missing dependencies."⟩
+      (atField field name ++ [("existingField",.str old)]))
   return pkg.set field ((pkg.get field).set name spec)
 
 def overlay (prior data : Json) :=
   data.fields.foldl (fun obj p => obj.set p.1 p.2) (Json.obj (Update.entries prior))
 
-def extend (pkg : Json) (r : Rule) : Except Error Applied := do
+def insertPeer (pkg : Json) (key field name : String) (value : Json) : Except Issue Json := do
+  let properties := pkg.get field
+  let newValue := if field == "peerDependenciesMeta" then
+      Json.object (overlay (properties.get name) value).fields
+    else value
+  let next := pkg.set field (properties.set name newValue)
+  if field == "peerDependenciesMeta" && !owns next "peerDependencies" name then
+    throw (failure key ⟨"EEXTENSIONORPHANMETA", s!"{label key}.{field}.{name} " ++
+      s!"has no corresponding peerDependencies.{name} after extension application."⟩ [("name",.str name)])
+  return next
+
+def applyRule (pkg : Json) (r : Rule) : Except Issue Applied := do
   let mut next := pkg
   let mut applied := Json.obj [("selector", .str r.key)]
   for field in fields do
@@ -142,20 +186,15 @@ def extend (pkg : Json) (r : Rule) : Except Error Applied := do
     let mut names := #[]
     for (name, value) in additions.fields do
       if normal.contains field then next ← insertNormal next r.key field name value
-      else
-        let properties := next.get field
-        let newValue := if field == "peerDependenciesMeta" then
-            Json.object (overlay (properties.get name) value).fields
-          else value
-        next := next.set field (properties.set name newValue)
-        if field == "peerDependenciesMeta" && !owns next "peerDependencies" name then
-          throw ⟨"EEXTENSIONORPHANMETA", s!"{label r.key}.{field}.{name} " ++
-            s!"has no corresponding peerDependencies.{name} after extension application."⟩
+      else next ← insertPeer next r.key field name value
       names := names.push (.str name)
     if !names.isEmpty then
       next := next.set field (Json.object (next.get field).fields)
       applied := applied.set field (.arr names.toList)
   return ⟨next, some applied⟩
+
+def extend (pkg : Json) (r : Rule) : Except Error Applied :=
+  (applyRule pkg r).mapError Issue.cause
 
 def Table.apply (table : Table) (pkg : Json) : Except Error Applied := do
   let name := pkg.text "name"

@@ -9,6 +9,13 @@ private def check [BEq α] [Repr α] (label : String) (got expected : α) : IO U
     throw <| IO.userError s!"{label}: expected {repr expected}, got {repr got}"
 
 def run : IO Unit := do
+  -- config/lib/umask.js requires digits after the base marker.
+  for value in ["0", "0o", "08", "0o9", "00a", "08.2", "-1", "0O7", ""] do
+    check ("invalid mask " ++ value) (Umask.parse value) none
+  for (s,n) in [("00",0),("01",1),("0o755",493),("0777",511),("01000",512),("777",777)] do
+    check ("valid mask " ++ s) (Umask.parse s) (some n)
+  for n in [0:1025] do
+    check ("mask range " ++ toString n) (Umask.inRange n) (n < 512 : Bool)
   -- Exhaust every presence pattern independently of the loader's discovery order.
   let sources := [Source.defaults, .builtin, .global, .user, .project, .env, .cli]
   for mask in [0:128] do

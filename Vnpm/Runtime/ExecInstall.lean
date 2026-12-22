@@ -8,20 +8,12 @@ namespace Vnpm.Runtime.ExecCommand
 open CLI Config Graph Vnpm.Exec
 
 def confirm (c : Context) (add : List String) (yes : Option Bool) : Run Unit := do
-  let names := add.map fun s => (s.dropSuffix "@").toString
   match consent add yes (← (← IO.getStdin).isTty) (ci c.loaded.ctx.env) with
   | .proceed => pure ()
-  | .cancel =>
-    let msg := "npx canceled due to missing packages and no YES option: " ++
-      (Json.arr (names.map Json.str)).render
-    throw (commandError c.cfg "" msg)
-  | .warn =>
-    let noun := if names.length == 1 then "package was" else "packages were"
-    Script.diagnostic (Install.Command.warning c.cfg "exec" ("The following " ++ noun ++
-      " not found and will be installed: " ++ String.intercalate ", " names))
+  | .cancel => throw (commandError c.cfg "" (cancellation add))
+  | .warn => Script.diagnostic (Install.Command.warning c.cfg "exec" (notice add))
   | .ask =>
-    Script.standard ("Need to install the following packages:\n" ++
-      String.intercalate "\n" names ++ "\nOk to proceed? (y) ")
+    Script.standard (Exec.prompt add ++ "(y) ")
     let answer ← (← IO.getStdin).getLine
     unless accepts answer do throw (commandError c.cfg "" "canceled")
 

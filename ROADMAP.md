@@ -324,10 +324,10 @@
 - [x] P11.12d.5c.2 核对普通目录、文件、Git、注册表和远端获取。
 - [x] P11.12d.5c.3 核对公开差分入口和原测。
 - [x] P11.12d.6a 核对撤回、元数据改写和归档删除。
-- [ ] P11.12d.6b 核对发布文档、字节、摘要、暂存与响应。
-- [ ] P11.12d.6c 核对来源证明和发布库原测。
-- [ ] P11.12d.7 核对执行库接口。
-- [ ] P11.12d.8 核对配置库的对象、方法、事件与状态变化。
+- [x] P11.12d.6b 核对发布文档、字节、摘要、暂存与响应。
+- [x] P11.12d.6c 核对来源证明和发布库原测。
+- [x] P11.12d.7 核对执行库接口。
+- [x] P11.12d.8 核对配置库的对象、方法、事件与状态变化。
 - [ ] P11.12d.9 核对 Arborist 库的对象、方法、事件与状态变化。
 - [ ] P11.12d 逐项复核库调用、输出、异常和流式接口。
 - [ ] P11.13 复核启动器与其他平台，重跑安装分发和冒烟测试。
@@ -1983,3 +1983,317 @@
 - [预检入口](workspaces/libnpmexec/lib/strict-allow-scripts-preflight.js)只在必要时等待调用者提供的 buildIdealTree。投影包、入边、链接与解析地址后，[Lean](Vnpm/Api/ExecPolicy.lean)与 CLI 共用脚本来源判定、[排除规则](Vnpm/Lifecycle/Review.lean)、[磁盘检查](Vnpm/Runtime/Review.lean)与单次授权提示。prepare 的列举条件与可信来源分开，明确批准或拒绝均算已审核。无磁盘路径时不从当前目录补读。预检不运行脚本，不改节点。
 - [11 条定理](Vnpm/Proofs/ApiExecPolicy.lean)覆盖开关、来源缺失、存储链接、筛选和报告。清点 849 个模块、35,025 个内核声明、2,177 条手写定理。[657 组差分](scripts/js/exec-review.cjs)包括构树次数与错误传播、无入链的孤立项、别名、伪造包名、版本错配、binding.gyp 与锁文件占位符，另有 8 组坏帧。初次将包含工作路径的夹具全文编码成目录名，在长路径触发 ENAMETOOLONG，改为顺序编号，数据未改。
 - 11 组差异分别记录。两个旁路开关仅接受布尔真，拒绝把非空字符串、数字、数组或对象当作授权。严格模式在构树后仍缺 inventory 时返回 EINVALIDTREE。先固定自有布尔授权项，不接受构树回调补写的放行项。仍信任调用者提供的图与文件系统视图，此检查本身不保证后续执行时文件未变。
+
+### P11.12d.7c.1 libnpmexec 执行请求与交互
+
+- [计划](Vnpm/Api/ExecRun.lean)调用 CLI 的 invocation，区分调用者的 shell 片段与需按命令名转义的第一个参数，明确缺省 shell 只用于选择转义规则。JS [执行入口](workspaces/libnpmexec/lib/run-script.js)保留原数组的修改时机与引用，PowerShell 改用独立的参数列表。复用 Script.load 读取项目包、覆盖 npx 脚本，在 runPath 调用已有进程适配器。CI 仅投影候选键、CI=false 和 NODE 字段。交互开关与提示语也和 CLI 共用。
+- [10 条定理](Vnpm/Proofs/ApiExecRun.lean)覆盖参数去向、POSIX 解码、cmd 拒绝、pwsh、交互与 CI，清点 851 个模块、35,122 个内核声明、2,187 条手写定理。新增的 unsafe 记录为枚举 Change 的编译器生成函数 ctorIdx._impl。
+- [564 组差分](scripts/js/exec-run.cjs)以回调记录同步修改、异步结果、项目清单、调用选项、日志、终端提示和异常，另有 10 个坏帧。包括 14 种 shell 字段、Unicode 引号和控制字符。该组未执行这些命令，也不代表实际 Windows 进程验证。
+
+### P11.12d.7c.2 真实执行回调
+
+- [真实子进程差分](scripts/js/exec-live.cjs)用只写受控账本的临时可执行文件，覆盖 127 组正常、非零退出和参数异常，其中 78 组逐字核对含引号、换行、替换语法和空格的文件名、参数、PATH 优先级、工作目录和生命周期环境。缺少清单与不同 runPath 分开测试。另用原 ci-info 交叉核对 178 组环境，包括 CI=false。保留调用者的 scriptShell 原值用于类型检查，选择转义规则时采用其字符串表示。
+- 初跑暴露三组清理差异，保留原错误对象、日志、参数和事件数量的独立断言。用文件作工作目录时，原版在同步 ENOTDIR 后只有 input start，vnpm 通过 finally 补全 end。子进程启动时 shell 或目录缺失，原版异步 ENOENT 不触发 exit，两个信号监听器保持注册，下一次失败复用该组监听器。vnpm 处理 error 和 exit，在任一返回路径恢复原有数量。复跑 564 组调用记录、742 组命令数据和 835 组 CLI。
+
+### P11.12d.7d 进程内和跨进程缓存锁
+
+- CLI 和 [库](workspaces/libnpmexec/lib/with-lock.js)共用 [Lease](Vnpm/Exec/Lease.lean) 的严格 60 秒阈值与 100 到 5000 毫秒退避。成功 mkdir 后，Linux 进程以禁止跟随链接的目录描述符维持所有权。按当前租约对象处理定时器，过期回调不可刷新后继锁。设备、inode 与纳秒时间以十进制串无损传递，描述符上更新时间，删除前复查名称。仍依赖文件系统的原子 mkdir，最后一次检查到 rmdir 之间不是原子操作，不能排除并发替换，也不承诺跨机器时钟一致。
+- [10 条定理](Vnpm/Proofs/ApiExecLock.lean)涉及过期边界、延迟、精度、不一致或已释放时的拒绝。清点 854 个模块、35,188 个内核声明、2,197 条手写定理。[固定 I/O 依赖](scripts/exec_runtime.py)为 signal-exit、read 和 mute-stream。上游只注入路径接口的模拟文件系统没有描述符保证，只有毫秒时间时按秒四舍五入，清理已消失路径按幂等处理。单独运行原 with-lock.js，初次 3 项清理失败，修复后原 14 项通过。未改动测试。
+- [28 组直接差分](scripts/js/exec-lock.cjs)覆盖回调、过期、并发、真实刷新和子进程退出，修正首次 mkdir 的相对错误路径，另有 82 组保护与 6 组失锁对照。原实现会在心跳发现替换或改时后删除同名目录，甚至在下一次心跳前返回成功或透传回调异常。vnpm 发现替换后保留该目录并报 ECOMPROMISED。定时器发现失锁会发出 abort，不能强制停止不检查信号的回调。
+
+### P11.12d.7e.1 已安装包选择
+
+- 将 [CLI](Vnpm/Exec/Command.lean) 和[库](Vnpm/Api/ExecMatch.lean)的名称、版本、来源匹配统一到 PackageView。普通包优先检查已安装项，标签或缓存中的裸包名核对来源；目录只在缓存树命中，拒绝两个缺失的解析地址相等就算匹配。按 inventory.query 的结果顺序选择首项，普通全局查找只接纳顶层包。与资助信息接口共享 Actual 加载流程，供[执行库](workspaces/exec-actual.cjs)的投影不开放项目扩展宿主。
+- [11 条定理](Vnpm/Proofs/ApiExecMatch.lean)包括任意树在相同清单下的 CLI 与库未命中等价性、首项顺序、目录规则和缓存版本。清点 856 个模块、35,254 个内核声明、2,208 条手写定理。
+- [210 组直接差分](scripts/js/exec-actual.cjs)覆盖 npm-package-arg、真实 Arborist 树、180 个节点及 18 个预期错误，另 9 组保护。按位置核对所有节点，逐个名字核对查询顺序。修正匿名项目的空包名及文件系统错误字段次序后重复 10 轮均通过。再验 218 组资助信息读取、742 组选择数据及 835 组 CLI。
+
+### P11.12d.7e.2 命令查找顺序
+
+- [运行库的发现流程](workspaces/exec-discover.cjs)由调用者接入清单、树、安装和启动接口，先处理无参数模式以及显式包列表，再依次检查本地包的自有 bin、本地和全局可执行文件、树与远程清单、译名后的全局命令。与 CLI 共用 [search](Vnpm/Exec/Command.lean)，保留修改参数和 pkgPath 的时机。[8 条定理](Vnpm/Proofs/ApiExecSearch.lean)涵盖空请求、直接查找前提和选择优先级，清点 858 个模块、35,320 个内核声明、2,216 条手写定理。
+- [446 组发现差分](scripts/js/exec-discover.cjs)直接调用原库，以受控依赖对照执行顺序、选项、命令、错误、日志和副作用，不在这组用例执行脚本或安装。另有 10 组保护和 6 组差异。原版跨调用仅用 raw 键缓存清单，两次切换模拟 registry 后仍使用首个命令 alpha，vnpm 在单次调用内共享、第二次命中 beta。另拒绝以原型继承项充当项目命令，或以两个空的解析地址推定同源。复验 742 组命令数据和 835 组 CLI。
+
+### P11.12d.7e.3 临时安装的确认和缓存更新
+
+- [缓存路径和安装来源](Vnpm/Api/ExecCache.lean)分别检查调用者传来的排序确为原输入的排列、注册表目标和版本吻合、其他来源与规范请求一致。拒绝换行分隔歧义、根目录和祖先符号链接。CLI 与库共用 [安装确认](Vnpm/Exec/Cache.lean)和清单更新语义，只有布尔真直接授权安装。[12 条定理](Vnpm/Proofs/ApiExecCache.lean)覆盖排序、来源、确认、警告、取消和输入响应。清点 861 个模块、35,418 个内核声明、2,228 条手写定理。
+- [安装编排](workspaces/exec-install.cjs)将读取、确认、脚本预审、重建和记录 _npx 放在同一缓存锁内，避免原版两次分段加锁与最终未加锁写入间的竞争。每步检查是否失锁，单次文件系统操作仍无事务保证。[126 组差分](scripts/js/exec-cache.cjs)在真实文件系统上替换调用方安装、提示和预审接口，另含 18 组保护和 6 组差异。拒绝伪造包身份或用非布尔真授权。复验 383 组文档更新、742 组命令数据和 835 组 CLI。此步尚未接入真实依赖安装。
+
+### P11.12d.7f.1 执行前的真实清单
+
+- [清单读取](workspaces/exec-manifest.cjs)复用 diff 与 pack 的首次检查。只重放原始请求和工作路径，忽略调用方附加的来源种类、地址与其他派生字段。Git 对象读取补充经规范化的 bin 与 _id，供命令选择与错误处理使用。[2 条定理](Vnpm/Proofs/ApiPackGitStore.lean)检查来源与允许字段，禁止包替换传输结果、完整性声明或 Git 引用。清点 861 个模块、35,422 个内核声明、2,230 条手写定理。
+- [157 组直接差分](scripts/js/exec-manifest.cjs)含 57 组错误，覆盖路径与目录探测、文件、下载、Git、作用域与别名，包含签名和证明开关下的身份拒绝。另有 4 组保护和 21 组差异。原版 pacote 默认接受名字、_id、版本键错位的清单，甚至会改选命令；vnpm 在命令选择前报 EMANIFESTMISMATCH。复验 diff 读取 139、本地 Git 96 与远程 Git 132 组直接比较及各自的额外检查。
+
+### P11.12d.7f.2 只读传输接口
+
+- [HTTP 客户端](Vnpm/Runtime/Http.lean)新增可选读取回调，仍由同一个 dispatch 决定离线拒绝与缓存命中，已指定回调时禁止直接连接或变更请求。分离需要匿名访问的请求。现有 CLI 保留原后端。
+- [传输协议](Vnpm/Api/Broker.lean)只准 GET 的元数据和归档头，不传凭据。原始 URL 必须等于规范值，仅在同源且处于原路径内才标记可继承调用方选项。回复检查序号、状态、头与地址。[9 条定理](Vnpm/Proofs/ApiBroker.lean)覆盖授权范围、头与目标、过期拒绝、错误分离、成功结果字节一致。清点 863 个模块、35,546 个内核声明、2,239 条手写定理。
+- [运行检查](Tests/Api.lean)覆盖无网络回调的缓存读取与拒绝、回调访问与禁止直接 POST、匿名与非规范来源、伪造头及错误正文。沿用原版 HTTP 对照，复验 258 个缓存读取步骤、106 组写请求及 12 项策略结果。本步尚未从进程通道调用回调。
+
+### P11.12d.7f.3 通过调用方传输求解依赖
+
+- [Node 会话](workspaces/channel.cjs)通过独立的 Unix 流套接字与 [Lean](Vnpm/Runtime/ApiChannel.lean) 对话。新 [3 个原生函数](native/api-channel.c)仅链接开发版 vnpm-api，信任系统提供的已连接本地套接字、读写及 FD_CLOEXEC。应用协议由 Lean 处理，每次只允许一个在途请求，传输帧出错后终止。标准流不能提交传输请求。JSON 64 MiB、二进制 512 MiB，元数据请求回复另限 64 MiB。
+- [求解入口](Vnpm/Runtime/ApiExecJob.lean)核对缓存键与路径，禁止继承全局安装、覆盖扩展宿主和写入审计。复用 TreeResolve.prepare 与 Reify.resolve，在求解器处保留错误码，并复核脚本授权。现阶段请求 audit 提交或直接远程 Git 报 ENOTSUP。[Node 读取层](workspaces/exec-transport.cjs)只接收必要字段，由调用进程选择授权，复用原来的跳转与离线检查，缓存写入和内容检查归 Lean。HTTP 响应及运行环境属于信任边界。[12 条定理](Vnpm/Proofs/ApiExecJob.lean)覆盖缓存限制、授权、预审、路径不变与链接排序的排列性质。清点 867 个模块、35,696 个内核声明、2,251 条手写定理。核对 7 个 C 文件的 16 个原生声明。
+- [34 组通道检查](scripts/js/exec-channel.cjs)覆盖断流、大小、越序、重复结束、字节分片等。[91 组目标树差分](scripts/js/exec-solve.cjs)含 175 个节点、8 组错误，比较目标位置、命令所用清单字段、错误码、全部请求和缓存树，另 12 组安全检查。保留两边的原始事件，不主张内部日志和完整异常对象相同。复验 126 组缓存编排、140 组注册表传输及额外保护。修正标签两次请求的夹具、ETARGET 等错误丢码、节点顺序和目录来源。此步仅开放开发会话的 exec.ideal，实际安装另验。
+
+### P11.12d.7f.4 缓存清单的脚本权限
+
+- 隔离的原版 npm 和早期 vnpm 都会执行已有 npx 缓存根清单中的 predependencies、dependencies 和 postdependencies。若清单自行声明工作区，脚本还可按项目工作区获得授权。即使开启严格模式也能复现，两种探针只在临时目录写入合成标记。
+- [生命周期访问策略](Vnpm/Lifecycle/Reify.lean)区分项目和一次性缓存。[实际安装入口](Vnpm/Runtime/ExecuteInstall.lean)不再为缓存运行项目根钩子，[构建队列](Vnpm/Lifecycle/Build.lean)要求缓存工作区和普通依赖一样取得授权。显式全放行可授权工作区，缓存根仍无项目身份。普通项目原有行为不变。[4 条定理](Vnpm/Proofs/ScriptReify.lean)约束上述入口和队列，新增 [32 组双入口检查](scripts/check_exec_owners.py)逐项断言原版标记和 vnpm 的预期差异、其他文件、权限、输出、严格拒绝后清单及回滚。
+- 复验了 1,008 组依赖脚本、7 组链接回滚差异、180 组脚本 HTTP、79 组归档、24 组元数据、304 组注册表、742 组命令数据、718 组 npm exec 和 117 组 npx。
+
+### P11.12d.7f.5 从目标树到缓存安装
+
+- [会话执行器](Vnpm/Runtime/ApiExecJob.lean)识别 exec.reify，复用真实的求解、预审、解包、链接、构建与元数据提交。记录错误的来源，优先报告求解、策略和脚本失败，保留脚本的退出状态与输出。归档请求按完整后缀还原作用域，再按来源和路径选取 [传输权限](Vnpm/Api/Broker.lean)。修正初测中返回根节点少 dependencies、作用域归档丢失合规凭据的问题。
+- 注册表未声明脚本和 hasInstallScript 而归档本身明确标记 hasInstallScript 时，原来严格安装会接受归档而不运行脚本。新增[解包后复审](Vnpm/Runtime/InstallTree.lean)检查归档标记对应的未授权脚本，能拒绝安装，不能增加执行队列。注册表与归档均未标记且不会参与构建的隐藏脚本仍保持不运行，安装行为和原版相同。linked 布局的根代理也不享有项目身份。新增 12 条定理检查方法、错误顺序、来源、身份和根代理，清点 867 个模块、35,801 个内核声明和 2,267 条手写定理。
+- [132 组实际安装差分](scripts/js/exec-reify.cjs)含 250 个节点与 9 组错误，比较命令所用节点字段、请求、输出错误码、安装及缓存树。另有 15 组保护检查和 1 组同路径重建差异，见[上游记录](docs/UPSTREAM.md)。本地包缓存以绝对和相对来源分开校验，先核对摘要、字节及时间范围再折叠写入时间。链接的间接目标由夹具明确指定并检查最终物理路径。没有宣称两边内部事件流和完整错误对象相同。
+
+- 已复测 304 组注册表执行差分，包含原来误拒的第 294 例。另复测 91 组目标树、210 组实际树、34 组会话保护、32 组权限和 P11.12d.7f.4 所列 CLI 用例。
+
+### P11.12d.7g.1 异步库调用的有界帧会话
+
+- [调用器](workspaces/calls.cjs)按调用创建和关闭独立子进程。仅在当前异步上下文内串行使用，嵌套和并发调用有各自的连接。普通错误消耗一个序号，传输错误终止，关闭需要匹配确认和 EOF。继续使用专用套接字，拒绝意外标准流。同步方法、归档和交互式安装仍使用独立传输。[协议](Vnpm/Api/Calls.lean)限制每个方向的完整 JSON 帧为 64 MiB，单会话至多 2 的 64 次方帧。新增[四条定理](Vnpm/Proofs/ApiCalls.lean)，全库 869 个模块、35,860 个内核声明、2,271 条手写定理。
+- [26 组检查](scripts/js/exec-calls.cjs)包括 168 次与单次传输的结果对照、上下文隔离、嵌套调用、序列化失败与参数变更、逐字节读取、关闭和拒绝畸形协议。原有库默认仍为一次一进程，新会话由 exec 接入。
+
+### P11.12d.7g.2 公开的 libnpmexec 开发入口
+
+- [库函数](workspaces/libnpmexec/lib/index.js)接入清单选择、交互、实际树、缓存安装、执行器与隔离的异步会话。内部 [ExecArborist](workspaces/exec-arborist.cjs)实现本库所需的实际树和安装能力，显式注入的 Arborist 仍保留自己的预审与 reify 调用。测试用的依赖替换只存在于隔离的 TAP 驱动。只在开发构建内提供，尚无完整 @npmcli/arborist 对象接口。
+- 锁归属覆盖读取、批准、安装、保存，检查每次安装传输前后和最终写清单前的目录与锁身份。对完全相同的观测对和活跃标志可复用纯 Lean 的判定，每次均重新读取文件状态。仅在持锁期间注册进程退出清理，避免新加载的库反复留下监听器。恢复机制不保证跨进程原子性，也不能阻止已开始的外部命令。
+- [62 组真实入口对照](scripts/js/exec-entry.cjs)含 10 组错误，用本地服务、受控程序和真实进程检查请求、返回值、参数变更、输入事件、文件及缓存。另断言 2 组安装中换锁、1 组缓存符号链接及 1 组严格预审的拒绝。复测 26 组会话保护、132 组安装、126 组缓存编排、28 组锁、446 组命令发现和各自的保护及差异。
+
+### P11.12d.7g.3 执行库原测与覆盖率
+
+- [原测加载检查](scripts/js/exec-tap.cjs)配合 [TAP 运行器](scripts/api_tap.py)验证 9 个上游文件与 16 个补测文件。核验 98 次目标加载，阻止原版执行库被误用。57 个实际受测的 JS 文件四项覆盖率均为 100%。保留上游 1 项 Windows 跳过。补测包括通道断开、锁目录替换、缓存与来源失败、树查询、输入回调、传输错误和脚本预检。详见[原测记录](docs/UPSTREAM.md)。
+- 联合运行现有 10 个开发库，累计 30 个上游 TAP 文件和 67 个补测文件通过。四项覆盖率仅针对各套件装载的 JS 文件。Lean 的证明范围和原版库自身的测试结果单独记录。
+
+### P11.12d.8a.1 配置库插值与脚本列表
+
+- CLI 和[配置库](workspaces/config/lib/env-replace.js)共用[插值分段](Vnpm/Config/Input.lean)。JS 保留环境对象及读取顺序，只向 [Lean 接口](Vnpm/Api/ConfigText.lean)传待展开文本。替换结果不递归解析。脚本列表复用命令行的分割、Unicode 去空白及过滤逻辑，保留重复项。
+- [9 条定理](Vnpm/Proofs/ApiConfigText.lean)含字符串环境下每段和完整返回计划与 CLI 展开相同，奇偶反斜杠、缺省值、列表成员、拼接与拒绝协议错误。计划解释的证明不涉及 JS getter、符号和类型转换。[对照](scripts/js/config-text.cjs)覆盖这部分可观察行为，共 700 组直接比较和 10 组协议拒绝。适配字符串及 String 包装对象，未实现自定义 replace 方法。
+
+### P2 补充与 P11.12d.8a.2 权限掩码
+
+- [文本规则](Vnpm/Config/Umask.lean)区分十进制、前导零和 0o 八进制。原本从环境读取 08 会错误回退为十进制 8，单独的 0 也丢失警告。现在语法失败保留原字符串，数字在校验阶段检查 9 个权限位。[8 条定理](Vnpm/Proofs/Umask.lean)覆盖合法数字、进制选择、不回退、末位与数值范围。
+- [208 组命令](scripts/check_config.py)覆盖命令行、环境、用户文件、项目文件与变量插值。命令行先校验文本，允许 777。文件和环境先转换再校验数字，777 触发警告。初次手工运行将 vnpm 指向本地构建目录，104 个完整 JSON 只相差 node-gyp 绝对路径。按默认流程共用独立导出目录后 208 组、原有读取 353 组和校验 191 组逐字节通过。
+
+### P11.12d.8a.3 配置类型与校验
+
+- [开发依赖](scripts/config_runtime.py)在固定导出中提取 nopt、abbrev、ini、proc-log、ci-info，离线核验 5 个包的目录摘要。只使用私有 nopt 实例。JS 负责保留构造器与路径模块的对象身份、属性写入、非有限数和 parseInt 舍入。[Lean](Vnpm/Api/ConfigType.lean)选择权限掩码进制与数字、检查范围、执行 SemVer 校验与格式化，提供扩展类型描述。
+- [8 条定理](Vnpm/Proofs/ApiConfigType.lean)联系返回计划与两种进制的语法、数值范围和版本解析成败。[274 组对照](scripts/js/config-types.cjs)含类型对象、描述、路径、掩码的字符串与数字、精度和异常，另有 12 组协议拒绝。SemVer 校验接受字符串，不复用外部 semver 包的实例。JS 的路径解析和数值转换仍属信任边界。
+
+### P11.12d.8a.4 配置字段转换
+
+- [字段入口](workspaces/config/lib/parse-field.js)将自定义定义投影成构造器存在性。由 [Lean](Vnpm/Api/ConfigField.lean)决定去空白、双换行列表与布尔值、null、undefined 的顺序，再展开表达式，选择日期、路径、权限掩码和数字转换。[JS 边界](workspaces/config-field.cjs)保留对象与稀疏数组、getter 的时序、主机 Date 与 path.resolve 语义。
+- [9 条定理](Vnpm/Proofs/ApiConfigField.lean)覆盖上述优先级、保留文本的条件、缺值和批次拒绝。[差分](scripts/js/config-field.cjs)对照 20 类定义组合，966 组直接比较，17 组协议错误。Windows 平台参数只验证主机路径模块下的波浪号规则。
+
+### P11.12d.8b.1 配置对象与七层存储
+
+- [配置对象](workspaces/config/lib/index.js)按 [Lean 表](Vnpm/Api/ConfigStore.lean)建立七层原型链。各层自有键的七个存在位决定来源，显式 undefined 也会遮住低位。原始对象只在三种文件层跟随改写。[JS 存储](workspaces/config-store.cjs)保留引用与访问器、有效性、合并回调、缓存身份及失效顺序。
+- [12 条定理](Vnpm/Proofs/ApiConfigStore.lean)覆盖来源与 CLI 的一致性、位编码和表长、前置层不含该键、可写位置、保存模式、校验和加载顺序。首次清单检查拒绝未分类的局部 LawfulBEq 实例，现将同一证明命名为定理再注册局部实例。
+- [217 组直接比较](scripts/js/config-store.cjs)含所有 128 种存在位与逐层删除、脏标记、合并缓存、原始对象、访问器和加载前错误，另有 4 组协议拒绝。用相同的派生类覆写 loaded 访问器隔离存储操作。此处未验证 load 与文件系统。
+
+### P11.12d.8b.2 配置警告与诊断
+
+- [诊断规则](Vnpm/Api/ConfigNotice.lean)识别受支持的键与作用域后缀、单横线多字符选项及类型建议。复用 [Argv](Vnpm/CLI/Argv.lean) 的参数提示。未知项按来源查询，默认排除 env 和 publishConfig。JS 保留队列、位置参数和调用者传入的对象引用。
+- [8 条证明](Vnpm/Proofs/ApiConfigNotice.lean)覆盖识别、警告来源、保留记录、参数次序和拒绝路径。[418 组对照](scripts/js/config-notice.cjs)检查重复项、移除和再次输出、无效类型的两次日志与有效性、错误对象和查询身份。另验 10 组错误协议。
+
+### P11.12d.8b.3 默认值、参数、环境与单层加载
+
+- [加载器](workspaces/config-load.cjs)实现默认值、前缀与主目录、命令行、环境以及内置、用户和全局文件的独立入口。保留原文对象、读取错误、动态 globalconfig 和 global-ignore-file 访问器。私有 nopt 与 ini 只在 JS 库中使用。纯转换计划按层批处理，环境替换与实际写入逐键完成。选择环境键只需键名及空值标记，选项检查只需匹配的短名；转换时原始配置字符串会通过进程内的私有管道传给本地子进程。
+- [Lean 规则](Vnpm/Api/ConfigLoad.lean)决定冲突抛错、环境项被显式命令行项压制、前缀与重复来源诊断。[9 条证明](Vnpm/Proofs/ApiConfigLoad.lean)覆盖拒绝与优先级。[187 组比较](scripts/js/config-load.cjs)逐步观察成功及失败时各层、来源、原文、不可用文件、参数、未识别键和日志。另验 10 组协议错误。尚未走完完整的 load。
+
+### P11.12d.8b.4 项目、工作区与目录发现
+
+- [目录发现](Vnpm/Runtime/ApiConfigRoot.lean)沿祖先查找 package.json 或 node_modules，复用 CLI 的 [workspaceMapWith](Vnpm/Runtime/Workspaces.lean) 检查所有匹配包及重复名称。[库入口](workspaces/config-project.cjs)保留先发现的目录和清单状态，再报告父工作区错误。损坏清单用带文件身份检查的读取器复现，若错误不能复现就拒绝。全局模式或项目和用户配置同名时登记忽略原因。
+- [8 条证明](Vnpm/Proofs/ApiConfigRoot.lean)涵盖停止点、最近目录与 CLI 的一致性、已有前缀、候选目录、提升与项目文件。242 组[直接比较](scripts/js/config-project.cjs)覆盖重复加载、链接、否定模式、冲突和无效清单中的异常、部分状态和日志，另有 10 组协议错误。目录深度、模式语法与 symlink 遍历仍受原有工作区模型限制。
+
+### P11.12d.8b.5 完整加载与环境导出
+
+- [公开 load](workspaces/config/lib/index.js)按 Lean 加载表区分同步调用与异步文件步骤，成功后先标记已加载，更新前缀，按选项导出环境。重复加载明确拒绝。[JS 导出](workspaces/config/lib/set-envs.js)保留构造器身份、数组元素浅比较与写入顺序。导出接口只给 [Lean](Vnpm/Api/ConfigExport.lean)键名。四个布尔量决定是否恢复默认或覆盖环境，同 CLI 共用私有键排除和命名规则。
+- [8 条证明](Vnpm/Proofs/ApiConfigExport.lean)涵盖决策表、键过滤及响应对齐。抽出 publicKey 后原有 excluded 证明需展开该定义，原命题不变。补充的夹具初次与隔离环境已有的 project 同名，改用独立子目录。[755 组直接比较](scripts/js/config-env.cjs)含 677 组独立导出、78 组实际 load 的成功和失败路径，另有 5 组协议拒绝。
+
+### P11.12d.8c.1 目录作用域和凭据对象
+
+- [JS URL 适配器](workspaces/config/lib/nerf-dart.js)按主机和路径目录定位作用域。[Lean](Vnpm/Api/ConfigCredential.lean)按字段存在性决定写入和删除顺序、令牌优先级、清除范围和错误。读写计划不接收凭据值。[适配器](workspaces/config-credential.cjs)按计划就地调用 get、set、delete，保留 Buffer 行为。与原版一样，先删除 always-auth，证书对可能在用户名密码不全导致抛错前写入。
+- [10 条定理](Vnpm/Proofs/ApiConfigCredential.lean)覆盖成对写入、选择规则、清除范围和保留邮箱。[290 组对照](scripts/js/config-credential.cjs)含标准 URL、两种注册表路径与五字段组合、七字段读取的全部 128 种组合、调用记录、原始数据和错误状态。另验 7 组协议拒绝。只使用合成数据。
+
+### P11.12d.8c.2 有效性与认证字段修复
+
+- [共享规则](Vnpm/Config/Auth.lean)按固定顺序处置废弃键、用户名密码、邮箱和证书对。[校验接口](Vnpm/Api/ConfigAuth.lean)只接收字段及配对关系的存在标记、位置和作用域。[JS 对象层](workspaces/config-validation.cjs)保留 nopt 对每层的清理、对象有效性、ErrInvalidAuth 属性与问题次序，按当前位置避免覆盖已有目标，优先迁移原始表达式。
+- [10 条定理](Vnpm/Proofs/ApiConfigAuth.lean)含删除与迁移条件、已占位置、原文回退和无效输入。[596 组对照](scripts/js/config-validate.cjs)含 9 个认证项的全部 512 种存在组合、自动或指定列表修复、跨层冲突、损坏数据、占位符和动作后再次校验。另验 7 组协议拒绝。
+
+### P11.12d.8c.3 配置文件保存
+
+- [Lean 决策](Vnpm/Api/ConfigSave.lean)按初始记录、目标类型、版本一致性和序列化结果选择跳过、新建、覆盖、删除或拒绝。[Linux 适配器](workspaces/config-save.cjs)使用私有版本记录、逐级不跟随链接的目录描述符、新文件独占打开和写前字节对比。用户文件最终模式 0600，项目与全局文件 0666。更新原地写入，未证明并发替换、断电或 I/O 异常下的原子性。读取、时钟精度、文件系统和 ini 编码仍在信任边界。
+- [9 条定理](Vnpm/Proofs/ApiConfigSave.lean)覆盖六类结果的充要条件和协议分支。[103 组对照](scripts/js/config-save.cjs)含 90 组六次连续保存，另测 20 组保护与 2 组有意差异。原库在全局模式和用户配置与项目配置重合时会把忽略原因当作相对路径，向进程当前目录写出名为 `(global mode enabled, ignored)` 或 `(same as "user" config, ignored)` 的文件。vnpm 对这两种来源均返回 EUNSAFEFILE。只在独立临时目录复现。
+
+### P11.12d.8d.1 自定义配置定义和用法
+
+- [Definition](workspaces/config/lib/definitions/definition.js)保留构造器、字段顺序、原型与类型对象身份。[Lean](Vnpm/Api/ConfigDefinition.lean)校验必需字段、未知字段和键，生成类型、提示、短选项、正负开关、枚举、重复参数等描述。JS 边界负责构造器识别与对象转字符串，固定表另有批量入口。
+- [9 条定理](Vnpm/Proofs/ApiConfigDefinition.lean)含校验成功的充要条件、缺失优先级和多类型参数规则。[148 组对照](scripts/js/config-definition.cjs)含 20 批各 32 个定义和 64 组独立构造，另有 8 组协议拒绝。帮助段落和内置项见后续步骤。
+
+### P11.12d.8d.2 帮助文本
+
+- [排版器](Vnpm/Api/ConfigHelp.lean)按 UTF-16 码元计宽，处理段落、缩进、列表、代码围栏、互斥与废弃提示。[9 条定理](Vnpm/Proofs/ApiConfigHelp.lean)覆盖宽度边界、换行条件和围栏内部段落的逐字保留。
+- [240 组对照](scripts/js/config-help.cjs)逐字比较 15 种终端宽度与 16 种输入，另有 3 组无效请求。初次手写的 Lean 例子误把独占一段的三个反引号视为持续打开的围栏。按上游规则该段也以围栏结尾，下一段会换行。现同时对照裸围栏与带语言名的围栏并分别验证。
+
+### P11.12d.8d.3 内置项数据与默认值
+
+- [元数据提取](scripts/config_catalog.py)在固定导出中截取构造参数，只保留[声明数据](workspaces/config/catalog.json)，记录 npm 12.2.3 和许可证路径，默认差分逐字校验。191 个键中 102 个共享键名转换、53 个有独立转换、36 个不转换。初次数错的手工统计由函数身份清点纠正。此步只分类，转换规则另行实现。
+- [CLI 与库](Vnpm/Config/Defaults.lean)共用五类环境默认值。[Lean](Vnpm/Api/ConfigCatalog.lean)使用既有默认表、短选项与认证字段表，附加平台、CI、TTY 规则。[JS](workspaces/config-catalog.cjs)绑定类型身份、本地网卡、已验证的私有 node-gyp 路径和独立可变数组。
+- [10 条定理](Vnpm/Proofs/ApiConfigCatalog.lean)及[96 组对照](scripts/js/config-catalog.cjs)覆盖全部默认值、六套环境与四个布尔量的组合，另核对完整元数据、短选项及 3 组协议拒绝。路径根不同的 node-gyp 保留原记录，检查精确相对路径与文件字节。Windows 仅模拟平台字段。
+
+### P11.12d.8d.4 基础转换与网络参数
+
+- [Lean](Vnpm/Api/ConfigProjection.lean)确定普通键名、注册表作用域透传和 28 个特殊目标，解析证书分段、发布时间排除项和终端条件。[JS 转换](workspaces/config-projection.cjs)以原对象执行属性访问、路径拼接、读文件、时钟、数值强转、querystring 和容器写入。普通参数值和注册表凭据无需送入 Lean。
+- [10 条定理](Vnpm/Proofs/ApiConfigProjection.lean)覆盖连字符、键长、作用域、证书来源、去空与终端。对照入口[541 组](scripts/js/config-projection.cjs)含共享的 102 个键、注册表选择、读写次序、对象身份和失败，另有 4 组无效协议。测试代理只记录被测调用中的访问，避免序列化报告时读取属性带来的额外事件。
+
+### P11.12d.8d.5 依赖选择和可变配置
+
+- [Lean](Vnpm/Api/ConfigSelection.lean)按原读取顺序生成 saveType 变更表、互补类型、依赖条件组、别名和安装策略。[JS 适配器](workspaces/config-selection.cjs)在原对象按顺序读写，保留 Set 身份语义、推入旧数组的副作用、NODE_ENV、动态函数引用、工作位置和锁选项联动。
+- [10 条定理](Vnpm/Proofs/ApiConfigSelection.lean)覆盖标签唯一性、判定表与稳定输入的一致性、清除条件、peerOptional 的组合拆分和幂等性。[877 组对照](scripts/js/config-selection.cjs)覆盖另外 22 个转换、512 组依赖条件和共享或冻结数组、读值会改变的访问器，另测 3 组协议错误。
+
+### P11.12d.8d.6 用户代理和工作区关联
+
+- [CLI](Vnpm/Lifecycle/Environment.lean)与[库](Vnpm/Api/ConfigAgent.lean)按相同顺序处理大小写不敏感的六类占位符、首尾 JS 空白和[CI 主机](Vnpm/Config/CI.lean)。[适配器](workspaces/config-agent.cjs)复用真实 URL、进程与 ci-info，对 JS 函数、含美元扩展的替换串和自定义对象保留原生替换语义，写回环境变量。此步覆盖剩余 3 个独立转换。
+- [10 条定理](Vnpm/Proofs/ApiConfigAgent.lean)覆盖占位符识别、主机后缀和两条执行路径。[294 组对照](scripts/js/config-agent.cjs)含 GitHub Actions、其他 CI、工作区、嵌套替换、回调和错误，另有 3 组协议拒绝。复测[版本生命周期](scripts/check_lifecycle.py)全部 79 组 CLI，新增 4 组代理字符串。
+
+### P11.12d.8e.1 认证错误类型
+
+- [公开错误类](workspaces/config/lib/errors.js)与 validate 共用原问题数组，保留原型和可枚举字段。[消息入口](Vnpm/Api/ConfigAuthError.lean)复用 CLI 诊断。[5 条定理](Vnpm/Proofs/ApiConfigAuthError.lean)含全部成功校验出非空问题的列表与错误消息一致性，前提为 JS 按原访问顺序投影问题字段。
+- [116 组对照](scripts/js/config-errors.cjs)含空数组、稀疏数组、未知动作、类型转换与异常，另 4 组协议拒绝。[校验入口](scripts/js/config-validate.cjs)增加 instanceof，596 组直接与 7 组拒绝均通过。
+
+### P11.12d.8e.2 配置库入口
+
+- [私有工作区](workspaces/config/package.json)导出 Config 及 13 个原子路径对应的 JS 文件。[组合入口](workspaces/config-definitions.cjs)按定义表连接 155 个转换键与 54 个函数身份，保留同一输出对象、可变定义和动态属性读取，未分类的特殊转换直接报错。
+- [55 组集成对照](scripts/js/config-integrated.cjs)逐字比较全部 describe() 结果、函数名字与共享关系、40 组叠加、继承与回调，以及 12 组全定义 load、校验和缓存更新。初查修正 6 个箭头函数名字为空的问题。裸转换能产生 peerOptional，加载器按互斥规则拒绝同时传入 --save-peer 与 --save-optional，另有两个各自成功的输入。原有 877 和 294 组亦复测通过。
+
+### P11.12d.8e.3 配置库 TAP 与联合验证
+
+- [入口](scripts/api_tap.py)保留原版 11 个文件、快照、断言、超时与覆盖率，增加 6 个文件。独立记录原版加载次序后，验证 [195 次模块载入](scripts/js/config-tap.cjs)及 22 个源码与夹具摘要。17 个文件通过，JS 适配层语句、分支、函数和行均为 100%。[上游地图](docs/UPSTREAM.md)列出路径、依赖和初次失败。
+- 19 个[配置库差分入口](scripts/check_api_config.py)共 7,115 组直接对照、140 组保护与 2 组独立差异。11 库联合 TAP 通过 114 个文件（41 个上游与 73 个补充），保留 1 项 Windows 条件跳过。Linux 私有开发库，未承诺任意 JS 访问器、非 JSON 值、外部进程竞态或其他平台完全等价。
+
+### P11.12d.9a.1 Arborist 扩展清单的规范化与摘要
+
+- [库入口](Vnpm/Api/ArbCanonical.lean)与[安装路径](Vnpm/Package/Extensions.lean)共用 UTF-16 字段排序和拼接。JS 负责读取访问器、字符串转义和数字格式，传递稀疏数组、缺失值及孤立代理项。Lean 生成规范文本并沿用 SHA-512 完整性接口。原生摘要属于信任边界。
+- [6 条定理](Vnpm/Proofs/ApiArbCanonical.lean)覆盖排序、同键唯一时任意重排保持文本相同、编码单元范围与缺失值处理。[242 组直接对照](scripts/js/arb-canonical.cjs)比较文本、摘要、访问顺序与错误，另拒绝 6 组非法报文。
+
+### P11.12d.9a.2 选择器、扩展字段和诊断
+
+- [规则读取](Vnpm/Package/Extensions.lean)一次给出错误码、消息、选择器和字段位置。CLI 取前两项，[库](Vnpm/Api/ArbSelectors.lean)通过独立的结果封装还原可枚举的 name 等属性。[JS](workspaces/arb-selectors.cjs)仅传递校验所需的形状和删除标记，保留 ext 引用。
+- [8 条定理](Vnpm/Proofs/ApiArbSelectors.lean)涵盖两入口读取一致、成功读取逐项保留原顺序并校验、无版本限制与语义版本命中的必要条件。[1,460 组直接对照](scripts/js/arb-selectors.cjs)和 8 组报文拒绝覆盖复合选择器、宽松范围、新旧命名、不同层次的非法字段与优先级。支持普通数据对象，尚未保证任意代理和嵌套访问器的求值时机。
+
+### P11.12d.9a.3 探测、匹配与冲突
+
+- [查询入口](Vnpm/Api/ArbMatch.lean)复用 Table.wouldMatch 和 Table.select，重叠时支持非抛错探测，同时在精确匹配中报告完整的有序冲突列表。[JS 桥](workspaces/arb-match.cjs)按每次调用时的下标返回原有选择器。
+- [8 条定理](Vnpm/Proofs/ApiArbMatch.lean)覆盖下标、命中、唯一匹配、无匹配、冲突充要条件及错误字段。[944 组直接对照](scripts/js/arb-match.cjs)含规则重排、重复公开键、范围交叉、同名冲突和返回身份，另 6 组协议拒绝。
+
+### P11.12d.9a.4 PackageExtensions.apply 和工作区子模块
+
+- [工作区入口](workspaces/arborist/lib/package-extensions.js)保留公开选择器、静态属性、输入与输出引用关系。依赖值、元数据值用[本次调用的下标](workspaces/arb-apply.cjs)往返，[Lean 入口](Vnpm/Api/ArbApply.lean)校验字段和槽位形状并复用安装路径的字段合并。重名和孤立元数据失败保留选择器和属性信息。
+- [10 条定理](Vnpm/Proofs/ApiArbApply.lean)覆盖输入边界、重复依赖、跨字段禁止覆盖、同伴替换和元数据约束。[366 组对照](scripts/js/arb-apply.cjs)检查冻结输入、引用、覆盖次序、错误和来源，另 8 组报文拒绝。3 组独立差异中，JS 向空表的 __proto__ 键赋对象会替换该表原型，vnpm 定义自有字段，未触碰全局原型。坏清单中的真值非对象依赖表、符号属性和深层访问器仍需专门核对。
+
+### P11.12d.9a.5 Arborist 子模块 TAP
+
+- [累积入口](scripts/api_arb_tap.py)从固定提交导出到仅有回环的环境，保留工作区的 tap 配置、清理钩子和覆盖率门槛。它检查指定原文件全部导入、实际覆盖的子模块，以及测试、夹具、快照和适配器摘要。独立的完整 60 个原版文件仍由 upstream.py 验证。
+- 第一个原文件 test/package-extensions.js 及 2 个[补充文件](scripts/js/tap-arb-extensions.cjs)通过，2 次直接导入均指向开发适配器，4,722 份摘要一致。首次 JS 语句 99.46%、分支 99.18%，补足同名探测的命中与未命中后，语句、分支、函数、行均 100%。这不计作其余 59 个文件或 Lean 的覆盖率。
+
+### P11.12d.9b.1 NpmExtension 文件摘要
+
+- [二进制接口](Vnpm/Runtime/ApiWire.lean)接收同步 hashFile 的原始字节，与 [ci](Vnpm/Runtime/ExtensionHash.lean)共用格式标记与换行前缀。同步和异步调用统一使用[长度校验](workspaces/frame.cjs)。
+- [7 条定理](Vnpm/Proofs/ApiArbHash.lean)覆盖前缀和文件的逐字节位置、长度、格式差异与报文，范围截至摘要输入。[207 组对照](scripts/js/arb-hash.cjs)含非 UTF-8 数据、边界长度、非法宿主类型，另 5 组协议拒绝。共用报文的打包、差异、发布、执行 4 库重跑 60 个 TAP 文件通过，JS 覆盖四项 100%。
+
+### P11.12d.9b.2 NpmExtension 发现和读取
+
+- [路径与选择](Vnpm/Api/ArbDiscovery.lean)复用安装入口的显式约束和默认二选一逻辑，区分调用者原根与标准化根。[Linux 文件接口](workspaces/arb-discovery.cjs)逐级按目录描述符打开，拒绝符号链接、多链接、超 64 MiB 和非常规文件，检测短读与 ctime 变化。hasExtensionFile 只检查存在性，未在此处加载代码。
+- [9 条定理](Vnpm/Proofs/ApiArbDiscovery.lean)涵盖根与后缀、默认与显式发现、歧义、缺失与报文形状。[640 组直接对照](scripts/js/arb-discovery.cjs)和 9 组保护通过，3 组跨根最终链接、父链接与硬链接原版读到合成文件，vnpm 拒绝。目录描述符检查的假设限于 Linux 本地文件系统。
+
+### P11.12d.9b.3 入口文件身份与加载
+
+- [Lean](Vnpm/Api/ArbLoader.lean)校验发现时的根、路径、格式、摘要与重读摘要，决定 ESM 查询串、CommonJS 模式和导出优先级。[Node 24 适配](workspaces/arb-loader.cjs)用 WeakMap 留存发现记录，在 registerHooks 中提供实测入口字节，最终撤销钩子。仅用于可信项目代码，Node 与同进程代码、导入缓存及传递导入属于信任边界。
+- [8 条定理](Vnpm/Proofs/ApiArbLoader.lean)覆盖身份一致与失效、两种加载模式、导出选择、输入形状。[21 组直接对照](scripts/js/arb-loader.cjs)测试相对导入、重复加载、副作用与失败，另 7 组保护。8 组独立差异中，原版在构造后改文件或公开路径会执行新的合成模块，改根或摘要后也仍执行。vnpm 均在入口执行前拒绝。没有执行用户模块。
+
+### P11.12d.9b.4 transformManifest 响应与字段校验
+
+- [宿主](workspaces/arb-transform.cjs)按 structuredClone、接收者、context.log 和 isDeepStrictEqual 的 Node 语义执行受信回调。仅传递显式变更名、允许字段的结构与值类别。[Lean](Vnpm/Api/ArbTransform.lean)复用 Transform.validate 和 returned，保留错误顺序、pkgid 与 field。
+- [8 条定理](Vnpm/Proofs/ApiArbTransform.lean)涵盖被禁止的首个字段、校验成功与条目类型、返回键范围、顺序和异常。[456 组对照](scripts/js/arb-transform.cjs)检查有效输出清单、日志、上下文和异常，另 6 组协议拒绝。第 95 组发现无原型表在结果深拷贝后转为普通对象，补齐隔离拷贝后原断言通过。当前不保证有副作用的访问器时序。
+
+### P11.12d.9b.5 NpmExtension 变更记录和缓存
+
+- [入口](workspaces/arborist/lib/npm-extension.js)保留按完整性或来源、名称、版本的标识和 JS Map 身份，命中即返回深拷贝。memoize 为假不写入，仍可读取已有正负结果。比较器使用 JS 深比较，字段过滤、排序、记录与回退标识在 [Lean](Vnpm/Api/ArbChanges.lean) 复用安装路径。
+- [8 条定理](Vnpm/Proofs/ApiArbChanges.lean)覆盖受影响名称、UTF-16 顺序、允许字段、记录的充要条件和回退键。[224 组对照](scripts/js/arb-changes.cjs)含 36 组缓存交错、负缓存、错误重试、克隆隔离和输出原型，另 7 组协议拒绝。证明不跨越 JS 的 Map、structuredClone 或自定义扩展执行。
+
+### P11.12d.9b.6 npm-extension.js 原测
+
+- [累积入口](scripts/api_arb_tap.py)新增完整的 test/npm-extension.js 和[加载、同步报文、短读与缓存补充](scripts/js/tap-arb-loader.cjs)。首次断言通过，JS 分支 99.19%。加入缺省构造参数和相对 ESM 依赖，最终 2 个原始文件加 3 个补充文件均通过，4 次导入、4,724 份摘要核对一致，适配层 JS 四项 100%。
+- NpmExtension 的 5 个[差分入口](scripts/check_api_arb.py)共 1,548 组直接对照、34 组保护、11 组独立差异。尚未计入主类集成或其他 58 个 Arborist 原版文件。
+
+### P11.12d.9c.1 相对路径、退役标签和归档文件名
+
+- [库接口](Vnpm/Api/ArbPaths.lean)复用旧锁文件的相对路径、文件名解析和事务退役标签规则。JS 负责宿主路径参数错误、Win32 相对路径与 URL.pathname。摘要仅作逻辑标签，未改变实际事务的私有备份位置。
+- [9 条定理](Vnpm/Proofs/ApiArbPaths.lean)覆盖共同目录、分隔符、标签字符和长度、归档后缀、仓库段优先与成功版本来源。[1,012 组对照](scripts/js/arb-paths.cjs)和 6 组报文拒绝通过。原测包含强制 win32.relative 的用例。累积 5 个原文件、4 个补充文件、7 次导入、4,725 份摘要及适配层 JS 四项 100%。
+
+### P11.12d.9c.2 大小写不敏感的子节点映射
+
+- [Lean](Vnpm/Api/ArbCaseMap.lean)每次模块初始化导出 102 个无需处理的编码单元。其余键由[原生 Map 适配](workspaces/arborist/lib/case-insensitive-map.js)按 NFKD 和 Unicode 小写规范化，保留最后一次写入的拼写、插入顺序及非字符串身份。
+- [8 条定理](Vnpm/Proofs/ApiArbCaseMap.lean)刻画表的精确成员、边界、长度和报文。Node 的规范化与 Map 身份语义是宿主假设。[340 组对照](scripts/js/arb-casemap.cjs)中，256 批穷举 65,536 个单独的 UTF-16 编码单元，其余覆盖混合键、重复写入、清空和两类宿主转换的调用序列，另拒绝 5 组非法报文。累积 6 个原文件与 4 个补充文件通过，8 次导入、4,725 份摘要、适配 JS 四项 100%。
+
+### P11.12d.9c.3 调试开关和多行输出
+
+- [开关与渲染](Vnpm/Api/ArbDebug.lean)处理显式禁用、调试单词、包与生命周期、库根和 TTY 颜色。[适配层](workspaces/arborist/lib/debug.js)保留惰性调用、Node 格式化和标准错误流。
+- [7 条定理](Vnpm/Proofs/ApiArbDebug.lean)包括开启充要条件、显式优先级和双行标题。[492 组对照](scripts/js/arb-debug.cjs)及 4 组拒绝通过。用相同摘要镜像原测试，保持相对位置及 chdir 语义。实测有 3 次 MockedModule 加载缺少父路径，仅在单独运行镜像文件的进程里以启动脚本归属，并拒绝任何原库实现加载。累积 7 个原文件、4 个补充文件、16 次加载（调试 8 次）、4,725 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9c.4 可变节点清单和五个辅助索引
+
+- [Lean 读取与替换规则](Vnpm/Api/ArbInventory.lean)与[不可变图](Vnpm/Graph/Inventory.lean)共用许可拼写、单复数顺序、索引字段。[Map 适配](workspaces/arborist/lib/inventory.js)在宿主内执行惰性读取，保留循环对象、getter 和 Set 身份。原库的 delete 不重新提取许可证和资助值，clear 也只清主表，因此公开库查询可能保留旧引用。安装器的不可变索引仍根据当前树构造。
+- [11 条定理](Vnpm/Proofs/ApiArbInventory.lean)覆盖原始字段优先、回退、投影、读取停止条件、键唯一和替换判定。JS 的读写、原型和身份语义由[559 组对照](scripts/js/arb-inventory.cjs)、5 组报文拒绝和[额外断言](scripts/js/tap-arb-inventory.cjs)检查。累积 8 个原文件、5 个补充文件、18 次加载、4,726 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9c.5 同步图查询的纯函数通道
+
+- [函数表](Vnpm/Api/ArbPure.lean)同时供单次分发和专用 `--arb-calls` 使用，受限入口仅接受表内的纯查询。[4 条定理](Vnpm/Proofs/ApiArbPure.lean)覆盖键唯一、表外拒绝、成功结果来源与注册约束。[客户端](workspaces/arb-client.cjs)通过专用 Worker 的本地套接字按既有序号协议调用 Lean，空闲 2 秒、显式关闭或进程退出时清理。单次等待上限 30 秒，通道异常丢弃会话，应用错误仍可继续。依赖 Node 的线程、消息、原子通知、事件循环及子进程语义。
+- relpath 和 version-from-tgz 使用该通道，既有 1,012 组对照和 6 组拒绝通过。[另 25 组传输检查](scripts/js/arb-client.cjs)包括单次调用对比、重入、拒绝副作用、主动终止子进程后重建、超时清理和进程退出。8 个原文件、6 个补充文件通过，18 次导入、4,727 份摘要，libnpmexec 25 文件也通过，适配 JS 四项 100%。实测同一批 256 个双行渲染由逐次启动 2,257 ms 至含建连 198 ms，热连接 8,192 次用时 739 ms，仅作本机诊断。
+
+### P11.12d.7 补充同步会话与可观察顺序
+
+- [受限分发](Vnpm/Api/ExecPure.lean)只允许 9 个同步操作，复用原有的参数解析、查找、命令规划和策略判断。[4 条定理](Vnpm/Proofs/ApiExecPure.lean)证明接纳方法的精确范围、表外拒绝、成功与规格来源。公开调用[持有会话](workspaces/exec-pure.cjs)至最后一个重叠作业结束，保持入口参数修改顺序及多包清单的查询顺序。单独调用辅助函数仍走单次进程。
+- [103 组保护检查](scripts/js/exec-pure.cjs)覆盖并发、失败清理、单次结果对比和拒绝副作用。受影响的 12 组套件复跑，3,199 组直接对照、303 组保护、58 组已知差异通过。libnpmexec 为 9 个上游文件和 17 个补充文件，98 次导入、30 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.1 包规格与活对象的边界
+
+- [Lean 规格](Vnpm/Api/ArbSpec.lean)复用包名检查和 Spec 的源分类、版本约束、路径、别名、Git 片段与错误处理。[Result 接口](workspaces/arb-spec.cjs)保留属性顺序、缺失与 null、子规格、名称修改、字符串与 JSON 转换。托管 Git 对象的方法由[校验摘要的两包依赖](scripts/arb_runtime.py)提供，未加载 npm-package-arg 作为实现。对象原型与 getter、URL 库、JS 字符串转换属宿主边界。
+- [9 条定理](Vnpm/Proofs/ApiArbSpec.lean)包括缺失值、类型、别名目标、托管来源、错误与成功解析出处。保留包名合法性原命题。[1,079 组对照](scripts/js/arb-spec.cjs)及 8 组报文拒绝通过。累积 8 个原文件、7 个补充文件、18 次加载、4,728 份摘要，适配 JS 四项 100%。尚未验证完整跨平台 URL 语法及所有非标准对象输入。
+
+### P11.12d.9d.2 旧锁文件的规格选择
+
+- [共享决策树](Vnpm/Lockfile/Spec.lean)描述版本、完整性、Git、from、resolved 的回退顺序。CLI 直接执行，库按[导出的指令](Vnpm/Api/ArbLockSpec.lean)惰性读取对象，保留两次取值返回不同结果的行为。无效元数据回退到版本，版本仍无法解析返回空对象。
+- [9 条定理](Vnpm/Proofs/ApiArbLockSpec.lean)包括指令编码单射、成功规格源于三个候选字段、版本优先和失败回退。[2,575 组对照](scripts/js/arb-lock-spec.cjs)及 5 组报文拒绝通过。另 3 组有意差异，原版吞下 getter 抛出的 EACCES、EIO、EAPIPROCESS，vnpm 传播带非规格错误码的故障。JS 宿主的读取顺序由测试检查。累积 9 个原文件、8 个补充文件、19 次加载、4,729 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.3 边的基准目录与统一来源
+
+- [基准目录和分支选择](Vnpm/Api/ArbResolution.lean)处理覆盖、虚拟根、归档、目录与项目。库的 [consistent-resolve](workspaces/arborist/lib/consistent-resolve.js) 和[虚拟树](Vnpm/Graph/Virtual.lean)共用文件路径、格式分支及协议选择。库使用已验证版本的宿主对象生成托管仓库方法的具体文本，命令行使用 Lean 渲染。
+- [9 条定理](Vnpm/Proofs/ApiArbResolution.lean)涵盖分支充要条件、归档父目录、认证时选择 HTTPS、相对路径、Git 与路径无关、绝对规格等价于原有的分类分支及解析失败保留原值。[1,774 组对照](scripts/js/arb-resolution.cjs)、5 组拒绝和 3 组明确的 getter 故障传播差异通过。累积 11 个原文件、9 个补充文件、21 次加载、4,730 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.4a 末尾 globstar 与发布时间限制
+
+- 库对照发现现有实现将 `p/**` 匹配到裸包 p，可能无意取消最小发布年龄或 before 限制。[共享的名字匹配](Vnpm/Registry/Exclusion.lean)要求末尾的 globstar 实际消费路径段，仍允许 `@org/**` 和 `@org/**/p` 匹配 `@org/p`。[6 条定理](Vnpm/Proofs/RegistryExclusion.lean)包括单段拒绝、作用域匹配和与实际发布时间过滤的联系。
+- 扩充[选版](scripts/check_solve.py)、[过期依赖](scripts/check_outdated.py)、[注册表打包](scripts/check_pack_registry.py)的直连与别名用例。模拟仓库独立重跑 250 棵依赖树、182 组 outdated、279 组注册表打包及 60 组最小发布时间验证通过，保留所有拒绝、请求和文件比较。完整 minimatch 语法尚未覆盖。
+
+### P11.12d.9d.4b 名字模式、别名与最小发布时间
+
+- [库入口](workspaces/arborist/lib/release-age-exclude.js)保留数组空位、身份相等、短路和属性访问次序。[Lean 路由](Vnpm/Api/ArbAge.lean)选择实际注册表别名目标，与 CLI 共用[字符和 UTF-16 匹配](Vnpm/Registry/NameSegment.lean)、[字符组](Vnpm/Registry/NameClass.lean)、[花括号](Vnpm/Registry/NameBrace.lean)和路径段选择。旧实现将 `[!]`、`[^]` 匹配到单字母包名，现保留这些名字的发布时间限制。[字符表检查](scripts/check_chars.py)用固定 Node 的 Unicode 17 对照全部 1,114,112 个码位。
+- [10 条定理](Vnpm/Proofs/ApiArbAge.lean)涵盖身份路由、库与实际策略的一致性、长度和资源拒绝、无效区间、星号可到达位置等。[22,232 组直接对照](scripts/js/arb-age.cjs)、9 组保护、12 份原测和 10 份补充文件通过，核验 22 次加载及 4,731 份摘要，JS 四项覆盖率均为 100%。CLI 及求解器另核对 188 组 outdated、315 组注册表打包、96 组相对时间限制和 262 棵依赖树。
+- 未证明全体 minimatch 语法等价。畸形嵌套、孤立 UTF-16 代理项与超大输入仍有限制。超过 65,536 个 UTF-16 单元的模式在库中按原版报错，CLI 不用超长通配符放行。若展开超过 100,000 项或累计处理 4,000,000 个字符，则放弃该模式的通配匹配，不使用部分展开结果。严格相等仍先于模式解析。
+
+### P11.12d.9d.5 安装来源与依赖有效性
+
+- [依赖判定](Vnpm/Api/ArbValidity.lean)与[图校验](Vnpm/Graph/Validity.lean)共用宽松 SemVer、文件路径、目录链接、Git 固定提交、锁中字段顺序与命名引用比较。[宿主层](workspaces/arborist/lib/dep-valid.js)按所选操作读取属性，处理对象身份、宿主异常、Git 对象的方法、错误列表及备用要求。通配范围不会读取版本，工作区仍须匹配链接目标，别名递归验证目标。未覆盖任意第三方 SemVer 类实例和非 POSIX 路径语义。
+- [11 条定理](Vnpm/Proofs/ApiArbValidity.lean)涵盖目录与图校验的一致性、归档来源、版本接受条件、Git 固定引用及变更、标签来源。[3,718 组直接对照](scripts/js/arb-validity.cjs)及 7 个协议拒绝通过，另有 2 例底层故障有意抛出。累计 13 个原文件、11 份补充、23 次模块加载与 4,732 份摘要通过，适配 JS 四项覆盖率均为 100%。
+
+### P11.12d.9d.6a 可传递的注册表包名
+
+- [名字选择](Vnpm/Api/ArbIdentity.lean)与[实际安装](Vnpm/Install/RegistrySource.lean)共用原始声明选择、peer 分类、根和工作区优先级与别名保留。按有效边解析真实的注册表目标，无法确定时返回空身份，禁止用包自报名字替代。宿主只读取所选的属性并保留错误、迭代和集合顺序。
+- [11 条定理](Vnpm/Proofs/ApiArbIdentity.lean)包括原始规格选择、根选择、入选名字充要条件、全部别名保留、无声明和空名字拒绝。[3,363 组直接比较](scripts/js/arb-identity.cjs)、7 组协议拒绝和 3 组差异通过。上游直接返回已经传递的可变 Set。修改其中的名字会影响后续查询。[vnpm](workspaces/arborist/lib/registry-package-name.js)保存私有快照，每次返回独立 Set。补充测试核对一层、两层和五层传递。累积 13 份原测、12 份补充、23 次加载、4,733 份摘要和 JS 四项 100%。包含该库的上游联合测试在下一小步接入。
+
+### P11.12d.9d.6b 改写来源与检查注册表豁免
+
+- [注册表判定](Vnpm/Api/ArbRegistry.lean)与安装主路径共用[来源改写和注册表边界](Vnpm/Install/RegistrySource.lean)。按裸主机或完整来源地址分别核对主机、端口和路径段，逐一校验所有入选名字的来源。宿主沿用 URL 解析与赋值语义，只把地址组成字段与是否含身份信息传给 Lean。[10 条定理](Vnpm/Proofs/ApiArbRegistry.lean)包括改写保留查询串、来源匹配、路径边界、禁止凭据跨来源改写、多个注册表须一致。
+- [5,152 组直接对照](scripts/js/arb-registry.cjs)、7 组协议错误和 7 组保护差异通过。上游可把 URL 自带用户名移交给替换主机，也可能认可含身份信息或 file 来源的地址。此库拒绝跨来源转移和这些豁免。独立核验 1,536 组实际来源数据、295 条安装命令和 5 个完整性拒绝。全程使用合成数据。
+- 现将[工作区完整基线与适配层复核](docs/UPSTREAM.md#p1112d9-注册表联合测试和未替换的-arborist-类)同时纳入默认差分。原版 60 份文件独立通过。vnpm 累计 14 个上游原文件、13 份补充、25 次改道导入、4,734 份摘要，JS 四项 100%，独立核对 31 个适配文件的 1,722 个计数点。原版 Node 类用于构造输入，尚未计为迁移成功。

@@ -13,7 +13,7 @@ theorem excluded {key : String} (cfg : Layers)
       (deprecated.lookup key).isSome ∨ key ∈ noEnvExport) :
     entry? cfg key = none := by
   have blocked : eligible key = false := by
-    rcases h with h | h | h | h | h <;> simp [eligible, h]
+    rcases h with h | h | h | h | h <;> simp [eligible, publicKey, h]
   simp [entry?, blocked, guard]
 
 theorem generated_key {cfg : Layers} {entry : String × String} (h : entry ∈ variables cfg) :

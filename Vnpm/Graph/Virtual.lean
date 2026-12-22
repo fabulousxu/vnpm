@@ -9,10 +9,7 @@ open Config Package Package.Update
 def consistent (ctx : Spec.Context) (resolved : String) : String := Id.run do
   if resolved.isEmpty then return ""
   let .ok spec := Spec.parse ctx resolved | return resolved
-  match spec.source with
-  | .path path => return "file:" ++ path.fetch
-  | .git repo => return Lockfile.Legacy.gitUrl repo
-  | _ => return if spec.request.rawSpec == "*" then spec.request.raw else spec.request.rawSpec
+  return Lockfile.Legacy.normalized spec
 
 def node (opts : Options) (loc : String) (info : Json) : Node :=
   let path := Path.absolute opts.root loc

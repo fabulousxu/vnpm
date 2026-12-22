@@ -29,6 +29,12 @@ def ignored (cfg : Layers) : Bool :=
 def settings (cfg : Layers) : Settings :=
   ⟨ignored cfg, cfg.string "extension-file"⟩
 
+/-- The lockfile records the format and bytes without the local filename. -/
+def header (format : String) : ByteArray :=
+  ("npm-extension:v1:" ++ format ++ "\n").toUTF8
+
+def payload (format : String) (bytes : ByteArray) : ByteArray := header format ++ bytes
+
 inductive Discovery
   | disabled
   | defaults

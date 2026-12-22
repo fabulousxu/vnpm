@@ -62,6 +62,8 @@ def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
   | .error .unsupported => throw (commandError cfg "ENOTSUP" "Unsupported or unsafe Git repository URL")
   | .ok (.localStore dir) => use dir none
   | .ok (.fetch u) =>
+    if cl.relay.isSome then
+      throw (commandError cfg "ENOTSUP" "Git transport is unavailable through the package reader")
     ExceptT.mk <| IO.FS.withTempDir fun path => do
       let path ← IO.FS.realPath path
       (load cl u path select use narrow g.attrs.range.isSome shallow).run
@@ -103,6 +105,8 @@ def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.O
     use dir
   | .remote u =>
     if cfg.flag "offline" then throw (commandError cfg "ENOTCACHED" "Cannot fetch Git submodule in offline mode")
+    if cl.relay.isSome then
+      throw (commandError cfg "ENOTSUP" "Git submodule transport is unavailable through the package reader")
     unless admissible u do throw (commandError cfg "EGIT" "Unsupported Git submodule URL")
     ExceptT.mk <| IO.FS.withTempDir fun path => do
       let path ← IO.FS.realPath path

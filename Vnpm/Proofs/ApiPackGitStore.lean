@@ -70,6 +70,19 @@ theorem confirmed (job : Job) (id : GitSource.Id) (raw output : String)
     · contradiction
   · contradiction
 
+theorem command_field (pkg : Json) (k : String) (v : Json)
+    (h : (k,v) ∈ commandFields pkg) :
+    (k,v) ∈ pkg.fields ∧ (k = "name" ∨ k = "version" ∨ k = "bin" ∨ k = "_id") := by
+  simp [commandFields] at h
+  exact h
+
+theorem no_override (pkg : Json) (k : String) (v : Json)
+    (reserved : k = "resolved" ∨ k = "claim" ∨ k = "hint") :
+    (k,v) ∉ commandFields pkg := by
+  intro h
+  have key := (command_field pkg k v h).2
+  rcases reserved with rfl | rfl | rfl <;> simp at key
+
 theorem metadata_bound (job : Job) (id : GitSource.Id) (pkg : Json) (out : Wire.Packet)
     (ok : metadata job id pkg = .ok out) :
     out.body.isEmpty = true ∧ out.metadata.text "resolved" = target job.source id ∧

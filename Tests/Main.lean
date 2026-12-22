@@ -135,6 +135,7 @@ import Tests.Review
 import Tests.Build
 import Tests.RootLifecycle
 import Tests.ScriptReify
+import Tests.ApiExecJob
 import Tests.LinkedBuild
 import Tests.LinkScripts
 import Tests.Implicit
@@ -237,6 +238,7 @@ def main : IO Unit := do
   Tests.Build.run
   Tests.RootLifecycle.run
   Tests.ScriptReify.run
+  Tests.ApiExecJob.run
   Tests.LinkedBuild.run
   Tests.LinkScripts.run
   Tests.Implicit.run

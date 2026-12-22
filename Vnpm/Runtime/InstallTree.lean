@@ -189,6 +189,10 @@ def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
   if opts.ignore && !(s.ctx.session.client.profile matches .arborist _) then
     linkBins active
     return .ok (staged.failed,refreshed)
+  let evidence := items.filterMap (s.ctx.access.evidence opts fun loc =>
+    staged.packages[loc]?.map fun data => Package.Normalize.common data.pkg)
+  unless evidence.isEmpty do
+    if let some e ← BuildScripts.review builder opts evidence false then return .error e
   if let some e ← BuildScripts.executeItems builder opts items then return .error e
   let dropped ← failed.get
   for n in Install.Retention.roots tree dropped do

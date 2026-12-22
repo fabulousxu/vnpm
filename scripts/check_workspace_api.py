@@ -16,15 +16,18 @@ DEST = ROOT / "docs/WORKSPACES.md"
 PORTS = {
     "arborist": ("Runtime/Actual Runtime/Virtual Resolver/Ideal Resolver/Place Runtime/Unpack",
                  "actual ideal solve reify", "实际树、虚拟树、放置、解包。另见下方模型。"),
-    "config": ("Runtime/Config Config/Layers Config/Auth Commands/Config",
-               "config options", "加载与层优先级、校验、凭据和写回。未实现同名可变对象。"),
+    "config": ("Runtime/Config Config/Layers Config/Auth Commands/Config Api/ConfigStore Api/ConfigLoad "
+               "Api/ConfigSave Api/ConfigCredential Api/ConfigCatalog Api/ConfigProjection Api/ConfigSelection",
+               "config options api_config", "配置对象、分层加载、校验和凭据、保存、类型与 191 个内置定义。"),
     "libnpmaccess": ("Registry/Access Commands/Access Api/Access Api/Transport Api/HttpReply",
                      "access api_membership api_registry", "七个权限库方法、查询回退、可见性、MFA、团队权限。"),
     "libnpmdiff": ("Runtime/Diff Commands/Diff Api/DiffSource Runtime/DiffInstalled Api/DiffFiles "
                    "Api/DiffCompare Api/DiffFormat", "diff diff_files diff_cli api_diff",
                    "异步比较入口、来源与授权、安装槽、归档对、文件筛选和补丁文本。"),
-    "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec", "exec_command exec_sources exec_tty",
-                   "可执行文件、本地与远端来源、交互与进程结果。"),
+    "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec Api/ExecLookup Api/ExecPolicy Api/ExecRun "
+                   "Api/ExecLock Api/ExecMatch Api/ExecSearch Api/ExecCache Api/ExecJob Runtime/ApiExecJob",
+                   "exec_command exec_sources exec_tty api_exec",
+                   "异步执行入口、命令与来源、交互、锁与缓存安装、脚本预检和进程结果。"),
     "libnpmfund": ("Graph/Funding Commands/Fund Api/Funding Api/FundingTree Runtime/ApiFunding",
                    "fund api_values api_funding api_read", "出资信息、合法性、遍历、按名称查询及四个库函数。"),
     "libnpmorg": ("Registry/Membership Commands/Membership Api/Membership Api/Transport Api/HttpReply Api/Stream",

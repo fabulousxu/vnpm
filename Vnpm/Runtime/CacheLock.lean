@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Cache
+import Vnpm.Exec.Lease
 
 namespace Vnpm.Runtime.CacheLock
 
@@ -16,7 +17,7 @@ private opaque stampRaw (path : @& String) (token : UInt32) (expected : UInt64) 
 /-- The descriptor clock is nanoseconds plus one, reserving zero for
     lost ownership or I/O failure. The wall clock is in milliseconds. -/
 def stale (now : Int) (stamp : UInt64) : Bool :=
-  stamp != 0 && (stamp.toNat : Int) - 1 + 60000000000 < now * 1000000
+  stamp != 0 && Exec.Lease.expired now ((stamp.toNat : Int) - 1)
 
 def owned (expected observed : UInt64) :=
   expected != 0 && expected == observed
@@ -59,14 +60,14 @@ private def waitForOwner (path : String) : IO Bool := do
 
 private def acquire (path : String) : IO Handle := do
   if path.contains '\x00' then throw (IO.userError "invalid npx cache path")
-  let mut delay : Nat := 100
+  let mut delay := Exec.Lease.first
   repeat
     match ← (IO.FS.createDir path).toBaseIO with
     | .ok _ => return ← handle path
     | .error (.alreadyExists ..) =>
       if ← waitForOwner path then
         IO.sleep delay.toUInt32
-        delay := min 5000 (2 * delay)
+        delay := Exec.Lease.next delay
     | .error e => throw e
   throw (IO.userError "could not acquire npx lock")
 

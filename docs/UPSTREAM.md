@@ -438,3 +438,90 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 原版 `test/publish.js` 使用 libtap 的 `MockedModule`，新运行器在限定文件中处理入口与 mock 依赖的解析，记录真正加载的模块。第一次两个原测文件通过，新增的跨域重定向用例错误预期同域诊断，覆盖 96.71/92.85/96.2/97.07。保留原始请求，分别验证凭据范围拒绝和同域固定地址拒绝。第二次所有断言通过，分支 99.75% 仍失败。加入默认空二进制帧拒绝检查后，四项均达 100%。另验九库一起运行。
 - Git 归档格式版的第二次全量与 Buffer 身份版第一次全量，原版 JS 标签第 147 和 17 项计时超出 360,615 ns 和 126,404 ns。两次使用 `--no-lazy --single-threaded`。独立进程所录 audit/reify 先后关系在这些运行中仍有重叠风险，保留原断言和默认引擎对照，重新执行各自完整套件。
+
+- P11.12d.6b.2 的全量运行 p11apiPubProof 在原 JS 的 Arborist labels preview 第 8 例再次命中计时重叠。audit 为 42,086,170 ns，reify 为 15,577,726 ns，总计时 57,649,642 ns，差 14,254 ns。仍使用原断言和完整套件，按同一 Git 树重新运行。
+
+- p11apiGitFormatBB 同样在原版 labels 第 73 例命中上述断言，32,039,229 与 22,735,223 纳秒之和比 54,702,964 纳秒多 71,488。记录第三次失败并保留断言，不将单独的事件观测算作通过。
+
+- p11apiDiffBufferB 原版 audit fix 第 204 例两项计时 29,409,574 与 21,969,394 纳秒，总计时 51,370,642 纳秒，相差 8,326。保留失败和完整比较。
+
+- p11apiGitFormatBBB 原版 labels 第 49 例的 audit 与 reify 分别用时 37,436,605 与 28,251,534 ns，两者之和比总计时 65,256,073 ns 多 432,066 ns。p11apiPubProofB 原版 audit fix 第 213 例的 29,181,866 与 12,799,354 ns 之和比总计时 41,874,955 ns 多 106,265 ns。保留两次失败和原始断言，再跑完整套件。
+
+- p11apiExecLookup 的选版第 262 例，原版的 reify:save 行排在 POST 回包和 packumentCache 未命中之后，vnpm 在 POST 回包之前。原版并发保存和审计。对原参数、请求与完整日志重跑 1,024 对均一致，未能稳定重现。p11apiExecPolicy 的原版 audit fix 第 247 例两段计时之和比 63,610,878 ns 多 293,865 ns。保留两次失败，按原比较重跑。
+
+- p11apiGitFormatBBBB 再次命中原版 labels 第 3 例的计时重叠，29,148,545 与 11,672,207 ns 之和比外层 39,958,750 ns 多 862,002 ns。原始断言未改，继续按同一冻结版本完整重跑。
+
+- p11apiDiffBufferBB 原版 labels 第 29 例的两段 28,719,612 和 10,844,938 ns 比外层 39,395,766 ns 多 168,784 ns。保留计时断言、原日志及完整重跑结果。
+
+- p11apiGitFormatBBBBB 的原版 labels 第 81 例仍重叠，28,611,540 加 11,048,135 ns 比外层 39,582,041 ns 多 77,634 ns。保留完整诊断。
+- 同进程重建 exec 缓存时，原版 bin-links 的进程级集合（[对照](../scripts/js/exec-reify.cjs)）在目录已重建后仍记得旧的 .bin 目标。首次复现于 execReifyB 的第 2 次调用。后续对照给各独立用例使用各自路径，另在同一进程同一路径清空后重建，断言原版只缺 .bin 及链接，vnpm 重新创建。两边都保留第二次调用和完整文件比较。
+
+- p11apiBroker 原版 audit fix 第 21 例计时 26,557,729 与 12,097,803 ns 之和超过外层 38,484,905 ns 共 170,627 ns。计时断言不变。
+- 首次 reifyRecheck 在 exec_registry 第 294 例发现额外归档检查误拒了双方都未标记、实际不入队的安装脚本。改为在归档明确给出 hasInstallScript 时追加复审。原有 304 组逐项比较不变，增加库入口的双未标记对照，保留归档单方标记的拒绝和回滚检查。
+
+- p11apiExecLookupB 与 p11apiExecPolicyB 在原版 labels 的第 61、113 例计时分别多 74,312 和 391,718 ns，保留原断言重跑。p11apiExecRun 的 tarWriter 数据探针在 Node 读取本地目录归档时触及 40 秒。没有调整原超时和数据规模。
+
+- p11apiExecRun 的归档超时在独立临时目录重跑 96 轮未重现。每轮深路径组 1 例和普通组 65 例均按 40 秒限制逐字节通过，6,336 个输入。原因未定。p11apiExecSolve 的原版 labels 第 117 例计时多出 68,798 ns。p11cacheHooks 原版 audit fix 第 240 例多 237,352 ns。保留全部失败。
+- execTapNineA 的九次逐文件调用虽均正常退出，只记录到 97 次替换。execTapA 完整覆盖检查发现原版 lib 目录命中，并且 registry.js 在 30 秒超时。execTapTrace 保留 t.mock 的真实加载记录，发现 prompt.js 切换工作目录后调用方未命中 Module._cache，导致 defaults 那一次实际走了原实现。上述结果均不算 vnpm 套件通过。对该文件、无父模块且请求 ../../../lib/index.js 的调用明确映射，遇到原版 lib 加载直接报错。execTapTraceB 验证 98 次适配加载，registry.js 耗时 23.13 秒，覆盖仍不足（94.28 / 91.52 / 92.28 / 94.54），继续补测。
+
+### 执行库的适配器原测
+
+- `python3 scripts/api_tap.py libnpmexec` 在独立导出中执行。保留原版 9 个文件、原始超时、mock、覆盖率门槛和平台条件。[加载检查](../scripts/js/exec-tap.cjs)区分测试夹具的模拟键与真实依赖，仅替换对应调用，若执行原版 lib 目录下的文件就报错。prompt.js 更改目录导致 libtap 无父模块时，仍按测试路径及完整请求字符串校验。9 个文件按名分别记录 1、1、1、19、12、35、27、1、1 次加载。运行器逐项核对 98 次记录和 29 份源文件摘要。
+- execTapB 的附加锁测试在只有解除引用的定时器时提前结束。补充独立限时并验证退出处理器寿命。execTapC、D 通过断言，分支覆盖率为 96.29%、98.42%。execTapE 已覆盖所有分支，但新增断言把 tap 16 的 rejects 返回值当成了错误本身。现有断言分别验证拒绝的错误码和同一 Promise 拒绝时给出的对象身份。execTapF 在保持原版 30 秒超时的条件下通过，registry.js 用时 18,972.89 毫秒。有 1 项上游 PowerShell 平台条件未在 Linux 执行。
+
+- p11apiExecPolicyBB 的原版 audit fix 第 150 例计时合计超过外层 218,930 ns。p11apiExecReify 的原版 labels 第 105 例超过 292,372 ns。保留原断言，按原快照重跑。
+
+- p11apiExecSolveB 的原版 labels 第 109 例和 p11apiCalls 的原版 labels preview 第 47 例合计各超出外层 20,029 和 44,048 ns，保留计时断言。
+
+- p11apiExecTap、p11mask、p11apiConfigField、p11apiConfigStore 的原版 labels 第 33 例、preview 第 18 例、第 11 例和第 57 例计时之和分别超过外层 3,044,311、43,819、4,845,474 和 3,601 ns。保留原始事件和时长约束，失败快照独立重跑。
+
+- p11apiConfigEnv 原版 audit fix 第 247 例计时合计超出外层 141,140 ns。保留计时约束和原始快照。
+
+- p11apiConfigCredential 原版 labels preview 第 7 例合计超出外层 677,276 ns，保留原时长约束。
+
+### 配置工作区的 JS 调用边界
+
+- `python3 scripts/api_tap.py config` 在隔离导出中运行 11 个原测文件和 6 个补充文件。[加载适配](../scripts/js/config-tap.cjs)只定向原测请求和 ci-info 模拟键，保留 libtap 的独立模块和缓存。独立运行原版按文件记录 195 次首次加载（定义模块重复加载 173 次），vnpm 按文件逐次核对，并阻止原库 lib 路径参与实现。原测试、快照和额外夹具在运行前后核对摘要。
+- cfgTapA 的 set-envs 比较发现私有 node-gyp 路径不同，cafile 的读取故障还提前作用于依赖校验。完整性校验现读取真实内建 fs，业务文件读取继续使用可注入的 fs。cfgTapB 的先决条件发现原版开发树比固定提交的 106 个 node-gyp 文件多 CHANGELOG.md、README.md 和 gyp/docs/README.md，106 个同名文件全相同。临时工作区为测试与实现链接同一份固定包，运行前后检查开发树和固定包，保留原 require.resolve 和错误测试。
+- cfgTapC 断言通过但分支只有 93.09%。cfgTapD 为 99.87%，补上等长且内容相同的数组测试。cfgTapE 与 11 库联合验证均达到 100% 四项 JS 覆盖率，所有测试超时保持不变。脚本 `scripts/config_runtime.py` 和 `scripts/child_runtime.py` 准备开发库的锁定依赖，差分入口也会自动准备。
+- p11apiConfigSave 的上游 labels 第 7 例与 p11apiConfigCatalog 的上游 audit fix 第 153 例计时合计分别超出外层 196,107 和 52,347 ns。保留独立失败记录和原断言。
+- 进程监测记录到 Codex 父进程给验证组发送 SIGTERM。p11apiExecRunB、p11apiBrokerB，以及 p11apiExecTapB、p11maskB、p11apiConfigFieldB、p11apiConfigStoreB、p11apiExecRunBB、p11apiBrokerBB、p11apiConfigEnvB、p11apiConfigCredentialB 和这八份各自下一次重跑、p11apiConfigDefinition、p11apiConfigHelp 均无完整结果。中止批次不用作通过证据。
+
+- p11apiConfigAuth 的深路径 tarWriter 第一个进程触及 40 秒超时，未开始普通路径组。退出位置为原版 Node 本地目录归档，保留超时和全部输入。对照脚本异步提交该探针，后续收取结果时才报告异常。原版及 vnpm 测试均未删减。
+
+- p11apiConfigAuthB 的 tarWriter 1+65 例通过，pack-entry 第 404 条原始记录后达 180 秒。同一快照单项复跑用 135.23 秒通过 246 对和 6 组保护。p11apiConfigSelection 的 git-pack 原版端达 40 秒，单独复跑整组远端 Git 库场景（各次超时不变）用 56.23 秒通过。p11apiConfigProjection 的 pack-registry #305 与 p11apiConfigTap 的 membership-live #314 原版在回环服务前遇到 ECONNRESET，服务端均未收到请求。前者相邻两次调用间隔 7.212 秒，不能据此确定断线原因。两份快照独立复跑分别用 73.16 秒和 13.08 秒通过 396 对和 319 对，以及各自保护和差异检查。并行负载较高，后续同树导出在私有内存盘目录错峰重跑。
+- p11apiExecRunBBBB 中原版 labels #109 的 audit 加 reify 超出外层 397,843 ns。计时原断言保持。深路径打包独立采样中一次完整重跑两组均通过，耗时 39.55 秒与 28.16 秒，前者 Node CPU 采样 5,325 次，包括 minimatch 的 slashSplit 1,894 次和 #matchGlobStarBodySections 1,477 次。未确认先前超时均有相同原因。
+
+- p11apiExecTapBBB、p11maskBBB、p11apiBrokerBBBB 的 labels #45、#1、names #9 和 p11apiConfigEnvBBB 的 audit-fix #280 仍触发原版阶段计时断言，超出外层分别为 230,743、1,551,702、348,046 与 193,858 ns。保持全部检查和控制样例。
+
+- p11apiConfigAgent 在 libnpmexec 的 test/registry.js 第 26 项（npx tree triggers manifest fetch）达 TAP 超时，文件总时长 30.096 秒。保留原时限，同快照独立运行 25 文件用时 27.874 秒通过。
+- writerTrace 的 6 路诊断逐轮要求深路径连续 20 次及普通 65 例全过，且 Node 启动 6 秒仍未完成即用 gdb 采集一次调用栈。108 轮中 18 轮通过，90 轮在深路径达 40 秒即失败。共完成 451 次深路径比较、18 次普通组比较，没有在采样栈中看到 AwaitCollectionBackground 或 Platform::Shutdown。该诊断本身有暂停进程和多路争用的开销，不能用其失败率推断默认套件的超时概率。保留默认门禁时限和原用例。
+
+- p11apiConfigTapB 中 libnpmexec 的 test/registry.js 第 20 项触发 TAP 超时，文件共用 30.229 秒，同一快照独立运行该工作区 25 文件通过，registry.js 用时 20.424 秒。p11apiConfigDefinitionB 的原版 repair-errors #59 中 audit 与 reify 计时合计超出外层 1,136,031 ns，保留所有断言。
+- 同步通道首轮 arbClientTapA 检出 calls.cjs 对两类端点的选择尚未直接覆盖。追加真实受限端点的成功、拒绝与关闭测试，libnpmexec 25 文件通过，四项覆盖率恢复 100%。Arborist 的通道测试同时检查进程内模拟错误和真实 Worker。进程测量使用 Linux /proc，只向独立测试拥有且核对过完整 argv 的 Lean 进程发信号。
+
+- p11apiConfigCatalogB 的原版独立重叠观察和 p11apiExecRunBBBBB 的 labels 默认引擎 preview 第 1 例中，audit 与 reify 的计时之和分别超出外层 1,297,118 和 76,905 ns。保持全部原始顺序、时长和断言，按同树重跑。
+- 尝试异步化 exec 的初始选择时，arbExecEntryA 第一个用例的立即事件顺序变化。保留同步入口后，arbExecEntryB 又在多包查询时观察到读取清单与查询交错次序变化。两次改动均已撤回。改为按同步协议复用进程，arbExecEntryC 的 12 组套件通过，但 arbExecTapC 观察到大量短时模块实例会积累进程退出监听器。现将 exec 的共享通道绑定到仍有调用在进行的库实例，重叠调用结束和异常退出时检查回收。arbExecTapD 的 registry.js 用时 17.247 秒，26 文件通过且未再打印监听器告警。不能单据本轮时长断言原超时已排除。
+
+- `python3 scripts/arb_runtime.py` 仅在忽略的构建目录中部署 hosted-git-info 10.1.1 与 lru-cache 11.5.2，用于提供 JS 调用者可见的 Git 对象、原型和方法。解析、类型选择与别名结构由 Lean 负责。两包固定来自上游基准对象。安装时检查清单、版本、文件类型和树摘要，运行时再验摘要，独立 TAP 运行结束后复核。临时目录包括两个 npm 导出，只有测试依赖和对照端使用原版 npm-package-arg。
+- p11apiConfigAuthError 的原版计时重叠观察与 p11apiConfigIntegrated 的原版 labels 检查分别超出外层 268,673 和 146,711 ns。保留原始计时断言和同树重跑。
+
+- p11apiConfigAuthBB 原版 audit fix 中 audit 与 reify 合计超出外层 580,839 ns，保留计时断言。重跑仍从完全相同的 Git 树导出。
+
+- p11apiConfigTapBB 在建立快照时与开发目录的增量构建并发，复制 ApiPackTrust 等缓存文件时出现 13 条找不到路径的诊断，尚未开始运行测试。后续从单独保存的固定构建缓存复制，再在目标源码树运行完整 Lake 构建、测试与差分。
+- p11apiArbSelectors、p11apiArbMatch、p11apiArbHash、p11apiArbLoader 的原版 audit 和 reify 耗时合计分别超过外层 2,264,505、1,998,699、1,292,812、1,067,215 ns。与前述原版计时重叠相同，保留完整断言、输出和同树重跑。
+- `python3 scripts/check_chars.py` 用隔离的 Node 枚举从 0 到 0x10ffff 的每个码位，按已固定的 npm 匹配器使用的字符类别交集分段。检查 [Lean 数据](../Vnpm/Registry/CharacterData.lean)逐字节相同，包含 Unicode 版本。无网络或系统区域依赖。只有显式指定 `--write` 才重新生成文件。
+- p11apiArbApply 的原版 labels 重叠 56,889 ns，保存诊断后同树验证。
+- 发布时间过滤第一轮 6,888 组库输入出现 204 处差异。额外 14,976 组中，空花括号选项和从字母序列经过反斜杠产生的空字符串在根斜杠上行为不同，分别固定回归。初次扩大注册表命令样例时，原测试辅助函数只列举了旧模式的可接受目标，对新字符类命中 p 报错。为新模式单列对应目标，原例的目标、错误码、请求数、文件和原始时间检查不变。
+- p11apiConfigEnvBBBB 的原版 labels 检查重叠 771,709 ns，仍保留计时检查。
+
+- 13:51（UTC+8）运行 p11apiConfigFieldBBB、p11apiConfigStoreBBB、p11apiConfigCredentialBBB 的组在结束前收到 SIGTERM。跟踪器记录发送者为宿主 Codex 进程，原因未确定，三个快照均按中断处理，原 Git 树完整重跑。各快照的标准输出、原始诊断和独立缓存互相隔离。
+- arbValidTapA 的原测通过，适配层 dep-valid.js 有 5 个 JS 分支未覆盖。扩充目录参数、归档属性、未指明 Git 引用和非法版本类型后，arbValidTapC 仍有 1 个未覆盖分支。补测非字符串类型后 arbValidTapD 通过四项 100% 检查。差分 arbValidA 发现真值数字版本和非空版本范围组合时，上游抛 TypeError。按上游对空值、错误范围、任意版本、实际比较的顺序区分，arbValidB 原输入全过。
+- p11apiConfigDefinitionBB 的原版 audit/reify 计时重叠 1,761,068 ns。保留原始断言和独立重跑。
+
+### P11.12d.9 注册表联合测试和未替换的 Arborist 类
+
+- 从 registry-resolved 开始，原测直接构造真实的 Node、Edge 等对象供两个已迁移模块读取。只运行该文件时模块断言通过，原版其他类的覆盖不足，arbRegTapA 合计语句覆盖率 57.36%。[驱动](../scripts/api_arb_tap.py)现先在没有适配层的隔离导出目录独立运行完整 60 文件工作区，核验原始计划和四项 100%。要求与 [P11.5](#p11-隔离回归) 相同的 sk 地区数据和回环 fixture。适配层加载原测时只有指定的直接导入改道，原版 Node 仍是测试输入生成器。
+- 两轮保留相同的测试字节和快照，第二轮使用 NYC 的 `--no-clean` 复用原始覆盖记录。arbRegTapB 发现 TAP 会按进程名用 ProcessDB.expunge 删除相同测试的旧计数，合计语句覆盖率 98.97%。arbRegTapC 给全部第二轮文件传绝对路径后，镜像的 test/debug.js 两个预期不可达的抛错回调被 TAP 当作产品代码，合计 99.97%。现只有重复运行的原文件使用绝对路径区分两轮 ID，首次运行的镜像与补充测试仍按原 TAP 相对路径启动。
+- arbRegTapD 分别检查基线和累计报告，二者四项均为 100%。检查第一轮的每份原始计数文件 SHA-256 保持不变，第二轮逐个核对测试计划、原测字节、适配器和入口路径、实际导入次数。另按第二轮的新增记录逐一断言适配层所有语句、函数和分支计数为正，模块按绝对路径区分。任何原版同名命中都不能替代适配层命中，60 个原版文件单独报告。覆盖率不涵盖未加载的文件，也不表示 Lean 的行为等价性。
+- p11apiArbCaseMap 的选择用例 #260 中，原版 reify:save 结束行出现在 bulk POST 响应之后，vnpm 在此之前。保留原始顺序断言与失败记录。同一快照完整重跑 483 组选择、72 组标签与数组、6 个脱敏检查通过。再次单独运行 #260 的 512 对输入均逐项匹配，尚无稳定复现。

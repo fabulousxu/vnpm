@@ -6,39 +6,103 @@ namespace Vnpm.Lockfile.Legacy
 
 open Package Config Update
 
-private def resolveSpec (ctx : Spec.Context) (name : Option String) (spec : Json) :
+def resolveSpec (ctx : Spec.Context) (name : Option String) (spec : Json) :
     Except Spec.Error Spec.Result := do
   if truthy spec && spec.string?.isNone then throw ⟨"", "non-string spec"⟩
   let request ← Spec.request name (spec.string?.getD "")
   Spec.resolveRequest ctx request
 
-private def choose (ctx : Spec.Context) (name : Option String) (lock : Json) :
-    Except Spec.Error Spec.Result := do
-  let version := lock.get "version"
-  if truthy version then
-    let spec ← resolveSpec ctx name version
-    if truthy (lock.get "integrity") || spec.type == "git" then return spec
-  if truthy (lock.get "from") then
-    let spec ← resolveSpec ctx name (lock.get "from")
-    if spec.registry && truthy version then return ← resolveSpec ctx name version
-    if !truthy (lock.get "resolved") then return spec
-  if truthy (lock.get "resolved") then return ← resolveSpec ctx name (lock.get "resolved")
-  resolveSpec ctx name version
+namespace Selection
+
+inductive Key where
+  | version | origin | resolved
+  deriving Repr, DecidableEq
+
+def Key.label : Key → String
+  | .version => "version"
+  | .origin => "from"
+  | .resolved => "resolved"
+
+inductive Check where
+  | has (key : Key) | integrity | git | registry
+
+def Check.test (lock : Json) (current : Option Spec.Result) : Check → Bool
+  | .has key => truthy (lock.get key.label)
+  | .integrity => truthy (lock.get "integrity")
+  | .git => current.any (·.type == "git")
+  | .registry => current.any Spec.Result.registry
+
+/-- Preserve both short-circuiting and repeated property reads when this
+    decision tree is applied to mutable library objects. -/
+inductive Rule where
+  | keep | retry
+  | read (key : Key) (next : Rule)
+  | branch (check : Check) (yes no : Rule)
+
+def last := Rule.branch (.has .resolved) (.read .resolved .keep) .retry
+
+def fromResolved := Rule.branch (.has .resolved) last .keep
+
+def fromRegistry := Rule.branch (.has .version) (.read .version .keep) fromResolved
+
+def fromLegacy := Rule.branch (.has .origin)
+  (.read .origin (.branch .registry fromRegistry fromResolved)) last
+
+def program := Rule.branch (.has .version)
+  (.read .version (.branch .integrity .keep (.branch .git .keep fromLegacy))) fromLegacy
+
+def run (ctx : Spec.Context) (name : Option String) (lock : Json) (current : Option Spec.Result) :
+    Rule → Except Spec.Error (Option Spec.Result)
+  | .keep => .ok current
+  | .retry => .ok none
+  | .read key next => do
+    let spec ← resolveSpec ctx name (lock.get key.label)
+    run ctx name lock (some spec) next
+  | .branch condition yes no =>
+    if condition.test lock current then run ctx name lock current yes
+    else run ctx name lock current no
+
+end Selection
 
 /-- An invalid legacy 'from' or 'resolved' field falls back to the version. -/
 def spec? (ctx : Spec.Context) (name : Option String) (lock : Json) : Option Spec.Result :=
-  match choose ctx name lock with
-  | .ok spec => some spec
-  | .error _ => (resolveSpec ctx name (lock.get "version")).toOption
+  match Selection.run ctx name lock none Selection.program with
+  | .ok (some spec) => some spec
+  | _ => (resolveSpec ctx name (lock.get "version")).toOption
 
-def relative (base path : String) := (Path.relative base path).replace "\\" "/"
+def portable (path : String) := path.map fun c => if c == '\\' then '/' else c
+
+def relative (base path : String) := portable (Path.relative base path)
+
+def useHttps (authenticated secure : Bool) := authenticated || secure
 
 def gitUrl (git : Spec.Git) : String :=
   match git.hosted with
   | none => git.save
   | some repo =>
-    if !repo.auth.isEmpty || repo.scheme == "https" then repo.https
+    if useHttps (!repo.auth.isEmpty) (repo.scheme == "https") then repo.https
     else { repo with scheme := "ssh" }.render
+
+inductive Format where
+  | localPath | hosted | saved | raw | requested
+  deriving Repr, DecidableEq
+
+def format (kind : String) (hosted wildcard : Bool) : Format :=
+  if kind == "file" || kind == "directory" then .localPath
+  else if hosted then .hosted
+  else if kind == "git" then .saved
+  else if wildcard then .raw else .requested
+
+def fileValue (fetch : String) (dest : Option String) :=
+  "file:" ++ (dest.map (relative · fetch)).getD fetch
+
+def normalized (spec : Spec.Result) (dest : Option String := none) : String :=
+  let repo := match spec.source with | .git g => some g | _ => none
+  match format spec.type (repo.any (·.hosted.isSome)) (spec.request.rawSpec == "*") with
+  | .localPath => fileValue (spec.fetch?.getD "") dest
+  | .hosted | .saved => (repo.map gitUrl).getD ""
+  | .raw => spec.request.raw
+  | .requested => spec.request.rawSpec
 
 def fromBase (base name : String) : Option (String × String) := do
   let parts := ((name.replace "%2F" "/").replace "%2f" "/").splitOn "/"

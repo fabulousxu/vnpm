@@ -212,9 +212,13 @@ def check_registry_source(npm,env,binary):
         ["https://registry.npmjs.org/p/-/p.tgz", "http://local.invalid:8000/pkg/p.tgz?x=1",
          "https://old.invalid:8443/v1/p.tgz", "https://old.invalid:8443/v10/p.tgz",
          "https://old.invalid/v1/p.tgz", "http://local.invalid:8000/pkg2/p.tgz",
-         "https://mirror.invalid/pkg/p.tgz", "https://mirror.invalid/p.tgz"],
-        ["http://local.invalid:8000/pkg/", "https://mirror.invalid/", "https://mirror.invalid/pkg"],
-        ["npmjs","never","always","old.invalid","http://old.invalid:8443/v1","https://mirror.invalid/pkg"],
+         "https://mirror.invalid/pkg/p.tgz", "https://mirror.invalid/p.tgz",
+         "https://old.invalid:8443/v1", "https://old.invalid:8443/v1/",
+         "https://old.invalid:8443/v1/p.tgz?query=x", "http://old.invalid:8443/v1/b/p.tgz"],
+        ["http://local.invalid:8000/pkg/", "https://mirror.invalid/", "https://mirror.invalid/pkg",
+         "https://mirror.invalid:9001/v1/mirror/"],
+        ["npmjs","never","always","old.invalid","http://old.invalid:8443/v1","https://mirror.invalid/pkg",
+         "https://old.invalid:8443/v1/", "https://old.invalid:8443/v1/b"],
         [[],["p"],["@s/a"],["p","@s/a"]]):
         items.append(json.dumps(dict(source=source,registry=registry,rule=rule,names=names,
                                      scoped="https://mirror.invalid/pkg/")))

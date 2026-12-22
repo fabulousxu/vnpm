@@ -1,0 +1,53 @@
+import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbPatches
+import Vnpm.Api.ArbRegistry
+import Vnpm.Api.ArbIdentity
+import Vnpm.Api.ArbValidity
+import Vnpm.Api.ArbAge
+import Vnpm.Api.ArbResolution
+import Vnpm.Api.ArbLockSpec
+import Vnpm.Api.ArbSpec
+import Vnpm.Api.ArbInventory
+import Vnpm.Api.ArbDebug
+import Vnpm.Api.ArbCaseMap
+import Vnpm.Api.ArbPaths
+import Vnpm.Api.ArbChanges
+import Vnpm.Api.ArbTransform
+import Vnpm.Api.ArbLoader
+import Vnpm.Api.ArbDiscovery
+import Vnpm.Api.ArbApply
+import Vnpm.Api.ArbMatch
+import Vnpm.Api.ArbSelectors
+
+namespace Vnpm.Api.ArbPure
+
+/-- The blocking transport may issue only pure queries. In particular
+    even the two Arborist digest operations require a different port. -/
+def handlers : List (String × (Json → Result)) := [
+  ("arb.canonical",ArbCanonical.stringify),
+  ("arb.patches",ArbPatches.plan),
+  ("arb.registry",ArbRegistry.plan),
+  ("arb.identity",ArbIdentity.plan),
+  ("arb.validity",ArbValidity.plan),
+  ("arb.age",ArbAge.plan),
+  ("arb.resolution",ArbResolution.plan),
+  ("arb.lockSpec",ArbLockSpec.plan),
+  ("arb.spec",ArbSpec.plan),
+  ("arb.inventory",ArbInventory.plan),
+  ("arb.debug",ArbDebug.plan),
+  ("arb.caseMap",ArbCaseMap.plan),
+  ("arb.paths",ArbPaths.plan),
+  ("arb.changes",ArbChanges.plan),
+  ("arb.transform",ArbTransform.plan),
+  ("arb.loader",ArbLoader.plan),
+  ("arb.discovery",ArbDiscovery.plan),
+  ("arb.apply",ArbApply.plan),
+  ("arb.match",ArbMatch.plan),
+  ("arb.selectors",ArbSelectors.plan)]
+
+def dispatch (method : String) (data : Json) : Result :=
+  match handlers.lookup method with
+  | some run => run data
+  | none => .error unknown
+
+end Vnpm.Api.ArbPure

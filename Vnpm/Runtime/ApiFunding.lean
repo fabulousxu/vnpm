@@ -72,7 +72,8 @@ def observer (events : Events) (path : String) : Actual.Observer where
     .arr [.str "time",.str "start",.str "arborist:ctor"],
     .arr [.str "time",.str "end",.str "arborist:ctor"]]
 
-def inspect (events : Events) (o : Arborist.Options) (lock : Lockfile.Options) : IO Result := do
+def inspect (events : Events) (o : Arborist.Options) (lock : Lockfile.Options)
+    (project : String → Tree → Result) : IO Result := do
   let opts := options o ((← IO.getEnv "HOME").getD "")
   let path := opts.root
   let .ok stat ← (System.FilePath.mk path).metadata.toBaseIO | return .error (← pathError path)
@@ -87,17 +88,17 @@ def inspect (events : Events) (o : Arborist.Options) (lock : Lockfile.Options) :
   let result ← loadActual opts lock (o.flag "forceActual") (inventory := true)
     (bare := stat.type != .dir) (observe := observer events path) (ignoreMissing := o.flag "ignoreMissing")
   match result with
-  | .ok tree => return snapshot path tree
+  | .ok tree => return project path tree
   | .error e => return .error (graphError path e)
 
-def load (data : Json) : IO Result := do
+def load (data : Json) (project := snapshot) : IO Result := do
   let o : Arborist.Options := ⟨none,[],"",false,.null,none,data⟩
   let path := data.text "path"
   if !path.startsWith "/" || path.contains '\x00' || Path.absolute "/" path != path then
     return .error invalid
   let .ok lock := o.check | return .error invalid
   let events ← IO.mkRef #[]
-  let result ← try inspect events o lock catch e => pure (.error {message := e.toString})
+  let result ← try inspect events o lock project catch e => pure (.error {message := e.toString})
   return .ok (.arr [.arr (← events.get).toList,answer result])
 
 end Vnpm.Runtime.ApiFunding

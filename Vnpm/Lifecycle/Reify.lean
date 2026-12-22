@@ -15,7 +15,8 @@ structure Access where
   report : Bool := true
 
 def Access.build (a : Access) (cfg : Layers) (payload : List String := []) : Build.Settings :=
-  {Build.settings cfg a.grants.entries with payload, reviewOnly := a.review, owners := a.owners}
+  {Build.settings cfg a.grants.entries with
+    payload, reviewOnly := a.review, owners := a.owners, trustWorkspace := !a.oneOff}
 
 def Access.options (a : Access) (cfg : Layers) (inert : Locations := {}) : Review.Options :=
   {entries := a.grants.entries, ignore := cfg.flag "ignore-scripts", inert
@@ -34,6 +35,18 @@ def strict (cfg : Layers) : Bool :=
   cfg.flag "strict-allow-scripts" && !cfg.flag "ignore-scripts" &&
     !cfg.flag "dangerously-allow-all-scripts"
 
+/-- An archive may explicitly signal an install hook even when its
+    registry record omitted the marker. Otherwise normal hydration decides
+    which hooks can actually run. Only strict review sees this extra signal.
+    The archive cannot grant
+    a new identity or append commands to the execution queue. -/
+def Access.evidence (a : Access) (o : Build.Settings) (pkg : String → Option Json)
+    (x : Build.Item) : Option Build.Item := do
+  guard (a.oneOff && o.strict && !o.ignore && !o.bypass && !x.node.isLink)
+  let data ← pkg x.node.location
+  guard (Package.Update.truthy (data.get "hasInstallScript"))
+  return {x with target := Build.remember x.target (data.get "scripts")}
+
 def changes := ["predependencies","dependencies","postdependencies"]
 
 def root (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=
@@ -42,5 +55,10 @@ def root (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=
     let command ← (pkg.get "scripts").get? event
     guard (Package.Update.truthy command)
     return (event,command)
+
+/-- A synthetic cache manifest records dependencies, never the caller's
+    own project commands. Approval of a package cannot authorize its parent. -/
+def Access.hooks (a : Access) (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=
+  if a.oneOff then [] else root dry globalMode ignore changed pkg
 
 end Vnpm.Lifecycle.Reify

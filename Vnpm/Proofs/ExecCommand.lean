@@ -74,17 +74,17 @@ theorem posix_command {shell : String} (posix : shellBase shell ∉ ["cmd","powe
 
 theorem require_top {spec : Package.Spec.Result} {cache : Bool} {n : Graph.Node}
     (hit : matchesRequest spec cache true n) : n.isTop = true := by
-  simp [matchesRequest] at hit
+  simp [matchesRequest,byName,view] at hit
   exact hit.1.1.2
 
 theorem cache_exact {spec : Package.Spec.Result} {shallow : Bool} {n : Graph.Node}
     (hit : matchesRequest spec true shallow n) (versioned : spec.request.rawSpec ≠ "*") :
     spec.type = "version" ∧ n.pkgid = spec.request.raw := by
-  simp [matchesRequest,versioned] at hit
+  simp [matchesRequest,byName,view,versioned] at hit
   exact hit.2
 
 theorem directory_not_local {spec : Package.Spec.Result} (dir : spec.type = "directory")
     (pkg : Json) (n : Graph.Node) : matchesManifest spec false pkg n = false := by
-  simp [matchesManifest,dir]
+  simp [matchesManifest,bySource,dir]
 
 end Vnpm.Exec

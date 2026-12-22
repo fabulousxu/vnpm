@@ -27,11 +27,13 @@ structure Problem where
   destination : Option String
   deriving BEq, Repr
 
+def explain (layer key : String) (destination : Option String) : String :=
+  match destination with
+  | some next => s!"`{key}` must be renamed to `{next}` in {layer} config"
+  | none => s!"`{key}` is not allowed in {layer} config"
+
 def Problem.describe (p : Problem) : String :=
-  let layer := p.location.source.label
-  match p.destination with
-  | some key => s!"`{p.key}` must be renamed to `{key}` in {layer} config"
-  | none => s!"`{p.key}` is not allowed in {layer} config"
+  explain p.location.source.label p.key p.destination
 
 def Problem.summary (p : Problem) : String :=
   let layer := p.location.source.label
@@ -39,9 +41,11 @@ def Problem.summary (p : Problem) : String :=
   | some key => s!"~ `{p.key}` renamed to `{key}` in {layer} config"
   | none => s!"- `{p.key}` deleted from {layer} config"
 
-def invalidMessage (issues : List Problem) : String :=
-  "Invalid auth configuration found: " ++ String.intercalate ", " (issues.map Problem.describe) ++
+def diagnostic (lines : List String) : String :=
+  "Invalid auth configuration found: " ++ String.intercalate ", " lines ++
     "\nPlease run `npm config fix` to repair your configuration.`"
+
+def invalidMessage (issues : List Problem) : String := diagnostic (issues.map Problem.describe)
 
 def summary (issues : List Problem) : String :=
   "The following configuration problems have been repaired:\n\n" ++
@@ -54,7 +58,7 @@ private def present (cfg : Layers) (loc : Location) (key : String) : Bool :=
   | none | some .null | some (.text "") | some (.flag false) => false
   | _ => true
 
-private def paired (key : String) : Option String :=
+def paired (key : String) : Option String :=
   match key with
   | "username" => some "_password"
   | "_password" => some "username"
@@ -62,15 +66,19 @@ private def paired (key : String) : Option String :=
   | "certfile" => some "keyfile"
   | _ => none
 
+def obsolete := ["_authtoken", "-authtoken"]
+def fields := ["_auth", "_authToken", "username", "_password", "email", "certfile", "keyfile"]
+
+def inspect (loc : Location) (scope key : String) (found partner : Bool) : Option Problem :=
+  if !found then none else
+    let drop := obsolete.contains key || ((paired key).isSome && !partner)
+    some ⟨loc,key,if drop then none else some (scope ++ ":" ++ key)⟩
+
 def problems (cfg : Layers) (scope : String) : List Problem :=
   locations.flatMap fun loc =>
     let existsInFile := present cfg loc
-    let obsolete := ["_authtoken", "-authtoken"]
-    let credentials := ["_auth", "_authToken", "username", "_password", "email", "certfile", "keyfile"]
-    (obsolete ++ credentials).filterMap fun key =>
-      if !existsInFile key then none else
-        let drop := obsolete.contains key || (paired key).any (!existsInFile ·)
-        some ⟨loc, key, if drop then none else some (scope ++ ":" ++ key)⟩
+    (obsolete ++ fields).filterMap fun key =>
+      inspect loc scope key (existsInFile key) ((paired key).all existsInFile)
 
 def selected (cfg : Layers) (issues : List Problem) : List Problem :=
   if (cfg.find "location").any (·.1 != .defaults) then

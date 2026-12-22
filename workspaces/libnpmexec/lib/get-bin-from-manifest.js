@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('../../bridge.cjs')
+const { callSync } = require('../../exec-pure.cjs')
 
 // Object identity and JS primitive equivalence are observed only here.
 // Neither a package-supplied function nor a bin target is serialized.

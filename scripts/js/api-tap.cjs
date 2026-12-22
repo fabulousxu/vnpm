@@ -6,7 +6,8 @@
 const Module = require('node:module')
 const { appendFileSync } = require('node:fs')
 const { resolve, relative, sep } = require('node:path')
-const { workspace, entries, tests, mocks, evidence, tarball, publish } = JSON.parse(process.env.VNPM_API_TAP)
+const config = JSON.parse(process.env.VNPM_API_TAP)
+const { workspace, entries, tests, mocks, evidence, tarball, publish, exec } = config
 const testFiles = new Set(tests.map(file => resolve(workspace, file)))
 const originals = new Map()
 const imported = new Map()
@@ -17,7 +18,30 @@ for (const [request, adapter] of Object.entries(entries)) {
 
 // libtap creates its own Module subclass for each t.mock() call. Keep
 // the real mock resolver and serve the same mapped paths to its cache.
-if (publish && process.argv[1] && testFiles.has(resolve(process.argv[1]))) {
+const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.argv[1]) === resolve(workspace, t))
+if (mirror) {
+  const entry = resolve(process.argv[1])
+  const open = Module.prototype.load
+  Module.prototype.load = function (file) {
+    if (file.startsWith(resolve(workspace, 'lib') + sep)) {
+      throw new Error('Unexpected reference Arborist import: ' + file)
+    }
+    const result = open.call(this, file)
+    // libtap can load the mirrored target without a cached parent after chdir.
+    const parent = this.parent?.filename ??
+      (this.constructor.name === 'MockedModule' ? entry : undefined)
+    if (testFiles.has(parent) && imported.has(file)) {
+      appendFileSync(evidence, JSON.stringify({
+        test: relative(workspace, parent), request: imported.get(file), adapter: file,
+      }) + '\n')
+    }
+    return result
+  }
+} else if (config.config) {
+  require('./config-tap.cjs')(config)
+} else if (exec) {
+  require('./exec-tap.cjs')(config)
+} else if (publish && process.argv[1] && testFiles.has(resolve(process.argv[1]))) {
   const find = Module._resolveFilename
   Module._resolveFilename = function (request, parent, ...rest) {
     if (testFiles.has(parent?.filename)) {
@@ -57,12 +81,12 @@ if (publish && process.argv[1] && testFiles.has(resolve(process.argv[1]))) {
 }
 // These supplemental mocks run under the same nock setup as libnpmpack.
 // The five upstream diff tests retain their original Node agent.
-if (tarball && process.argv[1] && relative(workspace, resolve(process.argv[1])).startsWith('test/vnpm-')) {
+if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.argv[1])).startsWith('test/vnpm-')) {
   require(resolve(workspace, '../../scripts/disable-agent-for-tests.js'))
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
-  if (!publish && testFiles.has(parent?.filename)) {
+  if (!mirror && !config.config && !exec && !publish && testFiles.has(parent?.filename)) {
     // Only tarball.js replaces pacote.tarball on the shared object.
     // untar.js reads the fixtures with the unmodified reference pacote.
     if (tarball && request === 'pacote' && parent.filename === resolve(workspace, 'test/tarball.js')) {

@@ -1,7 +1,9 @@
 'use strict'
 
 const { createHash } = require('node:crypto')
-const { lstatSync, readFileSync, readdirSync } = require('node:fs')
+// Provider integrity must be measured against the files on disk even when
+// callers substitute the fs module used for project or certificate access.
+const { lstatSync, readFileSync, readdirSync } = process.getBuiltinModule('node:fs')
 const { join } = require('node:path')
 function verify (dir, expected) {
   const hash = createHash('sha256')

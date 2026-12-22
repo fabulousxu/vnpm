@@ -12,20 +12,24 @@ def prefixPath (path base : String) : Bool :=
 
 def strip (path : String) := (path.dropSuffix "/").toString
 
-/-- Arborist rewrites only the configured host and an optional path prefix.
-    Effective registry identity must then be checked on the new URL. -/
-def replace (u registry : URL) (rule : String) : URL := Id.run do
-  let rule := if rule == "npmjs" || rule.isEmpty then "registry.npmjs.org" else rule
-  let source := Address.parse rule
+/-- Match a full source URL by authority and a component boundary.
+    A bare host rule deliberately ignores the source port. -/
+def rewrite? (u registry : URL) (rule : String) (source : Option URL) : Option URL := do
   let host := source.map (·.host) |>.getD rule
   let base := (source.map (strip ·.path)).getD ""
-  if rule != "always" && host != (if source.isSome then u.host else Proxy.hostname u) then return u
-  if !base.isEmpty && !prefixPath u.path base then return u
+  guard (rule == "always" || host == (if source.isSome then u.host else Proxy.hostname u))
+  guard (base.isEmpty || prefixPath u.path base)
   let dir := strip registry.path
   let path := if !base.isEmpty then dir ++ (u.path.drop base.length).toString
     else if dir.isEmpty || prefixPath u.path dir then u.path
     else dir ++ u.path
-  return {u with scheme := registry.scheme, host := registry.host, path := if path.isEmpty then "/" else path}
+  return {u with scheme := registry.scheme, host := registry.host, path}
+
+def replace (u registry : URL) (rule : String) : URL :=
+  let rule := if rule == "npmjs" || rule.isEmpty then "registry.npmjs.org" else rule
+  match rewrite? u registry rule (Address.parse rule) with
+  | some result => {result with path := if result.path.isEmpty then "/" else result.path}
+  | none => u
 
 structure Claim where
   name : String
@@ -34,25 +38,36 @@ structure Claim where
   alias : Bool
   deriving Repr, BEq
 
+def ordinaryPeer (peer alias : Bool) := peer && !alias
+
+def makeClaim (name : String) (root peer alias : Bool) : Claim :=
+  ⟨name,root,ordinaryPeer peer alias,alias⟩
+
+def useRaw (bundled conditional valid : Bool) : Bool :=
+  bundled || (conditional && !valid)
+
 def claim (t : Tree) (n : Node) (e : Edge) : Option Claim := do
   let parent ← t.node? e.src
   let bundled := (Bundle.bundler t n.location).any (!·.isEmpty)
-  let raw := bundled || (e.selector.isSome &&
-    !(e.toDependency.validate (parent.origin t.opts t.lock) n.candidate).valid)
+  let valid := bundled || e.selector.isNone ||
+    (e.toDependency.validate (parent.origin t.opts t.lock) n.candidate).valid
+  let raw := useRaw bundled e.selector.isSome valid
   let ctx : Spec.Context := ⟨t.opts.root,t.opts.home⟩
   let spec ← (Spec.resolve ctx e.name (if raw then e.rawSpec else e.spec)).toOption
   let (target, _) ← spec.registryTarget?
   let name ← target.name
   let alias := spec.type == "alias"
-  return ⟨name, parent.isRoot || parent.workspace, e.kind.isPeer && !alias, alias⟩
+  return makeClaim name (parent.isRoot || parent.workspace) e.kind.isPeer alias
 
 /-- Ordinary peer declarations constrain the slot. Aliases select the actual
     registry package. Preserve all explicit aliases when a root name wins. -/
-def names (claims : List Claim) : List String :=
+def preferred (claims : List Claim) : List Claim :=
   let regular := claims.filter (!·.peer)
   let roots := regular.filter (·.root)
-  let preferred := if !roots.isEmpty then roots else if !regular.isEmpty then regular else claims
-  (preferred ++ claims.filter (·.alias)).map (·.name) |>.eraseDups
+  if !roots.isEmpty then roots else if !regular.isEmpty then regular else claims
+
+def names (claims : List Claim) : List String :=
+  (preferred claims ++ claims.filter (·.alias)).map (·.name) |>.eraseDups
 
 def selected (t : Tree) (n : Node) : Option (List String) := do
   let valid := (t.edgesIn n.location).filter (·.problem.isNone)

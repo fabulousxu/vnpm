@@ -76,17 +76,22 @@ def replaceField (out pkg : Json) (field : String) : Json :=
 def merge (pkg out : Json) : Json :=
   fields.foldl (replaceField out) pkg
 
+def differences (keys : List String) (equal : String → Bool) : List String :=
+  (keys.eraseDups.filter fun n => !equal n).mergeSort
+    (fun x y => Utf16.units x <= Utf16.units y)
+
 def affected (before after : Json) : List String :=
   let b := Update.entries before
   let a := Update.entries after
-  let names := ((b.map Prod.fst) ++ (a.map Prod.fst)).eraseDups
-  (names.filter fun n => !same (b.lookup n) (a.lookup n)).mergeSort
-    (fun x y => Utf16.units x <= Utf16.units y)
+  differences ((b.map Prod.fst) ++ (a.map Prod.fst)) fun n => same (b.lookup n) (a.lookup n)
+
+def summary (lookup : String → List String) : Json.Fields :=
+  fields.filterMap fun field =>
+    let names := lookup field
+    if names.isEmpty then none else some (field, .arr (names.map Json.str))
 
 def changes (pkg next : Json) : Json.Fields :=
-  fields.filterMap fun field =>
-    let names := affected (pkg.get field) (next.get field)
-    if names.isEmpty then none else some (field, .arr (names.map Json.str))
+  summary fun field => affected (pkg.get field) (next.get field)
 
 def change (pkg out : Json) : Option Applied :=
   let next := merge pkg out

@@ -85,7 +85,13 @@ private def abbreviate? (key : String) (names : List String) : Option String :=
   | [name] => if name == key then none else some name
   | _ => none
 
-private def abbreviated (key full : String) : String :=
+def positionalNotice (word : String) :=
+  s!"\"{word}\" is being parsed as a normal command line argument."
+
+def incorrect (key : String) :=
+  s!"-{key} is not a valid single-hyphen cli flag. Did you mean --{key}?"
+
+def abbreviated (key full : String) : String :=
   s!"Invalid abbreviated flag \"--{key}\". Did you mean \"--{full}\"?"
 
 structure Table where
@@ -129,7 +135,7 @@ def offer (st : Scan) (word : String) : Scan × Bool := Id.run do
     return (st.put p (.flag true), false)
   let next := st.flush
   if p.kind.isNone && !p.hadEq && !word.isEmpty && !word.startsWith "-" then
-    return ({ next with warnings := s!"\"{word}\" is being parsed as a normal command line argument."
+    return ({ next with warnings := positionalNotice word
       :: next.warnings }, false)
   return (next, false)
 
@@ -186,7 +192,7 @@ def traceStep (state : Scan × Array String) (word : String) :
     before nopt sees the option terminator. -/
 def parseTraced (args : List String) : Except String (Argv × List String) := do
   if let some (key, _) := shorthands.find? (fun (s, _) => s.length > 1 && args.contains ("-" ++ s)) then
-    throw s!"-{key} is not a valid single-hyphen cli flag. Did you mean --{key}?"
+    throw (incorrect key)
   let (st, words) ← args.foldlM traceStep ({}, #[])
   return (st.finish, words.toList)
 

@@ -40,8 +40,8 @@ const manifest = async (spec, options) => {
   const [kind, raw, entry] = await input(spec, opts, true)
   source.cutoff(opts)
   const info = await inspect(kind, raw, entry, opts)
-  const { name, version, bin } = info.pkg
-  const result = Object.freeze({ name, version, bin, _resolved: info.resolved, _from: entry.from })
+  const { name, version, bin, _id } = info.pkg
+  const result = Object.freeze({ name, version, bin, _id, _resolved: info.resolved, _from: entry.from })
   inspections.set(result, { kind, info })
   return result
 }

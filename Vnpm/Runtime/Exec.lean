@@ -49,8 +49,8 @@ def banner (cfg : Layers) (target : RunAt) : String :=
   let whereAt := match target.workspace with
     | some name => "in workspace " ++ paint color "32" "39" name ++ " at location:\n"
     | none => " at location:\n"
-  reset "\nEntering npm script environment" ++ reset (whereAt ++ paint color "2" "22" target.cwd) ++
-    paint color "1" "22" "\nType 'exit' or ^D when finished\n" ++ "\n"
+  reset greeting ++ reset (whereAt ++ paint color "2" "22" target.cwd) ++
+    paint color "1" "22" goodbye ++ "\n"
 
 def run (c : Context) (args bins : List String) : IO Result := do
   let cfg := c.cfg
@@ -63,7 +63,7 @@ def run (c : Context) (args bins : List String) : IO Result := do
   let pkg := (← Script.load cfg c.location.root).toOption.getD (.obj [])
   match interaction shell cmd.script (← (← IO.getStdin).isTty) c.loaded.ctx.env with
   | .disabled =>
-    Script.diagnostic (Install.Command.warning cfg "exec" "Interactive mode disabled in CI environment")
+    Script.diagnostic (Install.Command.warning cfg "exec" disabledMessage)
     return {}
   | .introduce => Script.standard (banner cfg c.location)
   | .run => pure ()
@@ -124,23 +124,20 @@ def global (c : Context) (spec : Package.Spec.Result) (pkg : Json) (cmd : String
 
 def decide (c : Context) (args inputs : List String) : Run Decision := do
   let cfg := c.cfg
-  if c.call.isEmpty && args.isEmpty && inputs.isEmpty then return .ready [] []
-  let mut packages := inputs
-  let mut swap := Exec.swap args inputs
-  let mut self := false
+  if immediate c.call args inputs then return .ready [] []
+  let probe := Exec.swap args inputs
+  let cmd := args.headD ""
+  let project ← if probe then own c cmd else pure none
+  let binary ← if probe && project.isNone then direct c.location cmd else pure none
+  let search := Exec.search args inputs project binary
+  if let some path := search.direct then return .ready args [path]
+  let swap := search.replace
+  let self := search.own
   let mut yes := (cfg.get "yes").bind fun v => match v with
     | .flag b => some b
     | _ => none
-  if swap then
-    let cmd := args.headD ""
-    if let some path ← own c cmd then
-      self := true
-      swap := false
-      packages := [path]
-      yes := some true
-    else if let some path ← direct c.location cmd then return .ready args [path]
-    else packages := [cmd]
-  let names ← checked cfg (packages.mapM (canonical c.ctx))
+  if self then yes := some true
+  let names ← checked cfg (search.packages.mapM (canonical c.ctx))
   let opts := {graphOptions c.loaded with root := c.location.root}
   let tree ← match ← loadActual opts (inventory := true) with
     | .error e => throw (graphError cfg c.session.command opts.root e)

@@ -20,8 +20,32 @@ import Vnpm.Api.Version
 import Vnpm.Api.Document
 import Vnpm.Api.Withdraw
 import Vnpm.Api.PublishBuild
-import Vnpm.Api.ExecLookup
+import Vnpm.Api.ExecPure
 import Vnpm.Runtime.ApiExec
+import Vnpm.Api.ExecLock
+import Vnpm.Api.ExecMatch
+import Vnpm.Api.ExecSearch
+import Vnpm.Runtime.ApiExecCache
+import Vnpm.Runtime.ApiConfigRoot
+import Vnpm.Api.ConfigExport
+import Vnpm.Api.ConfigSave
+import Vnpm.Api.ConfigAuthError
+import Vnpm.Api.ArbPure
+import Vnpm.Runtime.Digest
+import Vnpm.Api.ConfigAgent
+import Vnpm.Api.ConfigSelection
+import Vnpm.Api.ConfigProjection
+import Vnpm.Api.ConfigCatalog
+import Vnpm.Api.ConfigHelp
+import Vnpm.Api.ConfigDefinition
+import Vnpm.Api.ConfigAuth
+import Vnpm.Api.ConfigCredential
+import Vnpm.Api.ConfigLoad
+import Vnpm.Api.ConfigNotice
+import Vnpm.Api.ConfigStore
+import Vnpm.Api.ConfigField
+import Vnpm.Api.ConfigType
+import Vnpm.Api.ConfigText
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -41,10 +65,54 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
-  | "exec.bin" => pure (ExecLookup.choose data)
+  | "config.discover" => ApiConfigRoot.discover data
+  | "config.project" => pure (ConfigRoot.project data)
+  | "config.save" => pure (ConfigSave.plan data)
+  | "arb.retire" => do
+    let .arr [.str dir,.str base,.str path] := data | return .error invalid
+    let hash ← measure .sha1 path.toUTF8
+    return .ok (.str (ArbPaths.retire dir base hash.digest))
+  | "arb.canonicalHash" => do
+    match ArbCanonical.stringify data with
+    | .ok (.str text) => return .ok (.str (← measure .sha512 text.toUTF8).render)
+    | other => return other
+  | "config.authError" => pure (ConfigAuthError.plan data)
+  | "config.agent" => pure (ConfigAgent.plan data)
+  | "config.selection" => pure (ConfigSelection.plan data)
+  | "config.projection" => pure (ConfigProjection.plan data)
+  | "config.catalog" => pure (ConfigCatalog.plan data)
+  | "config.help" => pure (ConfigHelp.plan data)
+  | "config.definition" => pure (ConfigDefinition.plan data)
+  | "config.auth" => pure (ConfigAuth.check data)
+  | "config.moves" => pure (ConfigAuth.moves data)
+  | "config.credential" => pure (ConfigCredential.plan data)
+  | "config.export" => pure (ConfigExport.plan data)
+  | "config.environment" => pure (ConfigLoad.environment data)
+  | "config.exclusive" => pure (ConfigLoad.exclusive data)
+  | "config.register" => pure (ConfigLoad.register data)
+  | "config.global" => pure (ConfigLoad.global data)
+  | "config.flags" => pure (ConfigNotice.flags data)
+  | "config.unknown" => pure (ConfigNotice.unknown data)
+  | "config.store" => pure (ConfigStore.plan data)
+  | "config.fields" => pure (ConfigField.plan data)
+  | "config.mask" => pure (ConfigType.mask data)
+  | "config.semver" => pure (ConfigType.version data)
+  | "config.descriptions" => pure (ConfigType.descriptions data)
+  | "config.replace" => pure (ConfigText.replacements data)
+  | "config.list" => pure (ConfigText.scripts data)
+  | "exec.prepare" => ApiExecCache.prepare data
+  | "exec.record" => pure (ExecCache.record data)
+  | "exec.confirm" => pure (ExecCache.confirm data)
+  | "exec.reply" => pure (ExecCache.reply data)
+  | "exec.actual" => ApiFunding.load data ExecMatch.actual
+  | "exec.lockCheck" => pure (ExecLock.check data)
+  | "exec.lockStart" => pure (ExecLock.initial data)
+  | "exec.lockInspect" => pure (ExecLock.inspect data)
   | "exec.paths" => pure (ExecLookup.paths data)
-  | "exec.required" => pure (ExecPolicy.start data)
   | "exec.review" => ApiExec.review data
+  | "exec.ciKeys" => pure (if data == .null then .ok (.arr (Exec.markers.map Json.str)) else .error invalid)
+  | "exec.ci" => pure (ExecRun.platform data)
+  | "exec.manifest" => ApiExec.manifest data
   | "publish.ciFields" => pure (PublishBuild.keys data)
   | "publish.permission" => pure (PublishBuild.permission data)
   | "publish.statement" => pure (PublishBuild.statement data)
@@ -91,7 +159,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "fund.read" => ApiFunding.load data
   | "fund.readTree" => pure (Funding.Tree.run data)
   | "fund.isValidFunding" => pure (Funding.validate data)
-  | _ => pure (.error unknown)
+  | _ => pure (match ExecPure.select method with
+    | some run => run data
+    | none => ArbPure.dispatch method data)
 
 def receive (stdin : IO.FS.Stream) : IO (Except Error (String × Json)) := do
   let mut raw := ByteArray.empty

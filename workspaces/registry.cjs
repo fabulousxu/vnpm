@@ -77,7 +77,7 @@ const redirect = (res, input, method, hops) => {
   }
 }
 
-const exchange = async (plan, opts, body, start) => {
+const requestRaw = async (plan, opts, body) => {
   let { url, method } = plan
   if (!plan.permit) {
     throw new NotCachedError(url)
@@ -138,16 +138,21 @@ const exchange = async (plan, opts, body, start) => {
     if (res.headers.has('npm-notice') && !res.headers.has('x-local-cache')) {
       process.emit('log', 'notice', '', res.headers.get('npm-notice'))
     }
-    if (res.status >= 400) {
-      report(res, plan.method, start)
-      return { otp: await failure(plan.method, res, opts) }
-    }
-    res.body.once('end', () => report(res, plan.method, start, plan.onReply))
-    if (opts.ignoreBody) {
-      res.body.resume()
-    }
-    return { res }
+    return res
   }
+}
+
+const exchange = async (plan, opts, body, start) => {
+  const res = await requestRaw(plan, opts, body)
+  if (res.status >= 400) {
+    report(res, plan.method, start)
+    return { otp: await failure(plan.method, res, opts) }
+  }
+  res.body.once('end', () => report(res, plan.method, start, plan.onReply))
+  if (opts.ignoreBody) {
+    res.body.resume()
+  }
+  return { res }
 }
 
 function send (path, options) {
@@ -180,4 +185,4 @@ function sendPrepared (plan, options) {
   return Promise.resolve().then(run)
 }
 
-module.exports = { send, sendPrepared }
+module.exports = { send, sendPrepared, requestRaw, report }

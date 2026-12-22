@@ -1,0 +1,7 @@
+{
+  "name": "libnpmexec",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development entry for the vnpm implementation of libnpmexec",
+  "main": "lib/index.js"
+}

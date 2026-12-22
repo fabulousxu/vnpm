@@ -55,7 +55,8 @@ def newest(base, method, path, headers, body):
 
 def age_cases(relative):
     age = "--min-release-age=7" if relative else "--before=2022-01-01"
-    for pick in ("@s/*", "p", "alias", "q*", "*", "!p"):
+    for pick in ("@s/*", "p", "alias", "q*", "*", "!p", "p/**", "@s/pkg/**", "**/p/**", "**/pkg/**",
+                 "[!]", "[^]", "[[:lower:]]", "{a..s}", "p/../q", "@s/{p..t}kg"):
         for spec in ("p", "p@1.0.0", "@s/pkg@1.0.0", "@s/alias@npm:p@1.0.0",
                      "alias@npm:p@1.0.0", "p@npm:@s/pkg@1.0.0"):
             yield Case(f"pack {spec} --json {age} '--min-release-age-exclude={pick}'"), newest
@@ -68,6 +69,11 @@ def normalize_age(r, raw, spec, pick):
         (raw / stream).write_bytes(getattr(r, stream))
     target = spec.split("@npm:")[-1].removesuffix("@1.0.0")
     exempt = (target == "p" and pick in ("p", "*")) or (target == "@s/pkg" and pick == "@s/*")
+    # Exact targets of the additional character class and brace fixtures.
+    if pick in ("[[:lower:]]", "{a..s}"):
+        exempt = target == "p"
+    if pick == "@s/{p..t}kg":
+        exempt = target == "@s/pkg"
     if exempt:
         if r.code or len(r.requests) != 3 or json.loads(r.stdout)[target]["version"] != "1.0.0":
             raise AssertionError((spec,pick,r))

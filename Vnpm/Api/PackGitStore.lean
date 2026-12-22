@@ -44,10 +44,15 @@ def confirm (job : Job) (id : GitSource.Id) (raw : String) : Except Api.Error St
   if matchesStore job id g then return raw
   throw unsupported
 
+/-- Project only the user-visible fields used for selecting a package
+    and a command. In particular a manifest cannot supply wire metadata. -/
+def commandFields (pkg : Json) : Json.Fields :=
+  pkg.fields.filter fun field => ["name", "version", "bin", "_id"].contains field.1
+
 def metadata (job : Job) (id : GitSource.Id) (pkg : Json) : Wire.Reply := do
   let resolved ← confirm job id (target job.source id)
-  return {metadata := .obj [("name",pkg.get "name"),("version",pkg.get "version"),
-    ("resolved",.str resolved),("claim",pkg.get "_integrity")]}
+  return {metadata := .obj ([("resolved",.str resolved),("claim",pkg.get "_integrity")] ++
+    commandFields pkg)}
 
 def selection (doc : Json) (opts : Registry.Pick.Options) (wanted : String)
     (e : Registry.Pick.Error) : Api.Error :=
