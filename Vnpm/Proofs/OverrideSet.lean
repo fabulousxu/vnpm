@@ -16,11 +16,11 @@ theorem common_both (a b : Path) : common a b ∈ ancestry a ∧ common a b ∈ 
 
 theorem specific_child (t : Table) (parent child : Path) (h : parent ∈ ancestry child) :
     t.specific parent child = some child := by
-  simp [Table.specific, h]
+  simp [Table.specific, select, h]
 
 theorem conflict_iff (t : Table) (a b : Path) :
     t.specific a b = none ↔ t.conflict a b = true := by
-  unfold Table.specific Table.conflict related
+  unfold Table.specific select Table.conflict related
   cases (ancestry a).contains b <;> cases (ancestry b).contains a <;>
     cases t.conflictingRules a b <;> simp
 

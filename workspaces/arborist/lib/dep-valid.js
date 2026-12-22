@@ -7,22 +7,7 @@ const fromPath = require('./from-path.js')
 
 const decide = (...input) => call('arb.validity', input)
 const text = value => typeof value === 'string' ? value : ''
-const satisfies = (version, rule) => {
-  if (!version || typeof rule !== 'string') {
-    return false
-  }
-  if (typeof version === 'string') {
-    return decide('version', version, rule)
-  }
-  const how = decide('foreign', rule)
-  if (how === 'prerelease') {
-    return !version.prerelease.length
-  }
-  if (how === 'invalid') {
-    throw new TypeError('Invalid version. Must be a string. Got type "' + typeof version + '".')
-  }
-  return false
-}
+const satisfies = require('../../arb-satisfies.cjs')(decide)
 
 const remember = (error, child, spec, parent) => {
   error.dependency = child.name

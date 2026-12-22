@@ -1783,7 +1783,24 @@ def arbFlags : IO Unit := do
   let .error er := ArbFlags.plan (.arr []) | throw (IO.userError "Invalid flags request")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Flag rule rejection")
 
+def arbOverrides : IO Unit := do
+  let visible ← request "arb.overrides" (.arr [.str "visible",.arr
+    [.arr [.num 0,.num 1],.arr [.num 1,.num 1],.arr [.num 0,.num 2],.arr [.num 2,.num 2]]])
+  unless visible == .arr [.num 0,.num 2] do throw (IO.userError "Override map visibility")
+  unless (← request "arb.overrides" (.arr [.str "select",.bool true,.bool true,.bool false])) ==
+      .str "second" do throw (IO.userError "Equal contexts must choose the second object")
+  unless (← request "arb.overrides" (.arr [.str "conflict",.str "range",.str "^1",.str "version",
+      .str "2.0.0"])) == .bool true do throw (IO.userError "Disjoint overrides")
+  let .error er := ArbOverrides.intersection "1" "foo" |
+    throw (IO.userError "Bad comparator accepted")
+  unless er.name == "TypeError" && er.message == "Invalid comparator: foo" do
+    throw (IO.userError "Override diagnostic")
+  let .error invalid := ArbOverrides.plan (.arr [.str "visible",.arr [.null]]) |
+    throw (IO.userError "Malformed override input")
+  unless invalid.code == "EAPIPROTOCOL" do throw (IO.userError "Override input diagnostic")
+
 def run : IO Unit := do
+  arbOverrides
   arbFlags
   arbPeerSets
   arbOptional

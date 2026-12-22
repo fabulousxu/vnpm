@@ -58,17 +58,27 @@ def ancestry : Path → List Path
   | [] => [[]]
   | key :: parent => (key :: parent) :: ancestry parent
 
+/-- Probe and insertion keys agree for the package graph. The live
+    Arborist map can observe a different key on the second getter read. -/
+def nearest {α β : Type} [BEq β] [Hashable β] (probe write : α → β)
+    (seen : Std.HashSet β) : List α → List α
+  | [] => []
+  | x :: xs =>
+    if seen.contains (probe x) then nearest probe write seen xs
+    else x :: nearest probe write (seen.insert (write x)) xs
+
 def Table.visible (t : Table) (path : Path) : List Rule :=
   let candidates := (ancestry path).flatMap fun p =>
     t.rules.filter (·.parent == p) ++ (t.get? p).toList
   -- The closest occurrence of each full key wins, preserving declaration order.
-  (candidates.foldl (fun (out : List Rule) r =>
-    if out.any (·.key == r.key) then out else r :: out) []).reverse
+  nearest Rule.key Rule.key {} candidates
+
+def matchesVersion (version spec : String) : Bool :=
+  (SemVer.Range.parse spec).any (·.satisfies version)
 
 def Table.nodeRule (t : Table) (path : Path) (name version : String) : Option Rule :=
-  let matchesVersion := fun spec => (SemVer.Range.parse spec).any (·.satisfies version)
   (t.visible path).find? fun r =>
-    r.name == name && (matchesVersion r.selector || matchesVersion r.value)
+    r.name == name && (matchesVersion version r.selector || matchesVersion version r.value)
 
 def parseRange (text : String) : Except Error SemVer.Range := do
   let some r := SemVer.Range.parse text | throw ⟨"", "Invalid comparator: " ++ text⟩
@@ -123,10 +133,21 @@ def common (a b : Path) : Path :=
 
 /-- More specific contexts dominate their ancestors. Compatible siblings
     share a common ancestor. A semantic conflict cannot be merged. -/
+inductive Selection where
+  | first | second | incompatible | ancestor
+  deriving Repr, DecidableEq
+
+def select (withinSecond withinFirst : Bool) (conflicts : Unit → Bool) : Selection :=
+  if withinSecond then .second
+  else if withinFirst then .first
+  else if conflicts () then .incompatible
+  else .ancestor
+
 def Table.specific (t : Table) (a b : Path) : Option Path :=
-  if (ancestry b).contains a then some b
-  else if (ancestry a).contains b then some a
-  else if t.conflictingRules a b then none
-  else some (common a b)
+  match select ((ancestry b).contains a) ((ancestry a).contains b) (fun _ => t.conflictingRules a b) with
+  | .second => some b
+  | .first => some a
+  | .incompatible => none
+  | .ancestor => some (common a b)
 
 end Vnpm.Graph.OverrideSet

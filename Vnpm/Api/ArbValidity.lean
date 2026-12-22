@@ -33,8 +33,8 @@ def afterRepo (pin hasRange : Bool) : Json :=
 
 /-- A non-string truthy version is still subject to construction of
     the requested range. Only ANY can reach the raw prerelease accessor. -/
-def foreignVersion (rule : String) : Json :=
-  match SemVer.Range.parse rule true with
+def foreignVersion (rule : String) (loose := true) : Json :=
+  match SemVer.Range.parse rule loose with
   | none => .bool false
   | some r => if r.alternatives.contains [] then .str "prerelease" else .str "invalid"
 

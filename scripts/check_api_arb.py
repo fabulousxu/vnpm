@@ -116,3 +116,7 @@ def check_arb_peer_sets_api(npm):
 
 def check_arb_flags_api(npm):
     private_api_check(npm, "arb-flags", "arb-flags.jsonl", {"direct": 9908, "protection": 4})
+
+
+def check_arb_overrides_api(npm):
+    private_api_check(npm, "arb-overrides", "arb-overrides.jsonl", {"direct": 8507, "protection": 9})

@@ -310,6 +310,7 @@ import Vnpm.Proofs.ApiArbGather
 import Vnpm.Proofs.ApiArbOptional
 import Vnpm.Proofs.ApiArbPeerSets
 import Vnpm.Proofs.ApiArbFlags
+import Vnpm.Proofs.ApiArbOverrides
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
