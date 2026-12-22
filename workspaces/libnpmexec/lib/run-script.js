@@ -13,7 +13,7 @@ const run = async ({
 }) => {
   const fallback = isWindows ? process.env.ComSpec || 'cmd' : 'sh'
   const [token, tail, change, interactive] = callSync('exec.plan',
-    [scriptShell, fallback, command || '', args])
+    [scriptShell == null ? null : String(scriptShell), fallback, command || '', args])
   const script = token ?? scriptShell
   // Preserve mutation of the caller's argv and the identity passed to
   // the hook. Encoded PowerShell commands have their own argument list.

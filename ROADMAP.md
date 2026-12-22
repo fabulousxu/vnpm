@@ -1989,3 +1989,8 @@
 - [计划](Vnpm/Api/ExecRun.lean)调用 CLI 的 invocation，区分调用者的 shell 片段与需按命令名转义的第一个参数，明确缺省 shell 只用于选择转义规则。JS [执行入口](workspaces/libnpmexec/lib/run-script.js)保留原数组的修改时机与引用，PowerShell 改用独立的参数列表。复用 Script.load 读取项目包、覆盖 npx 脚本，在 runPath 调用已有进程适配器。CI 仅投影候选键、CI=false 和 NODE 字段。交互开关与提示语也和 CLI 共用。
 - [10 条定理](Vnpm/Proofs/ApiExecRun.lean)覆盖参数去向、POSIX 解码、cmd 拒绝、pwsh、交互与 CI，清点 851 个模块、35,122 个内核声明、2,187 条手写定理。新增的 unsafe 记录为枚举 Change 的编译器生成函数 ctorIdx._impl。
 - [564 组差分](scripts/js/exec-run.cjs)以回调记录同步修改、异步结果、项目清单、调用选项、日志、终端提示和异常，另有 10 个坏帧。包括 14 种 shell 字段、Unicode 引号和控制字符。该组未执行这些命令，也不代表实际 Windows 进程验证。
+
+### P11.12d.7c.2 真实执行回调
+
+- [真实子进程差分](scripts/js/exec-live.cjs)用只写受控账本的临时可执行文件，覆盖 127 组正常、非零退出和参数异常，其中 78 组逐字核对含引号、换行、替换语法和空格的文件名、参数、PATH 优先级、工作目录和生命周期环境。缺少清单与不同 runPath 分开测试。另用原 ci-info 交叉核对 178 组环境，包括 CI=false。保留调用者的 scriptShell 原值用于类型检查，选择转义规则时采用其字符串表示。
+- 初跑暴露三组清理差异，保留原错误对象、日志、参数和事件数量的独立断言。用文件作工作目录时，原版在同步 ENOTDIR 后只有 input start，vnpm 通过 finally 补全 end。子进程启动时 shell 或目录缺失，原版异步 ENOENT 不触发 exit，两个信号监听器保持注册，下一次失败复用该组监听器。vnpm 处理 error 和 exit，在任一返回路径恢复原有数量。复跑 564 组调用记录、742 组命令数据和 835 组 CLI。
