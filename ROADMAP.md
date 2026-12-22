@@ -2200,3 +2200,8 @@
 
 - [二进制接口](Vnpm/Runtime/ApiWire.lean)接收同步 hashFile 的原始字节，与 [ci](Vnpm/Runtime/ExtensionHash.lean)共用格式标记与换行前缀。同步和异步调用统一使用[长度校验](workspaces/frame.cjs)。
 - [7 条定理](Vnpm/Proofs/ApiArbHash.lean)覆盖前缀和文件的逐字节位置、长度、格式差异与报文，范围截至摘要输入。[207 组对照](scripts/js/arb-hash.cjs)含非 UTF-8 数据、边界长度、非法宿主类型，另 5 组协议拒绝。共用报文的打包、差异、发布、执行 4 库重跑 60 个 TAP 文件通过，JS 覆盖四项 100%。
+
+### P11.12d.9b.2 NpmExtension 发现和读取
+
+- [路径与选择](Vnpm/Api/ArbDiscovery.lean)复用安装入口的显式约束和默认二选一逻辑，区分调用者原根与标准化根。[Linux 文件接口](workspaces/arb-discovery.cjs)逐级按目录描述符打开，拒绝符号链接、多链接、超 64 MiB 和非常规文件，检测短读与 ctime 变化。hasExtensionFile 只检查存在性，未在此处加载代码。
+- [9 条定理](Vnpm/Proofs/ApiArbDiscovery.lean)涵盖根与后缀、默认与显式发现、歧义、缺失与报文形状。[640 组直接对照](scripts/js/arb-discovery.cjs)和 9 组保护通过，3 组跨根最终链接、父链接与硬链接原版读到合成文件，vnpm 拒绝。目录描述符检查的假设限于 Linux 本地文件系统。

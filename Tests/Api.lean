@@ -1494,7 +1494,18 @@ def arbHash : IO Unit := do
       !(← Runtime.ApiWire.dispatch "arb.hashFile" .null data).isOk do
     throw (IO.userError "extension hash payload")
 
+def arbDiscovery : IO Unit := do
+  let select := fun file flags => ArbDiscovery.plan
+    (.arr [.str "/repo",.str "/repo",.str file,.arr flags])
+  let .ok found := select "" [.bool false,.bool true] | throw (IO.userError "automatic cjs")
+  unless found == .arr [.str "/repo/.npm-extension.cjs",.str "cjs"] &&
+      !(select "" [.bool true,.bool true]).isOk &&
+      !(select "x.cjs" [.bool false]).isOk && !(select "../x.mjs" [.bool true]).isOk &&
+      (select "custom/../file.mjs" [.bool true]).isOk && !(select "" [.bool true]).isOk do
+    throw (IO.userError "NpmExtension discovery")
+
 def run : IO Unit := do
+  arbDiscovery
   arbHash
   arbApply
   arbMatch

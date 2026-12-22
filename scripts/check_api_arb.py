@@ -20,3 +20,7 @@ def check_arb_apply_api(npm):
 
 def check_arb_hash_api(npm):
     private_api_check(npm, "arb-hash", "arb-hash.jsonl", {"direct": 207, "protection": 5})
+
+
+def check_arb_discovery_api(npm):
+    private_api_check(npm, "arb-discovery", "arb-discovery.jsonl", {"direct": 640, "protection": 9, "contrasts": 3})
