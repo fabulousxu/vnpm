@@ -8,6 +8,9 @@ const withLock = require('./libnpmexec/lib/with-lock.js')
 const review = require('./libnpmexec/lib/strict-allow-scripts-preflight.js')
 const getBin = require('./libnpmexec/lib/get-bin-from-manifest.js')
 
+const validate = require('./exec-lease.cjs')
+const transaction = Symbol('npx transaction')
+
 const install = Arborist => async ({ args, packages, needed, first, swap, yes, flatOptions, read }) => {
   const cache = await prepare(flatOptions.npxCache, packages)
   const tree = new Arborist({ ...flatOptions, dryRun: false, packageLockOnly: false, path: cache.path })
@@ -15,6 +18,7 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
     const owned = async () => {
       await cache.check()
       signal.throwIfAborted()
+      validate.get(signal)()
     }
     await owned()
     const actual = await tree.loadActual()
@@ -33,15 +37,20 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
     if (add.length) {
       await confirm(add, yes)
       await owned()
-      await review(tree, { ...flatOptions, add })
-      await owned()
-      await tree.reify({ ...flatOptions, save: true, add })
+      if (tree[transaction]) {
+        await tree[transaction](cache, add, owned)
+      } else {
+        // An injected Arborist has separate ideal-tree and reify methods.
+        await review(tree, { ...flatOptions, add })
+        await owned()
+        await tree.reify({ ...flatOptions, save: true, add })
+      }
     }
     await owned()
-    await cache.save()
+    await cache.save(owned)
     signal.throwIfAborted()
     return cache.bin
   })
 }
 
-module.exports = install
+module.exports = Object.assign(install, { transaction })

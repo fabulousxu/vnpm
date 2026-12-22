@@ -48,7 +48,7 @@ const prepare = async (root, packages) => {
     }
     await active(path, dir)
   }
-  const save = async () => {
+  const save = async owned => {
     await check()
     const file = join(path, 'package.json')
     let source
@@ -77,6 +77,7 @@ const prepare = async (root, packages) => {
     }
     await active(path, dir)
     if (data !== null) {
+      await owned?.()
       await publish(file, source.info, false, data)
     }
   }

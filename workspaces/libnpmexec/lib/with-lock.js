@@ -8,6 +8,7 @@ const { onExit } = require('../../exec-io.cjs')
 const { callSync, problem } = require('../../bridge.cjs')
 
 const [first, pulse] = callSync('exec.lockStart', null)
+const validate = require('../../exec-lease.cjs')
 const held = new Set()
 const compromised = () => problem('ECOMPROMISED', 'Lock compromised')
 const busy = code => code === 'EBUSY' || code === 'EPERM'
@@ -20,7 +21,20 @@ const snapshot = stat => {
   const ns = stat.mtimeNs ?? BigInt(Math.round(stat.mtimeMs * 1e6))
   return [String(stat.dev ?? ''), String(stat.ino ?? ''), String(ns), stat.mtimeNs !== undefined]
 }
-const same = (before, stat, active = true) => callSync('exec.lockCheck', [active, before, snapshot(stat)])
+// Sample the filesystem on every check. The pure Lean verdict can be
+// reused only for an identical pair of snapshots and the same liveness.
+const checked = new WeakMap()
+const same = (before, stat, active = true) => {
+  const input = [active, before, snapshot(stat)]
+  const key = JSON.stringify(input)
+  const last = checked.get(before)
+  if (last?.key === key) {
+    return last.value
+  }
+  const value = callSync('exec.lockCheck', input)
+  checked.set(before, { key, value })
+  return value
+}
 
 // Descriptor-capable filesystems pin the original inode. Refuse links,
 // and recheck the name as the last step before rmdir. A smaller injected
@@ -166,7 +180,8 @@ const release = item => {
   }
 }
 
-onExit(() => {
+let detach
+const onShutdown = () => {
   for (const item of held) {
     try {
       release(item)
@@ -174,13 +189,27 @@ onExit(() => {
       process.emitWarning(err)
     }
   }
-})
+}
 
 async function withLock (lockPath, cb) {
   const item = await claim(lockPath)
+  if (!held.size) {
+    try {
+      detach = onExit(onShutdown)
+    } catch (err) {
+      held.add(item)
+      release(item)
+      throw err
+    }
+  }
   held.add(item)
   schedule(item)
   const { signal } = item.controller
+  validate.set(signal, () => {
+    if (!held.has(item) || !named(item.path, item.before)) {
+      throw compromised()
+    }
+  })
   let abort
   const lost = new Promise((_, reject) => {
     abort = () => reject(compromised())
@@ -189,8 +218,16 @@ async function withLock (lockPath, cb) {
   try {
     return await Promise.race([lost, Promise.resolve().then(() => cb(signal))])
   } finally {
+    validate.delete(signal)
     signal.removeEventListener('abort', abort)
-    release(item)
+    try {
+      release(item)
+    } finally {
+      if (!held.size) {
+        detach?.()
+        detach = undefined
+      }
+    }
   }
 }
 

@@ -67,3 +67,8 @@ def check_exec_reify_api(npm):
 
 def check_exec_calls_api(npm):
     private_api_check(npm, "exec-calls", "exec-calls.jsonl", {"direct": 0, "protection": 26})
+
+
+def check_exec_entry_api(npm):
+    private_api_check(npm, "exec-entry", "exec-entry.jsonl",
+                      {"direct": 62, "failed": 10, "protection": 4})

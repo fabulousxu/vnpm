@@ -460,3 +460,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 首次 reifyRecheck 在 exec_registry 第 294 例发现额外归档检查误拒了双方都未标记、实际不入队的安装脚本。改为在归档明确给出 hasInstallScript 时追加复审。原有 304 组逐项比较不变，增加库入口的双未标记对照，保留归档单方标记的拒绝和回滚检查。
 
 - p11apiExecLookupB 与 p11apiExecPolicyB 在原版 labels 的第 61、113 例计时分别多 74,312 和 391,718 ns，保留原断言重跑。p11apiExecRun 的 tarWriter 数据探针在 Node 读取本地目录归档时触及 40 秒。没有调整原超时和数据规模。
+
+- p11apiExecRun 的归档超时在独立临时目录重跑 96 轮未重现。每轮深路径组 1 例和普通组 65 例均按 40 秒限制逐字节通过，6,336 个输入。原因未定。p11apiExecSolve 的原版 labels 第 117 例计时多出 68,798 ns。p11cacheHooks 原版 audit fix 第 240 例多 237,352 ns。保留全部失败。
+- execTapNineA 的九次逐文件调用虽均正常退出，只记录到 97 次替换。execTapA 完整覆盖检查发现原版 lib 目录命中，并且 registry.js 在 30 秒超时。execTapTrace 保留 t.mock 的真实加载记录，发现 prompt.js 切换工作目录后调用方未命中 Module._cache，导致 defaults 那一次实际走了原实现。上述结果均不算 vnpm 套件通过。对该文件、无父模块且请求 ../../../lib/index.js 的调用明确映射，遇到原版 lib 加载直接报错。execTapTraceB 验证 98 次适配加载，registry.js 耗时 23.13 秒，覆盖仍不足（94.28 / 91.52 / 92.28 / 94.54），继续补测。

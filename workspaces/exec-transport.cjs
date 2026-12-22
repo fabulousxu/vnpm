@@ -78,10 +78,17 @@ const reader = (opts, policy) => async (url, scope, fields) => {
     headers: Array.from(res.headers).filter(([name]) => !privateHeader.test(name)) }
 }
 
-const run = (method, cache, add, opts) => {
+const run = (method, cache, add, opts, owned) => {
   const config = settings(opts)
   const dir = resolve(opts.cache || resolve(homedir(), '.npm/_cacache'))
-  return session(method, [cache.key, cache.path, dir, add, config], reader(opts, config)).catch(error => {
+  const fetch = reader(opts, config)
+  const read = owned ? async (...args) => {
+    await owned()
+    const reply = await fetch(...args)
+    await owned()
+    return reply
+  } : fetch
+  return session(method, [cache.key, cache.path, dir, add, config], read).catch(error => {
     // Script exit status can be numeric or null. The envelope's code is a string.
     if (error.code === 'EAPISCRIPT' && Object.hasOwn(error, 'childCode')) {
       error.code = error.childCode
