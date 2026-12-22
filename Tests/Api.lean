@@ -761,6 +761,27 @@ def packInput : IO Unit := do
   if (PackInput.decideSource ⟨"/app","/home"⟩ spoof (.obj []) false true).isOk then
     throw (IO.userError "Git replayed at another address")
 
+def diffFormat : IO Unit := do
+  for (name,expected) in [("a/image.png///",false),(".png",false),(".foo.png",true),
+      ("file.JPG",true),("file",true),("",true)] do
+    unless (← request "diff.text" (.arr [.str name,.bool false])) == .bool expected &&
+        (← request "diff.text" (.arr [.str name,.bool true])) == .bool true do
+      throw (IO.userError "diff extension check")
+  let opts := fun n => Json.arr [.str n,.bool false,.bool false,.bool true,.bool false,
+    .str "",.str "",.str ""]
+  let input := fun opt rows => Json.arr [opt,.str "a",.str "b",.arr rows]
+  let side := fun mode => Json.arr [.str "",.str mode]
+  let a := side "100644"
+  let b := side "100755"
+  let rows := [Json.arr [.str "z",.null,a],.arr [.str "a",a,a],.arr [.str "x",a,b],
+    .arr [.str "f",a,.null],.arr [.str "z",.null,a]]
+  unless (← request "diff.format" (input (opts "0") rows)) == .str "z\nx\nf\nz" do
+    throw (IO.userError "diff name order")
+  for raw in [input (opts "NaN") rows,input (opts "0") (rows ++ [.null]),
+      input (opts "1") [.arr [.str "ignored",.arr [.str "only"],a]]] do
+    let .error e ← Runtime.Api.dispatch "diff.format" raw | throw (IO.userError "diff shape")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "diff protocol error")
+
 def run : IO Unit := do
   values
   graphs
@@ -794,5 +815,6 @@ def run : IO Unit := do
   gitFallback
   prepareGit
   packInput
+  diffFormat
 
 end Tests.Api

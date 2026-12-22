@@ -16,18 +16,22 @@ structure Options where
 structure File where
   content : String
   mode : String
-  deriving BEq, Repr
+  deriving BEq, Repr, ReflBEq, LawfulBEq
 
 structure Pair where
   name : String
   a : Option File
   b : Option File
 
+/-- POSIX basename ignores trailing separators. The library uses the
+    entire remainder of a dotfile instead of its final suffix. -/
+def extension (name : String) : String :=
+  let base := ((name.splitOn "/").reverse.find? (!·.isEmpty)).getD ""
+  if base.startsWith "." then (base.drop 1).toString
+  else if base.contains '.' then (base.splitOn ".").getLast?.getD "" else ""
+
 def textFile (name : String) : Bool :=
-  let base := (name.splitOn "/").getLast?.getD ""
-  let extension := if base.startsWith "." then (base.drop 1).toString
-    else if base.contains '.' then (base.splitOn ".").getLast?.getD "" else ""
-  !binaryExtensions.contains extension
+  !binaryExtensions.contains (extension name)
 
 def paint (code text : String) : String :=
   if code.isEmpty || text.isEmpty then text
