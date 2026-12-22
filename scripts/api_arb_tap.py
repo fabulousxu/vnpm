@@ -31,11 +31,12 @@ IMPORTS = {
     "consistent-resolve": ["consistent-resolve"],
     "from-path": ["from-path"],
     "release-age-exclude": ["release-age-exclude"],
+    "dep-valid": ["dep-valid"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity"]
 
 
 def run(target, node, env):

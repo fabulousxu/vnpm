@@ -75,3 +75,7 @@ def check_arb_resolution_api(npm):
 
 def check_arb_age_api(npm):
     private_api_check(npm, "arb-age", "arb-age.jsonl", {"direct": 22232, "protection": 9})
+
+
+def check_arb_validity_api(npm):
+    private_api_check(npm, "arb-validity", "arb-validity.jsonl", {"direct": 3718, "protection": 7, "contrasts": 2})

@@ -1632,7 +1632,20 @@ def arbAge : IO Unit := do
       !(ArbAge.plan (.arr [.str "check",.str "x",.null])).isOk do
     throw (IO.userError "Registry age exclusions")
 
+def arbValidity : IO Unit := do
+  let check := fun args => request "arb.validity" (.arr args)
+  unless (← check [.str "version",.str "01.02.03",.str "^1.0.0"]) == .bool true &&
+      (← check [.str "link",.bool true,.bool true,.bool true]) == .str "paths" &&
+      (← check [.str "paths",.str "/app",.str "q/../lib",.str "/app/lib"]) == .bool true &&
+      (← check [.str "file",.str "file:\\p.tgz",.str "/p.tgz"]) == .bool true &&
+      (← check [.str "locked",.str "main",.str "next"]) == .bool false &&
+      (← check [.str "repo",.bool false,.bool false]) ==
+        .arr (["dependencies","optionalDependencies","devDependencies","peerDependencies"].map Json.str) &&
+      !(ArbValidity.plan .null).isOk do
+    throw (IO.userError "Arborist validity rules")
+
 def run : IO Unit := do
+  arbValidity
   arbAge
   arbResolution
   arbLockSpec

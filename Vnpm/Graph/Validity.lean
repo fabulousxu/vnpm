@@ -35,8 +35,10 @@ def context (o : Origin) : Spec.Context := Id.run do
   let .ok ⟨_, .path p⟩ := Spec.parse o.ctx o.resolved | return o.ctx
   return if p.archive then { o.ctx with base := Config.Path.parent p.fetch } else o.ctx
 
+def lockFields := ["dependencies", "optionalDependencies", "devDependencies", "peerDependencies"]
+
 def lockedCommit (o : Origin) (name : String) : Option String := do
-  let spec ← ["dependencies", "optionalDependencies", "devDependencies", "peerDependencies"].findSome?
+  let spec ← lockFields.findSome?
     fun k => (((o.locked.get k).get name).string?).filter (!·.isEmpty)
   let ⟨_, .git git⟩ ← (Spec.resolve o.ctx name spec).toOption | none
   return git.attrs.commit.getD ""
@@ -54,22 +56,31 @@ def sameRepo (request : Spec.Git) (result : Spec.Result) (pin : Bool) : Bool :=
   | some dest => request.hosted.any fun src =>
     src.host == dest.host && src.project == dest.project && (!pin || src.ref == dest.ref)
 
+def satisfiesLoose (version text : String) : Bool :=
+  (SemVer.Range.parse text true).any (·.satisfies version)
+
+def commitValid (commit : String) (locked : Option String) : Bool :=
+  locked.all (· == commit)
+
 def git (o : Origin) (c : Candidate) (repo : Spec.Git) : Bool := Id.run do
   let .ok result := Spec.parse o.ctx c.resolved | return false
   let commit := repo.attrs.commit.getD ""
   let pin := pinned commit
   if !sameRepo repo result pin then return false
   if let some text := repo.attrs.range.filter (!·.isEmpty) then
-    return (SemVer.Range.parse text true).any (·.satisfies c.version)
-  return pin || (lockedCommit o c.name).all (· == commit)
+    return satisfiesLoose c.version text
+  return pin || commitValid commit (lockedCommit o c.name)
 
 def directory (installLinks : Bool) (c : Candidate) (path : String) : Bool :=
   if installLinks && !c.workspace then !c.isLink
   else c.isLink && Config.Path.absolute "/" c.realpath == path
 
+def fileResolution (resolved fetch : String) : Bool :=
+  resolved.replace "\\" "/" == "file:" ++ fetch.replace "\\" "/"
+
 def tarball (c : Candidate) (p : Spec.Local) : Bool :=
   !c.isLink && (if c.resolved.isEmpty then c.saved == some p.save
-    else c.resolved.replace "\\" "/" == "file:" ++ p.fetch.replace "\\" "/")
+    else fileResolution c.resolved p.fetch)
 
 def registry (ctx : Spec.Context) (c : Candidate) (req : Spec.Request) :
     Spec.Constraint → Bool

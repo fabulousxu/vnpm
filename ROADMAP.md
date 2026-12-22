@@ -2281,3 +2281,8 @@
 - [库入口](workspaces/arborist/lib/release-age-exclude.js)保留数组空位、身份相等、短路和属性访问次序。[Lean 路由](Vnpm/Api/ArbAge.lean)选择实际注册表别名目标，与 CLI 共用[字符和 UTF-16 匹配](Vnpm/Registry/NameSegment.lean)、[字符组](Vnpm/Registry/NameClass.lean)、[花括号](Vnpm/Registry/NameBrace.lean)和路径段选择。旧实现将 `[!]`、`[^]` 匹配到单字母包名，现保留这些名字的发布时间限制。[字符表检查](scripts/check_chars.py)用固定 Node 的 Unicode 17 对照全部 1,114,112 个码位。
 - [10 条定理](Vnpm/Proofs/ApiArbAge.lean)涵盖身份路由、库与实际策略的一致性、长度和资源拒绝、无效区间、星号可到达位置等。[22,232 组直接对照](scripts/js/arb-age.cjs)、9 组保护、12 份原测和 10 份补充文件通过，核验 22 次加载及 4,731 份摘要，JS 四项覆盖率均为 100%。CLI 及求解器另核对 188 组 outdated、315 组注册表打包、96 组相对时间限制和 262 棵依赖树。
 - 未证明全体 minimatch 语法等价。畸形嵌套、孤立 UTF-16 代理项与超大输入仍有限制。超过 65,536 个 UTF-16 单元的模式在库中按原版报错，CLI 不用超长通配符放行。若展开超过 100,000 项或累计处理 4,000,000 个字符，则放弃该模式的通配匹配，不使用部分展开结果。严格相等仍先于模式解析。
+
+### P11.12d.9d.5 安装来源与依赖有效性
+
+- [依赖判定](Vnpm/Api/ArbValidity.lean)与[图校验](Vnpm/Graph/Validity.lean)共用宽松 SemVer、文件路径、目录链接、Git 固定提交、锁中字段顺序与命名引用比较。[宿主层](workspaces/arborist/lib/dep-valid.js)按所选操作读取属性，处理对象身份、宿主异常、Git 对象的方法、错误列表及备用要求。通配范围不会读取版本，工作区仍须匹配链接目标，别名递归验证目标。未覆盖任意第三方 SemVer 类实例和非 POSIX 路径语义。
+- [11 条定理](Vnpm/Proofs/ApiArbValidity.lean)涵盖目录与图校验的一致性、归档来源、版本接受条件、Git 固定引用及变更、标签来源。[3,718 组直接对照](scripts/js/arb-validity.cjs)及 7 个协议拒绝通过，另有 2 例底层故障有意抛出。累计 13 个原文件、11 份补充、23 次模块加载与 4,732 份摘要通过，适配 JS 四项覆盖率均为 100%。

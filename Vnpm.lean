@@ -300,6 +300,7 @@ import Vnpm.Proofs.ApiArbSpec
 import Vnpm.Proofs.ApiArbLockSpec
 import Vnpm.Proofs.ApiArbResolution
 import Vnpm.Proofs.ApiArbAge
+import Vnpm.Proofs.ApiArbValidity
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
