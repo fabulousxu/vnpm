@@ -5,6 +5,7 @@
 const { spawnSync, execFile } = require('node:child_process')
 const { resolve } = require('node:path')
 const { TextDecoder } = require('node:util')
+const { AsyncLocalStorage } = require('node:async_hooks')
 
 const binary = resolve(__dirname, '../.lake/build/bin/vnpm-api')
 const version = 'vnpm/1'
@@ -82,7 +83,7 @@ const callSync = (method, args) => {
 
 // The async calls have the same size and exit checks as the sync path.
 // Wait for close so a broken pipe cannot mask an executable lookup error.
-const call = (method, args) => new Promise((resolve, reject) => {
+const single = (method, args) => new Promise((resolve, reject) => {
   const raw = request(method, args)
   let writeError
   const child = execFile(binary, [], { ...options(), encoding: 'buffer' }, (err, stdout, stderr) => {
@@ -102,4 +103,7 @@ const call = (method, args) => new Promise((resolve, reject) => {
   child.stdin.end(raw)
 })
 
-module.exports = { callSync, call, unpack, binary, maxBuffer, options, problem, request, response }
+const scoped = new AsyncLocalStorage()
+const call = (method, args) => (scoped.getStore() || single)(method, args)
+
+module.exports = { callSync, call, scoped, unpack, binary, maxBuffer, options, problem, request, response }

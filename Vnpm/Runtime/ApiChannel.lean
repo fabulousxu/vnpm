@@ -1,5 +1,6 @@
 import Std.Sync.Mutex
 import Vnpm.Api.Broker
+import Vnpm.Api.Calls
 import Vnpm.Runtime.Http
 import Vnpm.Runtime.Archive
 
@@ -69,6 +70,29 @@ def main (handle : State → String → Json → IO Result) : IO UInt32 := do
         if live.isNone then pure (.error invalid) else pure result
     catch e => pure (.error {code := "EAPIPROCESS",message := Config.redact e.toString})
   send (outcome.map fun value => .arr [.str "done",value])
+  return 0
+
+/-- One channel per library invocation. The only persistent application
+    state is the expected sequence number. Library jobs using binary bodies
+    or interactive HTTP replies run on their own separate endpoints. -/
+def calls (handle : String → Json → IO Result) : IO UInt32 := do
+  connect
+  for n in [:2^64] do
+    let .ok (tag,frame,_) ← receive 0 | do
+      send (.error invalid)
+      return 0
+    match Calls.parse n tag frame with
+    | none =>
+      send (.error invalid)
+      return 0
+    | some .close =>
+      send (.ok (Calls.closed n))
+      return 0
+    | some (.invoke method args) =>
+      let result ← try handle method args catch e =>
+        pure (.error {code := "EAPIPROCESS",message := Config.redact e.toString})
+      send (.ok (Calls.reply n result))
+  send (.error tooLarge)
   return 0
 
 end Vnpm.Runtime.ApiChannel

@@ -50,14 +50,16 @@ const write = (stream, bytes) => new Promise((resolve, reject) => {
   stream.write(bytes, error => error ? reject(error) : resolve())
 })
 
-const send = async (stream, method, args, bytes = empty) => {
-  const payload = request(method, args)
+const sendFrame = async (stream, payload, bytes = empty) => {
   await write(stream, header(payload.length, bytes.length))
   await write(stream, payload)
   if (bytes.length) {
     await write(stream, bytes)
   }
 }
+
+const send = async (stream, method, args, bytes) =>
+  sendFrame(stream, request(method, args), bytes)
 
 const exchange = async (socket, method, args, read) => {
   const input = reader(socket)
@@ -115,4 +117,4 @@ const session = async (method, args, read) => {
   return result
 }
 
-module.exports = { session, exchange, reader, send }
+module.exports = { session, exchange, reader, send, sendFrame }

@@ -4,7 +4,7 @@ const t = require('tap')
 const { EventEmitter } = require('node:events')
 const cp = require('node:child_process')
 const path = '../vnpm-adapter/workspaces/bridge.cjs'
-const { call, callSync, unpack } = require(path)
+const { call, callSync, scoped, unpack } = require(path)
 
 t.test('checked frames and bounded errors', async t => {
   const payload = { name: 'Error', code: '', details: {}, message: 'test' }
@@ -79,4 +79,15 @@ t.test('failed subprocess and streams', async t => {
     cp.spawnSync = sync
     cp.execFile = async
   }
+})
+
+t.test('async bridge scopes are nested and isolated', async t => {
+  const id = (tag, args) => Promise.resolve([tag, args])
+  const input = { key: 'data' }
+  await scoped.run(id, async () => {
+    t.strictSame(await call('local', input), ['local', input])
+    await scoped.run(async () => 42, async () => t.equal(await call('inner'), 42))
+    t.strictSame(await call('outer', input), ['outer', input])
+  })
+  t.equal(scoped.getStore(), undefined)
 })
