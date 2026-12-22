@@ -1799,7 +1799,31 @@ def arbOverrides : IO Unit := do
     throw (IO.userError "Malformed override input")
   unless invalid.code == "EAPIPROTOCOL" do throw (IO.userError "Override input diagnostic")
 
+def arbEdge : IO Unit := do
+  let rules ← request "arb.edge" .null
+  unless (rules.get "types").items == ["prod","dev","optional","peer","peerOptional","workspace"].map Json.str &&
+      (rules.get "errors").items == ["DETACHED","MISSING","PEER LOCAL","INVALID"].map Json.str do
+    throw (IO.userError "Edge type order")
+  for bits in [:128] do
+    let read := fun (key : String) =>
+      bits.testBit (["sameName","attached","overridden","bundled","effective","original","excluded"].idxOf key)
+    let result := ArbDecision.follow read (rules.get "check")
+    let yes := match result with
+      | .str field => read field
+      | .bool valid => valid
+      | _ => false
+    let expected := read "sameName" && read "attached" &&
+      (if !read "overridden" then read "effective" else if read "bundled" then read "original"
+       else read "effective" || (read "original" && !read "excluded"))
+    unless yes == expected do throw (IO.userError "Edge decision")
+  unless ArbDecision.follow (· == "optional") (rules.get "error") == .null &&
+      ArbDecision.follow (fun _ => false) (rules.get "init") == .str "must provide string spec" do
+    throw (IO.userError "Edge absence and constructor errors")
+  let .error er := ArbEdge.plan (.obj []) | throw (IO.userError "Non-null edge request")
+  unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Malformed edge plan")
+
 def run : IO Unit := do
+  arbEdge
   arbOverrides
   arbFlags
   arbPeerSets

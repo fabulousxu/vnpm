@@ -2,8 +2,10 @@ import Vnpm.Graph.Bundle
 
 namespace Vnpm.Graph.Overrides
 
+def referenceFields := ["devDependencies", "optionalDependencies", "dependencies", "peerDependencies"]
+
 def reference (pkg : Json) (name : String) : Option String :=
-  ["devDependencies", "optionalDependencies", "dependencies", "peerDependencies"].findSome?
+  referenceFields.findSome?
     fun k => (((pkg.get k).get name).string?).filter (!·.isEmpty)
 
 def effective (root pkg : Json) (d : Dependency) (value : String) : Except Error String := do
