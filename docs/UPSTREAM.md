@@ -486,3 +486,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - cfgTapC 断言通过但分支只有 93.09%。cfgTapD 为 99.87%，补上等长且内容相同的数组测试。cfgTapE 与 11 库联合验证均达到 100% 四项 JS 覆盖率，所有测试超时保持不变。脚本 `scripts/config_runtime.py` 和 `scripts/child_runtime.py` 准备开发库的锁定依赖，差分入口也会自动准备。
 - p11apiConfigSave 的上游 labels 第 7 例与 p11apiConfigCatalog 的上游 audit fix 第 153 例计时合计分别超出外层 196,107 和 52,347 ns。保留独立失败记录和原断言。
 - 进程监测记录到 Codex 父进程给验证组发送 SIGTERM。p11apiExecRunB、p11apiBrokerB，以及 p11apiExecTapB、p11maskB、p11apiConfigFieldB、p11apiConfigStoreB、p11apiExecRunBB、p11apiBrokerBB、p11apiConfigEnvB、p11apiConfigCredentialB 和这八份各自下一次重跑、p11apiConfigDefinition、p11apiConfigHelp 均无完整结果。中止批次不用作通过证据。
+
+- p11apiConfigAuth 的深路径 tarWriter 第一个进程触及 40 秒超时，未开始普通路径组。退出位置为原版 Node 本地目录归档，保留超时和全部输入。对照脚本异步提交该探针，后续收取结果时才报告异常。原版及 vnpm 测试均未删减。

@@ -2190,3 +2190,8 @@
 
 - [工作区入口](workspaces/arborist/lib/package-extensions.js)保留公开选择器、静态属性、输入与输出引用关系。依赖值、元数据值用[本次调用的下标](workspaces/arb-apply.cjs)往返，[Lean 入口](Vnpm/Api/ArbApply.lean)校验字段和槽位形状并复用安装路径的字段合并。重名和孤立元数据失败保留选择器和属性信息。
 - [10 条定理](Vnpm/Proofs/ApiArbApply.lean)覆盖输入边界、重复依赖、跨字段禁止覆盖、同伴替换和元数据约束。[366 组对照](scripts/js/arb-apply.cjs)检查冻结输入、引用、覆盖次序、错误和来源，另 8 组报文拒绝。3 组独立差异中，JS 向空表的 __proto__ 键赋对象会替换该表原型，vnpm 定义自有字段，未触碰全局原型。坏清单中的真值非对象依赖表、符号属性和深层访问器仍需专门核对。
+
+### P11.12d.9a.5 Arborist 子模块 TAP
+
+- [累积入口](scripts/api_arb_tap.py)从固定提交导出到仅有回环的环境，保留工作区的 tap 配置、清理钩子和覆盖率门槛。它检查指定原文件全部导入、实际覆盖的子模块，以及测试、夹具、快照和适配器摘要。独立的完整 60 个原版文件仍由 upstream.py 验证。
+- 第一个原文件 test/package-extensions.js 及 2 个[补充文件](scripts/js/tap-arb-extensions.cjs)通过，2 次直接导入均指向开发适配器，4,722 份摘要一致。首次 JS 语句 99.46%、分支 99.18%，补足同名探测的命中与未命中后，语句、分支、函数、行均 100%。这不计作其余 59 个文件或 Lean 的覆盖率。
