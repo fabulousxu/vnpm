@@ -35,13 +35,13 @@ theorem query_preserves_order (nodes : List Node) (field : Field) (q : Option Js
 
 theorem license_preferred {pkg : Json} (found : Package.Update.truthy (pkg.get "license")) :
     license pkg = pkg.get? "license" := by
-  simp [license, found]
+  simp [license, spellings, readLicense, found]
 
 theorem license_array {pkg : Json} {xs : List Json}
     (us : Package.Update.truthy (pkg.get "license") = false)
     (uk : Package.Update.truthy (pkg.get "licence") = false) (arr : pkg.get "licenses" = .arr xs) :
     license pkg = xs.head? := by
-  simp [license, us, uk, arr]
+  simp [license, spellings, readLicense, us, uk, arr]
 
 end Vnpm.Graph.Inventory
 

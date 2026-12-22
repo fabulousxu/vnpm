@@ -17,14 +17,26 @@ def Field.label : Field → String
   | .realpath => "realpath"
   | .packageName => "packageName"
 
+inductive LicenseSource where
+  | singular (key : String)
+  | plural (key : String)
+  deriving Repr, DecidableEq
+
+def spellings : List LicenseSource :=
+  [.singular "license", .singular "licence", .plural "licenses", .plural "licences"]
+
 /-- A present but empty US array wins over the British array. A false
     singular value falls through to the other spellings. -/
-def license (pkg : Json) : Option Json :=
-  if truthy (pkg.get "license") then pkg.get? "license"
-  else if truthy (pkg.get "licence") then pkg.get? "licence"
-  else match pkg.get "licenses" with
+def readLicense (pkg : Json) : List LicenseSource → Option Json
+  | [] => none
+  | .singular key :: rest =>
+    if truthy (pkg.get key) then pkg.get? key else readLicense pkg rest
+  | .plural key :: rest =>
+    match pkg.get key with
     | .arr xs => xs.head?
-    | _ => (pkg.get "licences").items.head?
+    | _ => readLicense pkg rest
+
+def license (pkg : Json) := readLicense pkg spellings
 
 def scalar (member : String) : Option Json → Option Json
   | some (.obj pairs) => pairs.lookup member

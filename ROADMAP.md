@@ -2240,3 +2240,8 @@
 
 - [开关与渲染](Vnpm/Api/ArbDebug.lean)处理显式禁用、调试单词、包与生命周期、库根和 TTY 颜色。[适配层](workspaces/arborist/lib/debug.js)保留惰性调用、Node 格式化和标准错误流。
 - [7 条定理](Vnpm/Proofs/ApiArbDebug.lean)包括开启充要条件、显式优先级和双行标题。[492 组对照](scripts/js/arb-debug.cjs)及 4 组拒绝通过。用相同摘要镜像原测试，保持相对位置及 chdir 语义。实测有 3 次 MockedModule 加载缺少父路径，仅在单独运行镜像文件的进程里以启动脚本归属，并拒绝任何原库实现加载。累积 7 个原文件、4 个补充文件、16 次加载（调试 8 次）、4,725 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9c.4 可变节点清单和五个辅助索引
+
+- [Lean 读取与替换规则](Vnpm/Api/ArbInventory.lean)与[不可变图](Vnpm/Graph/Inventory.lean)共用许可拼写、单复数顺序、索引字段。[Map 适配](workspaces/arborist/lib/inventory.js)在宿主内执行惰性读取，保留循环对象、getter 和 Set 身份。原库的 delete 不重新提取许可证和资助值，clear 也只清主表，因此公开库查询可能保留旧引用。安装器的不可变索引仍根据当前树构造。
+- [11 条定理](Vnpm/Proofs/ApiArbInventory.lean)覆盖原始字段优先、回退、投影、读取停止条件、键唯一和替换判定。JS 的读写、原型和身份语义由[559 组对照](scripts/js/arb-inventory.cjs)、5 组报文拒绝和[额外断言](scripts/js/tap-arb-inventory.cjs)检查。累积 8 个原文件、5 个补充文件、18 次加载、4,726 份摘要，适配 JS 四项 100%。

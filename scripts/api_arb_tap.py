@@ -23,12 +23,13 @@ IMPORTS = {
     "npm-extension": ["npm-extension"] * 2,
     "case-insensitive-map": ["case-insensitive-map"],
     "debug": ["debug"] * 8,
+    "inventory": ["inventory"] * 2,
     "relpath": ["relpath"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
-MIRROR = {"debug"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths"]
+MIRROR = {"debug", "inventory"}
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory"]
 
 
 def run(target, node, env):

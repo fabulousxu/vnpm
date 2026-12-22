@@ -226,6 +226,7 @@ from check_api_arb import check_arb_canonical_api, check_arb_selectors_api, chec
 from check_api_arb import check_arb_apply_api, check_arb_hash_api, check_arb_discovery_api
 from check_api_arb import check_arb_loader_api, check_arb_transform_api, check_arb_changes_api
 from check_api_arb import check_arb_paths_api, check_arb_case_map_api, check_arb_debug_api
+from check_api_arb import check_arb_inventory_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -424,6 +425,7 @@ def main():
         check_arb_paths_api(npm)
         check_arb_case_map_api(npm)
         check_arb_debug_api(npm)
+        check_arb_inventory_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

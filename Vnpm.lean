@@ -293,6 +293,7 @@ import Vnpm.Proofs.ApiArbChanges
 import Vnpm.Proofs.ApiArbPaths
 import Vnpm.Proofs.ApiArbCaseMap
 import Vnpm.Proofs.ApiArbDebug
+import Vnpm.Proofs.ApiArbInventory
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

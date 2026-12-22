@@ -1564,7 +1564,18 @@ def arbDebug : IO Unit := do
         .str "1 abc x\n1 abc y" && !(ArbDebug.plan .null).isOk do
     throw (IO.userError "Arborist debug")
 
+def arbInventory : IO Unit := do
+  let rules ← request "arb.inventory" .null
+  unless (rules.get "columns").items.length == 5 &&
+      (rules.get "remove") == .arr [.arr [.str "defined"], .arr [.str "package"]] &&
+      (rules.get "actions") == .arr [.arr [.str "insert", .str "insert"],
+        .arr [.str "replace", .str "keep"]] &&
+      Graph.Inventory.license (.obj [("licenses",.arr []),("licences",.arr [.str "BSD"])]) == none &&
+      !(ArbInventory.plan (.bool true)).isOk do
+    throw (IO.userError "Arborist inventory")
+
 def run : IO Unit := do
+  arbInventory
   arbDebug
   arbCaseMap
   arbPaths
