@@ -448,3 +448,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiGitFormatBBB 原版 labels 第 49 例的 audit 与 reify 分别用时 37,436,605 与 28,251,534 ns，两者之和比总计时 65,256,073 ns 多 432,066 ns。p11apiPubProofB 原版 audit fix 第 213 例的 29,181,866 与 12,799,354 ns 之和比总计时 41,874,955 ns 多 106,265 ns。保留两次失败和原始断言，再跑完整套件。
 
 - p11apiExecLookup 的选版第 262 例，原版的 reify:save 行排在 POST 回包和 packumentCache 未命中之后，vnpm 在 POST 回包之前。原版并发保存和审计。对原参数、请求与完整日志重跑 1,024 对均一致，未能稳定重现。p11apiExecPolicy 的原版 audit fix 第 247 例两段计时之和比 63,610,878 ns 多 293,865 ns。保留两次失败，按原比较重跑。
+
+- p11apiGitFormatBBBB 再次命中原版 labels 第 3 例的计时重叠，29,148,545 与 11,672,207 ns 之和比外层 39,958,750 ns 多 862,002 ns。原始断言未改，继续按同一冻结版本完整重跑。

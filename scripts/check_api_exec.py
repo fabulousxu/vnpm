@@ -49,3 +49,12 @@ def check_exec_cache_api(npm):
 def check_exec_manifest_api(npm):
     private_api_check(npm, "exec-manifest", "exec-manifest.jsonl",
                       {"direct": 157, "failed": 57, "protection": 4, "contrasts": 21})
+
+
+def check_exec_channel_api(npm):
+    private_api_check(npm, "exec-channel", "exec-channel.jsonl", {"direct": 0, "protection": 34})
+
+
+def check_exec_solve_api(npm):
+    private_api_check(npm, "exec-solve", "exec-solve.jsonl",
+                      {"direct": 91, "failed": 8, "entries": 175, "protection": 12})

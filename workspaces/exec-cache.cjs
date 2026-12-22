@@ -80,7 +80,7 @@ const prepare = async (root, packages) => {
       await publish(file, source.info, false, data)
     }
   }
-  return { path, lock: join(path, 'concurrency.lock'), bin: join(path, 'node_modules/.bin'), check, save }
+  return { key, path, lock: join(path, 'concurrency.lock'), bin: join(path, 'node_modules/.bin'), check, save }
 }
 
 module.exports = prepare

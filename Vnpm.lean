@@ -270,6 +270,8 @@ import Vnpm.Proofs.ApiExecMatch
 import Vnpm.Proofs.ApiExecSearch
 import Vnpm.Proofs.ApiExecCache
 import Vnpm.Proofs.ApiBroker
+import Vnpm.Runtime.ApiExecJob
+import Vnpm.Proofs.ApiExecJob
 import Vnpm.Proofs.ApiStore
 import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest
