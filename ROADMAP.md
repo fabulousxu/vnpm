@@ -2210,3 +2210,8 @@
 
 - [Lean](Vnpm/Api/ArbLoader.lean)校验发现时的根、路径、格式、摘要与重读摘要，决定 ESM 查询串、CommonJS 模式和导出优先级。[Node 24 适配](workspaces/arb-loader.cjs)用 WeakMap 留存发现记录，在 registerHooks 中提供实测入口字节，最终撤销钩子。仅用于可信项目代码，Node 与同进程代码、导入缓存及传递导入属于信任边界。
 - [8 条定理](Vnpm/Proofs/ApiArbLoader.lean)覆盖身份一致与失效、两种加载模式、导出选择、输入形状。[21 组直接对照](scripts/js/arb-loader.cjs)测试相对导入、重复加载、副作用与失败，另 7 组保护。8 组独立差异中，原版在构造后改文件或公开路径会执行新的合成模块，改根或摘要后也仍执行。vnpm 均在入口执行前拒绝。没有执行用户模块。
+
+### P11.12d.9b.4 transformManifest 响应与字段校验
+
+- [宿主](workspaces/arb-transform.cjs)按 structuredClone、接收者、context.log 和 isDeepStrictEqual 的 Node 语义执行受信回调。仅传递显式变更名、允许字段的结构与值类别。[Lean](Vnpm/Api/ArbTransform.lean)复用 Transform.validate 和 returned，保留错误顺序、pkgid 与 field。
+- [8 条定理](Vnpm/Proofs/ApiArbTransform.lean)涵盖被禁止的首个字段、校验成功与条目类型、返回键范围、顺序和异常。[456 组对照](scripts/js/arb-transform.cjs)检查有效输出清单、日志、上下文和异常，另 6 组协议拒绝。第 95 组发现无原型表在结果深拷贝后转为普通对象，补齐隔离拷贝后原断言通过。当前不保证有副作用的访问器时序。

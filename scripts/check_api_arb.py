@@ -28,3 +28,7 @@ def check_arb_discovery_api(npm):
 
 def check_arb_loader_api(npm):
     private_api_check(npm, "arb-loader", "arb-loader.jsonl", {"direct": 21, "protection": 7, "contrasts": 8})
+
+
+def check_arb_transform_api(npm):
+    private_api_check(npm, "arb-transform", "arb-transform.jsonl", {"direct": 456, "protection": 6})

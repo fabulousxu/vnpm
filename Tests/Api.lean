@@ -1513,7 +1513,21 @@ def arbLoader : IO Unit := do
       (← request "arb.loader" (.arr [.str "export",.null,.bool true])) == .bool false do
     throw (IO.userError "extension loader")
 
+def arbTransform : IO Unit := do
+  let test := fun names fields => Json.arr [.str "check",.str "p",.str "1",.arr names,fields]
+  let valid := Json.obj [("peerDependenciesMeta",.obj [("a",.obj [])]),
+    ("dependencies",.obj [("x",.str "")])]
+  let invalid := Json.obj [("dependencies",.obj [("x",.null)])]
+  let .error issue := ArbTransform.plan (test [.str "bin"] invalid) |
+    throw (IO.userError "unsupported field")
+  unless issue.code == "ENPMEXTENSIONFIELD" && !(ArbTransform.plan (test [] invalid)).isOk &&
+      (← request "arb.transform" (test [] valid)) ==
+        .arr [.str "dependencies",.str "peerDependenciesMeta"] &&
+      !(ArbTransform.plan (.arr [.str "promise",.str "p",.str "1"])).isOk do
+    throw (IO.userError "NpmExtension return values")
+
 def run : IO Unit := do
+  arbTransform
   arbLoader
   arbDiscovery
   arbHash
