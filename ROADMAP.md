@@ -2195,3 +2195,8 @@
 
 - [累积入口](scripts/api_arb_tap.py)从固定提交导出到仅有回环的环境，保留工作区的 tap 配置、清理钩子和覆盖率门槛。它检查指定原文件全部导入、实际覆盖的子模块，以及测试、夹具、快照和适配器摘要。独立的完整 60 个原版文件仍由 upstream.py 验证。
 - 第一个原文件 test/package-extensions.js 及 2 个[补充文件](scripts/js/tap-arb-extensions.cjs)通过，2 次直接导入均指向开发适配器，4,722 份摘要一致。首次 JS 语句 99.46%、分支 99.18%，补足同名探测的命中与未命中后，语句、分支、函数、行均 100%。这不计作其余 59 个文件或 Lean 的覆盖率。
+
+### P11.12d.9b.1 NpmExtension 文件摘要
+
+- [二进制接口](Vnpm/Runtime/ApiWire.lean)接收同步 hashFile 的原始字节，与 [ci](Vnpm/Runtime/ExtensionHash.lean)共用格式标记与换行前缀。同步和异步调用统一使用[长度校验](workspaces/frame.cjs)。
+- [7 条定理](Vnpm/Proofs/ApiArbHash.lean)覆盖前缀和文件的逐字节位置、长度、格式差异与报文，范围截至摘要输入。[207 组对照](scripts/js/arb-hash.cjs)含非 UTF-8 数据、边界长度、非法宿主类型，另 5 组协议拒绝。共用报文的打包、差异、发布、执行 4 库重跑 60 个 TAP 文件通过，JS 覆盖四项 100%。

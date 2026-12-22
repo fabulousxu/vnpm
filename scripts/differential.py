@@ -223,7 +223,7 @@ from check_arborist_rejections import check_rejections as check_arborist_rejecti
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_binary import check_api_binary
 from check_api_arb import check_arb_canonical_api, check_arb_selectors_api, check_arb_match_api
-from check_api_arb import check_arb_apply_api
+from check_api_arb import check_arb_apply_api, check_arb_hash_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -414,6 +414,7 @@ def main():
         check_arb_selectors_api(npm)
         check_arb_match_api(npm)
         check_arb_apply_api(npm)
+        check_arb_hash_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

@@ -16,3 +16,7 @@ def check_arb_match_api(npm):
 
 def check_arb_apply_api(npm):
     private_api_check(npm, "arb-apply", "arb-apply.jsonl", {"direct": 366, "protection": 8, "contrasts": 3})
+
+
+def check_arb_hash_api(npm):
+    private_api_check(npm, "arb-hash", "arb-hash.jsonl", {"direct": 207, "protection": 5})

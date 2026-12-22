@@ -1,4 +1,5 @@
 import Vnpm.Api.Archive
+import Vnpm.Api.ArbHash
 import Vnpm.Api.PublishProof
 import Vnpm.Api.DiffCompare
 import Vnpm.Runtime.DiffInstalled
@@ -35,6 +36,10 @@ def publication (data : Json) (body : ByteArray) (bundle : Option Json) : IO Rep
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "arb.hashFile", _ =>
+    match ArbHash.input data body with
+    | .error e => return .error e
+    | .ok raw => return .ok {metadata := .str (← measure .sha512 raw).render}
   | "publish.prepare", _ => publication data body none
   | "publish.subject", .arr [fields,.bool generate,.bool supplied,.bool offline] =>
     match Submission.plan fields with

@@ -1485,7 +1485,17 @@ def arbApply : IO Unit := do
       !(ArbApply.apply "key" deps (.obj [("foo",.obj [])])).isOk do
     throw (IO.userError "Arborist extension application")
 
+def arbHash : IO Unit := do
+  let data := ByteArray.mk #[0,1,255,127]
+  let .ok result ← Runtime.ApiWire.dispatch "arb.hashFile" (.str "mjs") data |
+    throw (IO.userError "extension hash frame")
+  let measured ← Runtime.measure .sha512 ("npm-extension:v1:mjs\n".toUTF8 ++ data)
+  unless result.metadata == .str measured.render && result.body.isEmpty &&
+      !(← Runtime.ApiWire.dispatch "arb.hashFile" .null data).isOk do
+    throw (IO.userError "extension hash payload")
+
 def run : IO Unit := do
+  arbHash
   arbApply
   arbMatch
   arbSelectors
