@@ -44,3 +44,7 @@ def check_arb_paths_api(npm):
 
 def check_arb_case_map_api(npm):
     private_api_check(npm, "arb-casemap", "arb-casemap.jsonl", {"direct": 340, "protection": 5})
+
+
+def check_arb_debug_api(npm):
+    private_api_check(npm, "arb-debug", "arb-debug.jsonl", {"direct": 492, "protection": 4})

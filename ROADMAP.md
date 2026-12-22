@@ -2235,3 +2235,8 @@
 
 - [Lean](Vnpm/Api/ArbCaseMap.lean)每次模块初始化导出 102 个无需处理的编码单元。其余键由[原生 Map 适配](workspaces/arborist/lib/case-insensitive-map.js)按 NFKD 和 Unicode 小写规范化，保留最后一次写入的拼写、插入顺序及非字符串身份。
 - [8 条定理](Vnpm/Proofs/ApiArbCaseMap.lean)刻画表的精确成员、边界、长度和报文。Node 的规范化与 Map 身份语义是宿主假设。[340 组对照](scripts/js/arb-casemap.cjs)中，256 批穷举 65,536 个单独的 UTF-16 编码单元，其余覆盖混合键、重复写入、清空和两类宿主转换的调用序列，另拒绝 5 组非法报文。累积 6 个原文件与 4 个补充文件通过，8 次导入、4,725 份摘要、适配 JS 四项 100%。
+
+### P11.12d.9c.3 调试开关和多行输出
+
+- [开关与渲染](Vnpm/Api/ArbDebug.lean)处理显式禁用、调试单词、包与生命周期、库根和 TTY 颜色。[适配层](workspaces/arborist/lib/debug.js)保留惰性调用、Node 格式化和标准错误流。
+- [7 条定理](Vnpm/Proofs/ApiArbDebug.lean)包括开启充要条件、显式优先级和双行标题。[492 组对照](scripts/js/arb-debug.cjs)及 4 组拒绝通过。用相同摘要镜像原测试，保持相对位置及 chdir 语义。实测有 3 次 MockedModule 加载缺少父路径，仅在单独运行镜像文件的进程里以启动脚本归属，并拒绝任何原库实现加载。累积 7 个原文件、4 个补充文件、16 次加载（调试 8 次）、4,725 份摘要，适配 JS 四项 100%。

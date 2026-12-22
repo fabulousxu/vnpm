@@ -22,10 +22,12 @@ IMPORTS = {
     "package-extensions": ["package-extensions"] * 2,
     "npm-extension": ["npm-extension"] * 2,
     "case-insensitive-map": ["case-insensitive-map"],
+    "debug": ["debug"] * 8,
     "relpath": ["relpath"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
+MIRROR = {"debug"}
 ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths"]
 
 
@@ -44,12 +46,26 @@ def run(target, node, env):
         shutil.copy2(source, dest)
         tracked[dest] = hashlib.sha256(source.read_bytes()).digest()
     original = {f"test/{name}.js": requests for name, requests in IMPORTS.items()}
+    if not original.keys() <= before.keys():
+        raise AssertionError("missing Arborist test sources")
+    # Cwd checks and t.mock depend on the physical relationship between
+    # test/ and lib/. Copy bytes unchanged alongside the tested module.
+    mirror = []
+    for name in sorted(MIRROR):
+        source = f"test/{name}.js"
+        dest = module.parent / source
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as handle:
+            handle.write((workspace / source).read_bytes())
+        tracked[dest] = bytes.fromhex(before[source])
+        mirror.append(str(dest.relative_to(workspace)))
+        original[mirror[-1]] = original.pop(source)
     entries = {f"../lib/{name}.js": str(module / (name + ".js"))
                for requests in original.values() for name in requests}
     expected = [{"test": file, "request": f"../lib/{name}.js", "adapter": str(module / (name + ".js"))}
                 for file, requests in original.items() for name in requests]
-    if not original.keys() <= before.keys():
-        raise AssertionError("missing Arborist test sources")
+    if len(original) != len(IMPORTS) or len(set(mirror)) != len(MIRROR):
+        raise AssertionError("incomplete Arborist test mirror")
     fixture = "test/fixtures/vnpm-inject.cjs"
     script = ROOT / "scripts/js/tap-inject.cjs"
     with (workspace / fixture).open("xb") as handle:
@@ -64,7 +80,7 @@ def run(target, node, env):
         before[test] = hashlib.sha256(source.read_bytes()).hexdigest()
         files.append(test)
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
-             "tests": list(original), "mocks": {}}
+             "tests": list(original), "mocks": {}, "arborist": mirror}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
     args = [node, ".", "test", "--ignore-scripts", "--workspace", "workspaces/arborist",
@@ -84,7 +100,7 @@ def run(target, node, env):
     lines = result.stdout.splitlines()
     plans = [int(line[3:]) for line in lines if re.fullmatch(rb"1\.\.[0-9]+", line)]
     paths = [line.split(b" - ", 1)[1].split(b" #")[0].decode() for line in lines
-             if re.match(rb"^ok [0-9]+ - test/", line)]
+             if re.match(rb"^ok [0-9]+ - (?:test/|vnpm-adapter/workspaces/arborist/test/)", line)]
     if result.returncode or not any(re.match(rb"^All files(?:\s*\|\s*100){4}\s*\|", line) for line in lines):
         missing_branches(workspace)
         result.check_returncode()

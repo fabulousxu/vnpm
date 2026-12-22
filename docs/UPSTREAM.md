@@ -493,3 +493,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiExecRunBBBB 中原版 labels #109 的 audit 加 reify 超出外层 397,843 ns。计时原断言保持。深路径打包独立采样中一次完整重跑两组均通过，耗时 39.55 秒与 28.16 秒，前者 Node CPU 采样 5,325 次，包括 minimatch 的 slashSplit 1,894 次和 #matchGlobStarBodySections 1,477 次。未确认先前超时均有相同原因。
 
 - p11apiExecTapBBB、p11maskBBB、p11apiBrokerBBBB 的 labels #45、#1、names #9 和 p11apiConfigEnvBBB 的 audit-fix #280 仍触发原版阶段计时断言，超出外层分别为 230,743、1,551,702、348,046 与 193,858 ns。保持全部检查和控制样例。
+
+- p11apiConfigAgent 在 libnpmexec 的 test/registry.js 第 26 项（npx tree triggers manifest fetch）达 TAP 超时，文件总时长 30.096 秒。保留原时限，同快照独立运行 25 文件用时 27.874 秒通过。
+- writerTrace 的 6 路诊断逐轮要求深路径连续 20 次及普通 65 例全过，且 Node 启动 6 秒仍未完成即用 gdb 采集一次调用栈。108 轮中 18 轮通过，90 轮在深路径达 40 秒即失败。共完成 451 次深路径比较、18 次普通组比较，没有在采样栈中看到 AwaitCollectionBackground 或 Platform::Shutdown。该诊断本身有暂停进程和多路争用的开销，不能用其失败率推断默认套件的超时概率。保留默认门禁时限和原用例。

@@ -18,7 +18,26 @@ for (const [request, adapter] of Object.entries(entries)) {
 
 // libtap creates its own Module subclass for each t.mock() call. Keep
 // the real mock resolver and serve the same mapped paths to its cache.
-if (config.config) {
+const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.argv[1]) === resolve(workspace, t))
+if (mirror) {
+  const entry = resolve(process.argv[1])
+  const open = Module.prototype.load
+  Module.prototype.load = function (file) {
+    if (file.startsWith(resolve(workspace, 'lib') + sep)) {
+      throw new Error('Unexpected reference Arborist import: ' + file)
+    }
+    const result = open.call(this, file)
+    // libtap can load the mirrored target without a cached parent after chdir.
+    const parent = this.parent?.filename ??
+      (this.constructor.name === 'MockedModule' ? entry : undefined)
+    if (testFiles.has(parent) && imported.has(file)) {
+      appendFileSync(evidence, JSON.stringify({
+        test: relative(workspace, parent), request: imported.get(file), adapter: file,
+      }) + '\n')
+    }
+    return result
+  }
+} else if (config.config) {
   require('./config-tap.cjs')(config)
 } else if (exec) {
   require('./exec-tap.cjs')(config)
@@ -67,7 +86,7 @@ if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
-  if (!config.config && !exec && !publish && testFiles.has(parent?.filename)) {
+  if (!mirror && !config.config && !exec && !publish && testFiles.has(parent?.filename)) {
     // Only tarball.js replaces pacote.tarball on the shared object.
     // untar.js reads the fixtures with the unmodified reference pacote.
     if (tarball && request === 'pacote' && parent.filename === resolve(workspace, 'test/tarball.js')) {

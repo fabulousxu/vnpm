@@ -1557,7 +1557,15 @@ def arbCaseMap : IO Unit := do
       !(ArbCaseMap.plan (.bool false)).isOk do
     throw (IO.userError "case table bounds")
 
+def arbDebug : IO Unit := do
+  unless ArbDebug.enabled "" "foo,arborist-x" "" "" false &&
+      !ArbDebug.enabled "0" "arborist" "@npmcli/arborist" "test" true &&
+      (← request "arb.debug" (.arr [.str "log",.str "1",.str "abc",.str "x\ny",.bool false])) ==
+        .str "1 abc x\n1 abc y" && !(ArbDebug.plan .null).isOk do
+    throw (IO.userError "Arborist debug")
+
 def run : IO Unit := do
+  arbDebug
   arbCaseMap
   arbPaths
   arbChanges
