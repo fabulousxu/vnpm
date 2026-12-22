@@ -94,14 +94,15 @@ def list (loaded : Loaded) (allowJson : Bool) : IO Result := do
     pure ((← readPackage loaded.paths.localPrefix).toOption.getD .null)
   return .output (listText loaded version pkg)
 
-private def editWarnings (loaded : Loaded) (layer : Layer) (operation : Edit.Operation) : String := Id.run do
+private def editWarnings (loaded : Loaded) (layer : Layer) (operation : Edit.Operation) : IO String := do
   let .set changes := operation | return ""
   let mut warnings := ""
   for (key, value) in changes do
     if (Edit.keyError? key).isSome then break
     if value.isEmpty then continue
     -- nopt.clean coerces the validation copy. Persist the raw spelling.
-    let checked := Validation.coerce (kinds.lookup key) key (.text value)
+    let parsed ← prepareValue key (.text value)
+    let checked := Validation.coerce (kinds.lookup key) key parsed
     if let some reason := invalidReason? loaded.ctx key checked then
       let lines := invalidLines key checked (layer.path.getD "") reason
       warnings := warnings ++ String.join ((lines ++ ["config omitting invalid config values"]).map
@@ -112,7 +113,7 @@ def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let cfg := loaded.config
   let location := Edit.location cfg
   let layer := cfg.atSource location.source
-  let messages := editWarnings loaded layer operation
+  let messages ← editWarnings loaded layer operation
   let result ← match Edit.edit (Ini.decode (layer.raw.getD "")) operation with
     | .error reason => pure (commandError cfg "" reason)
     | .ok updated =>

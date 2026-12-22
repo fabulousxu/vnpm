@@ -19,6 +19,18 @@ def run : IO Unit := do
   unless (Ini.encode empty).isEmpty && (Edit.keyError? "production").isSome &&
       (Edit.keyError? "//host/:_authToken").isNone && (Edit.keyError? "@team:registry").isNone do
     throw (IO.userError "config mutations")
+  -- config.set validates parsed values, but saves the user's spelling.
+  for raw in ["0","1","2024-02-29","03/14/2024","2024-11-03T01:30","null","invalid"] do
+    let .ok saved := Edit.edit doc (.set [("before",raw),("all",""),("tag","next")])
+      | throw (IO.userError "Date config mutation")
+    unless saved.entries.lookup "before" == some (.str raw) && saved.entries.lookup "all" == none do
+      throw (IO.userError "Date validation rewrote stored text")
+  let .text utc ← Runtime.prepareValue "before" (.text "2024-02-29")
+    | throw (IO.userError "ISO before value")
+  unless utc == "2024-02-29T00:00:00.000Z" &&
+      (← Runtime.prepareValue "tag" (.text "1")) == .text "1" &&
+      (← Runtime.prepareValue "before" (.text "13")) == .text "13" do
+    throw (IO.userError "Date config coercion")
   IO.FS.withTempDir fun dir => do
     let path := dir / ".npmrc"
     let layer : Layer := { path := some path.toString, raw := some raw }

@@ -21,6 +21,47 @@ theorem assign_value (entries : Json.Fields) (key value : String) :
   · exact remove_absent (List.mem_singleton_self _) _
   · exact Json.lookup_put _ _ _
 
+theorem remove_unlisted {key : String} {keys : List String} (h : key ∉ keys)
+    (entries : Json.Fields) : (remove entries keys).lookup key = entries.lookup key := by
+  induction entries with
+  | nil => rfl
+  | cons pair xs ih =>
+    obtain ⟨k,v⟩ := pair
+    by_cases same : key = k
+    · subst k
+      simp [remove,h]
+    · have different : (key == k) = false := by simpa using same
+      by_cases member : k ∈ keys <;> simp [remove,member,List.lookup,different] at ih ⊢ <;> exact ih
+
+theorem assign_other {key other : String} (h : key ≠ other) (value : String) (entries : Json.Fields) :
+    (assign entries other value).lookup key = entries.lookup key := by
+  unfold assign
+  split
+  · exact remove_unlisted (by simpa) entries
+  · exact Json.lookup_put_other h _ _
+
+theorem keep_untouched (key : String) (changes : List (String × String)) (entries : Json.Fields)
+    (h : ∀ p ∈ changes, key ≠ p.1) :
+    (changes.foldl (fun acc p => assign acc p.1 p.2) entries).lookup key = entries.lookup key := by
+  induction changes generalizing entries with
+  | nil => rfl
+  | cons p rest ih =>
+    rw [List.foldl_cons, ih _ (fun q mem => h q (List.mem_cons_of_mem _ mem))]
+    exact assign_other (h p (List.mem_cons_self ..)) _ _
+
+/-- The last assignment to a key stores its uncoerced text, including a
+    numeric date or the word null. An empty string removes the entry. -/
+theorem final_assignment (doc out : Ini.Document) (before after : List (String × String))
+    (key value : String) (last : ∀ p ∈ after, key ≠ p.1)
+    (ok : edit doc (.set (before ++ (key,value) :: after)) = .ok out) :
+    out.entries.lookup key = if value.isEmpty then none else some (.str value) := by
+  simp only [edit,setFields] at ok
+  split at ok
+  · contradiction
+  · simp [bind, Except.bind, pure, Except.pure] at ok
+    subst out
+    rw [keep_untouched key after _ last, assign_value]
+
 theorem setFields_valid {entries result : Json.Fields} {changes : List (String × String)}
     (h : setFields entries changes = .ok result) :
     ∀ p ∈ changes, keyError? p.1 = none := by

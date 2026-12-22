@@ -265,3 +265,22 @@ def validation_cases(npm, env):
             Case("get init-version", files={"home/.npmrc": "init-version=" + value + "\n"}),
         ])
     return cases
+
+def typed_writes():
+    # config.js "config set key1 value1 key2=value2 key3": validate a
+    # typed copy of each entry and compare the bytes written to npmrc.
+    from check_options import dates
+    keys = ("access audit-level before https-proxy local-address lockfile-version proxy "
+            "packages-and-scopes-permission orgs-permission browser logs-dir edit-dir extension-file "
+            "save-dev depth expect-result-count expires min-release-age which expect-results "
+            "workspaces yes color tag engine-strict ca cidr orgs packages scopes cache").split()
+    rows = [Case(["config", "set", k + "=" + value]) for k in keys
+            for value in ("null", "false", "0", "invalid", "1")]
+    for zone in (None, "UTC", "America/New_York", "Europe/London", "Asia/Shanghai", "Asia/Kathmandu"):
+        for (option,) in dates():
+            rows.append(Case(["config", "set", option.removeprefix("--")], env={"TZ": zone}))
+    for location in ("global", "project", "user"):
+        for value in ("0", "13", "12/31/99", "null", "2024-03-10T02:30", "2024-11-03T01:30"):
+            rows.append(Case(["config", "set", "tag=next", "before=" + value, "all=true",
+                              "--location=" + location], env={"TZ": "America/New_York"}))
+    return rows

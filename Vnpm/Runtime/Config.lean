@@ -17,19 +17,22 @@ open Vnpm.Config
 
 /-- Query the timezone database only for a date with a local clock. Do
     not reinterpret a local time as UTC when the database is unavailable. -/
+def prepareValue (key : String) (value : Value) : IO Value := do
+  if key != "before" then return value
+  let .text raw := value | return value
+  let some moment := Before.parse raw | return value
+  let ms ← match moment with
+    | .utc ms => pure ms
+    | .wall _ => pure (moment.resolve (← Std.Time.Database.defaultGetLocalZoneRules))
+  let iso := Registry.ReleaseTime.iso ms
+  if (Registry.ReleaseTime.fromMillis ms).year ≤ 0 then
+    if Before.localYear (← Std.Time.Database.defaultGetLocalZoneRules) ms < 0 then
+      return .invalidDate iso
+  return .text iso
+
 def prepareDates (values : Bindings) : IO Bindings := do
   if (values.lookup "before").isNone then return values
-  values.mapM fun entry => do
-    let ("before",.text raw) := entry | return entry
-    let some moment := Before.parse raw | return entry
-    let ms ← match moment with
-      | .utc ms => pure ms
-      | .wall _ => pure (moment.resolve (← Std.Time.Database.defaultGetLocalZoneRules))
-    let iso := Registry.ReleaseTime.iso ms
-    if (Registry.ReleaseTime.fromMillis ms).year ≤ 0 then
-      if Before.localYear (← Std.Time.Database.defaultGetLocalZoneRules) ms < 0 then
-        return ("before",.invalidDate iso)
-    return ("before",.text iso)
+  values.mapM fun (k,v) => return (k, ← prepareValue k v)
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO Layer := do
