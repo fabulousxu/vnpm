@@ -1654,7 +1654,23 @@ def arbIdentity : IO Unit := do
       !(ArbIdentity.plan (.arr [.str "names",.arr [.null]])).isOk do
     throw (IO.userError "Arborist trusted registry names")
 
+def arbRegistry : IO Unit := do
+  let atHost := fun host path secrets => Json.arr [.str "https",.str host,.str path,.bool secrets]
+  let reg := atHost "mirror" "/npm/a" false
+  let old := atHost "upstream" "/npm/b" false
+  let src := fun secrets => atHost "upstream" "/npm/b/p.tgz" secrets
+  let rewrite := fun arg => request "arb.registry" (.arr [.str "rewrite",arg,reg,.str "",old])
+  let allowed := fun arg rs => request "arb.registry" (.arr [.str "allowed",arg,.arr rs])
+  let remote := atHost "mirror" "/npm/a/p.tgz" false
+  unless (← rewrite (src false)) == .str "/npm/a/p.tgz" &&
+      (← rewrite (src true)) == .null && (← allowed remote [reg,reg]) == .bool true &&
+      (← allowed remote [reg,old]) == .bool false &&
+      (← allowed (atHost "mirror" "/npm/abc" false) [reg]) == .bool false &&
+      !(ArbRegistry.plan (.arr [.str "key", .null])).isOk do
+    throw (IO.userError "Arborist registry origins")
+
 def run : IO Unit := do
+  arbRegistry
   arbIdentity
   arbValidity
   arbAge

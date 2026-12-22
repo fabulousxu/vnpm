@@ -12,20 +12,24 @@ def prefixPath (path base : String) : Bool :=
 
 def strip (path : String) := (path.dropSuffix "/").toString
 
-/-- Arborist rewrites only the configured host and an optional path prefix.
-    Effective registry identity must then be checked on the new URL. -/
-def replace (u registry : URL) (rule : String) : URL := Id.run do
-  let rule := if rule == "npmjs" || rule.isEmpty then "registry.npmjs.org" else rule
-  let source := Address.parse rule
+/-- Match a full source URL by authority and a component boundary.
+    A bare host rule deliberately ignores the source port. -/
+def rewrite? (u registry : URL) (rule : String) (source : Option URL) : Option URL := do
   let host := source.map (·.host) |>.getD rule
   let base := (source.map (strip ·.path)).getD ""
-  if rule != "always" && host != (if source.isSome then u.host else Proxy.hostname u) then return u
-  if !base.isEmpty && !prefixPath u.path base then return u
+  guard (rule == "always" || host == (if source.isSome then u.host else Proxy.hostname u))
+  guard (base.isEmpty || prefixPath u.path base)
   let dir := strip registry.path
   let path := if !base.isEmpty then dir ++ (u.path.drop base.length).toString
     else if dir.isEmpty || prefixPath u.path dir then u.path
     else dir ++ u.path
-  return {u with scheme := registry.scheme, host := registry.host, path := if path.isEmpty then "/" else path}
+  return {u with scheme := registry.scheme, host := registry.host, path}
+
+def replace (u registry : URL) (rule : String) : URL :=
+  let rule := if rule == "npmjs" || rule.isEmpty then "registry.npmjs.org" else rule
+  match rewrite? u registry rule (Address.parse rule) with
+  | some result => {result with path := if result.path.isEmpty then "/" else result.path}
+  | none => u
 
 structure Claim where
   name : String

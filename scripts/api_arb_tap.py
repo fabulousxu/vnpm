@@ -16,7 +16,7 @@ from api_tap import missing_branches, sources
 import arb_runtime
 from reference import BIN, ROOT, export_reference
 from sigstore_runtime import digest
-from upstream import full_reference, validate_links
+from upstream import full_reference, validate_links, workspace_test
 
 
 # Test file -> imports made directly by this test, including repeated loads.
@@ -32,16 +32,66 @@ IMPORTS = {
     "from-path": ["from-path"],
     "release-age-exclude": ["release-age-exclude"],
     "dep-valid": ["dep-valid"],
+    "registry-resolved": ["registry-package-name", "registry-resolved"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry"]
+
+
+def raw_coverage(workspace):
+    return {file.name: hashlib.sha256(file.read_bytes()).digest()
+            for file in (workspace / ".nyc_output").glob("*.json")}
+
+
+def baseline(target, workspace, node, env):
+    # The actual Node and Edge classes construct graphs passed to our
+    # registry adapter. Exercise all their tests before adapters exist.
+    if raw_coverage(workspace):
+        raise AssertionError("dirty Arborist coverage directory")
+    report = workspace_test(target, node, env, "arborist", fixtures=True)
+    if not re.search(rb"^All files(?:\s*\|\s*100){4}\s*\|", report, re.MULTILINE):
+        raise AssertionError("incomplete reference Arborist coverage")
+    records = raw_coverage(workspace)
+    if not records:
+        raise AssertionError("missing reference coverage records")
+    return records
+
+
+def check_adapter_coverage(workspace, staging, previous, required):
+    # Only NEW reports can supply adapter hits. Aggregate every statement,
+    # function and branch separately by absolute filename. An original file
+    # with the same basename must never satisfy an adapter assertion.
+    records = raw_coverage(workspace)
+    if not previous.items() <= records.items():
+        raise AssertionError("reference coverage changed")
+    found, counts = set(), {}
+    for name in records.keys() - previous.keys():
+        raw = workspace / ".nyc_output" / name
+        for file, entry in json.loads(raw.read_bytes()).items():
+            path = Path(file)
+            if not path.is_relative_to(staging):
+                continue
+            found.add(path)
+            for field in ("s", "f", "b"):
+                for key, values in entry[field].items():
+                    for i, number in enumerate(values if field == "b" else [values]):
+                        point = (file, field, key, i)
+                        counts[point] = counts.get(point, 0) + number
+    missing = set(map(Path, required)) - found
+    uncovered = [key for key, n in counts.items() if not n]
+    if missing or uncovered or not counts:
+        raise AssertionError(("incomplete independent adapter coverage", missing, uncovered))
+    print(f"Arborist adapter-only coverage: {len(found)} files, {len(counts)} counters.")
 
 
 def run(target, node, env):
     workspace = target / "workspaces/arborist"
     before = sources(workspace)
+    previous = baseline(target, workspace, node, env)
+    if sources(workspace) != before:
+        raise AssertionError("changed reference Arborist sources")
     evidence = target.parent / "arborist-entry.jsonl"
     staging = workspace / "vnpm-adapter"
     shared = ROOT / "workspaces"
@@ -94,8 +144,15 @@ def run(target, node, env):
              "tests": list(original), "mocks": {}, "arborist": mirror}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
+    # ProcessDB.expunge removes earlier counters with the same test ID,
+    # even with --no-clean. Absolute names give this run distinct IDs for
+    # exactly the same files without touching their snapshots or assertions.
+    # Only the direct, non-mirrored files already ran. Keep TAP's standard
+    # relative test paths for the first run of every other file.
+    invocations = [str(workspace / name) if name in original and name not in mirror else name
+                   for name in files]
     args = [node, ".", "test", "--ignore-scripts", "--workspace", "workspaces/arborist",
-            "--", "--jobs=6", *files]
+            "--", "--jobs=6", "--nyc-arg=--no-clean", *invocations]
     result = subprocess.run(args, cwd=target, env=passed, timeout=1500, stdout=subprocess.PIPE)
     sys.stdout.buffer.write(result.stdout)
     sys.stdout.buffer.flush()
@@ -113,17 +170,18 @@ def run(target, node, env):
     lines = result.stdout.splitlines()
     plans = [int(line[3:]) for line in lines if re.fullmatch(rb"1\.\.[0-9]+", line)]
     paths = [line.split(b" - ", 1)[1].split(b" #")[0].decode() for line in lines
-             if re.match(rb"^ok [0-9]+ - (?:test/|vnpm-adapter/workspaces/arborist/test/)", line)]
+             if re.match(rb"^ok [0-9]+ - ", line)]
     if result.returncode or not any(re.match(rb"^All files(?:\s*\|\s*100){4}\s*\|", line) for line in lines):
         missing_branches(workspace)
         result.check_returncode()
         raise AssertionError("incomplete Arborist adapter coverage")
-    if sorted(paths) != sorted(files) or plans != [len(files)] or b"SKIP no tests found" in result.stdout:
+    if sorted(paths) != sorted(invocations) or plans != [len(files)] or b"SKIP no tests found" in result.stdout:
         raise AssertionError((paths, plans, files))
     for file in {Path(path).name for path in entries.values()}:
         if not any(re.match(rb"^\s*" + re.escape(file.encode()) + rb"(?:\s*\|\s*100){4}\s*\|", line)
                    for line in lines):
             raise AssertionError(f"missing full JS coverage for {file}")
+    check_adapter_coverage(workspace, staging, previous, entries.values())
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 

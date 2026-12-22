@@ -200,6 +200,7 @@ def workspace_test(target, node, env, name, *, fixtures=False, coverage_entry=No
     validate_links(target)
     subject = "vnpm adapter" if coverage_entry is not None else "Upstream"
     print(f"{subject} {name} TAP passed ({len(files)} files).", flush=True)
+    return result.stdout
 
 
 def main():

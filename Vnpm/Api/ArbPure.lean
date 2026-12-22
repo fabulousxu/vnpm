@@ -1,4 +1,5 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbRegistry
 import Vnpm.Api.ArbIdentity
 import Vnpm.Api.ArbValidity
 import Vnpm.Api.ArbAge
@@ -23,6 +24,7 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.registry",ArbRegistry.plan),
   ("arb.identity",ArbIdentity.plan),
   ("arb.validity",ArbValidity.plan),
   ("arb.age",ArbAge.plan),
