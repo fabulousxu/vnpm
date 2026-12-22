@@ -1537,7 +1537,19 @@ def arbChanges : IO Unit := do
       !(ArbChanges.plan (.arr [.str "changes",.obj [("unknown",.obj [])]])).isOk do
     throw (IO.userError "NpmExtension change record")
 
+def arbPaths : IO Unit := do
+  let found ← request "arb.paths" (.arr [.str "version",.str "other",.str "a-1.0.0.tgz",
+    .str "/repo/@p%2Fa/-/a-1.0.0.tgz"])
+  unless found == .obj [("name",.str "@p/a"),("version",.str "1.0.0")] &&
+      (← request "arb.paths" (.arr [.str "relative",.str "/p/lib",.str "/p/a\\b"])) ==
+        .str "../a/b" &&
+      (← request "arb.retire" (.arr [.str "/path/to/some",.str "thing",.str "/path/to/some/thing"])) ==
+        .str "/path/to/some/.thing-4GeEMv8c" &&
+      !(ArbPaths.plan (.arr [.str "relative",.null,.str ""])).isOk do
+    throw (IO.userError "Arborist paths")
+
 def run : IO Unit := do
+  arbPaths
   arbChanges
   arbTransform
   arbLoader

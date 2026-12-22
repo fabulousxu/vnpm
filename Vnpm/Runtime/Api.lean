@@ -31,6 +31,7 @@ import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
 import Vnpm.Api.ConfigAuthError
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbPaths
 import Vnpm.Api.ArbChanges
 import Vnpm.Api.ArbTransform
 import Vnpm.Api.ArbLoader
@@ -76,6 +77,11 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
   | "arb.canonical" => pure (ArbCanonical.stringify data)
+  | "arb.paths" => pure (ArbPaths.plan data)
+  | "arb.retire" => do
+    let .arr [.str dir,.str base,.str path] := data | return .error invalid
+    let hash ← measure .sha1 path.toUTF8
+    return .ok (.str (ArbPaths.retire dir base hash.digest))
   | "arb.changes" => pure (ArbChanges.plan data)
   | "arb.transform" => pure (ArbTransform.plan data)
   | "arb.loader" => pure (ArbLoader.plan data)

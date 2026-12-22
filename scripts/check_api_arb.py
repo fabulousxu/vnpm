@@ -36,3 +36,7 @@ def check_arb_transform_api(npm):
 
 def check_arb_changes_api(npm):
     private_api_check(npm, "arb-changes", "arb-changes.jsonl", {"direct": 224, "protection": 7})
+
+
+def check_arb_paths_api(npm):
+    private_api_check(npm, "arb-paths", "arb-paths.jsonl", {"direct": 1012, "protection": 6})

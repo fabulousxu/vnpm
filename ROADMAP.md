@@ -2225,3 +2225,8 @@
 
 - [累积入口](scripts/api_arb_tap.py)新增完整的 test/npm-extension.js 和[加载、同步报文、短读与缓存补充](scripts/js/tap-arb-loader.cjs)。首次断言通过，JS 分支 99.19%。加入缺省构造参数和相对 ESM 依赖，最终 2 个原始文件加 3 个补充文件均通过，4 次导入、4,724 份摘要核对一致，适配层 JS 四项 100%。
 - NpmExtension 的 5 个[差分入口](scripts/check_api_arb.py)共 1,548 组直接对照、34 组保护、11 组独立差异。尚未计入主类集成或其他 58 个 Arborist 原版文件。
+
+### P11.12d.9c.1 相对路径、退役标签和归档文件名
+
+- [库接口](Vnpm/Api/ArbPaths.lean)复用旧锁文件的相对路径、文件名解析和事务退役标签规则。JS 负责宿主路径参数错误、Win32 相对路径与 URL.pathname。摘要仅作逻辑标签，未改变实际事务的私有备份位置。
+- [9 条定理](Vnpm/Proofs/ApiArbPaths.lean)覆盖共同目录、分隔符、标签字符和长度、归档后缀、仓库段优先与成功版本来源。[1,012 组对照](scripts/js/arb-paths.cjs)和 6 组报文拒绝通过。原测包含强制 win32.relative 的用例。累积 5 个原文件、4 个补充文件、7 次导入、4,725 份摘要及适配层 JS 四项 100%。

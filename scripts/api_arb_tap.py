@@ -21,8 +21,11 @@ from upstream import full_reference, validate_links
 IMPORTS = {
     "package-extensions": ["package-extensions"] * 2,
     "npm-extension": ["npm-extension"] * 2,
+    "relpath": ["relpath"],
+    "retire-path": ["retire-path"],
+    "version-from-tgz": ["version-from-tgz"],
 }
-ADDED = ["bridge", "arb-extensions", "arb-loader"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths"]
 
 
 def run(target, node, env):

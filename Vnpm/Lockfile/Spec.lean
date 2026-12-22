@@ -31,7 +31,9 @@ def spec? (ctx : Spec.Context) (name : Option String) (lock : Json) : Option Spe
   | .ok spec => some spec
   | .error _ => (resolveSpec ctx name (lock.get "version")).toOption
 
-def relative (base path : String) := (Path.relative base path).replace "\\" "/"
+def portable (path : String) := path.map fun c => if c == '\\' then '/' else c
+
+def relative (base path : String) := portable (Path.relative base path)
 
 def gitUrl (git : Spec.Git) : String :=
   match git.hosted with
