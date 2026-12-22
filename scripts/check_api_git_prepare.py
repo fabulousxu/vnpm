@@ -36,6 +36,11 @@ def cases():
     for scripts in (PREPARE, FULL, {"prepack": ACTION}):
         for opts in ({}, WRITE, {"foregroundScripts": True}):
             yield {"scripts": scripts}, opts, GRANTED, SEEN, "match", {}
+    # npm test --ignore-scripts propagates a flag to the child installer.
+    # The separate directory hook still reads the library options.
+    for scripts in (PREPARE, FULL, {"prepack": ACTION}):
+        for seen in ("", SEEN):
+            yield {"scripts": scripts}, WRITE, GRANTED, seen, "inherited", {}
     for key in ("prepare", "install", "postinstall", "preprepare", "postprepare"):
         for opts in ({}, dict(WRITE, foregroundScripts=True)):
             scripts = dict(FULL, **{key: ACTION + " && echo out && echo err >&2 && exit 7"})
@@ -100,6 +105,8 @@ def invoke(npm, fixture, dest, url, sha, opts, policy, seen, original, kind):
                GIT_TERMINAL_PROMPT="0", npm_config_logs_max="0", npm_config_audit="false",
                npm_config_fund="false", npm_config_fetch_retries="0")
     expand = lambda s: s.replace("URL", url).replace("SHA", sha)
+    if kind == "inherited":
+        env["npm_config_ignore_scripts"] = "true"
     if seen:
         env["_PACOTE_NO_PREPARE_"] = expand(seen)
     cwd = work / "project"
@@ -172,8 +179,8 @@ def verify(npm, parent, raw, env, item):
     payload(native, opts.get("dryRun") is False, "1.0.0", "p")
     scripts = pkg["scripts"]
     expected = []
-    if kind == "match" and not opts.get("ignoreScripts"):
-        if not seen and any(k in scripts for k in ("prepare", "prepack", "install", "build")):
+    if kind in ("match", "inherited") and not opts.get("ignoreScripts"):
+        if kind == "match" and not seen and any(k in scripts for k in ("prepare", "prepack", "install", "build")):
             expected.extend(k for k in ALL[:6] if k in scripts)
         if "prepare" in scripts:
             expected.append("prepare")
@@ -216,7 +223,7 @@ def check_git_hooks_api(npm):
         proc = subprocess.check_output(["bash", ROOT / "scripts/loopback.sh", sys.executable,
                                         Path(__file__).resolve(), npm], timeout=240, env=isolated_env(Path(td)))
     dest, counts = proc.decode().splitlines()
-    expected = {"match": 63, "install": 10, "hook": 2, "denied": 24, "EGIT": 2, "ENOTSUP": 6}
+    expected = {"match": 63, "inherited": 6, "install": 10, "hook": 2, "denied": 24, "EGIT": 2, "ENOTSUP": 6}
     if counts != repr(expected):
         raise AssertionError((dest, counts))
     print(f"Git preparation library: {counts}. Raw traces in {dest}.")

@@ -364,7 +364,7 @@ def main():
         check_git_hooks_api(npm)
         check_pack_entry(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
-                        "libnpmaccess", "libnpmsearch", "libnpmversion"], cwd=ROOT, check=True)
+                        "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)

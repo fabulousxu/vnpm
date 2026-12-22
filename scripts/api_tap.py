@@ -12,17 +12,19 @@ import sys
 import tempfile
 
 import child_runtime
+import sigstore_runtime
+from check_api_pack import attest_material
 from api_runtime import EXPECTED, digest, install
 from reference import BIN, ROOT, export_reference
 from upstream import full_reference, workspace_test
 
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
-REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch")
+REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", "libnpmpack")
 SUITES = {name: [("test/index.js", "../lib/index.js")] for name in ("libnpmfund", *REGISTRY)}
 VERSION = ("commit", "enforce-clean", "index", "read-json", "retrieve-tag", "tag", "version", "version", "write-json")
 SUITES["libnpmversion"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in VERSION]
-CHILD = ("libnpmversion",)
+CHILD = ("libnpmversion", "libnpmpack")
 MOCKS = {"@npmcli/git": "git.cjs", "@npmcli/run-script": "run-script.cjs", "proc-log": "log.cjs"}
 
 
@@ -47,7 +49,7 @@ def missing_branches(workspace):
     print("Missing branches", sorted(branches - hits), flush=True)
 
 
-def run(target, node, env, name):
+def run(target, node, env, name, reference):
     workspace = target / "workspaces" / name
     before = sources(workspace)
     entry = json.loads((workspace / "package.json").read_bytes())["main"]
@@ -58,6 +60,8 @@ def run(target, node, env, name):
     shared = ROOT / "workspaces"
     files = [*shared.glob("*.cjs"), *((shared / name).rglob("*.js")),
              shared / name / "package.json", BIN / "vnpm-api"]
+    if name == "libnpmpack":
+        files.append(BIN / "vnpm")
     tracked = {}
     for src in files:
         dest = staging / src.relative_to(ROOT)
@@ -83,9 +87,20 @@ def run(target, node, env, name):
     adapter = staging / "workspaces" / name / entry
     entries = {request: str((adapter.parent.parent / "test" / request).resolve())
                for _, request in SUITES[name]}
-    mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name in CHILD else {}
+    mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name == "libnpmversion" else {}
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "tests": list(dict(SUITES[name])), "mocks": mocks}
+    if name == "libnpmpack":
+        fixture = target.parent / "pack-tuf.json"
+        fixture.write_text(json.dumps(attest_material(reference)))
+        route["attest"] = str(fixture)
+        runtime = BIN.parent / "lib/vnpm-sigstore"
+        dest = staging / runtime.relative_to(ROOT)
+        if sigstore_runtime.digest(runtime) != sigstore_runtime.EXPECTED:
+            raise AssertionError("unexpected Sigstore runtime")
+        shutil.copytree(runtime, dest)
+        if sigstore_runtime.digest(dest) != sigstore_runtime.EXPECTED:
+            raise AssertionError("Sigstore runtime did not copy intact")
     adapter_map = None
     if name == "libnpmversion":
         adapter_map = staging / "coverage.cjs"
@@ -103,6 +118,14 @@ def run(target, node, env, name):
         shared_tests += ("document", "child")
     if name in MEMBERSHIP:
         shared_tests += ("membership",)
+    if name == "libnpmpack":
+        shared_tests += ("pack-wire", "pack-local", "pack-git", "pack-registry", "pack-trust")
+        source = ROOT / "scripts/js/tap-inject.cjs"
+        fixture = workspace / "test/fixtures/vnpm-inject.cjs"
+        if fixture.exists():
+            raise AssertionError(f"would replace upstream test fixture {fixture}")
+        shutil.copyfile(source, fixture)
+        before[str(fixture.relative_to(workspace))] = hashlib.sha256(source.read_bytes()).hexdigest()
     for suite in ("bridge", *shared_tests, name):
         source = ROOT / "scripts/js" / f"tap-{suite}.cjs"
         dest = workspace / "test" / f"vnpm-{suite}.js"
@@ -115,7 +138,7 @@ def run(target, node, env, name):
     try:
         workspace_test(target, node, passed, name, coverage_entry=Path(entry).name, added=added,
                        adapter_map=adapter_map)
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, RuntimeError):
         missing_branches(workspace)
         raise
     if adapter_map:
@@ -148,8 +171,8 @@ if __name__ == "__main__":
         os.execv("/bin/bash", ["bash", str(ROOT / "scripts/loopback.sh"), sys.executable,
                                 str(Path(__file__).resolve()), *sys.argv[1:]])
     with tempfile.TemporaryDirectory(prefix="vnpm-api-tap-") as temp:
+        source = Path(temp) / "runtime-source"
         if any(name in (*REGISTRY, *CHILD) for name in args.names):
-            source = Path(temp) / "runtime-source"
             export_reference(source)
             if any(name in REGISTRY for name in args.names):
                 install(source, BIN.parent)
@@ -157,4 +180,4 @@ if __name__ == "__main__":
                 child_runtime.install(source, BIN.parent)
         target, node, env = full_reference(Path(temp))
         for name in args.names:
-            run(target, node, env, name)
+            run(target, node, env, name, source)
