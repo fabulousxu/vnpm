@@ -83,7 +83,7 @@ const observable = async (invoke, release) => {
 const runCases = async (filename, libs, tests) => {
   const fd = openSync(filename, 'wx', 0o600)
   const pairs = Object.fromEntries(Object.entries(libs).map(([tag, candidate]) => {
-    const original = old('libnpm' + tag)
+    const original = old(tag.startsWith('@npmcli/') ? tag : 'libnpm' + tag)
     assert.deepStrictEqual(exportsOf(candidate), exportsOf(original))
     return [tag, [original, candidate]]
   }))

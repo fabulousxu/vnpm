@@ -2063,3 +2063,8 @@
 
 - [原测加载检查](scripts/js/exec-tap.cjs)配合 [TAP 运行器](scripts/api_tap.py)验证 9 个上游文件与 16 个补测文件。核验 98 次目标加载，阻止原版执行库被误用。57 个实际受测的 JS 文件四项覆盖率均为 100%。保留上游 1 项 Windows 跳过。补测包括通道断开、锁目录替换、缓存与来源失败、树查询、输入回调、传输错误和脚本预检。详见[原测记录](docs/UPSTREAM.md)。
 - 联合运行现有 10 个开发库，累计 30 个上游 TAP 文件和 67 个补测文件通过。四项覆盖率仅针对各套件装载的 JS 文件。Lean 的证明范围和原版库自身的测试结果单独记录。
+
+### P11.12d.8a.1 配置库插值与脚本列表
+
+- CLI 和[配置库](workspaces/config/lib/env-replace.js)共用[插值分段](Vnpm/Config/Input.lean)。JS 保留环境对象及读取顺序，只向 [Lean 接口](Vnpm/Api/ConfigText.lean)传待展开文本。替换结果不递归解析。脚本列表复用命令行的分割、Unicode 去空白及过滤逻辑，保留重复项。
+- [9 条定理](Vnpm/Proofs/ApiConfigText.lean)含字符串环境下每段和完整返回计划与 CLI 展开相同，奇偶反斜杠、缺省值、列表成员、拼接与拒绝协议错误。计划解释的证明不涉及 JS getter、符号和类型转换。[对照](scripts/js/config-text.cjs)覆盖这部分可观察行为，共 700 组直接比较和 10 组协议拒绝。适配字符串及 String 包装对象，未实现自定义 replace 方法。

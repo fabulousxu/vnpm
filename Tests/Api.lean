@@ -1254,7 +1254,24 @@ def broker : IO Unit := do
   unless (← cl.get req).isOk && (← cl.publicGet req).isOk &&
       (← seen.get) == [(req,true),(req,false)] do throw (IO.userError "wrong relay")
 
+def configText : IO Unit := do
+  let raw := "\\${foo}\\\\${missing?}${foo}${bar}${x?}"
+  let env := [("foo","${bar}"),("bar","值\\")]
+  unless Config.interpolate env raw == "${foo}\\${bar}值\\" &&
+      (← request "config.replace" (.str raw)) == .arr [
+        .str "",.arr [.str "foo",.str "${foo}",.str "${foo}"],
+        .str "\\",.arr [.str "missing",.str "",.null],
+        .str "",.arr [.str "foo",.str "${foo}",.null],
+        .str "",.arr [.str "bar",.str "${bar}",.null],
+        .str "",.arr [.str "x",.str "",.null],.str ""] do
+    throw (IO.userError "configuration variable plan")
+  unless (← request "config.list" (.arr [.str " a , b,,",.str "　a\n, "])) ==
+      .arr [.str "a",.str "b",.str "a"] &&
+      !(ConfigText.scripts (.arr [.null])).isOk && !(ConfigText.replacements .null).isOk do
+    throw (IO.userError "script list protocol")
+
 def run : IO Unit := do
+  configText
   broker
   values
   graphs

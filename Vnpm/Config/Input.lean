@@ -24,11 +24,22 @@ def Context.defaultPrefix (ctx : Context) : String :=
     | some dest => Path.absolute "/" (dest ++ "/" ++ base)
     | none => base
 
-/-- Split raw segments before interpolation. A substituted backslash cannot escape
-    the next placeholder and interpolated values are never evaluated recursively. -/
-def interpolate (env : Environment) (value : String) : String := Id.run do
-  let first :: parts := value.splitOn "${" | return value
-  let mut out := ""
+namespace Interpolation
+
+/-- Read the source once. Neither the CLI nor JS parses the result of a
+    replacement as another variable, even when it ends in backslashes. -/
+inductive Part where
+  | text (s : String)
+  | field (name fallback : String) (escaped : Option String)
+  deriving Inhabited, Repr, BEq
+
+def reference (name : String) (optional : Bool) (slashes : Nat) : Part :=
+  let literal := "${" ++ name ++ (if optional then "?" else "") ++ "}"
+  .field name (if optional then "" else literal) (if slashes % 2 == 1 then some literal else none)
+
+def split (value : String) : Array Part := Id.run do
+  let first :: parts := value.splitOn "${" | return #[.text value]
+  let mut out := #[]
   let mut before := first
   for part in parts do
     let fields := part.splitOn "}"
@@ -36,16 +47,23 @@ def interpolate (env : Environment) (value : String) : String := Id.run do
     let optional := token.endsWith "?"
     let name := if optional then (token.dropEnd 1).toString else token
     if fields.length < 2 || name.isEmpty || name.toList.any ("${?}".toList.contains ·) then
-      out := out ++ before ++ "${"
+      out := out.push (.text (before ++ "${"))
       before := part
     else
       let slashes := (before.toList.reverse.takeWhile (· == '\\')).length
-      out := out ++ (before.dropEnd ((slashes + 1) / 2)).toString
-      let literal := "${" ++ token ++ "}"
-      out := out ++ (if slashes % 2 == 1 then literal
-        else (env.lookup name).getD (if optional then "" else literal))
+      out := out.push (.text (before.dropEnd ((slashes + 1) / 2)).toString)
+      out := out.push (reference name optional slashes)
       before := String.intercalate "}" fields.tail
-  return out ++ before
+  return out.push (.text before)
+
+def expand (env : Environment) : Part → String
+  | .text text => text
+  | .field key fallback escaped => escaped.getD ((env.lookup key).getD fallback)
+
+end Interpolation
+
+def interpolate (env : Environment) (value : String) : String :=
+  (Interpolation.split value).foldl (fun out p => out ++ Interpolation.expand env p) ""
 
 def envKey? (raw : String) : Option String := do
   guard (raw.toLower.startsWith "npm_config_")
