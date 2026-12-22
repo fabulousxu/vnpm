@@ -12,3 +12,7 @@ def check_config_text_api(npm):
 def check_config_types_api(npm):
     install(npm, BIN.parent)
     private_api_check(npm, "config-types", "config-types.jsonl", {"direct": 274, "protection": 12})
+
+
+def check_config_fields_api(npm):
+    private_api_check(npm, "config-field", "config-field.jsonl", {"direct": 966, "protection": 17})

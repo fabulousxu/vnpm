@@ -2078,3 +2078,8 @@
 
 - [开发依赖](scripts/config_runtime.py)在固定导出中提取 nopt、abbrev、ini、proc-log、ci-info，离线核验 5 个包的目录摘要。只使用私有 nopt 实例。JS 负责保留构造器与路径模块的对象身份、属性写入、非有限数和 parseInt 舍入。[Lean](Vnpm/Api/ConfigType.lean)选择权限掩码进制与数字、检查范围、执行 SemVer 校验与格式化，提供扩展类型描述。
 - [8 条定理](Vnpm/Proofs/ApiConfigType.lean)联系返回计划与两种进制的语法、数值范围和版本解析成败。[274 组对照](scripts/js/config-types.cjs)含类型对象、描述、路径、掩码的字符串与数字、精度和异常，另有 12 组协议拒绝。SemVer 校验接受字符串，不复用外部 semver 包的实例。JS 的路径解析和数值转换仍属信任边界。
+
+### P11.12d.8a.4 配置字段转换
+
+- [字段入口](workspaces/config/lib/parse-field.js)将自定义定义投影成构造器存在性。由 [Lean](Vnpm/Api/ConfigField.lean)决定去空白、双换行列表与布尔值、null、undefined 的顺序，再展开表达式，选择日期、路径、权限掩码和数字转换。[JS 边界](workspaces/config-field.cjs)保留对象与稀疏数组、getter 的时序、主机 Date 与 path.resolve 语义。
+- [9 条定理](Vnpm/Proofs/ApiConfigField.lean)覆盖上述优先级、保留文本的条件、缺值和批次拒绝。[差分](scripts/js/config-field.cjs)对照 20 类定义组合，966 组直接比较，17 组协议错误。Windows 平台参数只验证主机路径模块下的波浪号规则。

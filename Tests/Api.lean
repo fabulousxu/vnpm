@@ -1281,7 +1281,19 @@ def configType : IO Unit := do
       !(ConfigType.descriptions (.bool true)).isOk do
     throw (IO.userError "config type validators")
 
+def configFields : IO Unit := do
+  let field := fun (list numeric : Bool) (s : String) => Json.arr [
+    .bool false,.bool true,.bool false,.bool false,.bool numeric,.bool false,.bool list,.bool false,.str s]
+  let rows := [field false false "  ",field true false " a\n\nb ",field false false "undefined",
+    field false true "false"]
+  unless (← request "config.fields" (.arr rows)) == .arr [
+      .arr [.str "literal",.bool true],.arr [.str "list",.arr [.str "a",.str "b"]],
+      .arr [.str "undefined"],.arr [.str "number",.arr [.str "false"],.null]] &&
+      !(ConfigField.plan (.arr (rows ++ [.null]))).isOk do
+    throw (IO.userError "field conversion order")
+
 def run : IO Unit := do
+  configFields
   configType
   configText
   broker
