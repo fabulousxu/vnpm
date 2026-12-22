@@ -2140,3 +2140,8 @@
 - [元数据提取](scripts/config_catalog.py)在固定导出中截取构造参数，只保留[声明数据](workspaces/config/catalog.json)，记录 npm 12.2.3 和许可证路径，默认差分逐字校验。191 个键中 102 个共享键名转换、53 个有独立转换、36 个不转换。初次数错的手工统计由函数身份清点纠正。此步只分类，转换规则另行实现。
 - [CLI 与库](Vnpm/Config/Defaults.lean)共用五类环境默认值。[Lean](Vnpm/Api/ConfigCatalog.lean)使用既有默认表、短选项与认证字段表，附加平台、CI、TTY 规则。[JS](workspaces/config-catalog.cjs)绑定类型身份、本地网卡、已验证的私有 node-gyp 路径和独立可变数组。
 - [10 条定理](Vnpm/Proofs/ApiConfigCatalog.lean)及[96 组对照](scripts/js/config-catalog.cjs)覆盖全部默认值、六套环境与四个布尔量的组合，另核对完整元数据、短选项及 3 组协议拒绝。路径根不同的 node-gyp 保留原记录，检查精确相对路径与文件字节。Windows 仅模拟平台字段。
+
+### P11.12d.8d.4 基础转换与网络参数
+
+- [Lean](Vnpm/Api/ConfigProjection.lean)确定普通键名、注册表作用域透传和 28 个特殊目标，解析证书分段、发布时间排除项和终端条件。[JS 转换](workspaces/config-projection.cjs)以原对象执行属性访问、路径拼接、读文件、时钟、数值强转、querystring 和容器写入。普通参数值和注册表凭据无需送入 Lean。
+- [10 条定理](Vnpm/Proofs/ApiConfigProjection.lean)覆盖连字符、键长、作用域、证书来源、去空与终端。对照入口[541 组](scripts/js/config-projection.cjs)含共享的 102 个键、注册表选择、读写次序、对象身份和失败，另有 4 组无效协议。测试代理只记录被测调用中的访问，避免序列化报告时读取属性带来的额外事件。

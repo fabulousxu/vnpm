@@ -472,3 +472,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiExecPolicyBB 的原版 audit fix 第 150 例计时合计超过外层 218,930 ns。p11apiExecReify 的原版 labels 第 105 例超过 292,372 ns。保留原断言，按原快照重跑。
 
 - p11apiExecSolveB 的原版 labels 第 109 例和 p11apiCalls 的原版 labels preview 第 47 例合计各超出外层 20,029 和 44,048 ns，保留计时断言。
+
+- p11apiExecTap、p11mask、p11apiConfigField、p11apiConfigStore 的原版 labels 第 33 例、preview 第 18 例、第 11 例和第 57 例计时之和分别超过外层 3,044,311、43,819、4,845,474 和 3,601 ns。保留原始事件和时长约束，失败快照独立重跑。

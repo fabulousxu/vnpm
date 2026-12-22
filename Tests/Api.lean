@@ -1404,7 +1404,18 @@ def configCatalog : IO Unit := do
       !(ConfigCatalog.plan (.arr [])).isOk do
     throw (IO.userError "catalogue defaults and shorthands")
 
+def configProjection : IO Unit := do
+  let values := Json.arr [.str "exclude",.arr [.str " @scope/p ,b",.str "b,a,,,"]]
+  unless (← request "config.projection" values) == .arr [.str "@scope/p",.str "b",.str "a"] &&
+      ConfigProjection.camel "a--b-5-C" == "a-B-5-C" &&
+      ConfigProjection.registry "@x:Registry" && !ConfigProjection.registry "@x\n:registry" &&
+      ConfigProjection.certificates "\r\n cert\r\n-----END CERTIFICATE-----\n" ==
+        ["cert\n-----END CERTIFICATE-----"] &&
+      !(ConfigProjection.plan (.arr [.str "keys",.arr [.bool true]])).isOk do
+    throw (IO.userError "config projection keys and values")
+
 def run : IO Unit := do
+  configProjection
   configCatalog
   configHelp
   configDefinition

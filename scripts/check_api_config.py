@@ -62,3 +62,7 @@ def check_config_help_api(npm):
 def check_config_catalog_api(npm):
     install_child(npm, BIN.parent)
     private_api_check(npm, "config-catalog", "config-catalog.jsonl", {"direct": 96, "protection": 3})
+
+
+def check_config_projection_api(npm):
+    private_api_check(npm, "config-projection", "config-projection.jsonl", {"direct": 541, "protection": 4})
