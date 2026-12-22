@@ -80,4 +80,4 @@ const discover = (root, extensionFile) => {
 const hasExtensionFile = dir =>
   callSync('arb.discovery', [dir, resolve(dir), '', null]).some(existsSync)
 
-module.exports = { discover, hasExtensionFile }
+module.exports = { discover, hasExtensionFile, read }

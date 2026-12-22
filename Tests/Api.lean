@@ -1504,7 +1504,17 @@ def arbDiscovery : IO Unit := do
       (select "custom/../file.mjs" [.bool true]).isOk && !(select "" [.bool true]).isOk do
     throw (IO.userError "NpmExtension discovery")
 
+def arbLoader : IO Unit := do
+  let source := Json.arr [.str "/",.str "/a.mjs",.str "mjs",.str "sha512-data"]
+  let req := fun digest => Json.arr [.str "load",source,source,.str digest]
+  unless (← request "arb.loader" (req "sha512-data")) == .arr [.str "module",.str "?h=sha512-data"] &&
+      !(ArbLoader.plan (req "changed")).isOk &&
+      !(ArbLoader.plan (.arr [.str "export",.bool false,.bool true])).isOk &&
+      (← request "arb.loader" (.arr [.str "export",.null,.bool true])) == .bool false do
+    throw (IO.userError "extension loader")
+
 def run : IO Unit := do
+  arbLoader
   arbDiscovery
   arbHash
   arbApply

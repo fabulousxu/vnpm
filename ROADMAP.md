@@ -2205,3 +2205,8 @@
 
 - [路径与选择](Vnpm/Api/ArbDiscovery.lean)复用安装入口的显式约束和默认二选一逻辑，区分调用者原根与标准化根。[Linux 文件接口](workspaces/arb-discovery.cjs)逐级按目录描述符打开，拒绝符号链接、多链接、超 64 MiB 和非常规文件，检测短读与 ctime 变化。hasExtensionFile 只检查存在性，未在此处加载代码。
 - [9 条定理](Vnpm/Proofs/ApiArbDiscovery.lean)涵盖根与后缀、默认与显式发现、歧义、缺失与报文形状。[640 组直接对照](scripts/js/arb-discovery.cjs)和 9 组保护通过，3 组跨根最终链接、父链接与硬链接原版读到合成文件，vnpm 拒绝。目录描述符检查的假设限于 Linux 本地文件系统。
+
+### P11.12d.9b.3 入口文件身份与加载
+
+- [Lean](Vnpm/Api/ArbLoader.lean)校验发现时的根、路径、格式、摘要与重读摘要，决定 ESM 查询串、CommonJS 模式和导出优先级。[Node 24 适配](workspaces/arb-loader.cjs)用 WeakMap 留存发现记录，在 registerHooks 中提供实测入口字节，最终撤销钩子。仅用于可信项目代码，Node 与同进程代码、导入缓存及传递导入属于信任边界。
+- [8 条定理](Vnpm/Proofs/ApiArbLoader.lean)覆盖身份一致与失效、两种加载模式、导出选择、输入形状。[21 组直接对照](scripts/js/arb-loader.cjs)测试相对导入、重复加载、副作用与失败，另 7 组保护。8 组独立差异中，原版在构造后改文件或公开路径会执行新的合成模块，改根或摘要后也仍执行。vnpm 均在入口执行前拒绝。没有执行用户模块。
