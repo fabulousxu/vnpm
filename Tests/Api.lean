@@ -782,6 +782,24 @@ def diffFormat : IO Unit := do
     let .error e ← Runtime.Api.dispatch "diff.format" raw | throw (IO.userError "diff shape")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "diff protocol error")
 
+def diffUntar : IO Unit := do
+  let some z := (Vnpm.Archive.path "package/z").toOption.join | throw (IO.userError "z")
+  let some a := (Vnpm.Archive.path "package/a").toOption.join | throw (IO.userError "a")
+  let entries : Array Vnpm.Archive.Entry := #[
+    {path := z,bytes := "old".toUTF8,mode := 0o600}, {path := a,bytes := .empty,mode := 0o600},
+    {path := z,bytes := "latest".toUTF8,mode := 0o755}]
+  let .ok data := Vnpm.Archive.Writer.write entries | throw (IO.userError "tar bytes")
+  let fetch := Runtime.ApiWire.dispatch "diff.untar"
+  let rz := Json.arr [.str "z",.str "latest",.str "100755"]
+  let ra := Json.arr [.str "a",.str "",.str "100600"]
+  for (paths,rows) in [([], [rz,ra]), (["a"],[ra]), ([".\\z"],[rz]), (["no"],[])] do
+    let .ok p ← fetch (.arr (paths.map Json.str)) data | throw (IO.userError "tar view")
+    unless p.metadata == .arr rows && p.body.isEmpty do throw (IO.userError "tar order")
+  for (paths,bytes,code) in [(Json.arr [.null],data,"EAPIPROTOCOL"),
+      (.arr [],data.extract 0 513,"EDIFFUNTAR"),(.arr [],ByteArray.mk #[31,139,99],"EDIFFUNTAR")] do
+    let .error e ← fetch paths bytes | throw (IO.userError "tar error")
+    unless e.code == code do throw (IO.userError "tar failure code")
+
 def run : IO Unit := do
   values
   graphs
@@ -816,5 +834,6 @@ def run : IO Unit := do
   prepareGit
   packInput
   diffFormat
+  diffUntar
 
 end Tests.Api

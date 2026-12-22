@@ -1,4 +1,5 @@
 import Vnpm.Api.Archive
+import Vnpm.Api.DiffFiles
 import Vnpm.Api.PackDigest
 import Vnpm.Api.PackReceipt
 import Vnpm.Api.PackClaims
@@ -19,6 +20,10 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "diff.untar", _ =>
+    match DiffFiles.rules data with
+    | .error e => return .error e
+    | .ok filters => return DiffFiles.reply filters (← Runtime.Archive.gunzip body)
   | "pack.inspect", .null =>
     return PackReceipt.inspect (← Runtime.Archive.manifest body) (← measure .sha512 body)
   | "pack.release", .str receipt =>

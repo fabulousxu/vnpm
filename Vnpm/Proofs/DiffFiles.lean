@@ -8,12 +8,12 @@ theorem selected_entry (rules : List Filter) (entries : List Entry) (entry : Ent
     (h : entry ∈ select rules entries) :
     entry ∈ entries ∧ entry.directory = false ∧ entry.regular = true ∧
       (rules = [] ∨ ∃ f ∈ rules, f.accept (normalize entry.originalName) = true) := by
-  simpa [select, selected, and_assoc] using h
+  simpa [select, selected, matchesName, and_assoc] using h
 
 theorem all_files (entries : List Entry) (entry : Entry) :
     entry ∈ select [] entries ↔
       entry ∈ entries ∧ entry.directory = false ∧ entry.regular = true := by
-  simp [select, selected]
+  simp [select, selected, matchesName]
 
 theorem valid_utf8 (bytes : ByteArray) (s : String) (h : String.fromUTF8? bytes = some s) :
     Utf8.decode bytes = s := by

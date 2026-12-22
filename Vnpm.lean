@@ -254,6 +254,7 @@ import Vnpm.Proofs.ApiWire
 import Vnpm.Proofs.ApiPack
 import Vnpm.Proofs.ApiPackInput
 import Vnpm.Proofs.ApiDiffFormat
+import Vnpm.Proofs.ApiDiffFiles
 import Vnpm.Proofs.ApiStore
 import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest

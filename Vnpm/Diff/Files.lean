@@ -34,9 +34,11 @@ def Filter.accept (rule : Filter) (name : String) : Bool :=
   name.startsWith rule.text || name.startsWith ("package/" ++ rule.text) ||
     FilePattern.test rule.patterns name
 
+def matchesName (rules : List Filter) (name : String) : Bool :=
+  rules.isEmpty || rules.any (·.accept (normalize name))
+
 def selected (rules : List Filter) (entry : Entry) : Bool :=
-  !entry.directory && entry.regular &&
-    (rules.isEmpty || rules.any (·.accept (normalize entry.originalName)))
+  !entry.directory && entry.regular && matchesName rules entry.originalName
 
 def select (rules : List Filter) (entries : List Entry) : List Entry :=
   entries.filter (selected rules)
@@ -45,14 +47,18 @@ structure Index where
   order : Array String := #[]
   refs : Std.HashMap String File := {}
 
+def Index.put (idx : Index) (key : String) (file : File) : Index :=
+  let order := if idx.refs.contains key then idx.order else idx.order.push key
+  ⟨order,idx.refs.insert key file⟩
+
+def contents (bytes : ByteArray) (mode : Nat) : File :=
+  ⟨Utf8.decode bytes, "100" ++ String.ofList (Nat.toDigits 8 mode)⟩
+
 def index (entries : List Entry) (rules : List Filter) : Index := Id.run do
   let mut result : Index := {}
   for entry in select rules entries do
     let key := entry.path.text
-    let mode := "100" ++ String.ofList (Nat.toDigits 8 entry.mode)
-    let file := ⟨Utf8.decode entry.bytes, mode⟩
-    let order := if result.refs.contains key then result.order else result.order.push key
-    result := ⟨order, result.refs.insert key file⟩
+    result := result.put key (contents entry.bytes entry.mode)
   return result
 
 def pairs (a b : Index) : List Pair :=

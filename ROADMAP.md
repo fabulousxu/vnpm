@@ -319,7 +319,7 @@
 - [x] P11.12d.4d 核对远端与注册表打包。
 - [x] P11.12d.4e–4f 核对 Git 来源、打包库入口与原版 TAP。
 - [x] P11.12d.5a 核对补丁分类、文件对与格式化。
-- [ ] P11.12d.5b 核对归档筛选、顺序与覆盖。
+- [x] P11.12d.5b 核对归档筛选、顺序与覆盖。
 - [ ] P11.12d.5c 核对获取归档、公开差分入口和原测。
 - [ ] P11.12d.6 核对发布、撤回与来源证明接口。
 - [ ] P11.12d.7 核对执行库接口。
@@ -1907,3 +1907,8 @@
 
 - [文件对解码](Vnpm/Api/DiffFormat.lean)复用 [CLI 格式化器](Vnpm/Diff/Format.lean)与已验证的编辑序列回放检查。按 POSIX basename 忽略末尾斜杠，点文件取首点后的整个名称。直接调用 [shouldPrintPatch](workspaces/libnpmdiff/lib/should-print-patch.js) 的 `diffText` 强制输出文本。[formatDiff](workspaces/libnpmdiff/lib/format-diff.js) 与原实现相同，不传这个选项给分类器。
 - [10 条定理](Vnpm/Proofs/ApiDiffFormat.lean)涉及二进制判断、区分缺失文件与空文件、逐位置文件对、错误返回、相同文件和仅显示名称。[库差分](scripts/js/diff-format.cjs) 3,431 组一致，其中 1,338 组分类含 262 个原版扩展名、2,066 组格式化及 27 组重复键与调用形状，含 6 组异常。另有 11 组协议和参数防护。接口限字符串内容和文件模式、整数上下文及 64 MiB JSON 帧，保留已有编辑搜索上限。
+
+### P11.12d.5b 归档成员与合并顺序
+
+- [untar](workspaces/libnpmdiff/lib/untar.js)逐个发送原始 tar 或 gzip，返回文件名 Set 和带调用方前缀的 Map。仅在内存比较。[Lean 成员读取](Vnpm/Api/DiffFiles.lean)使用有界解压和 tar 折叠，与 CLI 共享筛选、UTF-8 转换和索引更新。严格拒绝被选中的不安全路径、损坏的 tar 头和解压错误，错误码 `EDIFFUNTAR`。根部单段文件沿用原版空键，成员标签不用于落盘。
+- [12 条定理](Vnpm/Proofs/ApiDiffFiles.lean)覆盖成员判定、跳过链接、路径拒绝、首次位置、最近一次内容、其他键不变和失败。重复覆盖按顺序与全部键的观测结果证明。[库差分](scripts/js/diff-untar.cjs)309 组一致，其中保留全部 212 组既有筛选样本、96 组 USTAR/GNU/PAX 及多归档和 1 组空列表。另有 13 组拒绝。输出受 JSON 帧大小限制。

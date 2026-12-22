@@ -21,7 +21,7 @@ def check_utf8(npm, env, binary):
     """)
 
 
-def check_diff_files(npm, env, binary):
+def diff_file_inputs():
     filters = [
         [], ["foo"], ["lib"], ["lib/"], ["./lib/"], ["./lib/index.js"], [".hidden"],
         ["*.js"], ["*a.js"], ["*ndex.js"], ["*"], ["./*"], ["**"], ["**/*.js"], ["lib/*.js"],
@@ -44,6 +44,11 @@ def check_diff_files(npm, env, binary):
         b = tar_bytes({f"{root}/{name}": b"new \xe0\x80\xbf" for name in ["index.js", "extra.js", "x",
                        "extra.sh", "lib/w/foo.css", "lib/sub/index.js", "lib/a.js", "lib/new.js"]}, not plain)
         inputs.extend(json.dumps([f, encoded(a), encoded(b)]) for f in filters)
+    return inputs
+
+
+def check_diff_files(npm, env, binary):
+    inputs = diff_file_inputs()
     check_values(npm, env, binary, "diffFiles", inputs, """
       const read = require('./workspaces/libnpmdiff/lib/untar')
       Promise.all(inputs.map(async s => {
