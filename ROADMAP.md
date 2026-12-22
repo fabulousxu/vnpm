@@ -2109,3 +2109,8 @@
 
 - [公开 load](workspaces/config/lib/index.js)按 Lean 加载表区分同步调用与异步文件步骤，成功后先标记已加载，更新前缀，按选项导出环境。重复加载明确拒绝。[JS 导出](workspaces/config/lib/set-envs.js)保留构造器身份、数组元素浅比较与写入顺序。导出接口只给 [Lean](Vnpm/Api/ConfigExport.lean)键名。四个布尔量决定是否恢复默认或覆盖环境，同 CLI 共用私有键排除和命名规则。
 - [8 条证明](Vnpm/Proofs/ApiConfigExport.lean)涵盖决策表、键过滤及响应对齐。抽出 publicKey 后原有 excluded 证明需展开该定义，原命题不变。补充的夹具初次与隔离环境已有的 project 同名，改用独立子目录。[755 组直接比较](scripts/js/config-env.cjs)含 677 组独立导出、78 组实际 load 的成功和失败路径，另有 5 组协议拒绝。
+
+### P11.12d.8c.1 目录作用域和凭据对象
+
+- [JS URL 适配器](workspaces/config/lib/nerf-dart.js)按主机和路径目录定位作用域。[Lean](Vnpm/Api/ConfigCredential.lean)按字段存在性决定写入和删除顺序、令牌优先级、清除范围和错误。读写计划不接收凭据值。[适配器](workspaces/config-credential.cjs)按计划就地调用 get、set、delete，保留 Buffer 行为。与原版一样，先删除 always-auth，证书对可能在用户名密码不全导致抛错前写入。
+- [10 条定理](Vnpm/Proofs/ApiConfigCredential.lean)覆盖成对写入、选择规则、清除范围和保留邮箱。[290 组对照](scripts/js/config-credential.cjs)含标准 URL、两种注册表路径与五字段组合、七字段读取的全部 128 种组合、调用记录、原始数据和错误状态。另验 7 组协议拒绝。只使用合成数据。

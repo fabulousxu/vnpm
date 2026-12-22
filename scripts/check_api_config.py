@@ -36,3 +36,7 @@ def check_config_project_api(npm):
 
 def check_config_env_api(npm):
     private_api_check(npm, "config-env", "config-env.jsonl", {"direct": 755, "protection": 5})
+
+
+def check_config_credential_api(npm):
+    private_api_check(npm, "config-credential", "config-credential.jsonl", {"direct": 290, "protection": 7})

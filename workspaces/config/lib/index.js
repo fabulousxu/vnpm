@@ -6,6 +6,7 @@ const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
 const exportEnv = require('./set-envs.js')
+const credentials = require('../../config-credential.cjs')
 const projects = require('../../config-project.cjs')
 const loader = require('../../config-load.cjs')
 const typeDefs = require('./type-defs.js')
@@ -98,6 +99,9 @@ class Config {
     }
   }
 
+  clearCredentialsByURI (uri, level = 'user') { credentials.clear(this, uri, level) }
+  setCredentialsByURI (uri, values) { credentials.set(this, uri, values) }
+  getCredentialsByURI (uri) { return credentials.get(this, uri) }
   setEnvs () { exportEnv(this) }
   loadDefaults () { loader.defaults(this) }
   loadHome () { this.home = loader.home(this) }

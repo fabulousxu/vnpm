@@ -265,6 +265,7 @@ import Vnpm.Proofs.ApiPublishBuild
 import Vnpm.Proofs.Umask
 import Vnpm.Proofs.ApiConfigRoot
 import Vnpm.Proofs.ApiConfigExport
+import Vnpm.Proofs.ApiConfigCredential
 import Vnpm.Proofs.ApiConfigLoad
 import Vnpm.Proofs.ApiConfigNotice
 import Vnpm.Proofs.ApiConfigStore

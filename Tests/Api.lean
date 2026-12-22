@@ -1340,7 +1340,18 @@ def configExport : IO Unit := do
       policy[12]? == some (.bool true) && !(ConfigExport.plan (.arr [.null])).isOk do
     throw (IO.userError "configuration environment export")
 
+def configCredential : IO Unit := do
+  let req := Json.arr [.str "set",.bool false,.bool true,.bool false,.bool true,.bool true]
+  unless (← request "config.credential" req) == .arr [
+        .arr [.str "delete",.str "always-auth"],
+        .arr [.str "set",.str "certfile",.str "certfile"],
+        .arr [.str "set",.str "keyfile",.str "keyfile"],
+        .arr [.str "fail",.str "must include password"]] &&
+      !(ConfigCredential.plan (.arr [.str "clear",.null])).isOk do
+    throw (IO.userError "credential update order")
+
 def run : IO Unit := do
+  configCredential
   configExport
   configRoot
   configLoad
