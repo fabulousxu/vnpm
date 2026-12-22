@@ -6,6 +6,19 @@ import subprocess
 from check_cli import Case
 
 
+def mask_cases():
+    # config/lib/parse-field.js parses text before nopt.clean for env and files.
+    # The CLI validates text before converting it to the numeric field.
+    for value in ("0", "00", "08", "09", "018", "0o", "0o0", "0o7", "0o17", "0o777",
+                  "0o1000", "0O77", "0x1", "012", "0008", "0777", "01000", "255", "511",
+                  "512", "777", "1234", "-1", "3.5", "x", "0022"):
+        for args in (["get", "umask"], ["config", "list", "--json"]):
+            yield Case([*args, "--umask=" + value])
+            yield Case(args, env={"npm_config_umask": value})
+            yield Case(args, files={"home/.npmrc": "umask=" + value + "\n"})
+            yield Case(args, files={"project/.npmrc": "umask=${MASK}\n"}, env={"MASK": value})
+
+
 def option_cases():
     for value in ("2019-03-14T12:34:56.0999+03:00", "2024-02-29", "2022-04-30T23:59:59.900Z",
                   "1969-12-31T23:59:59.999Z", "null", "not-a-date"):

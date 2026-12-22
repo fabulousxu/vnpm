@@ -1,5 +1,6 @@
 import Vnpm.Data.Json
 import Vnpm.Config.Paths
+import Vnpm.Config.Umask
 import Vnpm.Config.Numeric
 import Vnpm.Data.Space
 
@@ -89,11 +90,7 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   if kind == some .number || kind == some .nullableNumber then
     if let some n := Numeric.parse? expanded then return n
   if key == "umask" then
-    let digits := ((expanded.dropPrefix "0").toString.dropPrefix "o").toString
-    if expanded.startsWith "0" && !digits.isEmpty && digits.toList.all (fun c => '0' ≤ c && c ≤ '7') then
-      let n : Nat := digits.toList.foldl (fun total c => 8 * total + c.toNat - 48) 0
-      return .number (.fromInt n)
-    if let some n := expanded.toNat? then return .number (.fromInt n)
+    if let some n := Umask.parse expanded then return .number (.fromInt n)
   return .text expanded
 
 def fromEnvironment (ctx : Context) : Bindings := Id.run do

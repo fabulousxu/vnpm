@@ -23,12 +23,8 @@ def deprecationWarnings (layer : Layer) : List String :=
       if i == 0 then line else if line.isEmpty then "config" else "config " ++ line)
 
 private def validUmask : Value → Bool
-  | .number n => (toString n).toNat?.any (· ≤ 511)
-  | .text s =>
-    if s.startsWith "0" then
-      let rest := ((s.drop 1).toString.dropPrefix "o").toString
-      !rest.isEmpty && rest.toList.all fun c => '0' ≤ c && c ≤ '7'
-    else s.toNat?.isSome
+  | .number n => (toString n).toNat?.any Umask.inRange
+  | .text s => (Umask.classify s.toList).isSome
   | _ => false
 
 def localReason? (ctx : Context) (value : Value) : Option String :=

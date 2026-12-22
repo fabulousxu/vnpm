@@ -2068,3 +2068,8 @@
 
 - CLI 和[配置库](workspaces/config/lib/env-replace.js)共用[插值分段](Vnpm/Config/Input.lean)。JS 保留环境对象及读取顺序，只向 [Lean 接口](Vnpm/Api/ConfigText.lean)传待展开文本。替换结果不递归解析。脚本列表复用命令行的分割、Unicode 去空白及过滤逻辑，保留重复项。
 - [9 条定理](Vnpm/Proofs/ApiConfigText.lean)含字符串环境下每段和完整返回计划与 CLI 展开相同，奇偶反斜杠、缺省值、列表成员、拼接与拒绝协议错误。计划解释的证明不涉及 JS getter、符号和类型转换。[对照](scripts/js/config-text.cjs)覆盖这部分可观察行为，共 700 组直接比较和 10 组协议拒绝。适配字符串及 String 包装对象，未实现自定义 replace 方法。
+
+### P2 补充与 P11.12d.8a.2 权限掩码
+
+- [文本规则](Vnpm/Config/Umask.lean)区分十进制、前导零和 0o 八进制。原本从环境读取 08 会错误回退为十进制 8，单独的 0 也丢失警告。现在语法失败保留原字符串，数字在校验阶段检查 9 个权限位。[8 条定理](Vnpm/Proofs/Umask.lean)覆盖合法数字、进制选择、不回退、末位与数值范围。
+- [208 组命令](scripts/check_config.py)覆盖命令行、环境、用户文件、项目文件与变量插值。命令行先校验文本，允许 777。文件和环境先转换再校验数字，777 触发警告。初次手工运行将 vnpm 指向本地构建目录，104 个完整 JSON 只相差 node-gyp 绝对路径。按默认流程共用独立导出目录后 208 组、原有读取 353 组和校验 191 组逐字节通过。
