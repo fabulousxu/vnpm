@@ -13,7 +13,8 @@ theorem request_valid {name raw : Option String} {text n : String} {req : Reques
   unfold request at h
   simp only at h
   split at h
-  · split at h
+  · simp only [validateName] at h
+    split at h
     · contradiction
     · rename_i valid
       cases h

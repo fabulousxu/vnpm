@@ -2255,3 +2255,8 @@
 
 - [受限分发](Vnpm/Api/ExecPure.lean)只允许 9 个同步操作，复用原有的参数解析、查找、命令规划和策略判断。[4 条定理](Vnpm/Proofs/ApiExecPure.lean)证明接纳方法的精确范围、表外拒绝、成功与规格来源。公开调用[持有会话](workspaces/exec-pure.cjs)至最后一个重叠作业结束，保持入口参数修改顺序及多包清单的查询顺序。单独调用辅助函数仍走单次进程。
 - [103 组保护检查](scripts/js/exec-pure.cjs)覆盖并发、失败清理、单次结果对比和拒绝副作用。受影响的 12 组套件复跑，3,199 组直接对照、303 组保护、58 组已知差异通过。libnpmexec 为 9 个上游文件和 17 个补充文件，98 次导入、30 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.1 包规格与活对象的边界
+
+- [Lean 规格](Vnpm/Api/ArbSpec.lean)复用包名检查和 Spec 的源分类、版本约束、路径、别名、Git 片段与错误处理。[Result 接口](workspaces/arb-spec.cjs)保留属性顺序、缺失与 null、子规格、名称修改、字符串与 JSON 转换。托管 Git 对象的方法由[校验摘要的两包依赖](scripts/arb_runtime.py)提供，未加载 npm-package-arg 作为实现。对象原型与 getter、URL 库、JS 字符串转换属宿主边界。
+- [9 条定理](Vnpm/Proofs/ApiArbSpec.lean)包括缺失值、类型、别名目标、托管来源、错误与成功解析出处。保留包名合法性原命题。[1,079 组对照](scripts/js/arb-spec.cjs)及 8 组报文拒绝通过。累积 8 个原文件、7 个补充文件、18 次加载、4,728 份摘要，适配 JS 四项 100%。尚未验证完整跨平台 URL 语法及所有非标准对象输入。

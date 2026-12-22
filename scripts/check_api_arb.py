@@ -1,5 +1,7 @@
 """Private, offline comparisons with the pinned Arborist library."""
+import arb_runtime
 from check_api_registry import private_api_check
+from reference import BIN
 
 
 def check_arb_canonical_api(npm):
@@ -56,3 +58,8 @@ def check_arb_inventory_api(npm):
 
 def check_arb_client_api(npm):
     private_api_check(npm, "arb-client", "arb-client.jsonl", {"direct": 0, "protection": 25})
+
+
+def check_arb_spec_api(npm):
+    arb_runtime.install(npm, BIN.parent)
+    private_api_check(npm, "arb-spec", "arb-spec.jsonl", {"direct": 1079, "protection": 8})

@@ -12,9 +12,8 @@ const old = createRequire(resolve(process.argv[2], 'package.json'))
 // Several Arborist classes are self-referential and expose circular
 // mutable graphs. Each case explicitly observes references and aliases
 // before crossing the JSON trace boundary.
-const run = async (file, name, native, tests) => {
+const run = async (file, name, native, tests, original = old('@npmcli/arborist/lib/' + name + '.js')) => {
   assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
-  const original = old('@npmcli/arborist/lib/' + name + '.js')
   const counts = { direct: 0, protection: 0 }
   const fd = openSync(file + '.jsonl', 'wx', 0o600)
   const observe = async (impl, fn) => {

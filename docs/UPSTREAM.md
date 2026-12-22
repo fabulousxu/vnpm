@@ -502,3 +502,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiConfigCatalogB 的原版独立重叠观察和 p11apiExecRunBBBBB 的 labels 默认引擎 preview 第 1 例中，audit 与 reify 的计时之和分别超出外层 1,297,118 和 76,905 ns。保持全部原始顺序、时长和断言，按同树重跑。
 - 尝试异步化 exec 的初始选择时，arbExecEntryA 第一个用例的立即事件顺序变化。保留同步入口后，arbExecEntryB 又在多包查询时观察到读取清单与查询交错次序变化。两次改动均已撤回。改为按同步协议复用进程，arbExecEntryC 的 12 组套件通过，但 arbExecTapC 观察到大量短时模块实例会积累进程退出监听器。现将 exec 的共享通道绑定到仍有调用在进行的库实例，重叠调用结束和异常退出时检查回收。arbExecTapD 的 registry.js 用时 17.247 秒，26 文件通过且未再打印监听器告警。不能单据本轮时长断言原超时已排除。
+
+- `python3 scripts/arb_runtime.py` 仅在忽略的构建目录中部署 hosted-git-info 10.1.1 与 lru-cache 11.5.2，用于提供 JS 调用者可见的 Git 对象、原型和方法。解析、类型选择与别名结构由 Lean 负责。两包固定来自上游基准对象。安装时检查清单、版本、文件类型和树摘要，运行时再验摘要，独立 TAP 运行结束后复核。临时目录包括两个 npm 导出，只有测试依赖和对照端使用原版 npm-package-arg。
+- p11apiConfigAuthError 的原版计时重叠观察与 p11apiConfigIntegrated 的原版 labels 检查分别超出外层 268,673 和 146,711 ns。保留原始计时断言和同树重跑。

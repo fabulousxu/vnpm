@@ -1589,7 +1589,19 @@ def execPure : IO Unit := do
     let .error e := ExecPure.dispatch method .null | throw (IO.userError "unexpected exec operation")
     unless e.code == "EAPIMETHOD" do throw (IO.userError "unexpected operation error")
 
+def arbSpec : IO Unit := do
+  let req := Json.arr [.str "parse",.str "/p",.str "/home",.str "/p",.str "@s/x@npm:a@2"]
+  let response ← request "arb.spec" req
+  let fields := response.items.headD .null
+  unless fields.get "type" == .str "alias" && fields.get "escapedName" == .str "@s%2fx" &&
+      (fields.get "subSpec").get "name" == .str "a" && ! (ArbSpec.plan .null).isOk do
+    throw (IO.userError "Arborist package arguments")
+  let .error err := ArbSpec.plan (.arr [.str "name", .str "", .str "p"])
+    | throw (IO.userError "expected invalid package name")
+  unless err.code == "EINVALIDPACKAGENAME" do throw (IO.userError "Arborist error code")
+
 def run : IO Unit := do
+  arbSpec
   execPure
   arbPure
   arbInventory

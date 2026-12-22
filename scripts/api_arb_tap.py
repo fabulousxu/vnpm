@@ -13,7 +13,9 @@ import sys
 import tempfile
 
 from api_tap import missing_branches, sources
-from reference import BIN, ROOT
+import arb_runtime
+from reference import BIN, ROOT, export_reference
+from sigstore_runtime import digest
 from upstream import full_reference, validate_links
 
 
@@ -29,7 +31,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec"]
 
 
 def run(target, node, env):
@@ -39,6 +41,9 @@ def run(target, node, env):
     staging = workspace / "vnpm-adapter"
     shared = ROOT / "workspaces"
     module = staging / "workspaces/arborist/lib"
+    export = target.parent / 'source'
+    export_reference(export)
+    provider = arb_runtime.install(export, staging / '.lake/build')
     tracked = {}
     for source in [*shared.glob("*.cjs"), *((shared / "arborist").rglob("*.js")),
                    shared / "arborist/package.json", BIN / "vnpm-api"]:
@@ -90,10 +95,12 @@ def run(target, node, env):
     sys.stdout.buffer.write(result.stdout)
     sys.stdout.buffer.flush()
     validate_links(target)
+    if digest(provider) != arb_runtime.EXPECTED:
+        raise AssertionError('changed hosted Git support files')
     if before != sources(workspace):
         raise AssertionError("changed Arborist tests, fixtures or snapshots")
-    for path, digest in tracked.items():
-        if hashlib.sha256(path.read_bytes()).digest() != digest:
+    for path, checksum in tracked.items():
+        if hashlib.sha256(path.read_bytes()).digest() != checksum:
             raise AssertionError(f"changed adapter {path}")
     calls = [json.loads(line) for line in evidence.read_text().splitlines()]
     if sorted(calls, key=lambda c: c["test"]) != sorted(expected, key=lambda c: c["test"]):
