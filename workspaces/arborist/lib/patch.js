@@ -1,7 +1,7 @@
 'use strict'
 
-const { constants, closeSync, openSync, lstatSync, mkdirSync } = require('node:fs')
-const { open, unlink } = require('node:fs/promises')
+const { constants, closeSync, openSync, lstatSync } = require('node:fs')
+const { open, unlink, mkdir, access } = require('node:fs/promises')
 const { resolve } = require('node:path')
 const { call } = require('../../arb-client.cjs')
 const { patchIntegrity } = require('../../arb-hash.cjs')
@@ -16,7 +16,7 @@ const unsafe = file => Object.assign(new Error('unsafe patch target: ' + file), 
 // Linux development adapter. Only exact components approved by Lean are
 // appended to cwd. Walk the cwd too, since the OS would otherwise follow
 // a symlink in an intermediate component. Release each descriptor in turn.
-const parent = async (cwd, parts, make, run) => {
+const parent = async (cwd, parts, prepare, run) => {
   const path = resolve(cwd).split('/').filter(Boolean).concat(parts.slice(0, -1))
   let dir = openSync('/', directory)
   try {
@@ -26,9 +26,16 @@ const parent = async (cwd, parts, make, run) => {
       if (info?.isSymbolicLink()) {
         throw unsafe(parts.join('/'))
       }
-      if (make && !info?.isDirectory()) {
+      if (prepare && !info?.isDirectory()) {
+        prepare()
+        // With several components missing, recursive mkdir needs a
+        // lookup turn before any directory can appear. Probe the
+        // already-open parent instead of following unchecked components.
+        if (index + 1 < path.length) {
+          await access(child(dir, '.'))
+        }
         try {
-          mkdirSync(entry)
+          await mkdir(entry)
         } catch (er) {
           // Expose the requested path, never the internal descriptor.
           er.path = '/' + path.slice(0, index + 1).join('/')
@@ -41,25 +48,24 @@ const parent = async (cwd, parts, make, run) => {
       dir = next
       closeSync(previous)
     }
-    return await run(child(dir, parts.at(-1)))
+    return await run(child(dir, parts.at(-1)), dir)
   } finally {
     closeSync(dir)
   }
 }
 
 const create = async (cwd, parts, file) => {
-  // An existing target must win over a hunk mismatch. Don't make the
-  // parent directories until the patch was applied successfully.
-  let exists
-  try {
-    exists = await parent(cwd, parts, false, stat)
-  } catch (er) {
-    if (er.code !== 'ENOENT' && er.code !== 'ENOTDIR') {
-      throw er
+  // Walk once. Before the first missing component, validate the hunk
+  // synchronously, then queue mkdir while still holding its parent fd.
+  // If the full parent exists, check the target before applying the hunk.
+  let bytes
+  const prepare = () => { bytes ??= decide('apply', file, null) }
+  return parent(cwd, parts, prepare, async (path, dir) => {
+    if (bytes === undefined) {
+      bytes = decide('apply', file, stat(path) ? '' : null)
+      // The original first awaits the parent even if it already exists.
+      await access(child(dir, '.'))
     }
-  }
-  const bytes = decide('apply', file, exists ? '' : null)
-  return parent(cwd, parts, true, async path => {
     const fd = await open(path, O_CREAT | O_WRONLY | O_EXCL | O_NOFOLLOW)
     try {
       await fd.writeFile(bytes)

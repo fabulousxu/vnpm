@@ -20,6 +20,43 @@ const snapshot = () => paths(cwd).map(([key, path]) => {
     : meta.isSymbolicLink() ? fs.readlinkSync(path) : null]
 })
 
+// Take the raw immediate snapshot on both sides of the worker race.
+// A single libuv worker can either be held until the synchronous read of
+// the tree finishes, or signalled to drain its initial queue first. No
+// promise callback can run until JS returns to the event loop.
+assert.equal(process.env.UV_THREADPOOL_SIZE, '1')
+assert(fs.lstatSync('work-order').isFIFO())
+const latch = fs.openSync('work-order', fs.constants.O_RDWR)
+fs.unlinkSync('work-order')
+const token = Buffer.from('1')
+
+const receive = () => new Promise((resolve, reject) => {
+  fs.read(latch, Buffer.alloc(1), 0, 1, null, (er, size, value) => {
+    if (er || size !== 1 || !value.equals(token)) {
+      reject(er || new Error('invalid worker release'))
+    } else {
+      resolve()
+    }
+  })
+})
+
+const drain = () => {
+  const signal = new Promise((resolve, reject) => {
+    fs.write(latch, token, 0, 1, null, (er, size) => {
+      if (er || size !== 1) {
+        reject(er || new Error('incomplete worker signal'))
+      } else {
+        resolve()
+      }
+    })
+  })
+  const byte = Buffer.alloc(1)
+  assert.equal(fs.readSync(latch, byte, 0, 1, null), 1)
+  assert.deepEqual(byte, token)
+  return signal
+}
+
+let beforeIO
 const apply = (patch, files = {}, mode = 0o755, setup) => async ({ applyPatchToDir }, effects) => {
   fs.rmSync(cwd, { recursive: true, force: true })
   fs.mkdirSync(cwd)
@@ -30,13 +67,25 @@ const apply = (patch, files = {}, mode = 0o755, setup) => async ({ applyPatchToD
   }
   setup?.()
   effects.push(snapshot())
+  let signal = beforeIO && receive()
   try {
-    const result = applyPatchToDir({ patch, cwd })
-    assert(result instanceof Promise)
-    effects.push(snapshot())
+    let result
+    try {
+      result = applyPatchToDir({ patch, cwd })
+      assert(result instanceof Promise)
+      if (!beforeIO) {
+        signal = drain()
+      }
+      effects.push(snapshot())
+    } finally {
+      if (beforeIO) {
+        assert.equal(fs.writeSync(latch, token), 1)
+      }
+    }
     return await result
   } finally {
     effects.push(snapshot())
+    await signal
   }
 }
 
@@ -118,5 +167,25 @@ const tests = async (compare, protect, contrast) => {
   }
 }
 
-run('arb-patch-file', 'patch', api, tests)
+const schedules = async (...args) => {
+  try {
+    for (beforeIO of [true, false]) {
+      await tests(...args)
+      const [compare] = args
+      const row = await compare(apply(diff('new/item', null, 'created')))
+      const [initial, immediate, final] = row.effects
+      assert.deepEqual(initial, [])
+      assert.deepEqual(immediate.map(entry => entry[0]), beforeIO ? [] : ['new'])
+      assert.deepEqual(final.map(entry => entry[0]), ['new', 'new/item'])
+      const nested = await compare(apply(diff('several/missing/parents/item', null, 'nested')))
+      assert.deepEqual(nested.effects[1], [])
+      assert.deepEqual(nested.effects[2].map(entry => entry[0]),
+        ['several', 'several/missing', 'several/missing/parents', 'several/missing/parents/item'])
+    }
+  } finally {
+    fs.closeSync(latch)
+  }
+}
+
+run('arb-patch-file', 'patch', api, schedules)
   .catch(error => { console.error(error); process.exitCode = 1 })

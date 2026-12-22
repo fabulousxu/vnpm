@@ -1,6 +1,7 @@
 """Check the JS provider integrity, credential selection and registry options."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -50,7 +51,7 @@ def check_api_registry(npm):
         print(f"JS registry options: {stats}. Three invalid provider layouts rejected.")
 
 
-def private_api_check(npm, module, trace, expected, *, fixture=None):
+def private_api_check(npm, module, trace, expected, *, fixture=None, synchronize_io=False):
     artifacts = ROOT / ".lake/build/differential"
     artifacts.mkdir(exist_ok=True, parents=True)
     work = Path(tempfile.mkdtemp(prefix=module + "-", dir=artifacts))
@@ -58,7 +59,13 @@ def private_api_check(npm, module, trace, expected, *, fixture=None):
         (work / 'fixture.json').write_text(json.dumps(fixture))
     command = ["bash", ROOT / "scripts/loopback.sh", "node", "--no-global-search-paths",
                ROOT / "scripts/js" / (module + ".cjs"), npm]
-    proc = subprocess.run(command, cwd=work, env=isolated_env(work), capture_output=True, timeout=180)
+    env = isolated_env(work)
+    if synchronize_io:
+        # Keep callbacks on the JS thread, with a single FIFO-ordered
+        # libuv worker for exact observations before and after queued I/O.
+        os.mkfifo(work / "work-order", mode=0o600)
+        env["UV_THREADPOOL_SIZE"] = "1"
+    proc = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=180)
     (work / "stdout").write_bytes(proc.stdout)
     (work / "stderr").write_bytes(proc.stderr)
     if proc.returncode or proc.stderr or json.loads(proc.stdout) != expected:

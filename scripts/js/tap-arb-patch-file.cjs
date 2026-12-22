@@ -94,3 +94,38 @@ t.test('descriptor identity, stale data and short writes', async t => {
   await t.rejects(refusal.applyPatchToDir({ cwd, patch: add('new') }), { code: 'EPATCHUNSAFE' })
   t.notOk(fs.existsSync(join(cwd, 'new')))
 })
+
+t.test('queue only the nearest parent and preserve mkdir errors', async t => {
+  const cwd = t.testdir({ here: {}, file: 'payload' })
+  const calls = []
+  const { access, mkdir } = require('node:fs/promises')
+  const patched = inject(impl, { 'node:fs/promises': {
+    access: path => {
+      calls.push('access')
+      return access(path)
+    },
+    mkdir: path => {
+      calls.push('mkdir')
+      return mkdir(path)
+    },
+  } }).applyPatchToDir
+  const pending = patched({ cwd, patch: add('a/b') })
+  t.strictSame(calls, ['mkdir'])
+  await pending
+  t.equal(fs.readFileSync(join(cwd, 'a/b'), 'utf8'), 'new\n')
+  calls.length = 0
+  const existing = patched({ cwd, patch: add('here/e') })
+  t.strictSame(calls, ['access'])
+  await existing
+  t.equal(fs.readFileSync(join(cwd, 'here/e'), 'utf8'), 'new\n')
+  calls.length = 0
+  const nested = patched({ cwd, patch: add('first/second/item') })
+  t.strictSame(calls, ['access'])
+  await nested
+  t.strictSame(calls, ['access', 'mkdir', 'mkdir'])
+  t.equal(fs.readFileSync(join(cwd, 'first/second/item'), 'utf8'), 'new\n')
+  await t.rejects(patched({ cwd, patch: add('file/item') }), {
+    code: 'EPATCHFAILED', cause: { code: 'EEXIST', path: join(cwd, 'file') },
+  })
+  t.equal(fs.readFileSync(join(cwd, 'file'), 'utf8'), 'payload')
+})
