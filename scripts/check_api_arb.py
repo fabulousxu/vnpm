@@ -91,3 +91,7 @@ def check_arb_registry_api(npm):
 
 def check_arb_patches_api(npm):
     private_api_check(npm, "arb-patches", "arb-patches.jsonl", {"direct": 5220, "protection": 9, "contrasts": 3})
+
+
+def check_arb_patch_file_api(npm):
+    private_api_check(npm, "arb-patch-file", "arb-patch-file.jsonl", {"direct": 1684, "protection": 9, "contrasts": 6})

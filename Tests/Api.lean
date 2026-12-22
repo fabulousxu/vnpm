@@ -1686,7 +1686,27 @@ def arbPatches : IO Unit := do
   unless conflict.code == "EPATCHAMBIGUOUS" && invalid.code == "EPATCHUNSAFE" do
     throw (IO.userError "Arborist patch diagnostics")
 
+def arbPatchFile : IO Unit := do
+  let text := "--- a/lib/f\n+++ b/lib/f\n@@ -1 +1 @@\n-old\n+new\n"
+  let .arr [file] ← request "arb.patchFile" (.arr [.str "parse", .str text])
+    | throw (IO.userError "Structured patch")
+  unless (← request "arb.patchFile" (.arr [.str "inspect",file])) ==
+      .arr [.str "modify",.arr [.str "lib",.str "f"]] &&
+      (← request "arb.patchFile" (.arr [.str "apply",file,.str "old\n"])) == .str "new\n" do
+    throw (IO.userError "Patch file update")
+  let .error mismatch := ArbPatchFile.plan (.arr [.str "apply",file,.str "drift\n"])
+    | throw (IO.userError "Patch accepted context drift")
+  let path := Json.arr [Json.str "/dev/null",.str "b/../outside",.arr []]
+  let .error unsafePath := ArbPatchFile.plan (.arr [.str "apply",path,.null])
+    | throw (IO.userError "Patch target was not rechecked")
+  unless mismatch.code == "EPATCHFAILED" && unsafePath.code == "EPATCHUNSAFE" do
+    throw (IO.userError "Patch file diagnostics")
+  let delete := ArbPatchFile.encodeFile {prior := "a/file", next := "/dev/null"}
+  unless (← request "arb.patchFile" (.arr [.str "apply",delete,.str ""])) == .null do
+    throw (IO.userError "Patch file delete")
+
 def run : IO Unit := do
+  arbPatchFile
   arbPatches
   arbRegistry
   arbIdentity

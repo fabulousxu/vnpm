@@ -532,3 +532,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - arbPatchA 的项目名与隔离目录初始化冲突。改用单独的 patch-project。arbPatchB 在第 4,949 例发现读取多个选择器属性的次数有差别，保留可观察的访问顺序后重测。arbPatchTapA 的分支覆盖为 98.03%，补充非文本路径后达 100%。改写选择递归并完成证明后，重新运行 arbPatchD 和 arbPatchTapC，另跑 CLI 的 164 个补丁安装用例。
 - p11apiConfigAuthErrorB 在 pack-file 的第 566 行原始记录出现两对额外的 tar 日志，临时目录中 bin.js 等文件打开时报 ENOENT。该场景在同一 Node 进程中先运行原版，拍摄文件树后立即重置共享 HOME。失败发生在默认线程池的拒绝路径，串行池的 32 组比较已通过。在同一快照独立运行整个 pack-file 三次，分别用时 45.07、43.90 和 44.65 秒，每次 339 组直接对照、120 组失败、33 组写入、36 组差异和 8 组保护全部通过。保留原始日志和断言。
 - p11apiArbChanges 和 p11apiArbLoaderTap 的 tarWriter 深路径原版归档均触及 40 秒限制，完整门禁未通过。两者均保留原超时和全部数据。
+
+- 在 p11apiArbChanges 和 p11apiArbLoaderTap 对应快照分别独立运行三次 check_writer。六轮各自深目录 1 例和普通 65 例均通过，仍按每子进程 40 秒限制。后续将新门禁启动间隔拉长。
+- arbPatchFileTapA 补充用例手计行号 8，diff 生成器的 67 个等号分隔行使实际坏行位于 9。保留不含分隔行的第 8 行断言，另加包含分隔行的第 9 行断言。arbPatchFileC 独立检查两种输入在上游与适配层中的完整错误和未写入状态。arbPatchFileTapB 两轮通过。
