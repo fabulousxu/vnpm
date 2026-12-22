@@ -228,7 +228,7 @@ from check_api_arb import check_arb_loader_api, check_arb_transform_api, check_a
 from check_api_arb import check_arb_paths_api, check_arb_case_map_api, check_arb_debug_api
 from check_api_arb import check_arb_inventory_api, check_arb_client_api, check_arb_spec_api
 from check_api_arb import check_arb_lock_spec_api, check_arb_resolution_api, check_arb_age_api
-from check_api_arb import check_arb_validity_api
+from check_api_arb import check_arb_validity_api, check_arb_identity_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -437,6 +437,7 @@ def main():
         check_arb_resolution_api(npm)
         check_arb_age_api(npm)
         check_arb_validity_api(npm)
+        check_arb_identity_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

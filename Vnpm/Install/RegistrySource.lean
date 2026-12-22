@@ -34,25 +34,36 @@ structure Claim where
   alias : Bool
   deriving Repr, BEq
 
+def ordinaryPeer (peer alias : Bool) := peer && !alias
+
+def makeClaim (name : String) (root peer alias : Bool) : Claim :=
+  ⟨name,root,ordinaryPeer peer alias,alias⟩
+
+def useRaw (bundled conditional valid : Bool) : Bool :=
+  bundled || (conditional && !valid)
+
 def claim (t : Tree) (n : Node) (e : Edge) : Option Claim := do
   let parent ← t.node? e.src
   let bundled := (Bundle.bundler t n.location).any (!·.isEmpty)
-  let raw := bundled || (e.selector.isSome &&
-    !(e.toDependency.validate (parent.origin t.opts t.lock) n.candidate).valid)
+  let valid := bundled || e.selector.isNone ||
+    (e.toDependency.validate (parent.origin t.opts t.lock) n.candidate).valid
+  let raw := useRaw bundled e.selector.isSome valid
   let ctx : Spec.Context := ⟨t.opts.root,t.opts.home⟩
   let spec ← (Spec.resolve ctx e.name (if raw then e.rawSpec else e.spec)).toOption
   let (target, _) ← spec.registryTarget?
   let name ← target.name
   let alias := spec.type == "alias"
-  return ⟨name, parent.isRoot || parent.workspace, e.kind.isPeer && !alias, alias⟩
+  return makeClaim name (parent.isRoot || parent.workspace) e.kind.isPeer alias
 
 /-- Ordinary peer declarations constrain the slot. Aliases select the actual
     registry package. Preserve all explicit aliases when a root name wins. -/
-def names (claims : List Claim) : List String :=
+def preferred (claims : List Claim) : List Claim :=
   let regular := claims.filter (!·.peer)
   let roots := regular.filter (·.root)
-  let preferred := if !roots.isEmpty then roots else if !regular.isEmpty then regular else claims
-  (preferred ++ claims.filter (·.alias)).map (·.name) |>.eraseDups
+  if !roots.isEmpty then roots else if !regular.isEmpty then regular else claims
+
+def names (claims : List Claim) : List String :=
+  (preferred claims ++ claims.filter (·.alias)).map (·.name) |>.eraseDups
 
 def selected (t : Tree) (n : Node) : Option (List String) := do
   let valid := (t.edgesIn n.location).filter (·.problem.isNone)

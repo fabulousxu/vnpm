@@ -517,3 +517,4 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 13:51（UTC+8）运行 p11apiConfigFieldBBB、p11apiConfigStoreBBB、p11apiConfigCredentialBBB 的组在结束前收到 SIGTERM。跟踪器记录发送者为宿主 Codex 进程，原因未确定，三个快照均按中断处理，原 Git 树完整重跑。各快照的标准输出、原始诊断和独立缓存互相隔离。
 - arbValidTapA 的原测通过，适配层 dep-valid.js 有 5 个 JS 分支未覆盖。扩充目录参数、归档属性、未指明 Git 引用和非法版本类型后，arbValidTapC 仍有 1 个未覆盖分支。补测非字符串类型后 arbValidTapD 通过四项 100% 检查。差分 arbValidA 发现真值数字版本和非空版本范围组合时，上游抛 TypeError。按上游对空值、错误范围、任意版本、实际比较的顺序区分，arbValidB 原输入全过。
+- p11apiConfigDefinitionBB 的原版 audit/reify 计时重叠 1,761,068 ns。保留原始断言和独立重跑。

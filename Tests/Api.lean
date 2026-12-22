@@ -1644,7 +1644,18 @@ def arbValidity : IO Unit := do
       !(ArbValidity.plan .null).isOk do
     throw (IO.userError "Arborist validity rules")
 
+def arbIdentity : IO Unit := do
+  let row := fun name root peer alias => Json.arr [.str name,.bool root,.bool peer,.bool alias]
+  let claims := [row "peer" false true false,row "shadowed" false false false,
+    row "target" false true true,row "root" true false false,row "target" false false true]
+  let chosen ← request "arb.identity" (.arr [.str "names", .arr claims])
+  unless chosen == .arr [.str "root",.str "target"] &&
+      (← request "arb.identity" (.arr [.str "names", .arr []])) == .null &&
+      !(ArbIdentity.plan (.arr [.str "names",.arr [.null]])).isOk do
+    throw (IO.userError "Arborist trusted registry names")
+
 def run : IO Unit := do
+  arbIdentity
   arbValidity
   arbAge
   arbResolution

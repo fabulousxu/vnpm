@@ -2286,3 +2286,8 @@
 
 - [依赖判定](Vnpm/Api/ArbValidity.lean)与[图校验](Vnpm/Graph/Validity.lean)共用宽松 SemVer、文件路径、目录链接、Git 固定提交、锁中字段顺序与命名引用比较。[宿主层](workspaces/arborist/lib/dep-valid.js)按所选操作读取属性，处理对象身份、宿主异常、Git 对象的方法、错误列表及备用要求。通配范围不会读取版本，工作区仍须匹配链接目标，别名递归验证目标。未覆盖任意第三方 SemVer 类实例和非 POSIX 路径语义。
 - [11 条定理](Vnpm/Proofs/ApiArbValidity.lean)涵盖目录与图校验的一致性、归档来源、版本接受条件、Git 固定引用及变更、标签来源。[3,718 组直接对照](scripts/js/arb-validity.cjs)及 7 个协议拒绝通过，另有 2 例底层故障有意抛出。累计 13 个原文件、11 份补充、23 次模块加载与 4,732 份摘要通过，适配 JS 四项覆盖率均为 100%。
+
+### P11.12d.9d.6a 可传递的注册表包名
+
+- [名字选择](Vnpm/Api/ArbIdentity.lean)与[实际安装](Vnpm/Install/RegistrySource.lean)共用原始声明选择、peer 分类、根和工作区优先级与别名保留。按有效边解析真实的注册表目标，无法确定时返回空身份，禁止用包自报名字替代。宿主只读取所选的属性并保留错误、迭代和集合顺序。
+- [11 条定理](Vnpm/Proofs/ApiArbIdentity.lean)包括原始规格选择、根选择、入选名字充要条件、全部别名保留、无声明和空名字拒绝。[3,363 组直接比较](scripts/js/arb-identity.cjs)、7 组协议拒绝和 3 组差异通过。上游直接返回已经传递的可变 Set。修改其中的名字会影响后续查询。[vnpm](workspaces/arborist/lib/registry-package-name.js)保存私有快照，每次返回独立 Set。补充测试核对一层、两层和五层传递。累积 13 份原测、12 份补充、23 次加载、4,733 份摘要和 JS 四项 100%。包含该库的上游联合测试在下一小步接入。

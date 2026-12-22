@@ -79,3 +79,7 @@ def check_arb_age_api(npm):
 
 def check_arb_validity_api(npm):
     private_api_check(npm, "arb-validity", "arb-validity.jsonl", {"direct": 3718, "protection": 7, "contrasts": 2})
+
+
+def check_arb_identity_api(npm):
+    private_api_check(npm, "arb-identity", "arb-identity.jsonl", {"direct": 3363, "protection": 7, "contrasts": 3})
