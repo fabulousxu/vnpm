@@ -44,3 +44,7 @@ def check_config_credential_api(npm):
 
 def check_config_validate_api(npm):
     private_api_check(npm, "config-validate", "config-validate.jsonl", {"direct": 596, "protection": 7})
+
+
+def check_config_save_api(npm):
+    private_api_check(npm, "config-save", "config-save.jsonl", {"direct": 103, "protection": 20, "contrasts": 2})

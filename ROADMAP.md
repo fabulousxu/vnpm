@@ -2119,3 +2119,8 @@
 
 - [共享规则](Vnpm/Config/Auth.lean)按固定顺序处置废弃键、用户名密码、邮箱和证书对。[校验接口](Vnpm/Api/ConfigAuth.lean)只接收字段及配对关系的存在标记、位置和作用域。[JS 对象层](workspaces/config-validation.cjs)保留 nopt 对每层的清理、对象有效性、ErrInvalidAuth 属性与问题次序，按当前位置避免覆盖已有目标，优先迁移原始表达式。
 - [10 条定理](Vnpm/Proofs/ApiConfigAuth.lean)含删除与迁移条件、已占位置、原文回退和无效输入。[596 组对照](scripts/js/config-validate.cjs)含 9 个认证项的全部 512 种存在组合、自动或指定列表修复、跨层冲突、损坏数据、占位符和动作后再次校验。另验 7 组协议拒绝。
+
+### P11.12d.8c.3 配置文件保存
+
+- [Lean 决策](Vnpm/Api/ConfigSave.lean)按初始记录、目标类型、版本一致性和序列化结果选择跳过、新建、覆盖、删除或拒绝。[Linux 适配器](workspaces/config-save.cjs)使用私有版本记录、逐级不跟随链接的目录描述符、新文件独占打开和写前字节对比。用户文件最终模式 0600，项目与全局文件 0666。更新原地写入，未证明并发替换、断电或 I/O 异常下的原子性。读取、时钟精度、文件系统和 ini 编码仍在信任边界。
+- [9 条定理](Vnpm/Proofs/ApiConfigSave.lean)覆盖六类结果的充要条件和协议分支。[103 组对照](scripts/js/config-save.cjs)含 90 组六次连续保存，另测 20 组保护与 2 组有意差异。原库在全局模式和用户配置与项目配置重合时会把忽略原因当作相对路径，向进程当前目录写出名为 `(global mode enabled, ignored)` 或 `(same as "user" config, ignored)` 的文件。vnpm 对这两种来源均返回 EUNSAFEFILE。只在独立临时目录复现。

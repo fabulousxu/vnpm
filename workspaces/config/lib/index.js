@@ -7,6 +7,7 @@ const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
 const exportEnv = require('./set-envs.js')
 const validation = require('../../config-validation.cjs')
+const storage = require('../../config-save.cjs')
 const credentials = require('../../config-credential.cjs')
 const projects = require('../../config-project.cjs')
 const loader = require('../../config-load.cjs')
@@ -100,6 +101,7 @@ class Config {
     }
   }
 
+  async save (where) { await storage.save(this, where) }
   clearCredentialsByURI (uri, level = 'user') { credentials.clear(this, uri, level) }
   setCredentialsByURI (uri, values) { credentials.set(this, uri, values) }
   getCredentialsByURI (uri) { return credentials.get(this, uri) }

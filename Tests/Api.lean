@@ -1361,7 +1361,19 @@ def configAuth : IO Unit := do
       !(ConfigAuth.moves (.str "bad")).isOk do
     throw (IO.userError "auth repair selection")
 
+def configSave : IO Unit := do
+  let req := fun a b same empty => Json.arr [a,b,.bool same,.bool empty]
+  unless (← request "config.save" (req .null .null false true)) == .str "skip" &&
+      (← request "config.save" (req .null .null false false)) == .str "create" &&
+      (← request "config.save" (req (.bool true) (.bool true) true false)) == .str "write" &&
+      (← request "config.save" (req (.bool true) (.bool true) true true)) == .str "delete" &&
+      !(ConfigSave.plan (req .null (.bool true) true false)).isOk &&
+      !(ConfigSave.plan (req (.bool false) .null false false)).isOk &&
+      !(ConfigSave.plan (req .null (.str "0") false false)).isOk do
+    throw (IO.userError "configuration save guard")
+
 def run : IO Unit := do
+  configSave
   configAuth
   configCredential
   configExport

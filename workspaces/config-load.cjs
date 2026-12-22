@@ -6,6 +6,7 @@ const { callSync } = require('./bridge.cjs')
 const { batch } = require('./config-field.cjs')
 const { nopt, ini, events: { log } } = require('./config-io.cjs')
 const { readFile } = require('node:fs/promises')
+const { remember } = require('./config-save.cjs')
 const { read, deprecated } = require('./config-store.cjs')
 const replace = require('./config/lib/env-replace.js')
 
@@ -60,13 +61,16 @@ const loadFile = async (config, file, where) => {
   try {
     raw = await readFile(file, 'utf8')
   } catch (err) {
-    return install(config, null, where, file, err)
+    install(config, null, where, file, err)
+    remember(config.data.get(where), file, undefined, err)
+    return
   }
   const obj = ini.parse(raw)
   if (where === 'project' && obj.prefix) {
     log.error('config', 'prefix cannot be changed from project config: ' + file + '.')
   }
   install(config, obj, where, file)
+  remember(config.data.get(where), file, raw)
 }
 
 const globalPrefix = config => {
