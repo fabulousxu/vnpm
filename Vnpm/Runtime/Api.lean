@@ -31,6 +31,7 @@ import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
 import Vnpm.Api.ConfigAuthError
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbChanges
 import Vnpm.Api.ArbTransform
 import Vnpm.Api.ArbLoader
 import Vnpm.Api.ArbDiscovery
@@ -75,6 +76,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
   | "arb.canonical" => pure (ArbCanonical.stringify data)
+  | "arb.changes" => pure (ArbChanges.plan data)
   | "arb.transform" => pure (ArbTransform.plan data)
   | "arb.loader" => pure (ArbLoader.plan data)
   | "arb.discovery" => pure (ArbDiscovery.plan data)

@@ -2215,3 +2215,8 @@
 
 - [宿主](workspaces/arb-transform.cjs)按 structuredClone、接收者、context.log 和 isDeepStrictEqual 的 Node 语义执行受信回调。仅传递显式变更名、允许字段的结构与值类别。[Lean](Vnpm/Api/ArbTransform.lean)复用 Transform.validate 和 returned，保留错误顺序、pkgid 与 field。
 - [8 条定理](Vnpm/Proofs/ApiArbTransform.lean)涵盖被禁止的首个字段、校验成功与条目类型、返回键范围、顺序和异常。[456 组对照](scripts/js/arb-transform.cjs)检查有效输出清单、日志、上下文和异常，另 6 组协议拒绝。第 95 组发现无原型表在结果深拷贝后转为普通对象，补齐隔离拷贝后原断言通过。当前不保证有副作用的访问器时序。
+
+### P11.12d.9b.5 NpmExtension 变更记录和缓存
+
+- [入口](workspaces/arborist/lib/npm-extension.js)保留按完整性或来源、名称、版本的标识和 JS Map 身份，命中即返回深拷贝。memoize 为假不写入，仍可读取已有正负结果。比较器使用 JS 深比较，字段过滤、排序、记录与回退标识在 [Lean](Vnpm/Api/ArbChanges.lean) 复用安装路径。
+- [8 条定理](Vnpm/Proofs/ApiArbChanges.lean)覆盖受影响名称、UTF-16 顺序、允许字段、记录的充要条件和回退键。[224 组对照](scripts/js/arb-changes.cjs)含 36 组缓存交错、负缓存、错误重试、克隆隔离和输出原型，另 7 组协议拒绝。证明不跨越 JS 的 Map、structuredClone 或自定义扩展执行。

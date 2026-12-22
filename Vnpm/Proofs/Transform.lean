@@ -69,7 +69,7 @@ theorem affected_iff (before after : Json) (name : String) :
     name ∈ affected before after ↔
     (name ∈ (Update.entries before).map Prod.fst ∨ name ∈ (Update.entries after).map Prod.fst) ∧
     same ((Update.entries before).lookup name) ((Update.entries after).lookup name) = false := by
-  simp only [affected, List.mem_mergeSort, List.mem_filter,List.mem_eraseDups,
+  simp only [affected, differences, List.mem_mergeSort, List.mem_filter,List.mem_eraseDups,
     List.mem_append,Bool.not_eq_true']
 
 theorem validated {pkg out : Json} (ok : validate pkg out = .ok ()) :

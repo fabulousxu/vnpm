@@ -1526,7 +1526,19 @@ def arbTransform : IO Unit := do
       !(ArbTransform.plan (.arr [.str "promise",.str "p",.str "1"])).isOk do
     throw (IO.userError "NpmExtension return values")
 
+def arbChanges : IO Unit := do
+  let data := Json.obj [("dependencies",.obj [
+    ("z",.bool false),("a",.bool false),("q",.bool true)])]
+  let run := fun changes => request "arb.changes" (.arr [.str "changes",changes])
+  let changes ← run data
+  unless changes.get "dependencies" == .arr [.str "a",.str "z"] &&
+      changes.get "extensionPoint" == .str "transformManifest" &&
+      (← run (.obj [])) == .null && ArbChanges.identity "src" "p" "1" == "src:p@1" &&
+      !(ArbChanges.plan (.arr [.str "changes",.obj [("unknown",.obj [])]])).isOk do
+    throw (IO.userError "NpmExtension change record")
+
 def run : IO Unit := do
+  arbChanges
   arbTransform
   arbLoader
   arbDiscovery

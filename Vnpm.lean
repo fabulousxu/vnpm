@@ -289,6 +289,7 @@ import Vnpm.Proofs.ApiArbHash
 import Vnpm.Proofs.ApiArbDiscovery
 import Vnpm.Proofs.ApiArbLoader
 import Vnpm.Proofs.ApiArbTransform
+import Vnpm.Proofs.ApiArbChanges
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
