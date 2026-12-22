@@ -108,6 +108,7 @@ from check_writer import check_writer
 from check_extension import cases as extension_cases
 from check_argv import check_argv
 from config_data import check_defaults
+from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
@@ -225,7 +226,7 @@ from check_api_config import (check_config_text_api, check_config_types_api, che
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
                               check_config_validate_api, check_config_save_api, check_config_definition_api,
-                              check_config_help_api)
+                              check_config_help_api, check_config_catalog_api)
 from check_api_exec import (check_exec_lookup_api, check_exec_review_api, check_exec_run_api,
                             check_exec_live_api, check_exec_lock_api, check_exec_actual_api,
                             check_exec_discover_api, check_exec_cache_api, check_exec_manifest_api,
@@ -400,6 +401,7 @@ def main():
         check_config_save_api(npm)
         check_config_definition_api(npm)
         check_config_help_api(npm)
+        check_config_catalog_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)
@@ -532,6 +534,7 @@ def main():
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
+        check_catalog(npm, env)
         check_vendors(npm)
         check_env(npm, env, BIN / "dataProbe")
         check_script_data(npm, env, BIN / "dataProbe")

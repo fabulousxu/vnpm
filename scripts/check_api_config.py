@@ -2,6 +2,7 @@
 
 from check_api_registry import private_api_check
 from config_runtime import install
+from child_runtime import install as install_child
 from reference import BIN
 
 
@@ -56,3 +57,8 @@ def check_config_definition_api(npm):
 
 def check_config_help_api(npm):
     private_api_check(npm, "config-help", "config-help.jsonl", {"direct": 240, "protection": 3})
+
+
+def check_config_catalog_api(npm):
+    install_child(npm, BIN.parent)
+    private_api_check(npm, "config-catalog", "config-catalog.jsonl", {"direct": 96, "protection": 3})

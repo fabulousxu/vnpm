@@ -1393,7 +1393,19 @@ def configHelp : IO Unit := do
       !(ConfigHelp.plan .null).isOk do
     throw (IO.userError "config markdown")
 
+def configCatalog : IO Unit := do
+  let host := Json.arr [.bool true,.bool false,.bool true,.bool true,.str "/gyp",
+    .obj [("LOCALAPPDATA",.str "C:\\Local"),("NODE_ENV",.str "production")]]
+  let .arr [defaults,shorts,.arr auth,.arr proxy] ← request "config.catalog" host |
+    throw (IO.userError "catalogue shape")
+  unless defaults.fields.length == 191 && defaults.text "cache" == "C:\\Local/npm-cache" &&
+      defaults.get "omit" == .arr [.str "dev"] && defaults.get "progress" == .bool true &&
+      shorts.get "ws" == .arr [.str "--workspaces"] && auth.length == 7 && proxy.length == 4 &&
+      !(ConfigCatalog.plan (.arr [])).isOk do
+    throw (IO.userError "catalogue defaults and shorthands")
+
 def run : IO Unit := do
+  configCatalog
   configHelp
   configDefinition
   configSave

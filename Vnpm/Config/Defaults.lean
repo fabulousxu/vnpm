@@ -6,22 +6,32 @@ namespace Vnpm.Config
 
 def dynamicPaths := ["globalconfig", "global-ignore-file"]
 
-private def envFirst (ctx : Context) (keys : List String) (fallback := "") : String :=
-  ((keys.filterMap (fun key => ctx.env.lookup key)).find? (!·.isEmpty)).getD fallback
+def envFirst (env : Environment) (keys : List String) (fallback := "") : String :=
+  ((keys.filterMap (fun key => env.lookup key)).find? (!·.isEmpty)).getD fallback
+
+/-- Raw environment-sensitive defaults shared by the POSIX CLI and
+    the library's platform-specific descriptor catalogue. -/
+def environmentDefault (env : Environment) (windows : Bool) (key : String) : Option Value :=
+  match key with
+  | "editor" =>
+    let fallback := if windows then (env.lookup "SYSTEMROOT").getD "undefined" ++ "\\notepad.exe" else "vi"
+    some (.text (envFirst env ["EDITOR", "VISUAL"] fallback))
+  | "shell" =>
+    let cmd := if windows then envFirst env ["ComSpec"] "cmd" else envFirst env ["SHELL"] "sh"
+    some (.text cmd)
+  | "color" => some (.flag (["", "0"].contains (envFirst env ["NO_COLOR"])))
+  | "unicode" =>
+    let locale := (envFirst env ["LC_ALL", "LC_CTYPE", "LANG"]).toLower
+    some (.flag (locale.endsWith "utf-8" || locale.endsWith "utf8"))
+  | "omit" => some (if env.lookup "NODE_ENV" == some "production" then .text "dev" else .emptyList)
+  | _ => none
 
 private def initial (ctx : Context) (key : String) (raw : Value) : Value :=
   match key with
   | "prefix" => .text ctx.defaultPrefix
   | "globalconfig" | "global-ignore-file" => .null
   | "node-gyp" => .text (Path.absolute ctx.appRoot raw.render)
-  | "editor" => .text (envFirst ctx ["EDITOR", "VISUAL"] "vi")
-  | "shell" => .text (envFirst ctx ["SHELL"] "sh")
-  | "color" => .flag (["", "0"].contains (envFirst ctx ["NO_COLOR"]))
-  | "unicode" =>
-    let locale := (envFirst ctx ["LC_ALL", "LC_CTYPE", "LANG"]).toLower
-    .flag (locale.endsWith "utf-8" || locale.endsWith "utf8")
-  | "omit" => if ctx.env.lookup "NODE_ENV" == some "production" then .text "dev" else .emptyList
-  | _ => field ctx key raw
+  | _ => (environmentDefault ctx.env false key).getD (field ctx key raw)
 
 def defaults (ctx : Context) (toolVersion := CLI.npmVersion) : Layer :=
   let entries := defaultEntries.map fun (key, value) => (key, initial ctx key value)

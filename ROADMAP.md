@@ -2134,3 +2134,9 @@
 
 - [排版器](Vnpm/Api/ConfigHelp.lean)按 UTF-16 码元计宽，处理段落、缩进、列表、代码围栏、互斥与废弃提示。[9 条定理](Vnpm/Proofs/ApiConfigHelp.lean)覆盖宽度边界、换行条件和围栏内部段落的逐字保留。
 - [240 组对照](scripts/js/config-help.cjs)逐字比较 15 种终端宽度与 16 种输入，另有 3 组无效请求。初次手写的 Lean 例子误把独占一段的三个反引号视为持续打开的围栏。按上游规则该段也以围栏结尾，下一段会换行。现同时对照裸围栏与带语言名的围栏并分别验证。
+
+### P11.12d.8d.3 内置项数据与默认值
+
+- [元数据提取](scripts/config_catalog.py)在固定导出中截取构造参数，只保留[声明数据](workspaces/config/catalog.json)，记录 npm 12.2.3 和许可证路径，默认差分逐字校验。191 个键中 102 个共享键名转换、53 个有独立转换、36 个不转换。初次数错的手工统计由函数身份清点纠正。此步只分类，转换规则另行实现。
+- [CLI 与库](Vnpm/Config/Defaults.lean)共用五类环境默认值。[Lean](Vnpm/Api/ConfigCatalog.lean)使用既有默认表、短选项与认证字段表，附加平台、CI、TTY 规则。[JS](workspaces/config-catalog.cjs)绑定类型身份、本地网卡、已验证的私有 node-gyp 路径和独立可变数组。
+- [10 条定理](Vnpm/Proofs/ApiConfigCatalog.lean)及[96 组对照](scripts/js/config-catalog.cjs)覆盖全部默认值、六套环境与四个布尔量的组合，另核对完整元数据、短选项及 3 组协议拒绝。路径根不同的 node-gyp 保留原记录，检查精确相对路径与文件字节。Windows 仅模拟平台字段。
