@@ -2170,3 +2170,8 @@
 
 - [入口](scripts/api_tap.py)保留原版 11 个文件、快照、断言、超时与覆盖率，增加 6 个文件。独立记录原版加载次序后，验证 [195 次模块载入](scripts/js/config-tap.cjs)及 22 个源码与夹具摘要。17 个文件通过，JS 适配层语句、分支、函数和行均为 100%。[上游地图](docs/UPSTREAM.md)列出路径、依赖和初次失败。
 - 19 个[配置库差分入口](scripts/check_api_config.py)共 7,115 组直接对照、140 组保护与 2 组独立差异。11 库联合 TAP 通过 114 个文件（41 个上游与 73 个补充），保留 1 项 Windows 条件跳过。Linux 私有开发库，未承诺任意 JS 访问器、非 JSON 值、外部进程竞态或其他平台完全等价。
+
+### P11.12d.9a.1 Arborist 扩展清单的规范化与摘要
+
+- [库入口](Vnpm/Api/ArbCanonical.lean)与[安装路径](Vnpm/Package/Extensions.lean)共用 UTF-16 字段排序和拼接。JS 负责读取访问器、字符串转义和数字格式，传递稀疏数组、缺失值及孤立代理项。Lean 生成规范文本并沿用 SHA-512 完整性接口。原生摘要属于信任边界。
+- [6 条定理](Vnpm/Proofs/ApiArbCanonical.lean)覆盖排序、同键唯一时任意重排保持文本相同、编码单元范围与缺失值处理。[242 组直接对照](scripts/js/arb-canonical.cjs)比较文本、摘要、访问顺序与错误，另拒绝 6 组非法报文。

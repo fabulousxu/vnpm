@@ -9,12 +9,19 @@ abbrev Error := Lockfile.Error
 def normal := ["dependencies", "optionalDependencies"]
 def fields := normal ++ ["peerDependencies", "peerDependenciesMeta"]
 
+abbrev Entry := List Nat × String
+
+def before (a b : Entry) : Bool := a.1 <= b.1
+
+def sorted (entries : List Entry) : List Entry := entries.mergeSort before
+
+def renderFields (entries : List Entry) : String :=
+  "{" ++ String.intercalate "," ((sorted entries).map Prod.snd) ++ "}"
+
 def canonical (j : Json) : String :=
   match j with
   | .obj pairs =>
-    let encoded := pairs.map fun p => (p.1, Json.quote p.1 ++ ":" ++ canonical p.2)
-    let sorted := encoded.mergeSort (fun a b => Utf16.units a.1 <= Utf16.units b.1)
-    "{" ++ String.intercalate "," (sorted.map Prod.snd) ++ "}"
+    renderFields (pairs.map fun p => (Utf16.units p.1, Json.quote p.1 ++ ":" ++ canonical p.2))
   | .arr xs => "[" ++ String.intercalate "," (xs.map canonical) ++ "]"
   | scalar => scalar.render
 termination_by sizeOf j

@@ -1442,7 +1442,18 @@ def configAuthError : IO Unit := do
       !(ConfigAuthError.plan (.arr [.arr []])).isOk do
     throw (IO.userError "auth error fields")
 
+def arbCanonical : IO Unit := do
+  let a := Json.arr [.str "array",.arr [.null,.str "null",.str "true"]]
+  let o := Json.arr [.str "object",.arr [.arr [.str "z",a],.arr [.str "x",.null]]]
+  unless (← request "arb.canonical" o) == .str "{\"x\":undefined,\"z\":[,null,true]}" &&
+      (← request "arb.canonical" .null) == .null &&
+      (← request "arb.canonicalHash" (.str "null")) == .str "sha512-BPj/JoJgSGLkBb+I3hAu13EKxFwSBZV2JeTuPl9aIkHkU2FKzEUTRbkbr8iPOIBAGcdJJERZVnTpToz0vlOBfw==" &&
+      (ArbCanonical.property (.arr [.arr [.num 65536],.str "bad"])).isNone &&
+      !(ArbCanonical.stringify (.arr [.str "object",.arr [.null]])).isOk do
+    throw (IO.userError "Arborist canonical values")
+
 def run : IO Unit := do
+  arbCanonical
   configAuthError
   configAgent
   configSelection

@@ -222,6 +222,7 @@ from check_arborist_timing import check_timing as check_arborist_timing
 from check_arborist_rejections import check_rejections as check_arborist_rejections
 from check_arborist_query import check_queries as check_arborist_queries
 from check_api_binary import check_api_binary
+from check_api_arb import check_arb_canonical_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -408,6 +409,7 @@ def main():
         check_config_agent_api(npm)
         check_config_errors_api(npm)
         check_config_integrated_api(npm)
+        check_arb_canonical_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

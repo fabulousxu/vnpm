@@ -30,6 +30,8 @@ import Vnpm.Runtime.ApiConfigRoot
 import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
 import Vnpm.Api.ConfigAuthError
+import Vnpm.Api.ArbCanonical
+import Vnpm.Runtime.Digest
 import Vnpm.Api.ConfigAgent
 import Vnpm.Api.ConfigSelection
 import Vnpm.Api.ConfigProjection
@@ -66,6 +68,11 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.discover" => ApiConfigRoot.discover data
   | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
+  | "arb.canonical" => pure (ArbCanonical.stringify data)
+  | "arb.canonicalHash" => do
+    match ArbCanonical.stringify data with
+    | .ok (.str text) => return .ok (.str (← measure .sha512 text.toUTF8).render)
+    | other => return other
   | "config.authError" => pure (ConfigAuthError.plan data)
   | "config.agent" => pure (ConfigAgent.plan data)
   | "config.selection" => pure (ConfigSelection.plan data)
