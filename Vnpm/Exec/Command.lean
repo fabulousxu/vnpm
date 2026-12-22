@@ -7,17 +7,31 @@ namespace Vnpm.Exec
 open Config Package Graph
 
 def commandName (name : String) :=
-  if name.startsWith "@" && name.contains '/' then
+  if name.startsWith "@" && !name.startsWith "@/" && name.contains '/' then
     String.intercalate "/" (name.splitOn "/").tail else name
 
 /-- Choose using the normalized bin map. A set of aliases for a single
     target takes precedence over the unscoped package name. -/
-def bin (pkg : Json) : Option String := do
-  let entries := (pkg.get "bin").fields
+def selectBin {α : Type} [BEq α] (entries : List (String × α)) (wanted : Option String)
+    (present : α → Bool) : Option String := do
   let (first,value) :: rest := entries | none
   if rest.all (·.2 == value) then return first
-  let key := commandName (pkg.text "name")
-  if entries.any (fun (k,v) => k == key && Update.truthy v) then some key else none
+  let key := commandName (← wanted)
+  if entries.any (fun (k,v) => k == key && present v) then some key else none
+
+def bin (pkg : Json) : Option String :=
+  selectBin (pkg.get "bin").fields (some (pkg.text "name")) Update.truthy
+
+structure BinProbe where
+  directory : String
+  file : String
+  deriving Repr, BEq
+
+def binProbe (name path : String) : BinProbe :=
+  let dir := Path.absolute path "node_modules/.bin"
+  ⟨dir, Path.absolute dir name⟩
+
+def localBins (start name : String) := (Path.ancestors start).map (binProbe name)
 
 def encoded (c : Char) : List Char :=
   if c == '\'' then ['\'','\\','\'','\''] else [c]

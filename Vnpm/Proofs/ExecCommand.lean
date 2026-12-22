@@ -4,12 +4,12 @@ namespace Vnpm.Exec
 
 theorem selected_bin {pkg : Json} {name : String} (selected : bin pkg = some name) :
     ∃ body, (name,body) ∈ (pkg.get "bin").fields := by
-  unfold bin at selected
+  unfold bin selectBin at selected
   cases h : (pkg.get "bin").fields with
   | nil => simp [h] at selected
   | cons entry rest =>
     obtain ⟨key,body⟩ := entry
-    simp only [h] at selected
+    simp only [h,bind,Option.bind] at selected
     split at selected
     · simp_all
     · split at selected

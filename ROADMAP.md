@@ -1971,3 +1971,9 @@
 
 - [私有开发包](workspaces/libnpmpublish/lib/index.js)暴露异步 publish 和 unpublish。[独立运行器](scripts/api_tap.py)只在临时导出中让两个原测试文件加载 vnpm 库，并在 libtap 的独立模块实例中保持日志、SDK 及 provenance 替换。执行 28 次发布模块加载、1 次证明模块加载及 1 次撤回模块加载，核对 16 份文件摘要。原来的临时身份服务、证书服务、透明日志和 registry 模拟均保留。
 - 运行 `python3 scripts/api_tap.py libnpmpublish`，2 个原测文件、4 个附加文件通过，16 个受测 JS 文件的语句、分支、函数、行覆盖均为 100%。[补测](scripts/js/tap-libnpmpublish.cjs)含不稳定文件、无效协议回复、端点变更、两类重定向与无透明日志条目。9 库合跑共 72 个文件，均达到原 JS 覆盖要求。数字不表示 Lean 语义覆盖或与 npm 全面等价。
+
+### P11.12d.7a libnpmexec 的命令选择与本地查找
+
+- [命令名](workspaces/libnpmexec/lib/get-bin-from-manifest.js)只投影实际枚举顺序、目标等价类与真假，不序列化目标。与 CLI 共用 [selectBin、localBins](Vnpm/Exec/Command.lean)，同一目标的别名优先使用首项，多目标才检查去掉作用域的包名。[目录查找](Vnpm/Api/ExecLookup.lean)使用 Node 的 Unicode 小写投影检查截止目录，按原拼写由近至远调用 stat，检查根目录自身，无匹配边界时查至文件系统根。仅检查普通文件，不执行内容。
+- [9 条定理](Vnpm/Proofs/ApiExecLookup.lean)涉及别名、来源、候选目录、边界与查找次序。清点 846 个模块、34,927 个内核声明、2,166 条手写定理。复验原有 742 组命令数据、718 组 npm exec 和 117 组 npx。
+- [627 组库差分](scripts/js/exec-lookup.cjs)比较同步结果、异常、Promise 和每个实际 stat 路径，另有 9 组非法输入、10 组继承字段差异。原版对多个不同目标的 `bin` 可从原型取到 constructor、toString、valueOf、hasOwnProperty 或 __proto__，即使没有对应命令也返回名字。vnpm 仅从显式条目选择，保留这些名称作为自有键的对照。

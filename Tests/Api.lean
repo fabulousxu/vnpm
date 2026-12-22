@@ -1055,6 +1055,30 @@ def publishBuild : IO Unit := do
     let .error e ← Runtime.Api.dispatch "publish.receipt" bad | throw (IO.userError "signer substitution")
     unless e.code == "EPROVENANCE" do throw (IO.userError "signer failure")
 
+def execLookup : IO Unit := do
+  let choose := fun xs name => request "exec.bin" (.arr [.arr xs,name])
+  let key := fun k id active => Json.arr [.str k,.str id,.bool active]
+  let a := key "a" "0" true
+  let b := key "p" "1" true
+  let n := Json.str "@s/p"
+  for (rows,name,answer) in [([a,key "p" "0" true],n,Json.str "a"),([a,b],n,.str "p"),
+      ([a,b],.null,.null),([a,key "p" "1" false],n,.null),([],n,.null),([b],.null,.str "p"),
+      ([a,key "@/p" "1" true],.str "@/p",.str "@/p")] do
+    unless (← choose rows name) == answer do throw (IO.userError "executable choice")
+  let file := fun dir => Json.arr [.str (dir ++ "/node_modules/.bin"),.str (dir ++ "/node_modules/.bin/p")]
+  let lookup := fun root => request "exec.paths" (.arr [.str "/X/Y",.str "p",.str "/x/y",root])
+  let first := file "/X/Y"
+  let second := file "/X"
+  unless (← lookup (.str "/x")) == .arr [first,second] &&
+      (← lookup (.str "/x/y")) == .arr [first] &&
+      (← lookup (.str "/other")) == .arr [first,second,file ""] &&
+      (← lookup .null) == .arr [first] do throw (IO.userError "local bin boundary")
+  for (op,input) in [("exec.bin",Json.arr [.arr [.null],.null]),("exec.bin",.arr [.arr [],.num 1]),
+      ("exec.paths",.arr [.str "relative",.str "x",.str "/path",.null]),
+      ("exec.paths",.arr [.str "/a",.str "x",.str "/a/b",.null])] do
+    let .error e ← Runtime.Api.dispatch op input | throw (IO.userError "bad lookup frame")
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError "bad lookup code")
+
 def run : IO Unit := do
   values
   graphs
@@ -1098,5 +1122,6 @@ def run : IO Unit := do
   submission
   publicationProof
   publishBuild
+  execLookup
 
 end Tests.Api

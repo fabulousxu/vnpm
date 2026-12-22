@@ -101,9 +101,8 @@ def manifest (c : Context) (spec : Package.Spec.Result) : Run Json := do
   return pkg
 
 def direct (location : RunAt) (name : String) : IO (Option String) := do
-  for path in Path.ancestors location.binRoot do
-    let dir := Path.absolute path "node_modules/.bin"
-    if ← isFile (Path.absolute dir name) then return some dir
+  for probe in localBins location.binRoot name do
+    if ← isFile probe.file then return some probe.directory
   if let some dir := location.globalBin then
     if ← isFile (dir ++ "/" ++ name) then return some dir
   return none

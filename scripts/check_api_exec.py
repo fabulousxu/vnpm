@@ -1,0 +1,8 @@
+"""Exercise the libnpmexec adapter only with controlled projects and children."""
+
+from check_api_registry import private_api_check
+
+
+def check_exec_lookup_api(npm):
+    private_api_check(npm, "exec-lookup", "exec-lookup.jsonl",
+                      {"direct": 627, "protection": 9, "contrasts": 10})
