@@ -1983,3 +1983,9 @@
 - [预检入口](workspaces/libnpmexec/lib/strict-allow-scripts-preflight.js)只在必要时等待调用者提供的 buildIdealTree。投影包、入边、链接与解析地址后，[Lean](Vnpm/Api/ExecPolicy.lean)与 CLI 共用脚本来源判定、[排除规则](Vnpm/Lifecycle/Review.lean)、[磁盘检查](Vnpm/Runtime/Review.lean)与单次授权提示。prepare 的列举条件与可信来源分开，明确批准或拒绝均算已审核。无磁盘路径时不从当前目录补读。预检不运行脚本，不改节点。
 - [11 条定理](Vnpm/Proofs/ApiExecPolicy.lean)覆盖开关、来源缺失、存储链接、筛选和报告。清点 849 个模块、35,025 个内核声明、2,177 条手写定理。[657 组差分](scripts/js/exec-review.cjs)包括构树次数与错误传播、无入链的孤立项、别名、伪造包名、版本错配、binding.gyp 与锁文件占位符，另有 8 组坏帧。初次将包含工作路径的夹具全文编码成目录名，在长路径触发 ENAMETOOLONG，改为顺序编号，数据未改。
 - 11 组差异分别记录。两个旁路开关仅接受布尔真，拒绝把非空字符串、数字、数组或对象当作授权。严格模式在构树后仍缺 inventory 时返回 EINVALIDTREE。先固定自有布尔授权项，不接受构树回调补写的放行项。仍信任调用者提供的图与文件系统视图，此检查本身不保证后续执行时文件未变。
+
+### P11.12d.7c.1 libnpmexec 执行请求与交互
+
+- [计划](Vnpm/Api/ExecRun.lean)调用 CLI 的 invocation，区分调用者的 shell 片段与需按命令名转义的第一个参数，明确缺省 shell 只用于选择转义规则。JS [执行入口](workspaces/libnpmexec/lib/run-script.js)保留原数组的修改时机与引用，PowerShell 改用独立的参数列表。复用 Script.load 读取项目包、覆盖 npx 脚本，在 runPath 调用已有进程适配器。CI 仅投影候选键、CI=false 和 NODE 字段。交互开关与提示语也和 CLI 共用。
+- [10 条定理](Vnpm/Proofs/ApiExecRun.lean)覆盖参数去向、POSIX 解码、cmd 拒绝、pwsh、交互与 CI，清点 851 个模块、35,122 个内核声明、2,187 条手写定理。新增的 unsafe 记录为枚举 Change 的编译器生成函数 ctorIdx._impl。
+- [564 组差分](scripts/js/exec-run.cjs)以回调记录同步修改、异步结果、项目清单、调用选项、日志、终端提示和异常，另有 10 个坏帧。包括 14 种 shell 字段、Unicode 引号和控制字符。该组未执行这些命令，也不代表实际 Windows 进程验证。

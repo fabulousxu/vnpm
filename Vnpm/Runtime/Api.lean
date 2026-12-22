@@ -45,6 +45,11 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "exec.paths" => pure (ExecLookup.paths data)
   | "exec.required" => pure (ExecPolicy.start data)
   | "exec.review" => ApiExec.review data
+  | "exec.plan" => pure (ExecRun.plan data)
+  | "exec.ciKeys" => pure (if data == .null then .ok (.arr (Exec.markers.map Json.str)) else .error invalid)
+  | "exec.ci" => pure (ExecRun.platform data)
+  | "exec.prompt" => pure (ExecRun.prompt data)
+  | "exec.manifest" => ApiExec.manifest data
   | "publish.ciFields" => pure (PublishBuild.keys data)
   | "publish.permission" => pure (PublishBuild.permission data)
   | "publish.statement" => pure (PublishBuild.statement data)

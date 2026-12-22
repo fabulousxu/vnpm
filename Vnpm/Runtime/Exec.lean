@@ -49,8 +49,8 @@ def banner (cfg : Layers) (target : RunAt) : String :=
   let whereAt := match target.workspace with
     | some name => "in workspace " ++ paint color "32" "39" name ++ " at location:\n"
     | none => " at location:\n"
-  reset "\nEntering npm script environment" ++ reset (whereAt ++ paint color "2" "22" target.cwd) ++
-    paint color "1" "22" "\nType 'exit' or ^D when finished\n" ++ "\n"
+  reset greeting ++ reset (whereAt ++ paint color "2" "22" target.cwd) ++
+    paint color "1" "22" goodbye ++ "\n"
 
 def run (c : Context) (args bins : List String) : IO Result := do
   let cfg := c.cfg
@@ -63,7 +63,7 @@ def run (c : Context) (args bins : List String) : IO Result := do
   let pkg := (← Script.load cfg c.location.root).toOption.getD (.obj [])
   match interaction shell cmd.script (← (← IO.getStdin).isTty) c.loaded.ctx.env with
   | .disabled =>
-    Script.diagnostic (Install.Command.warning cfg "exec" "Interactive mode disabled in CI environment")
+    Script.diagnostic (Install.Command.warning cfg "exec" disabledMessage)
     return {}
   | .introduce => Script.standard (banner cfg c.location)
   | .run => pure ()

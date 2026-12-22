@@ -264,6 +264,7 @@ import Vnpm.Proofs.ApiPublishProof
 import Vnpm.Proofs.ApiPublishBuild
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
+import Vnpm.Proofs.ApiExecRun
 import Vnpm.Proofs.ApiStore
 import Vnpm.Proofs.ApiPackSteps
 import Vnpm.Proofs.ApiPackDigest

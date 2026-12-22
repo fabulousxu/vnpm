@@ -11,3 +11,8 @@ def check_exec_lookup_api(npm):
 def check_exec_review_api(npm):
     private_api_check(npm, "exec-review", "exec-review.jsonl",
                       {"direct": 657, "protection": 8, "contrasts": 11})
+
+
+def check_exec_run_api(npm):
+    private_api_check(npm, "exec-run", "exec-run.jsonl",
+                      {"direct": 564, "protection": 10})

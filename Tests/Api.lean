@@ -1108,6 +1108,30 @@ def execPolicy : IO Unit := do
       | throw (IO.userError "bad review item")
     unless e.code == "EAPIPROTOCOL" do throw (IO.userError "bad review frame")
 
+def execRun : IO Unit := do
+  let plan := fun shell cmd args => Json.arr [shell,.str "sh",.str cmd,.arr (args.map Json.str)]
+  for (input,script,rest,change,interactive) in [
+      (plan .null "" [],Json.null,[],"shift",true),
+      (plan (.str "sh") "sh" ["a"],.str "sh",["a"],"keep",true),
+      (plan .null "" ["$a","-v"],.str "'$a'",["-v"],"replace",false),
+      (plan (.str "CMD.exe") "" ["a&b","x"],.str "^\"a^&b^\"",["x"],"replace",false),
+      (plan (.str "x\\Pwsh.EXE") "" ["a’b","--"],.str "& 'a’’b' '--'",[],"encoded",false)] do
+    unless (← request "exec.plan" input) == .arr [script,.arr (rest.map Json.str),.str change,.bool interactive] do
+      throw (IO.userError "exec invocation")
+  let .error e ← Runtime.Api.dispatch "exec.plan" (plan (.str "CMD") "" ["a%b"])
+    | throw (IO.userError "cmd expansion accepted")
+  unless e.code == "EINVALIDCOMMAND" do throw (IO.userError "cmd code")
+  let markers ← request "exec.ciKeys" .null
+  unless markers.items.contains (.str "BUILD_ID") do throw (IO.userError "CI marker")
+  for (keys,off,node,value) in [(markers,true,"",false),(markers,false,"",true),
+      (.arr [],false,"",false),(.arr [],false,"/app/.heroku/node/bin/node",true)] do
+    unless (← request "exec.ci" (.arr [keys,.bool off,.str node])) == .bool value do
+      throw (IO.userError "CI detection")
+  for (active,tty,server,n) in [(true,true,true,1),(true,true,false,2),(false,true,false,0),
+      (true,false,true,0)] do
+    let response ← request "exec.prompt" (.arr [.bool active,.bool tty,.bool server])
+    unless response.items.length == n do throw (IO.userError "prompt disposition")
+
 def run : IO Unit := do
   values
   graphs
@@ -1153,5 +1177,6 @@ def run : IO Unit := do
   publishBuild
   execLookup
   execPolicy
+  execRun
 
 end Tests.Api

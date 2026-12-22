@@ -18,7 +18,7 @@ theorem marker_ci {env : Config.Environment} {key value : String}
 
 theorem disabled_iff (shell command : String) (tty : Bool) (env : Config.Environment) :
     interaction shell command tty env = .disabled ↔ shell = command ∧ tty ∧ ci env := by
-  cases tty <;> cases h : ci env <;> by_cases h' : shell = command <;> simp [interaction,h,h']
+  cases tty <;> cases h : ci env <;> by_cases h' : shell = command <;> simp [interaction,selectMode,h,h']
 
 theorem ci_never_prompts (add : List String) (yes : Option Bool) (tty : Bool)
     {env : Config.Environment} (server : ci env = true) :
