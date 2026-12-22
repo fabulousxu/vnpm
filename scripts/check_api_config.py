@@ -32,3 +32,7 @@ def check_config_load_api(npm):
 
 def check_config_project_api(npm):
     private_api_check(npm, "config-project", "config-project.jsonl", {"direct": 242, "protection": 10})
+
+
+def check_config_env_api(npm):
+    private_api_check(npm, "config-env", "config-env.jsonl", {"direct": 755, "protection": 5})

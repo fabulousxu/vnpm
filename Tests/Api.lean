@@ -1330,7 +1330,18 @@ def configRoot : IO Unit := do
       !(ConfigRoot.parse (.arr [.str "local",.null,.null,.bool false])).isOk do
     throw (IO.userError "workspace discovery order")
 
+def configExport : IO Unit := do
+  let .arr [.arr names,.arr policy] ← request "config.export"
+      (.arr [.str "one-key",.str "_hidden",.str "@p:registry",.str "//example/:key"]) |
+    throw (IO.userError "env export response")
+  unless names == [.str "npm_config_one_key",.null,.null,.null] &&
+      policy.length == 16 && policy[1]? == some (.bool true) &&
+      policy[3]? == some (.bool false) && policy[8]? == some (.bool false) &&
+      policy[12]? == some (.bool true) && !(ConfigExport.plan (.arr [.null])).isOk do
+    throw (IO.userError "configuration environment export")
+
 def run : IO Unit := do
+  configExport
   configRoot
   configLoad
   configNotice

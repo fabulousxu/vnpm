@@ -5,11 +5,18 @@ const { callSync } = require('../../bridge.cjs')
 const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
+const exportEnv = require('./set-envs.js')
 const projects = require('../../config-project.cjs')
 const loader = require('../../config-load.cjs')
 const typeDefs = require('./type-defs.js')
 const parseField = require('./parse-field.js')
-const { Store, getTypesFromDefinitions, layers, before, owner, read, valid } = require('../../config-store.cjs')
+const { Store, getTypesFromDefinitions, layers, before, owner, read, valid, loadOrder } = require('../../config-store.cjs')
+
+const steps = {
+  default: ['loadDefaults', false], builtin: ['loadBuiltinConfig', true],
+  cli: ['loadCLI', false], env: ['loadEnv', false], project: ['loadProjectConfig', true],
+  user: ['loadUserConfig', true], global: ['loadGlobalConfig', true],
+}
 
 class Config {
   #store
@@ -73,6 +80,25 @@ class Config {
     this.#store.change('delete', where, key)
   }
 
+  async load () {
+    if (this.loaded) {
+      throw new Error('attempting to load npm config multiple times')
+    }
+    for (const name of loadOrder) {
+      const [method, pending] = steps[name]
+      const run = this[method]()
+      if (pending) {
+        await run
+      }
+    }
+    this.#loaded = true
+    this.globalPrefix = this.get('prefix')
+    if (this.#export) {
+      this.setEnvs()
+    }
+  }
+
+  setEnvs () { exportEnv(this) }
   loadDefaults () { loader.defaults(this) }
   loadHome () { this.home = loader.home(this) }
   loadGlobalPrefix () { this.globalPrefix = loader.globalPrefix(this) }

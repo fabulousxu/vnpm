@@ -2104,3 +2104,8 @@
 
 - [目录发现](Vnpm/Runtime/ApiConfigRoot.lean)沿祖先查找 package.json 或 node_modules，复用 CLI 的 [workspaceMapWith](Vnpm/Runtime/Workspaces.lean) 检查所有匹配包及重复名称。[库入口](workspaces/config-project.cjs)保留先发现的目录和清单状态，再报告父工作区错误。损坏清单用带文件身份检查的读取器复现，若错误不能复现就拒绝。全局模式或项目和用户配置同名时登记忽略原因。
 - [8 条证明](Vnpm/Proofs/ApiConfigRoot.lean)涵盖停止点、最近目录与 CLI 的一致性、已有前缀、候选目录、提升与项目文件。242 组[直接比较](scripts/js/config-project.cjs)覆盖重复加载、链接、否定模式、冲突和无效清单中的异常、部分状态和日志，另有 10 组协议错误。目录深度、模式语法与 symlink 遍历仍受原有工作区模型限制。
+
+### P11.12d.8b.5 完整加载与环境导出
+
+- [公开 load](workspaces/config/lib/index.js)按 Lean 加载表区分同步调用与异步文件步骤，成功后先标记已加载，更新前缀，按选项导出环境。重复加载明确拒绝。[JS 导出](workspaces/config/lib/set-envs.js)保留构造器身份、数组元素浅比较与写入顺序。导出接口只给 [Lean](Vnpm/Api/ConfigExport.lean)键名。四个布尔量决定是否恢复默认或覆盖环境，同 CLI 共用私有键排除和命名规则。
+- [8 条证明](Vnpm/Proofs/ApiConfigExport.lean)涵盖决策表、键过滤及响应对齐。抽出 publicKey 后原有 excluded 证明需展开该定义，原命题不变。补充的夹具初次与隔离环境已有的 project 同名，改用独立子目录。[755 组直接比较](scripts/js/config-env.cjs)含 677 组独立导出、78 组实际 load 的成功和失败路径，另有 5 组协议拒绝。

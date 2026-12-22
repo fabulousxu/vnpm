@@ -15,9 +15,11 @@ end Environment
 
 namespace Export
 
+def publicKey (key : String) : Bool :=
+  !key.startsWith "/" && !key.startsWith "@" && !key.startsWith "_"
+
 def eligible (key : String) : Bool :=
-  !key.startsWith "/" && !key.startsWith "@" && !key.startsWith "_" &&
-    !(deprecated.lookup key).isSome && !noEnvExport.contains key
+  publicKey key && !(deprecated.lookup key).isSome && !noEnvExport.contains key
 
 def envName (key : String) : String := "npm_config_" ++ (key.replace "-" "_").toLower
 
