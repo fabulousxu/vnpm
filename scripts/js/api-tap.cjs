@@ -6,7 +6,7 @@
 const Module = require('node:module')
 const { appendFileSync } = require('node:fs')
 const { resolve, relative, sep } = require('node:path')
-const { workspace, entries, tests, mocks, evidence, tarball } = JSON.parse(process.env.VNPM_API_TAP)
+const { workspace, entries, tests, mocks, evidence, tarball, publish } = JSON.parse(process.env.VNPM_API_TAP)
 const testFiles = new Set(tests.map(file => resolve(workspace, file)))
 const originals = new Map()
 const imported = new Map()
@@ -15,7 +15,33 @@ for (const [request, adapter] of Object.entries(entries)) {
   imported.set(adapter, request)
 }
 
-if (process.argv[1] && testFiles.has(resolve(process.argv[1])) && Object.keys(mocks).length) {
+// libtap creates its own Module subclass for each t.mock() call. Keep
+// the real mock resolver and serve the same mapped paths to its cache.
+if (publish && process.argv[1] && testFiles.has(resolve(process.argv[1]))) {
+  const find = Module._resolveFilename
+  Module._resolveFilename = function (request, parent, ...rest) {
+    if (testFiles.has(parent?.filename)) {
+      if (Object.hasOwn(entries, request)) {
+        return entries[request]
+      }
+      if (Object.hasOwn(mocks, request)) {
+        return mocks[request]
+      }
+    }
+    return find.call(this, request, parent, ...rest)
+  }
+  const open = Module.prototype.load
+  Module.prototype.load = function (file) {
+    const result = open.call(this, file)
+    const test = this.parent?.filename
+    if (testFiles.has(test) && imported.has(file)) {
+      appendFileSync(evidence, JSON.stringify({
+        test: relative(workspace, test), request: imported.get(file), adapter: file,
+      }) + '\n')
+    }
+    return result
+  }
+} else if (process.argv[1] && testFiles.has(resolve(process.argv[1])) && Object.keys(mocks).length) {
   const find = Module._resolveFilename
   Module._resolveFilename = function (request, parent, ...rest) {
     if (parent?.filename?.endsWith(sep + 'require-inject' + sep + 'index.js')) {
@@ -36,7 +62,7 @@ if (tarball && process.argv[1] && relative(workspace, resolve(process.argv[1])).
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
-  if (testFiles.has(parent?.filename)) {
+  if (!publish && testFiles.has(parent?.filename)) {
     // Only tarball.js replaces pacote.tarball on the shared object.
     // untar.js reads the fixtures with the unmodified reference pacote.
     if (tarball && request === 'pacote' && parent.filename === resolve(workspace, 'test/tarball.js')) {

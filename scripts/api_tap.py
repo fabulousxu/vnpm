@@ -21,12 +21,15 @@ from upstream import full_reference, workspace_test
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
 ARCHIVE = ("libnpmpack", "libnpmdiff")
-REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", *ARCHIVE)
+REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", "libnpmpublish", *ARCHIVE)
 SUITES = {name: [("test/index.js", "../lib/index.js")] for name in ("libnpmfund", *REGISTRY)}
 VERSION = ("commit", "enforce-clean", "index", "read-json", "retrieve-tag", "tag", "version", "version", "write-json")
 SUITES["libnpmversion"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in VERSION]
 DIFF = ("format-diff", "index", "should-print-patch", "tarball", "untar")
 SUITES["libnpmdiff"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in DIFF]
+PUBLISH = ("test/publish.js", "..")
+SUITES["libnpmpublish"] = ([PUBLISH] * 16 + [("test/publish.js", "../lib/provenance")] +
+                           [PUBLISH] * 12 + [("test/unpublish.js", "..")])
 CHILD = ("libnpmversion", *ARCHIVE)
 MOCKS = {"@npmcli/git": "git.cjs", "@npmcli/run-script": "run-script.cjs", "proc-log": "log.cjs"}
 
@@ -95,6 +98,11 @@ def run(target, node, env, name, reference):
     mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name == "libnpmversion" else {}
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "tests": list(dict(SUITES[name])), "mocks": mocks}
+    if name == "libnpmpublish":
+        route["publish"] = True
+        route["entries"] = entries = {"..": str(adapter), "../lib/provenance": str(adapter.with_name("provenance.js"))}
+        route["mocks"] = {"sigstore": str(staging / "workspaces/sigstore.cjs"),
+                          "proc-log": str(staging / "workspaces/log.cjs")}
     if name == "libnpmdiff":
         route["tarball"] = str(staging / "workspaces/diff-fetch.cjs")
         archive = "test/fixtures/git-test.tgz"
@@ -107,6 +115,7 @@ def run(target, node, env, name, reference):
         fixture = target.parent / f"{name}-tuf.json"
         fixture.write_text(json.dumps(attest_material(reference)))
         route["attest"] = str(fixture)
+    if name in (*ARCHIVE, "libnpmpublish"):
         runtime = BIN.parent / "lib/vnpm-sigstore"
         dest = staging / runtime.relative_to(ROOT)
         if sigstore_runtime.digest(runtime) != sigstore_runtime.EXPECTED:
@@ -135,6 +144,7 @@ def run(target, node, env, name, reference):
         shared_tests += ("pack-wire", "pack-local", "pack-git", "pack-registry", "pack-trust")
         if name == "libnpmdiff":
             shared_tests += ("libnpmpack",)
+    if name in (*ARCHIVE, "libnpmpublish"):
         source = ROOT / "scripts/js/tap-inject.cjs"
         fixture = workspace / "test/fixtures/vnpm-inject.cjs"
         if fixture.exists():
@@ -196,6 +206,8 @@ if __name__ == "__main__":
                 install(source, BIN.parent)
             if any(name in CHILD for name in args.names):
                 child_runtime.install(source, BIN.parent)
+            if "libnpmpublish" in args.names:
+                sigstore_runtime.install(source, BIN.parent)
         target, node, env = full_reference(Path(temp))
         for name in args.names:
             run(target, node, env, name, source)

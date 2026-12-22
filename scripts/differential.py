@@ -377,7 +377,8 @@ def main():
         check_proof_api(npm)
         check_ci_api(npm)
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
-                        "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff"], cwd=ROOT, check=True)
+                        "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff",
+                        "libnpmpublish"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_arborist_queries(npm, env)

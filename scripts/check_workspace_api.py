@@ -33,8 +33,9 @@ PORTS = {
                    "Api/PackDigest Api/PackReceipt Runtime/ApiGit Api/PackTrust Api/PackAttest",
                    "pack pack_cycle pack_registry api_pack api_pack_git api_git_prepare api_git_hosted",
                    "异步打包入口、来源策略、目录与 Git 钩子、归档、缓存、远端校验与输出。"),
-    "libnpmpublish": ("Registry/Publish Commands/Publish Commands/Unpublish", "publish publish_cli unpublish",
-                      "发布文档、附件、版本撤回和删除。仅用合成服务测试。"),
+    "libnpmpublish": ("Registry/Publish Commands/Publish Commands/Unpublish Api/Submission Api/PublishProof "
+                      "Api/PublishBuild Api/Withdraw", "publish publish_cli unpublish api_publish",
+                      "异步发布、暂存、来源证明和撤回。只在隔离环境中测试。"),
     "libnpmsearch": ("Registry/Search Commands/Search Api/Search Api/Stream",
                      "search api_registry", "查询、排序权重、筛选、库调用与逐项交付。"),
     "libnpmteam": ("Registry/Membership Commands/Membership Api/Membership Api/Transport Api/HttpReply Api/Stream",

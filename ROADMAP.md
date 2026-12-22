@@ -1966,3 +1966,8 @@
 - [签名前置条件](Vnpm/Api/PublishBuild.lean)复用 CLI 的厂商选择、SLSA 模板与权限诊断。缺少显式 public 时先按固定作用域查询可见性，只有布尔 true 允许继续。签名前检查真实归档，限制签名端点与参数，签名后逐字节对照 DSSE 载荷与载荷类型，再对照当前包和摘要。普通发布与暂存均支持自定义日志命令与透明日志地址。
 - [CI 投影](workspaces/publication-ci.cjs)只把构造声明和识别厂商所需的字段交给 Lean。SIGSTORE_ID_TOKEN 和 Actions 请求地址只交付存在位。签名操作使用受信 SDK，不向它转发 registry 凭据、包体或用户 HTTP 头。[8 条证明](Vnpm/Proofs/ApiPublishBuild.lean)涉及字段来源、4 种令牌排除、2 种敏感值投影、签名条件、主体与载荷一致性。没有证明 SDK 或外部环境可信。清点 844 个模块、34,858 个内核声明、2,157 条手写定理。
 - [模拟签名器差分](scripts/js/pub-ci.cjs)308 组，含 204 组 CI 字段与声明生成。36 组差异含非布尔可见性、签名器返回其他载荷或类型。42 组防护包括不可信端点和无效帧。未申请真实身份、签名或发布。
+
+### P11.12d.6c libnpmpublish 模块与原版 TAP
+
+- [私有开发包](workspaces/libnpmpublish/lib/index.js)暴露异步 publish 和 unpublish。[独立运行器](scripts/api_tap.py)只在临时导出中让两个原测试文件加载 vnpm 库，并在 libtap 的独立模块实例中保持日志、SDK 及 provenance 替换。执行 28 次发布模块加载、1 次证明模块加载及 1 次撤回模块加载，核对 16 份文件摘要。原来的临时身份服务、证书服务、透明日志和 registry 模拟均保留。
+- 运行 `python3 scripts/api_tap.py libnpmpublish`，2 个原测文件、4 个附加文件通过，16 个受测 JS 文件的语句、分支、函数、行覆盖均为 100%。[补测](scripts/js/tap-libnpmpublish.cjs)含不稳定文件、无效协议回复、端点变更、两类重定向与无透明日志条目。9 库合跑共 72 个文件，均达到原 JS 覆盖要求。数字不表示 Lean 语义覆盖或与 npm 全面等价。
