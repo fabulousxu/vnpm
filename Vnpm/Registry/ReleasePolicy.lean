@@ -1,6 +1,6 @@
 import Vnpm.Registry.Pick
 import Vnpm.Config.Layers
-import Vnpm.Data.PathGlob
+import Vnpm.Registry.Exclusion
 
 namespace Vnpm.Registry.ReleasePolicy
 
@@ -13,8 +13,7 @@ def patterns (cfg : Layers) : List String :=
 /-- Preserve glob escapes and leading separators. A package name is not
     a filesystem path, so path canonicalization could widen the exemption. -/
 def matchesName (pattern name : String) : Bool :=
-  let pat := ((pattern.replace "@(" "\\@(").replace "?(" "?\\(").splitOn "/"
-  pattern == name || Glob.acceptsPath ((name.splitOn "/").foldl Glob.stepPath [pat])
+  pattern == name || Exclusion.matchesGlob pattern name
 
 /-- Leading ! and # stay literal, and extended glob groups are disabled. -/
 def exempt (name : String) (patterns : List String) : Bool :=

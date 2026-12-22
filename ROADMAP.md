@@ -2270,3 +2270,8 @@
 
 - [基准目录和分支选择](Vnpm/Api/ArbResolution.lean)处理覆盖、虚拟根、归档、目录与项目。库的 [consistent-resolve](workspaces/arborist/lib/consistent-resolve.js) 和[虚拟树](Vnpm/Graph/Virtual.lean)共用文件路径、格式分支及协议选择。库使用已验证版本的宿主对象生成托管仓库方法的具体文本，命令行使用 Lean 渲染。
 - [9 条定理](Vnpm/Proofs/ApiArbResolution.lean)涵盖分支充要条件、归档父目录、认证时选择 HTTPS、相对路径、Git 与路径无关、绝对规格等价于原有的分类分支及解析失败保留原值。[1,774 组对照](scripts/js/arb-resolution.cjs)、5 组拒绝和 3 组明确的 getter 故障传播差异通过。累积 11 个原文件、9 个补充文件、21 次加载、4,730 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9d.4a 末尾 globstar 与发布时间限制
+
+- 库对照发现现有实现将 `p/**` 匹配到裸包 p，可能无意取消最小发布年龄或 before 限制。[共享的名字匹配](Vnpm/Registry/Exclusion.lean)要求末尾的 globstar 实际消费路径段，仍允许 `@org/**` 和 `@org/**/p` 匹配 `@org/p`。[6 条定理](Vnpm/Proofs/RegistryExclusion.lean)包括单段拒绝、作用域匹配和与实际发布时间过滤的联系。
+- 扩充[选版](scripts/check_solve.py)、[过期依赖](scripts/check_outdated.py)、[注册表打包](scripts/check_pack_registry.py)的直连与别名用例。模拟仓库独立重跑 250 棵依赖树、182 组 outdated、279 组注册表打包及 60 组最小发布时间验证通过，保留所有拒绝、请求和文件比较。完整 minimatch 语法尚未覆盖。

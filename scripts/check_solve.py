@@ -135,7 +135,7 @@ def cases():
     for name in ["a", "a@1", "a@latest", "a@1.5.0", "alias@npm:a@1", "bad", "opt", "missing"]:
         yield example({}, [name], requests={"add": [name]})
     for dep, spec in [("alt", "npm:a@1"), ("a", "*")]:
-        for exclude in ["a", "alt", "none"]:
+        for exclude in ["a", "alt", "none", "a/**", "**/a/**", "*/**", "a/**/**"]:
             yield example({dep: spec}, ["--before=2020-06-10", "--min-release-age-exclude=" + exclude],
                           dict(before="2020-06-10", minReleaseAgeExclude=[exclude]))
     for strategy, peer in product(["hoisted", "shallow", "nested"], [True, False]):

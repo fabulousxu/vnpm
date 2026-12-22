@@ -15,7 +15,10 @@ def run : IO Unit := do
   unless (options exempted "@org/p" 0 "").before.isNone &&
       (options exempted "alias" 0 "").before == some 172800000 &&
       !exempt "p" ["!q", "#p", "@(p)", "./*", "/*", "\\*"] &&
-      !exempt "@org/p" ["*"] && exempt "@org/p" ["**"] do
+      !exempt "@org/p" ["*"] && exempt "@org/p" ["**"] &&
+      !exempt "p" ["p/**", "*/**", "**/p/**", "p/**/**"] &&
+      !exempt "@org/p" ["@org/p/**", "**/p/**"] &&
+      exempt "@org/p" ["@org/**"] && exempt "@org/p" ["@org/**/p"] do
     throw (IO.userError "release exclusions apply to the resolved package name")
   unless reportable none "1" "1" && reportable (some "1") "1" "2" &&
       reportable (some "2") "1" "1" && !(reportable (some "2") "2" "2") do

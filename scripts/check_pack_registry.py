@@ -55,7 +55,7 @@ def newest(base, method, path, headers, body):
 
 def age_cases(relative):
     age = "--min-release-age=7" if relative else "--before=2022-01-01"
-    for pick in ("@s/*", "p", "alias", "q*", "*", "!p"):
+    for pick in ("@s/*", "p", "alias", "q*", "*", "!p", "p/**", "@s/pkg/**", "**/p/**", "**/pkg/**"):
         for spec in ("p", "p@1.0.0", "@s/pkg@1.0.0", "@s/alias@npm:p@1.0.0",
                      "alias@npm:p@1.0.0", "p@npm:@s/pkg@1.0.0"):
             yield Case(f"pack {spec} --json {age} '--min-release-age-exclude={pick}'"), newest

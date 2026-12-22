@@ -505,3 +505,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - `python3 scripts/arb_runtime.py` 仅在忽略的构建目录中部署 hosted-git-info 10.1.1 与 lru-cache 11.5.2，用于提供 JS 调用者可见的 Git 对象、原型和方法。解析、类型选择与别名结构由 Lean 负责。两包固定来自上游基准对象。安装时检查清单、版本、文件类型和树摘要，运行时再验摘要，独立 TAP 运行结束后复核。临时目录包括两个 npm 导出，只有测试依赖和对照端使用原版 npm-package-arg。
 - p11apiConfigAuthError 的原版计时重叠观察与 p11apiConfigIntegrated 的原版 labels 检查分别超出外层 268,673 和 146,711 ns。保留原始计时断言和同树重跑。
+
+- p11apiConfigAuthBB 原版 audit fix 中 audit 与 reify 合计超出外层 580,839 ns，保留计时断言。重跑仍从完全相同的 Git 树导出。
