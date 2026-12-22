@@ -1132,6 +1132,22 @@ def execRun : IO Unit := do
     let response ← request "exec.prompt" (.arr [.bool active,.bool tty,.bool server])
     unless response.items.length == n do throw (IO.userError "prompt disposition")
 
+def execLock : IO Unit := do
+  let start ← request "exec.lockStart" .null
+  unless start == .arr [.num 100,.num 1000] do throw (IO.userError "lock initial settings")
+  let obs := fun dev ino t precise => Json.arr [.str dev,.str ino,.str t,.bool precise]
+  let exact := obs "1" "9007199254740993" "1000000000" true
+  for (active,other,ok) in [(false,exact,false),(true,exact,true),
+      (true,obs "1" "9007199254740993" "1000000001" true,false),
+      (true,obs "1" "9007199254740992" "1000000000" true,false),
+      (true,obs "2" "9007199254740993" "1000000000" true,false),
+      (true,obs "1" "9007199254740993" "1000000000" false,false)] do
+    let decision ← request "exec.lockCheck" (.arr [.bool active,exact,other])
+    unless decision == .bool ok do throw (IO.userError "strict lock observation")
+  for (now,stale) in [("60999",false),("61000",false),("61001",true)] do
+    let check ← request "exec.lockInspect" (.arr [.str now,.str "3200",exact])
+    unless check == .arr [.bool stale,.num 5000] do throw (IO.userError "expiration boundary")
+
 def run : IO Unit := do
   values
   graphs
@@ -1178,5 +1194,6 @@ def run : IO Unit := do
   execLookup
   execPolicy
   execRun
+  execLock
 
 end Tests.Api

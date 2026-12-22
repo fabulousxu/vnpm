@@ -53,7 +53,7 @@ namespace Vnpm.Runtime.CacheLock
 
 theorem stale_age {now : Int} {t : UInt64} (h : stale now t) :
     t ≠ 0 ∧ 60000000000 < now * 1000000 - ((t.toNat : Int) - 1) := by
-  simp [stale] at h
+  simp [stale,Exec.Lease.expired] at h
   exact ⟨h.1,by omega⟩
 
 theorem require_stamp (t curr : UInt64) :

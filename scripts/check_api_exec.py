@@ -1,6 +1,8 @@
 """Exercise the libnpmexec adapter only with controlled projects and children."""
 
 from check_api_registry import private_api_check
+from exec_runtime import install
+from reference import BIN
 
 
 def check_exec_lookup_api(npm):
@@ -21,3 +23,9 @@ def check_exec_run_api(npm):
 def check_exec_live_api(npm):
     private_api_check(npm, "exec-live", "exec-live.jsonl",
                       {"direct": 127, "protection": 178, "contrasts": 3})
+
+
+def check_exec_lock_api(npm):
+    install(npm, BIN.parent)
+    private_api_check(npm, "exec-lock", "exec-lock.jsonl",
+                      {"direct": 28, "protection": 82, "contrasts": 6})
