@@ -463,3 +463,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiExecRun 的归档超时在独立临时目录重跑 96 轮未重现。每轮深路径组 1 例和普通组 65 例均按 40 秒限制逐字节通过，6,336 个输入。原因未定。p11apiExecSolve 的原版 labels 第 117 例计时多出 68,798 ns。p11cacheHooks 原版 audit fix 第 240 例多 237,352 ns。保留全部失败。
 - execTapNineA 的九次逐文件调用虽均正常退出，只记录到 97 次替换。execTapA 完整覆盖检查发现原版 lib 目录命中，并且 registry.js 在 30 秒超时。execTapTrace 保留 t.mock 的真实加载记录，发现 prompt.js 切换工作目录后调用方未命中 Module._cache，导致 defaults 那一次实际走了原实现。上述结果均不算 vnpm 套件通过。对该文件、无父模块且请求 ../../../lib/index.js 的调用明确映射，遇到原版 lib 加载直接报错。execTapTraceB 验证 98 次适配加载，registry.js 耗时 23.13 秒，覆盖仍不足（94.28 / 91.52 / 92.28 / 94.54），继续补测。
+
+### 执行库的适配器原测
+
+- `python3 scripts/api_tap.py libnpmexec` 在独立导出中执行。保留原版 9 个文件、原始超时、mock、覆盖率门槛和平台条件。[加载检查](../scripts/js/exec-tap.cjs)区分测试夹具的模拟键与真实依赖，仅替换对应调用，若执行原版 lib 目录下的文件就报错。prompt.js 更改目录导致 libtap 无父模块时，仍按测试路径及完整请求字符串校验。9 个文件按名分别记录 1、1、1、19、12、35、27、1、1 次加载。运行器逐项核对 98 次记录和 29 份源文件摘要。
+- execTapB 的附加锁测试在只有解除引用的定时器时提前结束。补充独立限时并验证退出处理器寿命。execTapC、D 通过断言，分支覆盖率为 96.29%、98.42%。execTapE 已覆盖所有分支，但新增断言把 tap 16 的 rejects 返回值当成了错误本身。现有断言分别验证拒绝的错误码和同一 Promise 拒绝时给出的对象身份。execTapF 在保持原版 30 秒超时的条件下通过，registry.js 用时 18,972.89 毫秒。有 1 项上游 PowerShell 平台条件未在 Linux 执行。

@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 import child_runtime
+import exec_runtime
 import sigstore_runtime
 from check_api_pack import attest_material
 from api_runtime import EXPECTED, digest, install
@@ -20,7 +21,7 @@ from upstream import full_reference, workspace_test
 
 
 MEMBERSHIP = ("libnpmorg", "libnpmteam")
-ARCHIVE = ("libnpmpack", "libnpmdiff")
+ARCHIVE = ("libnpmpack", "libnpmdiff", "libnpmexec")
 REGISTRY = (*MEMBERSHIP, "libnpmaccess", "libnpmsearch", "libnpmpublish", *ARCHIVE)
 SUITES = {name: [("test/index.js", "../lib/index.js")] for name in ("libnpmfund", *REGISTRY)}
 VERSION = ("commit", "enforce-clean", "index", "read-json", "retrieve-tag", "tag", "version", "version", "write-json")
@@ -30,6 +31,11 @@ SUITES["libnpmdiff"] = [(f"test/{file}.js", f"../lib/{file}.js") for file in DIF
 PUBLISH = ("test/publish.js", "..")
 SUITES["libnpmpublish"] = ([PUBLISH] * 16 + [("test/publish.js", "../lib/provenance")] +
                            [PUBLISH] * 12 + [("test/unpublish.js", "..")])
+EXEC = {"file-exists": 1, "get-bin-from-manifest": 1, "index": 1, "local": 19, "prompt": 12,
+        "registry": 35, "run-script": 27, "strict-allow-scripts-preflight": 1, "with-lock": 1}
+SUITES["libnpmexec"] = [
+    (f"test/{file}.js", f"../lib/{'index' if file in ('local', 'prompt', 'registry') else file}.js")
+    for file, count in EXEC.items() for _ in range(count)]
 CHILD = ("libnpmversion", *ARCHIVE)
 MOCKS = {"@npmcli/git": "git.cjs", "@npmcli/run-script": "run-script.cjs", "proc-log": "log.cjs"}
 
@@ -68,7 +74,7 @@ def run(target, node, env, name, reference):
              shared / name / "package.json", BIN / "vnpm-api"]
     if name in ARCHIVE:
         files.append(BIN / "vnpm")
-    if name == "libnpmdiff":
+    if name in ("libnpmdiff", "libnpmexec"):
         files.extend([*(shared / "libnpmpack").rglob("*.js"), shared / "libnpmpack/package.json"])
     tracked = {}
     for src in files:
@@ -98,6 +104,15 @@ def run(target, node, env, name, reference):
     mocks = {key: str(staging / "workspaces" / file) for key, file in MOCKS.items()} if name == "libnpmversion" else {}
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "tests": list(dict(SUITES[name])), "mocks": mocks}
+    if name == "libnpmexec":
+        route["exec"] = True
+        runtime = BIN.parent / "lib/vnpm-exec"
+        dest = staging / runtime.relative_to(ROOT)
+        if digest(runtime) != exec_runtime.EXPECTED:
+            raise AssertionError("unexpected exec runtime")
+        shutil.copytree(runtime, dest)
+        if digest(dest) != exec_runtime.EXPECTED:
+            raise AssertionError("exec runtime did not copy intact")
     if name == "libnpmpublish":
         route["publish"] = True
         route["entries"] = entries = {"..": str(adapter), "../lib/provenance": str(adapter.with_name("provenance.js"))}
@@ -105,6 +120,7 @@ def run(target, node, env, name, reference):
                           "proc-log": str(staging / "workspaces/log.cjs")}
     if name == "libnpmdiff":
         route["tarball"] = str(staging / "workspaces/diff-fetch.cjs")
+    if name in ("libnpmdiff", "libnpmexec"):
         archive = "test/fixtures/git-test.tgz"
         sample = target / "workspaces/libnpmpack" / archive
         if (workspace / archive).exists() or sample.is_symlink():
@@ -142,8 +158,10 @@ def run(target, node, env, name, reference):
         shared_tests += ("membership",)
     if name in ARCHIVE:
         shared_tests += ("pack-wire", "pack-local", "pack-git", "pack-registry", "pack-trust")
-        if name == "libnpmdiff":
+        if name in ("libnpmdiff", "libnpmexec"):
             shared_tests += ("libnpmpack",)
+    if name == "libnpmexec":
+        shared_tests += ("exec-source", "exec-lease", "exec-channel", "exec-cache")
     if name in (*ARCHIVE, "libnpmpublish"):
         source = ROOT / "scripts/js/tap-inject.cjs"
         fixture = workspace / "test/fixtures/vnpm-inject.cjs"
@@ -206,6 +224,8 @@ if __name__ == "__main__":
                 install(source, BIN.parent)
             if any(name in CHILD for name in args.names):
                 child_runtime.install(source, BIN.parent)
+            if "libnpmexec" in args.names:
+                exec_runtime.install(source, BIN.parent)
             if "libnpmpublish" in args.names:
                 sigstore_runtime.install(source, BIN.parent)
         target, node, env = full_reference(Path(temp))

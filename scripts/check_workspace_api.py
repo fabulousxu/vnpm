@@ -23,8 +23,10 @@ PORTS = {
     "libnpmdiff": ("Runtime/Diff Commands/Diff Api/DiffSource Runtime/DiffInstalled Api/DiffFiles "
                    "Api/DiffCompare Api/DiffFormat", "diff diff_files diff_cli api_diff",
                    "异步比较入口、来源与授权、安装槽、归档对、文件筛选和补丁文本。"),
-    "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec", "exec_command exec_sources exec_tty",
-                   "可执行文件、本地与远端来源、交互与进程结果。"),
+    "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec Api/ExecLookup Api/ExecPolicy Api/ExecRun "
+                   "Api/ExecLock Api/ExecMatch Api/ExecSearch Api/ExecCache Api/ExecJob Runtime/ApiExecJob",
+                   "exec_command exec_sources exec_tty api_exec",
+                   "异步执行入口、命令与来源、交互、锁与缓存安装、脚本预检和进程结果。"),
     "libnpmfund": ("Graph/Funding Commands/Fund Api/Funding Api/FundingTree Runtime/ApiFunding",
                    "fund api_values api_funding api_read", "出资信息、合法性、遍历、按名称查询及四个库函数。"),
     "libnpmorg": ("Registry/Membership Commands/Membership Api/Membership Api/Transport Api/HttpReply Api/Stream",
