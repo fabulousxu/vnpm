@@ -712,6 +712,34 @@ def gitFallback : IO Unit := do
   let .error err := PackGitFallback.verify t.job.source other | throw (IO.userError "changed commit")
   unless err.code == "EGITCHECKOUT" do throw (IO.userError "revision mismatch")
 
+def prepareGit : IO Unit := do
+  let opts := Json.obj [("ignore",.bool false),("custom",.bool false),("all",.bool true),
+    ("offline",.bool true),("before",.str "2000-01-02T00:00:00.000Z")]
+  let ref := "git+file:///work/repo#" ++ String.ofList (List.replicate 40 'a')
+  let pkg := Json.obj [("scripts",.obj [("prepare",.str "test")]),("allowScripts",.obj [(ref,.bool true)])]
+  let check := fun settings => (PackGitPrepare.schedule "/home" ref settings pkg).toOption
+  let denied := (opts.set "all" (.bool false)).set "allow" (.obj [(ref,.bool false)])
+  unless check opts == some (.install [ref]) && check .null == some .passive &&
+      check (opts.set "history" (.str ref)) == some .directory &&
+      check (opts.set "history" (.str (String.join (List.replicate 32 "x\n")))) == none &&
+      check (opts.set "custom" (.bool true)) == none && check denied == some .passive &&
+      check (opts.set "ignore" (.bool true)) == some .passive &&
+      check (opts.set "all" (.str "true")) == some .passive &&
+      check (opts.set "ignore" (.num 0)) == some .passive do
+    throw (IO.userError "Git script control")
+  let reply := PackGitPrepare.operation "/cache/_cacache" ref opts (some ["a",ref])
+  unless reply.metadata.text "history" == "a\n" ++ ref &&
+      (reply.metadata.get "args").items.filterMap Json.string? == ["install","--force","--cache=/cache",
+        "--prefer-offline=false","--prefer-online=false","--offline=true","--before=2000-01-02T00:00:00.000Z",
+        "--no-progress","--no-save","--no-audit","--include=dev","--include=peer","--include=optional",
+        "--no-package-lock-only","--no-dry-run","--global=false"] do
+    throw (IO.userError "Git child arguments")
+  let cwd := PackGitPrepare.workspace "/cache"
+  unless cwd "/cache/tmp/git-clone8K56fT" do throw (IO.userError "API workspace")
+  for path in ["/cache/tmp/git-clone12345","/cache/tmp/git-clone1234567","/cache/tmp/git-clone123/..",
+      "/cache/tmp/git-clone1234.5","/cache/tmp/git-clone12345字","/cache2/tmp/git-clone123456"] do
+    if cwd path then throw (IO.userError ("Invalid workspace " ++ path))
+
 def run : IO Unit := do
   values
   graphs
@@ -743,5 +771,6 @@ def run : IO Unit := do
   packGitStore
   packGitNetwork
   gitFallback
+  prepareGit
 
 end Tests.Api

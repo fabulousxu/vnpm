@@ -270,3 +270,4 @@ import Vnpm.Proofs.ApiPackGitNetwork
 import Vnpm.Proofs.ApiGitDepth
 import Vnpm.Proofs.ApiGitFallback
 import Vnpm.Proofs.ApiGitFormat
+import Vnpm.Proofs.ApiGitPrepare

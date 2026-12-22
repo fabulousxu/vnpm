@@ -19,7 +19,12 @@ const main = async () => {
   } finally {
     process.removeListener('log', listener)
   }
-  process.stdout.write(JSON.stringify({ result, events }))
+  const output = JSON.stringify({ result, events })
+  if (process.argv[3]) {
+    require('node:fs').writeFileSync(process.argv[3], output, { flag: 'wx' })
+  } else {
+    process.stdout.write(output)
+  }
 }
 
 main().catch(e => { console.error(e); process.exitCode = 1 })

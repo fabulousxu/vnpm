@@ -11,6 +11,7 @@ structure Source where
   subdir : String
   home : String
   root : Bool
+  preparation : Json
 
 def unsupported : Api.Error := {code := "EGIT",message := "Invalid or unsupported Git source"}
 
@@ -20,7 +21,7 @@ def accept (spec : Spec.Result) (root : Bool) (policy : Json) (home : String) :
   Pack.authorize spec policy root false
   let some subdir := GitSource.folder git.attrs | throw unsupported
   if (GitRemote.route false (GitHosted.transport git)).isOk then
-    return ⟨spec,git,subdir,home,root⟩
+    return ⟨spec,git,subdir,home,root,policy.get "preparation"⟩
   throw unsupported
 
 def read : Json → Except Api.Error Source

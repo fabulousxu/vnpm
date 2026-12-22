@@ -49,7 +49,7 @@ private def install (c : Context) (cfg : Layers) (dir : String) (trail : List St
   | .signaled n => throw (commandError cfg (Lifecycle.Process.signalName n) "git dep preparation failed")
   | .failed errno => throw (commandError cfg "ESPAWN" s!"spawn {exe}: errno {errno}")
 
-private def materialize (dir : FilePath) (s : Snapshot) : IO Unit := do
+def materialize (dir : FilePath) (s : Snapshot) : IO Unit := do
   for b in s.blobs do
     unless contained b.name do throw (IO.userError "Invalid Git preparation path")
     let some data := s.files[b.name]? | throw (IO.userError "Missing Git preparation blob")

@@ -1,7 +1,7 @@
 'use strict'
 
-const { mkdtemp, rmdir } = require('node:fs/promises')
-const { join, resolve } = require('node:path')
+const lifecycle = require('./pack-git-prepare.cjs')
+const { resolve } = require('node:path')
 const { homedir } = require('node:os')
 const { call, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
@@ -17,12 +17,13 @@ const store = require('./pack-store.cjs')
 const download = require('./pack-download.cjs')
 
 const plan = async (raw, opts, root, claim) => {
-  const input = [process.cwd(), homedir(), raw, source.policies(opts), root]
+  const policy = source.policies(opts)
+  const input = [process.cwd(), homedir(), raw, policy, root]
   const entry = await call('pack.git', input)
   for (const message of entry.warnings) {
     log.warn('npm-package-arg', message)
   }
-  source.cutoff(opts)
+  policy.preparation = lifecycle.settings(opts, source.cutoff(opts))
   if (claim) {
     // The hosted transport skips the package claim. Enforce it locally
     // on the actual npm archive, after repacking.
@@ -31,7 +32,7 @@ const plan = async (raw, opts, root, claim) => {
   return { input, ...entry }
 }
 
-const hosted = async (job, opts) => {
+const hosted = async (job, opts, session) => {
   if (!job.target) {
     throw problem('EGIT', 'Expected a pinned hosted Git archive')
   }
@@ -52,17 +53,13 @@ const hosted = async (job, opts) => {
     res = await sendPrepared({ ...prepared, fixed: true, onReply }, options)
   } catch (error) {
     if (typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 600) {
-      return objects(job, opts, false, String(error.statusCode))
+      return objects(job, opts, false, String(error.statusCode), session)
     }
     throw error
   }
-  const cache = download.cacheDir(opts)
-  let dir
+  const { cache, dir, rules } = session
   try {
     const bytes = await remote.collect(res.body)
-    dir = await mkdtemp(join(cache, 'tmp', 'git-clone'))
-    const events = []
-    const rules = await source.globalRules(opts.globalIgnoreFile, (...event) => events.push(event))
     const args = [job.input, cache, rules]
     let packet
     try {
@@ -76,32 +73,17 @@ const hosted = async (job, opts) => {
         recoverable: false, cwd: dir, code: error.code, tarCode: error.code,
       })
       report()
-      return await objects(job, opts, false, null, { dir, prefix: bytes.subarray(0, 512), rules, events })
-    }
-    report()
-    prepare({ path: cache })
-    for (const event of events) {
-      process.emit('log', ...event)
+      return await objects(job, opts, false, null, { ...session, prefix: bytes.subarray(0, 512) })
     }
     return packet
   } finally {
-    try {
-      report()
-    } finally {
-      if (dir) {
-        await rmdir(dir)
-      }
-    }
+    report()
   }
 }
 
 const objects = async (job, opts, first, recovery, archive) => {
-  const path = download.cacheDir(opts)
-  const cache = first ? path : prepare({ path })
-  const rules = first ? '' : archive?.rules ?? await source.globalRules(opts.globalIgnoreFile)
-  for (const event of archive?.events ?? []) {
-    process.emit('log', ...event)
-  }
+  const cache = first ? download.cacheDir(opts) : archive.cache
+  const rules = first ? '' : archive.rules
   try {
     const args = [job.input, cache, rules, picker.settings(opts)]
     if (job.network) {
@@ -111,13 +93,13 @@ const objects = async (job, opts, first, recovery, archive) => {
       const input = [data, shallow, job.hint !== undefined]
       if (recovery !== undefined) {
         const { metadata: [warnings, hint], body } = await send('pack.gitFallback', [input, recovery],
-          archive?.prefix, archive?.dir)
+          archive.prefix, archive.dir)
         job.hint = hint
         return { metadata: warnings, body }
       }
-      return await send('pack.gitNetwork', input)
+      return await send('pack.gitNetwork', input, undefined, archive?.dir)
     }
-    return await send('pack.gitStore', args)
+    return await send('pack.gitStore', args, undefined, archive?.dir)
   } catch (error) {
     if (error.pickIssue) {
       throw picker.failure(error.pickIssue, error.pickDoc, opts)
@@ -135,7 +117,24 @@ const objects = async (job, opts, first, recovery, archive) => {
 }
 
 const archive = async (job, opts, claim) => {
-  const packet = job.target ? await hosted(job, opts) : await objects(job, opts, false)
+  const cache = download.cacheDir(opts)
+  const packet = await lifecycle.workspace(cache, async stage => {
+    const events = []
+    const rules = await source.globalRules(opts.globalIgnoreFile, (...event) => events.push(event))
+    const session = { cache, rules, ...stage }
+    const data = job.target ? await hosted(job, opts, session) : await objects(job, opts, false, undefined, session)
+    if (!Array.isArray(data.metadata)) {
+      if (data.body.length) {
+        throw problem('EAPIPROTOCOL', 'Unexpected Git preparation bytes')
+      }
+      return lifecycle.finish(stage, data.metadata, opts)
+    }
+    prepare({ path: cache })
+    for (const event of events) {
+      process.emit('log', ...event)
+    }
+    return data
+  })
   for (const warning of packet.metadata) {
     log.warn(...warning)
   }

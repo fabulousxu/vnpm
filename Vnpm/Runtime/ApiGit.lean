@@ -1,4 +1,5 @@
 import Vnpm.Api.PackGitFallback
+import Vnpm.Api.PackGitPrepare
 import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.ApiTrust
 import Vnpm.Runtime.GitArchive
@@ -14,9 +15,26 @@ def problem : GitArchive.Failure → Api.Error
   | .malformed message => {code := "EJSONPARSE",message}
   | .git message => {code := "EGIT",message}
 
-def repack (cache home rules : String) (s : GitPrepare.Snapshot) : IO Wire.Reply := do
+private def stage (cache : String) (opts : Json) (s : GitPrepare.Snapshot)
+    (trail : Option (List String)) : IO Wire.Reply := do
+  let dir ← IO.Process.getCurrentDir
+  unless PackGitPrepare.workspace cache dir.toString && (← ApiStore.safeParents dir.toString) &&
+      (← dir.readDir).isEmpty && (← Pack.modes dir ["."]) == #[0o700] do
+    return .error (ApiStore.failure dir.toString .unsafePath)
+  GitPrepare.materialize dir s
+  return .ok (PackGitPrepare.operation cache s.authority opts trail)
+
+/-- The wire process only prepares files. The JS caller owns foreground
+    descriptors and must finish the install and prepare before pack.tar. -/
+def repack (cache rules : String) (source : PackGit.Source) (s : GitPrepare.Snapshot) : IO Wire.Reply := do
   unless ← ApiStore.safeParents cache do return .error (ApiStore.failure cache .unsafePath)
-  match ← GitPrepare.passive cache home s {globalIgnore := rules} with
+  let opts := source.preparation
+  match PackGitPrepare.schedule source.home s.authority opts s.pkg with
+  | .error e => return .error e
+  | .ok .directory => return ← stage cache opts s none
+  | .ok (.install trail) => return ← stage cache opts s (some trail)
+  | .ok .passive => pure ()
+  match ← GitPrepare.passive cache source.home s {globalIgnore := rules} with
   | .error message => return .error {code := "EGIT",message}
   | .ok dir => return Api.Pack.archive dir.entries dir.warnings Runtime.Archive.limit
 
@@ -30,7 +48,7 @@ def hosted (data : Json) (bytes : ByteArray) : IO Wire.Reply := do
   match GitArchive.snapshot job.source.git job.pin job.source.subdir entries with
   | .error e => return .error (problem e)
   | .ok s =>
-    try repack job.cache job.source.home job.rules s
+    try repack job.cache job.rules job.source s
     catch e => return .error {code := "EGIT",message := e.toString}
 
 def cliError (e : CLI.Result) : Api.Error := Id.run do
@@ -79,7 +97,7 @@ def store (data : Json) (body : ByteArray) : IO Wire.Reply := do
     | .error e => return .error e
     | .ok (snapshot,_) =>
       if job.source.root then return PackGitStore.metadata job snapshot.revision snapshot.pkg
-      repack job.cache job.source.home job.rules snapshot
+      repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 
 def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
@@ -94,7 +112,7 @@ def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
     | .error e => return .error e
     | .ok (snapshot,refs) =>
       if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
-      repack job.cache job.source.home job.rules snapshot
+      repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 
 def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
@@ -108,7 +126,7 @@ def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
     | .error e => return .error e
     | .ok (snapshot,refs) =>
       if let .error e := PackGitFallback.verify job.source snapshot.revision then return .error e
-      let out ← repack job.cache job.source.home job.rules snapshot
+      let out ← repack job.cache job.rules job.source snapshot
       return out.map (PackGitFallback.finish refs snapshot.revision)
   catch e => return .error {code := "EGIT",message := e.toString}
 

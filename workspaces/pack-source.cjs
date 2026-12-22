@@ -18,8 +18,9 @@ const cutoff = opts => {
     if (typeof opts.before.toISOString !== 'function') {
       throw new TypeError('this.before.toISOString is not a function')
     }
-    opts.before.toISOString()
+    return opts.before.toISOString()
   }
+  return ''
 }
 
 const policies = opts => ({
@@ -87,7 +88,7 @@ const verified = async (bytes, resolved, from, claim, opts) => {
 
 // Permissions use the manifest read just before prepare. Read the actual
 // packlist and the manifest bytes from the filesystem after prepare.
-const directory = async (dir, before, opts, session = {}) => {
+const entries = async (dir, before, opts, session = {}) => {
   if (opts.tree) {
     throw problem('ENOTSUP', 'Packing a caller-supplied inventory is unsupported')
   }
@@ -108,6 +109,11 @@ const directory = async (dir, before, opts, session = {}) => {
     }
     throw error
   }
+  return data
+}
+
+const directory = async (dir, before, opts, session) => {
+  const data = await entries(dir, before, opts, session)
   for (const warning of data.metadata) {
     log.warn(...warning)
   }
@@ -132,4 +138,4 @@ const retry = async (from, integrity, load) => {
   }
 }
 
-module.exports = { plan, cutoff, policies, globalRules, manifest, directory, verified, compress, retry }
+module.exports = { plan, cutoff, policies, globalRules, manifest, entries, directory, verified, compress, retry }
