@@ -39,3 +39,8 @@ def check_exec_actual_api(npm):
 def check_exec_discover_api(npm):
     private_api_check(npm, "exec-discover", "exec-discover.jsonl",
                       {"direct": 446, "protection": 10, "contrasts": 6})
+
+
+def check_exec_cache_api(npm):
+    private_api_check(npm, "exec-cache", "exec-cache.jsonl",
+                      {"direct": 126, "protection": 18, "contrasts": 6})

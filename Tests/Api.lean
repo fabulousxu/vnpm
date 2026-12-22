@@ -1183,6 +1183,26 @@ def execSearch : IO Unit := do
     | throw (IO.userError "malformed package request")
   unless err.code == "EINVALIDTAGNAME" do throw (IO.userError s!"invalid source {err.code}")
 
+def execCache : IO Unit := do
+  let key := Json.arr [.str "/cache",.arr [.str "b",.str "a"],.arr [.str "a",.str "b"]]
+  let record ← request "exec.record" (.arr [key,.str "{\"x\":1}"])
+  unless record == .str "{\"x\":1,\"_npx\":{\"packages\":[\"b\",\"a\"]}}" do
+    throw (IO.userError "cache record order")
+  unless (← request "exec.record" (.arr [key,record])) == .null do throw (IO.userError "cache rewrite")
+  for (tty,ci,ask) in [(false,false,false),(true,true,false),(true,false,true)] do
+    let answer ← request "exec.confirm" (.arr [.arr [.str "a@",.str "b"],.null,.bool tty,.bool ci])
+    unless answer.items.head? == some (.bool ask) do throw (IO.userError "prompt or warning")
+  let .error err ← Runtime.Api.dispatch "exec.confirm" (.arr [.arr [.str "p@"],.bool false,.bool true,.bool false])
+    | throw (IO.userError "implicit yes")
+  unless err.message.endsWith "[\"p\"]" do throw (IO.userError "cancel message")
+  let req := Json.arr [.str "/root",.str "/home",.str ".",.str "q@^1"]
+  let entry := fun id => Json.obj [("name",.str "q"),("version",.str "1.1.0"),("_id",.str id)]
+  unless (← request "exec.add" (.arr [req,entry "q@1.1.0"])) == .str "q@1.1.0" do
+    throw (IO.userError "added dependency")
+  let .error e ← Runtime.Api.dispatch "exec.add" (.arr [req,entry "file:./p"])
+    | throw (IO.userError "changed cache source")
+  unless e.code == "EINVALIDTREE" do throw (IO.userError "cache source failure")
+
 def run : IO Unit := do
   values
   graphs
@@ -1232,5 +1252,6 @@ def run : IO Unit := do
   execLock
   execMatch
   execSearch
+  execCache
 
 end Tests.Api
