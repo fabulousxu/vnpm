@@ -34,3 +34,8 @@ def check_exec_lock_api(npm):
 def check_exec_actual_api(npm):
     private_api_check(npm, "exec-actual", "exec-actual.jsonl",
                       {"direct": 210, "protection": 9, "entries": 180, "failed": 18})
+
+
+def check_exec_discover_api(npm):
+    private_api_check(npm, "exec-discover", "exec-discover.jsonl",
+                      {"direct": 446, "protection": 10, "contrasts": 6})

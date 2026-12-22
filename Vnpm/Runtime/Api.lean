@@ -24,6 +24,7 @@ import Vnpm.Api.ExecLookup
 import Vnpm.Runtime.ApiExec
 import Vnpm.Api.ExecLock
 import Vnpm.Api.ExecMatch
+import Vnpm.Api.ExecSearch
 import Vnpm.Api.Hook
 
 namespace Vnpm.Runtime.Api
@@ -45,6 +46,8 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.permission" => pure (Version.permission data)
   | "exec.bin" => pure (ExecLookup.choose data)
   | "exec.request" => pure ((ExecMatch.parse data).map ExecMatch.describe)
+  | "exec.initial" => pure (ExecSearch.initial data)
+  | "exec.lookup" => pure (ExecSearch.lookup data)
   | "exec.find" => pure (ExecMatch.choose data)
   | "exec.actual" => ApiFunding.load data ExecMatch.actual
   | "exec.lockCheck" => pure (ExecLock.check data)

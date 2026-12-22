@@ -1167,6 +1167,22 @@ def execMatch : IO Unit := do
       ("file:../x",false,false,"/real",.null),("file:../x",true,false,"file:../x",.num 0)] do
     unless (← find raw cache shallow (resolvedEntry url)) == expected do throw (IO.userError ("exec " ++ raw))
 
+def execSearch : IO Unit := do
+  let one := Json.arr [.str "name"]
+  let dir := Json.str "/project"
+  let path := Json.str "/bin"
+  let plan := fun packages project bin => request "exec.lookup" (.arr [.str "/cwd",.str "/home",
+    one,packages,project,bin])
+  unless (← plan one dir path) == .arr [.null,one,.bool false,.bool false] &&
+      (← plan (.arr []) dir path) == .arr [.null,.arr [dir],.bool false,.bool true] &&
+      (← plan (.arr []) .null path) == .arr [path,.arr [],.bool false,.bool false] &&
+      (← plan (.arr []) .null .null) == .arr [.null,one,.bool true,.bool false] do
+    throw (IO.userError "exec precedence")
+  let .error err ← Runtime.Api.dispatch "exec.lookup"
+    (.arr [.str "/cwd",.str "/home",one,.arr [.str "@p"],.null,.null])
+    | throw (IO.userError "malformed package request")
+  unless err.code == "EINVALIDTAGNAME" do throw (IO.userError s!"invalid source {err.code}")
+
 def run : IO Unit := do
   values
   graphs
@@ -1215,5 +1231,6 @@ def run : IO Unit := do
   execRun
   execLock
   execMatch
+  execSearch
 
 end Tests.Api

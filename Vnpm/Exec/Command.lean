@@ -73,6 +73,25 @@ def conflicts (call : String) (args : List String) := !call.isEmpty && !args.isE
 
 def swap (args packages : List String) := !args.isEmpty && packages.isEmpty
 
+def immediate (call : String) (args packages : List String) :=
+  call.isEmpty && args.isEmpty && packages.isEmpty
+
+structure Search where
+  direct : Option String := none
+  packages : List String := []
+  replace : Bool := false
+  own : Bool := false
+  deriving Repr, BEq
+
+/-- The caller's package list has priority. When inferring a command,
+    a project bin beats an executable on PATH and installs as a link. -/
+def search (args inputs : List String) (project binary : Option String) : Search :=
+  if !swap args inputs then {packages := inputs}
+  else match project,binary with
+    | some path,_ => {packages := [path], own := true}
+    | _,some path => {direct := some path}
+    | none,none => {packages := [args.headD ""], replace := true}
+
 def substitute (args : List String) (pkg : Json) : Except Spec.Error (List String) := do
   let some name := bin pkg | throw ⟨"","could not determine executable to run"⟩
   return name :: args.tail
