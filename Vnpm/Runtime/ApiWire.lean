@@ -1,4 +1,5 @@
 import Vnpm.Api.Archive
+import Vnpm.Api.Submission
 import Vnpm.Api.DiffCompare
 import Vnpm.Runtime.DiffInstalled
 import Vnpm.Api.PackDigest
@@ -21,6 +22,15 @@ def verifyBytes (claim : Option String) (body : ByteArray) : IO Reply := do
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "publish.prepare", _ =>
+    match Submission.plan data with
+    | .error e => return .error e
+    | .ok p =>
+      if !Submission.fits Runtime.Archive.limit body.size then return .error tooLarge
+      match ← Runtime.Archive.read body with
+      | .error message => return .error {code := "TAR_BAD_ARCHIVE",message}
+      | .ok entries =>
+        return Submission.compose p body (← digest .sha1 body) (← digest .sha512 body) entries.toList
   | "diff.compare", _ =>
     match DiffCompare.read body data with
     | .error e => return .error e

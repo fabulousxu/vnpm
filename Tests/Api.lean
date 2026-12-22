@@ -933,6 +933,56 @@ def withdrawal : IO Unit := do
     let .error e ← Runtime.Api.dispatch method data | throw (IO.userError "unpublish expected refusal")
     unless e.code == "EUNPUBLISH" do throw (IO.userError "unpublish refusal code")
 
+def submission : IO Unit := do
+  let pkg := Json.obj [("name",.str "@s/p"),("version",.str "v1.2.3+build"),
+    ("patchedDependencies",.obj []),("_nodeVersion",.str "old"),("dist",.obj [("shasum",.str "old")])]
+  let registry := "https://example.test/selected/"
+  let hints := Json.obj [("registry",.str "https://wrong.test/"),("spec",.str "@other/p"),
+    ("registries",.obj [("@s:registry",.str registry)])]
+  let args := fun manifest stage dry =>
+    Json.arr [manifest,.str "24.1.0",.str "12",.str "restricted",.str "next",
+      .arr [.str "sha256",.str "sha512"],.bool stage,.bool dry,hints]
+  let some path := (Vnpm.Archive.path "package/package.json").toOption.join |
+    throw (IO.userError "manifest path")
+  let file := fun (m : Json) => ({path,mode := 0o644,bytes := m.render.toUTF8} : Vnpm.Archive.Entry)
+  let .ok tar := Vnpm.Archive.Writer.write #[file pkg] | throw (IO.userError "publication fixture")
+  for (stage,method,uri) in [(false,"PUT","@s%2fp"),(true,"POST","-/stage/package/@s%2fp")] do
+    let input := args pkg stage false
+    let p ← request "publish.plan" input
+    unless p.text "base" == registry && p.text "url" == registry ++ uri && p.text "method" == method do
+      throw (IO.userError "wrong publication endpoint")
+    let .ok packet ← Runtime.ApiWire.dispatch "publish.prepare" input tar |
+      throw (IO.userError "prepare publication")
+    let .ok doc := Json.parse (String.fromUTF8! packet.body) | throw (IO.userError "document")
+    let manifest := (doc.get "versions").get "1.2.3"
+    let dist := manifest.get "dist"
+    let part := (doc.get "_attachments").get "@s/p-1.2.3.tgz"
+    unless packet.metadata == p && doc.text "access" == "restricted" &&
+        (doc.get "dist-tags").text "next" == "1.2.3" && manifest.text "_id" == "@s/p@1.2.3" &&
+        manifest.text "_nodeVersion" == "24.1.0" && manifest.text "_npmVersion" == "12" &&
+        (manifest.get? "patchedDependencies").isNone &&
+        dist.text "tarball" == "http://example.test/selected/@s/p/-/@s/p-1.2.3.tgz" &&
+        dist.text "shasum" == Binary.hex (← Runtime.digest .sha1 tar) &&
+        dist.text "integrity" == (← Runtime.measure .sha512 tar).render &&
+        part.text "data" == Binary.base64 tar && part.get "length" == .num tar.size do
+      throw (IO.userError "publication bytes")
+  let privatePkg := pkg.set "private" (.bool true)
+  let extended := pkg.set "packageExtensions" .null
+  for (files,code) in [(#[file privatePkg],"EPRIVATE"),(#[file extended],"EPACKAGEEXTENSIONS"),
+      (#[file pkg,file pkg],"TAR_BAD_ARCHIVE"),(#[],"TAR_BAD_ARCHIVE")] do
+    let .ok bytes := Vnpm.Archive.Writer.write files | throw (IO.userError "bad archive fixture")
+    let .error e ← Runtime.ApiWire.dispatch "publish.prepare" (args pkg false false) bytes |
+      throw (IO.userError "unexpected publication")
+    unless e.code == code do throw (IO.userError ("unexpected archive error " ++ e.code))
+  for (bad,code) in [(args privatePkg false false,"EPRIVATE"),(args extended true true,"EPACKAGEEXTENSIONS"),
+      (args pkg true true,"EDRYRUN"),(args (pkg.set "name" (.str "foo")) false false,"EUNSCOPED"),
+      (args (pkg.set "version" (.str "bad")) false false,"EBADSEMVER"),(.null,"EAPIPROTOCOL")] do
+    let .error e ← Runtime.ApiWire.dispatch "publish.prepare" bad .empty |
+      throw (IO.userError "unexpected public manifest")
+    unless e.code == code do throw (IO.userError ("unexpected manifest error " ++ e.code))
+  unless Submission.fits 8 6 && !Submission.fits 8 7 && !Submission.fits 3 1 do
+    throw (IO.userError "base64 limit")
+
 def run : IO Unit := do
   values
   graphs
@@ -973,5 +1023,6 @@ def run : IO Unit := do
   diffPair
   diffBuffers
   withdrawal
+  submission
 
 end Tests.Api

@@ -38,6 +38,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "publish.plan" => pure ((Submission.plan data).map Submission.Plan.json)
   | "withdraw.start" => pure (Withdraw.start data)
   | "withdraw.plan" => pure (Withdraw.plan data)
   | "withdraw.remove" => pure (Withdraw.remove data)
