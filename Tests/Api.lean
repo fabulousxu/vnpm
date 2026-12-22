@@ -1600,7 +1600,19 @@ def arbSpec : IO Unit := do
     | throw (IO.userError "expected invalid package name")
   unless err.code == "EINVALIDPACKAGENAME" do throw (IO.userError "Arborist error code")
 
+def arbLockSpec : IO Unit := do
+  let ctx : Package.Spec.Context := ⟨"/x","/home"⟩
+  let lock := Json.obj [("version",.str "2.0.0"),("from",.str "^2"),("resolved",.str "bad source")]
+  let some s := Lockfile.Legacy.spec? ctx (some "p") lock
+    | throw (IO.userError "expected a valid legacy spec")
+  let instructions ← request "arb.lockSpec" .null
+  unless s.type == "version" && s.request.raw == "p@2.0.0" &&
+      instructions.items.getLast? == some (.str "version") &&
+      !(ArbLockSpec.plan (.arr [])).isOk do
+    throw (IO.userError "legacy lock fallback")
+
 def run : IO Unit := do
+  arbLockSpec
   arbSpec
   execPure
   arbPure

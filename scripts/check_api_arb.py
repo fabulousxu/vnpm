@@ -63,3 +63,7 @@ def check_arb_client_api(npm):
 def check_arb_spec_api(npm):
     arb_runtime.install(npm, BIN.parent)
     private_api_check(npm, "arb-spec", "arb-spec.jsonl", {"direct": 1079, "protection": 8})
+
+
+def check_arb_lock_spec_api(npm):
+    private_api_check(npm, "arb-lock-spec", "arb-lock-spec.jsonl", {"direct": 2575, "protection": 5, "contrasts": 3})

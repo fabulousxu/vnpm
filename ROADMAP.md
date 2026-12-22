@@ -2260,3 +2260,8 @@
 
 - [Lean 规格](Vnpm/Api/ArbSpec.lean)复用包名检查和 Spec 的源分类、版本约束、路径、别名、Git 片段与错误处理。[Result 接口](workspaces/arb-spec.cjs)保留属性顺序、缺失与 null、子规格、名称修改、字符串与 JSON 转换。托管 Git 对象的方法由[校验摘要的两包依赖](scripts/arb_runtime.py)提供，未加载 npm-package-arg 作为实现。对象原型与 getter、URL 库、JS 字符串转换属宿主边界。
 - [9 条定理](Vnpm/Proofs/ApiArbSpec.lean)包括缺失值、类型、别名目标、托管来源、错误与成功解析出处。保留包名合法性原命题。[1,079 组对照](scripts/js/arb-spec.cjs)及 8 组报文拒绝通过。累积 8 个原文件、7 个补充文件、18 次加载、4,728 份摘要，适配 JS 四项 100%。尚未验证完整跨平台 URL 语法及所有非标准对象输入。
+
+### P11.12d.9d.2 旧锁文件的规格选择
+
+- [共享决策树](Vnpm/Lockfile/Spec.lean)描述版本、完整性、Git、from、resolved 的回退顺序。CLI 直接执行，库按[导出的指令](Vnpm/Api/ArbLockSpec.lean)惰性读取对象，保留两次取值返回不同结果的行为。无效元数据回退到版本，版本仍无法解析返回空对象。
+- [9 条定理](Vnpm/Proofs/ApiArbLockSpec.lean)包括指令编码单射、成功规格源于三个候选字段、版本优先和失败回退。[2,575 组对照](scripts/js/arb-lock-spec.cjs)及 5 组报文拒绝通过。另 3 组有意差异，原版吞下 getter 抛出的 EACCES、EIO、EAPIPROCESS，vnpm 传播带非规格错误码的故障。JS 宿主的读取顺序由测试检查。累积 9 个原文件、8 个补充文件、19 次加载、4,729 份摘要，适配 JS 四项 100%。
