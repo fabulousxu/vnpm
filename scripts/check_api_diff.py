@@ -59,3 +59,8 @@ def check_diff_untar_api(npm):
     private_api_check(npm, "diff-untar", "untar.jsonl",
                       {"direct": 309, "standard": 212, "variants": 96, "protection": 13},
                       fixture={"samples": samples, "inputs": inputs, "peer": other, "invalid": invalid})
+
+
+def check_diff_installed_api(npm):
+    private_api_check(npm, "diff-installed", "installed.jsonl",
+                      {"direct": 114, "archives": 66, "failures": 12, "contrasts": 12, "protection": 8})

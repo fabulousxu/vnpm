@@ -800,6 +800,33 @@ def diffUntar : IO Unit := do
     let .error e ← fetch paths bytes | throw (IO.userError "tar error")
     unless e.code == code do throw (IO.userError "tar failure code")
 
+open Vnpm.Archive.Installed in
+def installedDiff : IO Unit := do
+  let top := "/path"
+  let dir := "/path/node_modules/@scope/name"
+  let route := fun path origin => request "diff.route"
+    (.arr [.str top,.str "/home",.str top,.str path,.str origin])
+  unless (← route dir "x@1") == .arr [.str dir,.bool true] &&
+      (← route (dir ++ "/sub") "@") == .arr [.null,.bool false] &&
+      (← route "https://example.test/a.tgz" "file:.") == .arr [.null,.bool false] do
+    throw (IO.userError "diff source")
+  for name in ["/project","relative","/path/node_modules/p.tgz"] do
+    unless (DiffTarball.installed top name .null).isOk == false do throw (IO.userError "invalid path")
+  let some path := (Vnpm.Archive.path "package/lib/tool").toOption.join | throw (IO.userError "tool")
+  let some name := (Vnpm.Archive.path "package/lib/hard").toOption.join | throw (IO.userError "hard")
+  let some sub := (Vnpm.Archive.path "package/lib").toOption.join | throw (IO.userError "lib")
+  let some sym := (Vnpm.Archive.path "package/lib/链接").toOption.join | throw (IO.userError "sym")
+  let files : Array Member := #[⟨sub,0o755,.directory⟩,⟨path,0o644,.file "v".toUTF8⟩,
+    ⟨name,0o644,.hard path⟩,⟨sym,0o755,.symbolic "../lib/tool"⟩]
+  let .ok packet := DiffTarball.emit files 16000 | throw (IO.userError "installed tar")
+  let .ok found := inspect packet.body | throw (IO.userError "installed tar decode")
+  unless found == files.map Member.view do throw (IO.userError "installed tar metadata")
+  for link in ["","/top","../../tool","lib/../../tool","c:\\data"] do
+    if (DiffTarball.emit #[⟨sym,0o755,.symbolic link⟩] 16000).isOk then
+      throw (IO.userError "escaping link accepted")
+  unless !(DiffTarball.emit #[] 16000).isOk && !(DiffTarball.emit files (packet.body.size-1)).isOk do
+    throw (IO.userError "installed archive limits")
+
 def run : IO Unit := do
   values
   graphs
@@ -835,5 +862,6 @@ def run : IO Unit := do
   packInput
   diffFormat
   diffUntar
+  installedDiff
 
 end Tests.Api

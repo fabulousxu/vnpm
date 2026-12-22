@@ -396,3 +396,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - `python3 scripts/api_tap.py libnpmpack` 在临时副本内加载开发入口，保留原测试及全部快照。原版单测只导入一次，运行器核验 16 个测试及 fixture 文件的摘要。新增文件覆盖临时 Git 仓库、文件模式、缓存、跨源请求、签名和来源证明。仅在额外用例中通过 [局部注入](../scripts/js/tap-inject.cjs) 构造损坏的内部回执，每次加载立即还原依赖。成功路径使用本地临时签名、原版测试包和临时 TUF 库，Sigstore 运行时复制前后核对摘要。没有请求线上服务。
 - 早期补充用例中，`node . test --ignore-scripts` 导致安装子进程继承 `npm_config_ignore_scripts=true`，普通准备与循环保护均保留打包钩子一次，原预期二者摘要不同的断言失败。测试分开核对继承状态与显式开启的受控脚本，后者核对两次与一次及摘要差异。增加六组继承环境的原版差分。另两处补充用例将取包定位结果的错误字段、非严格校验的凭据传给严格接口，均先收到 `EAPIPROTOCOL`。保留这两项拒绝并分别用正确字段和开启验证的凭据检查后续路径。
 - 最终 `python3 scripts/api_tap.py libnpmfund libnpmorg libnpmteam libnpmaccess libnpmsearch libnpmversion libnpmpack` 通过，依次为 3、6、6、5、5、12、12 个文件。四个覆盖率阈值维持 100%。
+
+- Git 准备授权范围修订的第一轮全量回归，原版 JS 在修复第 4 项又触及计时断言。`audit` 为 101,511,052 ns，`reify` 为 62,847,989 ns，外层 164,283,290 ns，合计超出 75,751 ns。使用 `--no-lazy --single-threaded` 仍可能重叠。保留原断言，按同一份代码复跑。

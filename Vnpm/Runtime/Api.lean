@@ -54,6 +54,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "pack.retry" => pure (PackSteps.retry data)
   | "pack.phases" => pure (PackSteps.phases data)
   | "pack.steps" => pure (PackSteps.plan data)
+  | "diff.route" => pure (DiffTarball.route data)
   | "diff.text" => pure (DiffFormat.classify data)
   | "diff.format" => pure (DiffFormat.format data)
   | "pack.input" => pure (PackInput.plan data)

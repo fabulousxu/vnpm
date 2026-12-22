@@ -49,11 +49,16 @@ def split (name : String) : Name := Id.run do
       return ⟨(rest.take 99).toString, parent, true⟩
   return ⟨(name.take 99).toString, "", true⟩
 
-def header (name : Name) (mode size : Nat) (kind : UInt8) : ByteArray :=
+def headerFields (name : Name) (mode size : Nat) (kind : UInt8)
+    (target : String) (directory : Bool) : ByteArray :=
+  let timestamp := if directory then zeroes 12 else octal epoch 12
   let raw := field name.base 100 ++ octal mode 8 ++ zeroes 16 ++ octal size 12 ++
-    octal epoch 12 ++ zeroes 8 ++ ByteArray.mk #[kind] ++ zeroes 100 ++
+    timestamp ++ zeroes 8 ++ ByteArray.mk #[kind] ++ field target 100 ++
     "ustar\x0000".toUTF8 ++ zeroes 64 ++ octal 0 8 ++ octal 0 8 ++ field name.dir 155 ++ zeroes 12
   (octal (checksum raw) 8).copySlice 0 raw 148 8
+
+def header (name : Name) (mode size : Nat) (kind : UInt8) : ByteArray :=
+  headerFields name mode size kind "" false
 
 def record (key value : String) : String :=
   let body := " " ++ key ++ "=" ++ value ++ "\n"
@@ -62,11 +67,17 @@ def record (key value : String) : String :=
   let count := if (toString initial).length > digits then initial + 1 else initial
   toString count ++ body
 
-def extension (path : String) (size : Nat) : ByteArray :=
-  let base := (path.splitOn "/").getLast?.getD ""
+def extensionFields (path : String) (size : Nat) (target : String) (directory : Bool) : ByteArray :=
+  let label := if directory then (path.dropEnd 1).toString else path
+  let base := (label.splitOn "/").getLast?.getD ""
   let filename := ("PaxHeader/" ++ base).take 99
-  let body := (record "path" path ++ record "mtime" (toString epoch) ++ record "size" (toString size)).toUTF8
-  header (split filename.toString) 0o644 body.size 120 ++ paddedBytes body
+  let link := if target.isEmpty then "" else record "linkpath" target
+  let time := if directory then "" else record "mtime" (toString epoch)
+  let body := (record "path" path ++ link ++ time ++ record "size" (toString size)).toUTF8
+  headerFields (split filename.toString) 0o644 body.size 120 "" directory ++ paddedBytes body
+
+def extension (path : String) (size : Nat) : ByteArray :=
+  extensionFields path size "" false
 
 def entry (file : Entry) : ByteArray :=
   let path := "package/" ++ file.path.text

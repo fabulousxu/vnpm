@@ -82,6 +82,7 @@ def header (head : ByteArray) : Option Header := do
 
 structure Extension where
   name : Option String := none
+  link : Option String := none
   size : Option Nat := none
   deriving Repr
 
@@ -102,6 +103,7 @@ def pax (bytes : ByteArray) (initial : Extension := {}) : Except String Extensio
         bytes[start-1]? != some 32 || bytes[offset+n-1]? != some 10 then throw "truncated PAX record"
     let some record := String.fromUTF8? (bytes.extract start (offset+n-1)) | throw "invalid PAX data"
     if let some name := record.dropPrefix? "path=" then info := {info with name := some name.toString}
+    if let some dest := record.dropPrefix? "linkpath=" then info := {info with link := some dest.toString}
     if let some value := record.dropPrefix? "size=" then
       let some size := value.toString.toNat? | throw "invalid PAX size"
       info := {info with size := some size}
@@ -112,8 +114,8 @@ def padded (n : Nat) := ((n + block - 1) / block) * block
 
 /-- The listing and extraction views share header decoding and byte limits.
     Only inspect an entry after checking the header and payload length. -/
-def fold {α : Type} (bytes : ByteArray) (init : α)
-    (step : α → Header → ByteArray → Except String α) : Except String α := do
+def foldMembers {α : Type} (bytes : ByteArray) (init : α)
+    (step : α → Header → String → ByteArray → Except String α) : Except String α := do
   let mut results := init
   let mut offset := 0
   let mut extra : Extension := {}
@@ -133,15 +135,23 @@ def fold {α : Type} (bytes : ByteArray) (init : α)
       extra ← pax payload extra
     else if h.kind == 103 then
       let info ← pax payload global
-      global := {info with name := none}
+      global := {info with name := none,link := none}
     else if h.kind == 76 then
       let some name := rawString payload 0 payload.size | throw "invalid GNU long path"
       extra := {extra with name := some name}
-    else if h.kind != 75 then
+    else if h.kind == 75 then
+      extra := {extra with link := rawString payload 0 payload.size}
+    else
       let name := extra.name.getD h.name
+      let target := if h.kind == 49 || h.kind == 50 then
+        extra.link.getD ((rawString head 157 100).getD "") else ""
       extra := {}
-      results ← step results {h with name, size} payload
+      results ← step results {h with name, size} target payload
   throw "invalid tar block layout"
+
+def fold {α : Type} (bytes : ByteArray) (init : α)
+    (step : α → Header → ByteArray → Except String α) : Except String α :=
+  foldMembers bytes init fun acc h _ data => step acc h data
 
 /-- Read regular files and directories only. Like pacote, do not follow or
     materialize symlinks or hard links. -/
