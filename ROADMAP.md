@@ -2230,3 +2230,8 @@
 
 - [库接口](Vnpm/Api/ArbPaths.lean)复用旧锁文件的相对路径、文件名解析和事务退役标签规则。JS 负责宿主路径参数错误、Win32 相对路径与 URL.pathname。摘要仅作逻辑标签，未改变实际事务的私有备份位置。
 - [9 条定理](Vnpm/Proofs/ApiArbPaths.lean)覆盖共同目录、分隔符、标签字符和长度、归档后缀、仓库段优先与成功版本来源。[1,012 组对照](scripts/js/arb-paths.cjs)和 6 组报文拒绝通过。原测包含强制 win32.relative 的用例。累积 5 个原文件、4 个补充文件、7 次导入、4,725 份摘要及适配层 JS 四项 100%。
+
+### P11.12d.9c.2 大小写不敏感的子节点映射
+
+- [Lean](Vnpm/Api/ArbCaseMap.lean)每次模块初始化导出 102 个无需处理的编码单元。其余键由[原生 Map 适配](workspaces/arborist/lib/case-insensitive-map.js)按 NFKD 和 Unicode 小写规范化，保留最后一次写入的拼写、插入顺序及非字符串身份。
+- [8 条定理](Vnpm/Proofs/ApiArbCaseMap.lean)刻画表的精确成员、边界、长度和报文。Node 的规范化与 Map 身份语义是宿主假设。[340 组对照](scripts/js/arb-casemap.cjs)中，256 批穷举 65,536 个单独的 UTF-16 编码单元，其余覆盖混合键、重复写入、清空和两类宿主转换的调用序列，另拒绝 5 组非法报文。累积 6 个原文件与 4 个补充文件通过，8 次导入、4,725 份摘要、适配 JS 四项 100%。

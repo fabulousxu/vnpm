@@ -21,6 +21,7 @@ from upstream import full_reference, validate_links
 IMPORTS = {
     "package-extensions": ["package-extensions"] * 2,
     "npm-extension": ["npm-extension"] * 2,
+    "case-insensitive-map": ["case-insensitive-map"],
     "relpath": ["relpath"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],

@@ -1548,7 +1548,17 @@ def arbPaths : IO Unit := do
       !(ArbPaths.plan (.arr [.str "relative",.null,.str ""])).isOk do
     throw (IO.userError "Arborist paths")
 
+def arbCaseMap : IO Unit := do
+  let .arr [.str form,.arr units] ← request "arb.caseMap" .null |
+    throw (IO.userError "case table response")
+  unless form == "NFKD" && units.length == 102 &&
+      units.contains (.num 64) && !units.contains (.num 65) && !units.contains (.num 90) &&
+      units.contains (.num 91) && units.contains (.num 127) && !units.contains (.num 128) &&
+      !(ArbCaseMap.plan (.bool false)).isOk do
+    throw (IO.userError "case table bounds")
+
 def run : IO Unit := do
+  arbCaseMap
   arbPaths
   arbChanges
   arbTransform
