@@ -1414,7 +1414,18 @@ def configProjection : IO Unit := do
       !(ConfigProjection.plan (.arr [.str "keys",.arr [.bool true]])).isOk do
     throw (IO.userError "config projection keys and values")
 
+def configSelection : IO Unit := do
+  let switches ← request "config.selection" .null
+  let pair := ((switches.get "save").get "save-peer").items
+  unless pair == [
+      .arr [.arr [.arr [.str "peer",.bool false],.arr [.str "peerOptional",.str "optional"]],.null],
+      .arr [.arr [.arr [.str "peerOptional",.null],.arr [.str "optional",.str "peerOptional"]],.str "peer"]] &&
+      (switches.get "filters").items.length == 4 &&
+      !(ConfigSelection.plan (.arr [])).isOk do
+    throw (IO.userError "save type toggle table")
+
 def run : IO Unit := do
+  configSelection
   configProjection
   configCatalog
   configHelp

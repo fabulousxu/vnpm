@@ -278,6 +278,7 @@ import Vnpm.Proofs.ApiConfigDefinition
 import Vnpm.Proofs.ApiConfigHelp
 import Vnpm.Proofs.ApiConfigCatalog
 import Vnpm.Proofs.ApiConfigProjection
+import Vnpm.Proofs.ApiConfigSelection
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

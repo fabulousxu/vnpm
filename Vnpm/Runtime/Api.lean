@@ -29,6 +29,7 @@ import Vnpm.Runtime.ApiExecCache
 import Vnpm.Runtime.ApiConfigRoot
 import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
+import Vnpm.Api.ConfigSelection
 import Vnpm.Api.ConfigProjection
 import Vnpm.Api.ConfigCatalog
 import Vnpm.Api.ConfigHelp
@@ -63,6 +64,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.discover" => ApiConfigRoot.discover data
   | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
+  | "config.selection" => pure (ConfigSelection.plan data)
   | "config.projection" => pure (ConfigProjection.plan data)
   | "config.catalog" => pure (ConfigCatalog.plan data)
   | "config.help" => pure (ConfigHelp.plan data)

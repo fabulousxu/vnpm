@@ -2145,3 +2145,8 @@
 
 - [Lean](Vnpm/Api/ConfigProjection.lean)确定普通键名、注册表作用域透传和 28 个特殊目标，解析证书分段、发布时间排除项和终端条件。[JS 转换](workspaces/config-projection.cjs)以原对象执行属性访问、路径拼接、读文件、时钟、数值强转、querystring 和容器写入。普通参数值和注册表凭据无需送入 Lean。
 - [10 条定理](Vnpm/Proofs/ApiConfigProjection.lean)覆盖连字符、键长、作用域、证书来源、去空与终端。对照入口[541 组](scripts/js/config-projection.cjs)含共享的 102 个键、注册表选择、读写次序、对象身份和失败，另有 4 组无效协议。测试代理只记录被测调用中的访问，避免序列化报告时读取属性带来的额外事件。
+
+### P11.12d.8d.5 依赖选择和可变配置
+
+- [Lean](Vnpm/Api/ConfigSelection.lean)按原读取顺序生成 saveType 变更表、互补类型、依赖条件组、别名和安装策略。[JS 适配器](workspaces/config-selection.cjs)在原对象按顺序读写，保留 Set 身份语义、推入旧数组的副作用、NODE_ENV、动态函数引用、工作位置和锁选项联动。
+- [10 条定理](Vnpm/Proofs/ApiConfigSelection.lean)覆盖标签唯一性、判定表与稳定输入的一致性、清除条件、peerOptional 的组合拆分和幂等性。[877 组对照](scripts/js/config-selection.cjs)覆盖另外 22 个转换、512 组依赖条件和共享或冻结数组、读值会改变的访问器，另测 3 组协议错误。

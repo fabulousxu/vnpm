@@ -66,3 +66,7 @@ def check_config_catalog_api(npm):
 
 def check_config_projection_api(npm):
     private_api_check(npm, "config-projection", "config-projection.jsonl", {"direct": 541, "protection": 4})
+
+
+def check_config_selection_api(npm):
+    private_api_check(npm, "config-selection", "config-selection.jsonl", {"direct": 877, "protection": 3})
