@@ -81,8 +81,7 @@ def confirm (job : Job) (id : GitSource.Id) (raw : String) : Except Api.Error St
 
 def metadata (job : Job) (refs : List GitSource.Ref) (id : GitSource.Id) (pkg : Json) : Wire.Reply := do
   let resolved ← confirm job id (PackGitStore.target job.source id)
-  return {metadata := .obj [("name",pkg.get "name"),("version",pkg.get "version"),
-    ("resolved",.str resolved),("claim",pkg.get "_integrity"),
-    ("hint",selection (GitRemote.discovery refs id.text false))]}
+  return {metadata := .obj ([("resolved",.str resolved),("claim",pkg.get "_integrity"),
+    ("hint",selection (GitRemote.discovery refs id.text false))] ++ PackGitStore.commandFields pkg)}
 
 end Vnpm.Api.PackGitNetwork
