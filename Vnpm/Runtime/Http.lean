@@ -45,6 +45,9 @@ structure Client where
   nodeExe : String
   profile : Profile := .npm
   report : Option (Registry.FetchLog.Event → IO Unit) := none
+  /-- A library caller may supply a read-only transport. The cache and
+      offline policy still run here. The flag requires anonymous access. -/
+  relay : Option (Request → Bool → IO Outcome) := none
 
 def Client.started (cl : Client) : IO Nat :=
   if cl.report.isSome then IO.monoMsNow else pure 0
@@ -65,7 +68,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none, none⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let headers := if let .arborist _ := cl.profile then
@@ -138,7 +141,7 @@ private def retry (result : Outcome) : Bool :=
   | .error err => ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"].contains err.code
   | .ok response => retryStatus response.status
 
-def attempt (cl : Client) (req : Request) (cert : Option (String × String))
+private def directAttempt (cl : Client) (req : Request) (cert : Option (String × String))
     (change : Option Registry.Submit.Change := none) : IO Outcome :=
     Payload.withBody (change.bind (·.data)) fun path => do
   let cfg := cl.cfg
@@ -164,6 +167,13 @@ def attempt (cl : Client) (req : Request) (cert : Option (String × String))
     delay := min bound (delay * factor)
   return result.map fun r => {r with attempts}
 
+/-- There is no fallback from a caller's transport to a direct connection.
+    In particular a library GET capability does not authorize a mutation. -/
+def attempt (cl : Client) (req : Request) (cert : Option (String × String))
+    (change : Option Registry.Submit.Change := none) : IO Outcome :=
+  if cl.relay.isSome then pure (.error ⟨"ENOTSUP","Direct transport is disabled"⟩)
+  else directAttempt cl req cert change
+
 /-- Redirects are explicit and bounded. Never re-attach the command's
     original credentials after following a Location header. -/
 private def send (cl : Client) (req : Request) : IO Outcome := do
@@ -184,7 +194,10 @@ private def send (cl : Client) (req : Request) : IO Outcome := do
 
 def Client.get (cl : Client) (req : Request) (stored : Option Response := none)
     (fresh := false) : IO Outcome :=
-  dispatch (mode cl.cfg) req.url stored fresh (fun _ => send cl (cl.prepare req))
+  dispatch (mode cl.cfg) req.url stored fresh fun _ =>
+    match cl.relay with
+    | some read => read req false
+    | none => send cl (cl.prepare req)
 
 /-- A public archive never receives registry credentials, client keys,
     proxy configuration or automatic redirects. -/
@@ -194,7 +207,9 @@ def publicRequest (defaults : Headers) (req : Request) : Request :=
 
 def Client.publicGet (cl : Client) (req : Request) (stored : Option Response := none)
     (fresh := false) : IO Outcome :=
-  dispatch (mode cl.cfg) req.url stored fresh (fun _ =>
-    attempt {cl with proxy := {}} (publicRequest cl.headers req) none)
+  dispatch (mode cl.cfg) req.url stored fresh fun _ =>
+    match cl.relay with
+    | some read => read req true
+    | none => attempt {cl with proxy := {}} (publicRequest cl.headers req) none
 
 end Vnpm.Runtime.HttpClient

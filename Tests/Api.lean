@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Api
+import Vnpm.Api.Broker
 
 namespace Tests.Api
 
@@ -1203,7 +1204,58 @@ def execCache : IO Unit := do
     | throw (IO.userError "changed cache source")
   unless e.code == "EINVALIDTREE" do throw (IO.userError "cache source failure")
 
+def broker : IO Unit := do
+  let base := "https://registry.example/a/"
+  let url := base ++ "p"
+  let req : Registry.Http.Request := {url, headers := [("accept","text/plain")]}
+  let .ok t := Broker.ticket 7 base req false | throw (IO.userError "metadata relay")
+  unless t.json == .arr [.str "get",.str "7",.str url,.str base,.obj [("accept",.str "text/plain")]] do
+    throw (IO.userError "metadata envelope")
+  for u in ["https://registry.example/b/p","http://registry.example/a/p",
+      "https://registry.example:8080/a/p","https://other.example/a/p"] do
+    let .ok pub := Broker.ticket 0 base {req with url := u} false
+      | throw (IO.userError "public metadata relay")
+    unless pub.scope.isNone do throw (IO.userError "metadata scope")
+  for u in ["file:/tmp/data",base ++ "../private","https://a:b@registry.example/a/p",url ++ "#frag"] do
+    if (Broker.ticket 1 base {req with url := u} false).isOk then throw (IO.userError "unsafe URL")
+  for pair in [("cookie","bad"),("Host","other"),("authorization","token"),("x-unknown","s"),
+      ("accept","a\r\nb")] do
+    if (Broker.ticket 1 base {req with headers := [pair]} false).isOk then
+      throw (IO.userError "unchecked outgoing header")
+  let bytes := ByteArray.mk #[0,255,127]
+  let packet := fun (seq code : String) (hdrs : List Json) =>
+    Json.arr [.str seq,.str url,.str code,.str "OK",.arr hdrs]
+  let .ok r := Broker.reply 7 "http" (packet "7" "200" [.arr [.str "ETag",.str "a"]]) bytes
+    | throw (IO.userError "metadata reply")
+  unless r.body == bytes && r.headers == [("etag","a")] do throw (IO.userError "reply bytes")
+  for m in [packet "7" "199" [],packet "6" "200" [],packet "7" "600" [],packet "7" "NaN" [],
+      packet "7" "200" [.arr [.str "Cookie",.str "private"]],packet "7" "200" [.str "invalid"]] do
+    if (Broker.reply 7 "http" m bytes).isOk then throw (IO.userError "invalid HTTP accepted")
+  let err := Json.arr [.str "7",.str "ENOENT",.str "not found"]
+  let .error e := Broker.reply 7 "failure" err .empty | throw (IO.userError "transport failure")
+  unless e.code == "ENOENT" do throw (IO.userError "lost transport code")
+  let .error e := Broker.reply 7 "failure" err bytes | throw (IO.userError "unexpected bytes")
+  unless e == Broker.malformed do throw (IO.userError "failure envelope")
+  let seen ← IO.mkRef ([] : List (Registry.Http.Request × Bool))
+  let cl : Runtime.HttpClient.Client := {
+    cfg := {},command := "install", platform := ⟨"24","linux","x64"⟩, headers := [],
+    notices := ← IO.mkRef {}, proxy := {}, gitRefs := ← IO.mkRef [], nodeExe := ""
+    relay := some fun q publicOnly => do
+      seen.modify ((q,publicOnly) :: ·)
+      return .ok r }
+  let blocked := {cl with cfg := cl.cfg.set .cli {bindings := [("offline",.flag true)]}}
+  for read in [(fun q s f => blocked.get q s f), (fun q s f => blocked.publicGet q s f)] do
+    let .error f ← read req none false | throw (IO.userError "offline request")
+    unless f.code == "ENOTCACHED" do throw (IO.userError "cache rejection")
+    unless (← read req (some r) false).isOk do throw (IO.userError "offline cache hit")
+  let .error e ← Runtime.HttpClient.attempt cl req none (some {method := .post})
+    | throw (IO.userError "relay allowed direct access")
+  unless e.code == "ENOTSUP" && (← seen.get).isEmpty do throw (IO.userError "unexpected transport")
+  unless (← cl.get req).isOk && (← cl.publicGet req).isOk &&
+      (← seen.get) == [(req,true),(req,false)] do throw (IO.userError "wrong relay")
+
 def run : IO Unit := do
+  broker
   values
   graphs
   actual
