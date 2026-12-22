@@ -21,8 +21,12 @@ function parse(args) {
   const c = new Config({...options, npmPath:process.cwd(), warn:false,
     argv:['node','npm',...args]})
   const invalid = []
+  const events = []
   const listener = (level, title, ...args) => {
-    if (level === 'warn' && title === 'invalid config') invalid.push([title,...args].join(' '))
+    if (level === 'warn' && title === 'invalid config') {
+      invalid.push([title,...args].join(' '))
+      events.push([title,...args])
+    }
   }
   c.loadDefaults()
   process.on('log',listener)
@@ -34,7 +38,7 @@ function parse(args) {
     const defaults = c.data.get('default').data
     const inherited = Object.fromEntries(['globalconfig','global-ignore-file'].map(k =>
       [k, Object.getOwnPropertyDescriptor(defaults,k).value ?? null]))
-    return {remain:c.parsedArgv.remain, cooked:c.parsedArgv.cooked, warnings, invalid, inherited, keys:Object.keys(data), values:data}
+    return {remain:c.parsedArgv.remain, cooked:c.parsedArgv.cooked, warnings, invalid, events, inherited, keys:Object.keys(data), values:data}
   } catch (e) {
     if (e.code !== 'EUNKNOWNCONFIG') throw e
     return {error:e.message}
@@ -151,6 +155,7 @@ def results(npm, env, binary, inputs):
     for case, want, got in zip(inputs, expected, observed, strict=True):
         if "values" in got:
             got["values"] = json.loads(got["values"])
+            got["events"] = json.loads(got["events"])
             got["inherited"] = json.loads(got["inherited"])
         yield case, want, got
 

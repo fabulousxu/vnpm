@@ -15,6 +15,22 @@ def run : IO Unit := do
       throw (IO.userError "local address rejected")
   unless (Validation.check ctx .cli "local-address" (.text "192.0.2.1")).toOption.isNone do
     throw (IO.userError "unassigned address accepted")
+  let isolated := {ctx with localAddresses := []}
+  unless (Validation.check isolated .cli "local-address" .null).toOption == some .null &&
+      (Validation.check isolated .cli "local-address" (.text "::1")).toOption.isNone do
+    throw (IO.userError "No assigned addresses")
+  let invalid : Layer := {bindings := [("local-address", .text "192.0.2.1")]}
+  unless (Validation.cleanEvents isolated .cli invalid).2 == [
+      [.text "invalid config", .text "local-address=\"192.0.2.1\"", .text "set in command line options"],
+      [.text "invalid config", .text "Must be", .null]] do
+    throw (IO.userError "Local address raw warning")
+  for (settings,reason) in [(isolated, "null"), (ctx, "one of: null, 127.0.0.1, ::1"),
+      ({ctx with localAddresses := ["::1"]}, "one of: null, ::1")] do
+    let (out, messages) := Validation.clean settings .cli invalid
+    unless out.bindings.isEmpty && messages == [
+        "invalid config local-address=\"192.0.2.1\" set in command line options",
+        "invalid config Must be " ++ reason] do
+      throw (IO.userError "Local address choice diagnostic")
   let (layer, problems) := Validation.clean ctx .cli {
     bindings := [("omit", .text "unknown"), ("scopes", .null), ("replace-registry-host", .flag false)] }
   unless problems.length == 2 && layer.bindings.lookup "omit" == some .emptyList &&

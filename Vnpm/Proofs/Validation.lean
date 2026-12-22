@@ -116,6 +116,43 @@ theorem local_reason_valid (ctx : Context) (value : Value) :
   change localReason? ctx value = none ↔ _
   cases value <;> simp [localReason?]
 
+theorem local_unassigned (ctx : Context) (addr : String) (absent : addr ∉ ctx.localAddresses) :
+    invalidReason? ctx "local-address" (.text addr) =
+      some (match ctx.localAddresses with
+      | [] => ⟨"Must be",.null⟩
+      | first :: rest => .choice (String.intercalate ", " ("null" :: first :: rest))) := by
+  change localReason? ctx (.text addr) = _
+  cases h : ctx.localAddresses <;> simp [localReason?, h] at absent ⊢
+  exact absent
+
+theorem local_empty (ctx : Context) (empty : ctx.localAddresses = []) (v : Value) (bad : v ≠ .null) :
+    invalidReason? ctx "local-address" v = some ⟨"Must be",.null⟩ := by
+  change localReason? ctx v = _
+  cases v <;> simp [localReason?, empty] at *
+
+theorem event_origin (ctx : Context) (src : Source) (layer : Layer) (event : List Value)
+    (h : event ∈ (cleanEvents ctx src layer).2) :
+    ∃ key raw reason, (key,raw) ∈ layer.bindings ∧ check ctx src key raw = .error reason ∧
+      ∃ origin, event ∈ invalidEvents key (coerce (kinds.lookup key) key raw) origin reason := by
+  simp only [cleanEvents, List.mem_flatMap, List.mem_reverse] at h
+  obtain ⟨⟨key,raw⟩,mem,hit⟩ := h
+  have input : (key,raw) ∈ layer.bindings := by
+    split at mem
+    · exact cli_entry_origin mem
+    · exact mem
+  split at hit
+  · rename_i reason failed
+    exact ⟨key,raw,reason,input,failed,_,hit⟩
+  · contradiction
+
+theorem local_null_event (ctx : Context) (empty : ctx.localAddresses = [])
+    (v : Value) (bad : v ≠ .null) (whereFrom : String) :
+    (invalidReason? ctx "local-address" v).map
+      (fun reason => (invalidEvents "local-address" v whereFrom reason)[1]?) =
+        some (some [.text "invalid config",.text "Must be",.null]) := by
+  rw [local_empty ctx empty v bad]
+  rfl
+
 theorem local_ok {ctx : Context} {src : Source} {raw v : Value}
     (ok : check ctx src "local-address" raw = .ok v) :
     let value := browserValue src "local-address" (coerce (kinds.lookup "local-address") "local-address" raw)

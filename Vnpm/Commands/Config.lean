@@ -100,8 +100,10 @@ private def editWarnings (loaded : Loaded) (layer : Layer) (operation : Edit.Ope
   for (key, value) in changes do
     if (Edit.keyError? key).isSome then break
     if value.isEmpty then continue
-    if let some reason := invalidReason? loaded.ctx key (.text value) then
-      let lines := invalidLines key (.text value) (layer.path.getD "") reason
+    -- nopt.clean coerces the validation copy. Persist the raw spelling.
+    let checked := Validation.coerce (kinds.lookup key) key (.text value)
+    if let some reason := invalidReason? loaded.ctx key checked then
+      let lines := invalidLines key checked (layer.path.getD "") reason
       warnings := warnings ++ String.join ((lines ++ ["config omitting invalid config values"]).map
         (logLines loaded.config "warn"))
   return warnings

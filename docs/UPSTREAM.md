@@ -535,3 +535,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 在 p11apiArbChanges 和 p11apiArbLoaderTap 对应快照分别独立运行三次 check_writer。六轮各自深目录 1 例和普通 65 例均通过，仍按每子进程 40 秒限制。后续将新门禁启动间隔拉长。
 - arbPatchFileTapA 补充用例手计行号 8，diff 生成器的 67 个等号分隔行使实际坏行位于 9。保留不含分隔行的第 8 行断言，另加包含分隔行的第 9 行断言。arbPatchFileC 独立检查两种输入在上游与适配层中的完整错误和未写入状态。arbPatchFileTapB 两轮通过。
+
+### P2 无可用地址的配置类型回归
+
+- 配置定义把 null 放在地址列表头部。在网卡列表为空时只剩一个 null，原版把这个值作为单独的日志参数发出。addrZeroA 确认 CLI 打印 `Must be null`。上次推送时差分失败的 `Must be ` 来自选项探针的原始事件数组拼接，末尾有空格。两者均与仅可选 null 时的 `Must be one of: null` 不同。addrZeroB 另检出 `config set local-address=null` 验证前未做 nopt 的类型转换。
+- [选项探针](../scripts/check_options.py)在原有逐项比较之外增加原始事件参数。addrOptB 中旧的 argvProbe 缺少新增字段，按默认差分入口显式执行 `lake build argvProbe` 后，addrOptC、addrOptD 和 addrZeroE 在空接口和独立回环中通过。在默认差分里再用独立网络命名空间验证空接口，启动原版前核对该域确为 `[null]`，保持原环境不变。此用例需要 Linux 的非特权 user 和 net 命名空间支持。addrWriteA 的扩大样本另外发现 before=0 和 before=1 写入会多报警告，单独处理。

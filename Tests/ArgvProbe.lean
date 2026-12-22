@@ -20,7 +20,11 @@ private def inspectOptions (ctx : Context) (words : List String) : IO Json := do
   | .error e => return Json.mkObj [("error", toJson e)]
   | .ok (parsed, cooked) =>
     let options ← Vnpm.Runtime.prepareDates parsed.options
-    let (parsedLayer, invalid) := Validation.clean ctx .cli {bindings := options}
+    let (parsedLayer, events) := Validation.cleanEvents ctx .cli {bindings := options}
+    -- Same operation as the raw logger listener's Array.join(' ').
+    let invalid := events.map fun e => String.intercalate " " (e.map fun v =>
+      if v == .null then "" else v.render)
+    let raw := Vnpm.Json.arr (events.map fun event => .arr (event.map Value.json))
     let cfg := loadLayer (({} : Layers).set .defaults (defaults ctx)) .cli parsedLayer
     let cli := cfg.atSource .cli
     let fields := cli.keys.map fun key => (key, cli.asJson key .cli)
@@ -31,6 +35,7 @@ private def inspectOptions (ctx : Context) (words : List String) : IO Json := do
       ("cooked",toJson cooked),
       ("warnings",toJson parsed.warnings),
       ("invalid",toJson invalid),
+      ("events",toJson raw.render),
       ("keys",toJson cli.keys),
       ("inherited",toJson (Vnpm.Json.obj inherited).render),
       ("values",toJson (Vnpm.Json.obj fields).render)

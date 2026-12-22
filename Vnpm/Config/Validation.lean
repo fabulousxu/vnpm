@@ -27,45 +27,63 @@ private def validUmask : Value → Bool
   | .text s => (Umask.classify s.toList).isSome
   | _ => false
 
-def localReason? (ctx : Context) (value : Value) : Option String :=
+/-- Preserve the logger arguments. With a single null choice the CLI
+    formats the value as "null", whereas JS Array.join leaves it empty. -/
+structure ValidationMessage where
+  message : String
+  description : Value
+  deriving Repr, BEq
+
+def ValidationMessage.single (s : String) : ValidationMessage := ⟨"Must be",.text s⟩
+
+def ValidationMessage.choice (s : String) (many := false) : ValidationMessage :=
+  ⟨if many then "Must be one or more of:" else "Must be one of:", .text s⟩
+
+def localReason? (ctx : Context) (value : Value) : Option ValidationMessage :=
   let allowed := match value with
     | .null => true
     | .text s => ctx.localAddresses.contains s
     | _ => false
   if allowed then none
-  else some ("one of: " ++ String.intercalate ", " ("null" :: ctx.localAddresses))
+  else some (if ctx.localAddresses.isEmpty then ⟨"Must be",.null⟩
+    else .choice (String.intercalate ", " ("null" :: ctx.localAddresses)))
 
-def invalidReason? (ctx : Context) (key : String) (value : Value) : Option String := Id.run do
+def invalidReason? (ctx : Context) (key : String) (value : Value) : Option ValidationMessage := Id.run do
   if key == "local-address" then return localReason? ctx value
   let kind := kinds.lookup key
   if value == .emptyList && kind.any Kind.multiple then return none
-  if (checkedUrl? key value).isNone then return some "full url with \"http://\""
+  if (checkedUrl? key value).isNone then return some (.single "full url with \"http://\"")
   if ["init-version", "init.version"].contains key && (SemVer.valid value.render).isNone then
-    return some "full valid SemVer string"
+    return some (.single "full valid SemVer string")
   if let some options := domains.lookup key then
     if !options.contains value.render then
-      let description := if kind == some .choices then "one or more of: " else "one of: "
-      return some (description ++ String.intercalate ", " options)
+      return some (.choice (String.intercalate ", " options) (kind == some .choices))
   if value == .null && kind.any Kind.nullable then return none
   if key == "before" && ((value matches .invalidDate _) || (Registry.ReleaseTime.millis value.render).isNone) then
-    return some "one of: null, valid Date string"
+    return some (.choice "null, valid Date string")
   if kind == some .number || kind == some .nullableNumber then
     match field ctx key value with
     | .number _ | .infinity | .negativeInfinity => pure ()
-    | _ => return some (if kind == some .nullableNumber then "one of: null, numeric value"
-        else "numeric value")
+    | _ => return some (if kind == some .nullableNumber then .choice "null, numeric value"
+        else .single "numeric value")
   if key == "umask" && !(validUmask value) then
-    return some "octal number in range 0o000..0o777 (0..511)"
+    return some (.single "octal number in range 0o000..0o777 (0..511)")
   if (kind == some .path || kind == some .nullablePath) && !(value matches .text _) then
-    return some "valid filesystem path"
+    return some (.single "valid filesystem path")
   return none
 
-def invalidLines (key : String) (value : Value) (whereFrom reason : String) : List String :=
+def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : ValidationMessage) :
+    List (List Value) :=
   let quoted := match value with
     | .text s | .invalidDate s => Json.quote s
     | _ => value.render
-  [s!"invalid config {key}={quoted} set in {whereFrom}", s!"invalid config Must be {reason}"]
+  [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
+   [.text "invalid config", .text reason.message, reason.description]]
 
+def renderEvent (event : List Value) := String.intercalate " " (event.map Value.render)
+
+def invalidLines (key : String) (value : Value) (whereFrom : String) (reason : ValidationMessage) :=
+  (invalidEvents key value whereFrom reason).map renderEvent
 
 namespace Validation
 
@@ -135,7 +153,7 @@ def browserValue (src : Source) (key : String) (val : Value) : Value :=
 def commandLayer (layer : Layer) : Layer :=
   { layer with bindings := layer.bindings.map fun (k,v) => (k,if k == "browser" then validateBrowser v else v) }
 
-def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except String Value :=
+def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except ValidationMessage Value :=
   let val := browserValue src key (coerce (kinds.lookup key) key v)
   match invalidReason? ctx key val with
   | some reason => .error reason
@@ -167,7 +185,7 @@ def fillLists (entries valid : Bindings) : Bindings :=
     if group.isEmpty && (kinds.lookup key).any Kind.multiple then [(key,.emptyList)]
     else group
 
-def clean (ctx : Context) (src : Source) (layer : Layer) : Layer × List String :=
+def cleanEvents (ctx : Context) (src : Source) (layer : Layer) : Layer × List (List Value) :=
   let entries := if src == .cli then cliEntries layer.bindings else layer.bindings
   let label := match src with
     | .cli => "command line options"
@@ -175,11 +193,15 @@ def clean (ctx : Context) (src : Source) (layer : Layer) : Layer × List String 
     | _ => layer.path.getD ""
   let warnings := entries.reverse.flatMap fun (k, v) =>
     match check ctx src k v with
-    | .error reason => invalidLines k (coerce (kinds.lookup k) k v) label reason
+    | .error reason => invalidEvents k (coerce (kinds.lookup k) k v) label reason
     | .ok _ => []
   let valid := accepted ctx src entries
   let bindings := if src == .cli then fillLists entries valid else valid
   ({ layer with bindings }, warnings)
+
+def clean (ctx : Context) (src : Source) (layer : Layer) : Layer × List String :=
+  let (out,events) := cleanEvents ctx src layer
+  (out,events.map renderEvent)
 
 end Validation
 
