@@ -95,3 +95,7 @@ def check_arb_patches_api(npm):
 
 def check_arb_patch_file_api(npm):
     private_api_check(npm, "arb-patch-file", "arb-patch-file.jsonl", {"direct": 1684, "protection": 9, "contrasts": 6})
+
+
+def check_arb_nesting_api(npm):
+    private_api_check(npm, "arb-nesting", "arb-nesting.jsonl", {"direct": 2648, "protection": 4})

@@ -305,6 +305,7 @@ import Vnpm.Proofs.ApiArbIdentity
 import Vnpm.Proofs.ApiArbRegistry
 import Vnpm.Proofs.ApiArbPatches
 import Vnpm.Proofs.ApiArbPatchFile
+import Vnpm.Proofs.ApiArbNesting
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

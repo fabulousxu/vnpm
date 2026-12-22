@@ -1705,7 +1705,27 @@ def arbPatchFile : IO Unit := do
   unless (← request "arb.patchFile" (.arr [.str "apply",delete,.str ""])) == .null do
     throw (IO.userError "Patch file delete")
 
+def arbNesting : IO Unit := do
+  let keys ← request "arb.nesting" .null
+  unless keys == .arr [.arr [.str "isProjectRoot",.bool true],.arr [.str "resolveParent",.bool false],
+      .arr [.str "globalTop",.bool true],.arr [.str "peer",.bool false]] do
+    throw (IO.userError "Nesting checks out of order")
+  for root in [true,false] do
+    for parent in [true,false] do
+      for globalTop in [true,false] do
+        for peer in [true,false] do
+          let fits := Resolver.Nesting.accepts fun
+            | .project => root
+            | .parent => parent
+            | .globalTop => globalTop
+            | .peer => peer
+          unless fits == (root || !parent || globalTop || !peer) do
+            throw (IO.userError "Peer nesting boundary")
+  let .error bad := ArbNesting.plan (.arr []) | throw (IO.userError "Invalid nesting protocol")
+  unless bad.code == "EAPIPROTOCOL" do throw (IO.userError "Nesting error")
+
 def run : IO Unit := do
+  arbNesting
   arbPatchFile
   arbPatches
   arbRegistry

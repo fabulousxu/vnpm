@@ -17,9 +17,30 @@ def resolve? (t : Tree) (parent name : String) : Option Node := do
 def descendant (t : Tree) (loc ancestor : String) : Bool :=
   (t.node? loc).any (·.search.contains ancestor)
 
+namespace Nesting
+
+/-- Short-circuit in this order. The library has observable getters and
+    must not access an edge when the project boundary already matched. -/
+inductive Field where
+  | project | parent | globalTop | peer
+  deriving Repr, DecidableEq
+
+def rules : List (Field × Bool) :=
+  [(.project,true),(.parent,false),(.globalTop,true),(.peer,false)]
+
+def accepts (read : Field → Bool) : Bool :=
+  rules.any fun (key, stop) => read key == stop
+
+def field (t : Tree) (name loc : String) (n : Node) : Field → Bool
+  | .project => n.isRoot
+  | .parent => n.resolveParent.isSome
+  | .globalTop => n.globalTop
+  | .peer => (edge? t loc name).any (·.kind.isPeer)
+
+end Nesting
+
 def nestable (t : Tree) (name loc : String) : Bool :=
-  (t.node? loc).any fun n =>
-    n.isRoot || n.resolveParent.isNone || n.globalTop || !(edge? t loc name).any (·.kind.isPeer)
+  (t.node? loc).any fun n => Nesting.accepts (Nesting.field t name loc n)
 
 /-- Skip peer owners, but stop at project boundaries, top-level global
     packages and nodes with no resolution parent. -/

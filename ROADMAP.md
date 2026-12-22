@@ -2317,3 +2317,8 @@
 
 - [日期准备](Vnpm/Runtime/Config.lean)统一选项、环境、文件与配置写入的解析入口。写入路径按输入顺序验证每项，保持校验副本与[原文写入](Vnpm/Commands/Config.lean)分离，避免把 before=0 等可解析日期误报为非法。时区规则仍依赖宿主，未宣称涵盖 V8 的全部非标准日期。
 - [4 条新定理](Vnpm/Proofs/Edit.lean)证明删除和赋值不影响其他键，批量操作不触及未指定的键，最后一次赋值按原文保留或按空值删除。[557 个新增命令用例](scripts/check_config.py)复核 31 个键、六种时区条件以及三种配置文件位置，连同已有的 67 个写入用例通过。
+
+### P11.12d.9d.8a 最深可用的安装位置
+
+- [宿主查询](workspaces/arborist/lib/deepest-nesting-target.js)按 [Lean 生成的有序条件](Vnpm/Api/ArbNesting.lean)逐项读取祖先。与[安装位置求解器](Vnpm/Resolver/Relations.lean)共用短路顺序，在项目根、无解析父节点、全局顶层或没有同名 peer 时返回当前对象。宿主保留迭代器关闭和 getter 异常。
+- [7 条定理](Vnpm/Proofs/ApiArbNesting.lean)包括属性映射唯一、宿主条件与求解器一致、短路边界、最先命中的有效位置与之前已有节点均为 peer 所有者。[2,648 组直接对照](scripts/js/arb-nesting.cjs)和 4 组协议错误通过。累计 17 份原测、16 份补充、28 次导入、4,737 份摘要、34 份适配文件的 2,090 个计数点通过，JS 四项 100%。
