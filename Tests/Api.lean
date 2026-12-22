@@ -1574,7 +1574,16 @@ def arbInventory : IO Unit := do
       !(ArbInventory.plan (.bool true)).isOk do
     throw (IO.userError "Arborist inventory")
 
+def arbPure : IO Unit := do
+  let .ok (.str "y") := ArbPure.dispatch "arb.paths" (.arr [.str "relative",.str "/x",.str "/x/y"])
+    | throw (IO.userError "Arborist pure operation")
+  for method in ["config.discover","exec.lookup","arb.retire","arb.canonicalHash","unknown"] do
+    let .error e := ArbPure.dispatch method .null
+      | throw (IO.userError "Unexpected operation in the synchronous channel")
+    unless e.code == "EAPIMETHOD" do throw (IO.userError "Unexpected method error")
+
 def run : IO Unit := do
+  arbPure
   arbInventory
   arbDebug
   arbCaseMap

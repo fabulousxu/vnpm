@@ -1,7 +1,7 @@
 'use strict'
 
 const { relative, resolve, win32 } = require('node:path')
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../arb-client.cjs')
 
 const relpath = (from, to) => {
   if (relative === win32.relative || typeof from !== 'string' || typeof to !== 'string') {

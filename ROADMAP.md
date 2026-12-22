@@ -2245,3 +2245,8 @@
 
 - [Lean 读取与替换规则](Vnpm/Api/ArbInventory.lean)与[不可变图](Vnpm/Graph/Inventory.lean)共用许可拼写、单复数顺序、索引字段。[Map 适配](workspaces/arborist/lib/inventory.js)在宿主内执行惰性读取，保留循环对象、getter 和 Set 身份。原库的 delete 不重新提取许可证和资助值，clear 也只清主表，因此公开库查询可能保留旧引用。安装器的不可变索引仍根据当前树构造。
 - [11 条定理](Vnpm/Proofs/ApiArbInventory.lean)覆盖原始字段优先、回退、投影、读取停止条件、键唯一和替换判定。JS 的读写、原型和身份语义由[559 组对照](scripts/js/arb-inventory.cjs)、5 组报文拒绝和[额外断言](scripts/js/tap-arb-inventory.cjs)检查。累积 8 个原文件、5 个补充文件、18 次加载、4,726 份摘要，适配 JS 四项 100%。
+
+### P11.12d.9c.5 同步图查询的纯函数通道
+
+- [函数表](Vnpm/Api/ArbPure.lean)同时供单次分发和专用 `--arb-calls` 使用，受限入口仅接受表内的纯查询。[4 条定理](Vnpm/Proofs/ApiArbPure.lean)覆盖键唯一、表外拒绝、成功结果来源与注册约束。[客户端](workspaces/arb-client.cjs)通过专用 Worker 的本地套接字按既有序号协议调用 Lean，空闲 2 秒、显式关闭或进程退出时清理。单次等待上限 30 秒，通道异常丢弃会话，应用错误仍可继续。依赖 Node 的线程、消息、原子通知、事件循环及子进程语义。
+- relpath 和 version-from-tgz 使用该通道，既有 1,012 组对照和 6 组拒绝通过。[另 25 组传输检查](scripts/js/arb-client.cjs)包括单次调用对比、重入、拒绝副作用、主动终止子进程后重建、超时清理和进程退出。8 个原文件、6 个补充文件通过，18 次导入、4,727 份摘要，libnpmexec 25 文件也通过，适配 JS 四项 100%。实测同一批 256 个双行渲染由逐次启动 2,257 ms 至含建连 198 ms，热连接 8,192 次用时 739 ms，仅作本机诊断。

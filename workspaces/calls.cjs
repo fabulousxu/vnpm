@@ -7,8 +7,8 @@ const { reader, sendFrame } = require('./channel.cjs')
 const invalid = () => problem('EAPIPROTOCOL', 'Invalid vnpm call sequence')
 const failure = () => problem('EAPIPROCESS', 'vnpm call session failed')
 
-const open = () => {
-  const proc = spawn(binary, ['--calls'], { ...options(), stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+const open = (pure = false) => {
+  const proc = spawn(binary, [pure ? '--arb-calls' : '--calls'], { ...options(), stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
   const socket = proc.stdio[3]
   const input = reader(socket)
   let seq = 0n
@@ -47,15 +47,19 @@ const open = () => {
     tail = step.then(() => {}, fail)
     return step
   }
+  const frame = (method, args) => {
+    if (done) {
+      throw failure()
+    }
+    const id = String(seq)
+    const message = request('call', [id, method, args])
+    seq++
+    return enqueue(message, id, 2)
+  }
   return {
+    frame,
     async call (method, args) {
-      if (done) {
-        throw failure()
-      }
-      const id = String(seq)
-      const message = request('call', [id, method, args])
-      seq++
-      return unpack(await enqueue(message, id, 2))
+      return unpack(await frame(method, args))
     },
     async close () {
       done = true

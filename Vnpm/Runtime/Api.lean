@@ -30,18 +30,7 @@ import Vnpm.Runtime.ApiConfigRoot
 import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
 import Vnpm.Api.ConfigAuthError
-import Vnpm.Api.ArbCanonical
-import Vnpm.Api.ArbInventory
-import Vnpm.Api.ArbDebug
-import Vnpm.Api.ArbCaseMap
-import Vnpm.Api.ArbPaths
-import Vnpm.Api.ArbChanges
-import Vnpm.Api.ArbTransform
-import Vnpm.Api.ArbLoader
-import Vnpm.Api.ArbDiscovery
-import Vnpm.Api.ArbApply
-import Vnpm.Api.ArbMatch
-import Vnpm.Api.ArbSelectors
+import Vnpm.Api.ArbPure
 import Vnpm.Runtime.Digest
 import Vnpm.Api.ConfigAgent
 import Vnpm.Api.ConfigSelection
@@ -79,22 +68,10 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "config.discover" => ApiConfigRoot.discover data
   | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
-  | "arb.canonical" => pure (ArbCanonical.stringify data)
-  | "arb.inventory" => pure (ArbInventory.plan data)
-  | "arb.debug" => pure (ArbDebug.plan data)
-  | "arb.caseMap" => pure (ArbCaseMap.plan data)
-  | "arb.paths" => pure (ArbPaths.plan data)
   | "arb.retire" => do
     let .arr [.str dir,.str base,.str path] := data | return .error invalid
     let hash ← measure .sha1 path.toUTF8
     return .ok (.str (ArbPaths.retire dir base hash.digest))
-  | "arb.changes" => pure (ArbChanges.plan data)
-  | "arb.transform" => pure (ArbTransform.plan data)
-  | "arb.loader" => pure (ArbLoader.plan data)
-  | "arb.discovery" => pure (ArbDiscovery.plan data)
-  | "arb.apply" => pure (ArbApply.plan data)
-  | "arb.match" => pure (ArbMatch.plan data)
-  | "arb.selectors" => pure (ArbSelectors.plan data)
   | "arb.canonicalHash" => do
     match ArbCanonical.stringify data with
     | .ok (.str text) => return .ok (.str (← measure .sha512 text.toUTF8).render)
@@ -191,7 +168,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "fund.read" => ApiFunding.load data
   | "fund.readTree" => pure (Funding.Tree.run data)
   | "fund.isValidFunding" => pure (Funding.validate data)
-  | _ => pure (.error unknown)
+  | _ => pure (ArbPure.dispatch method data)
 
 def receive (stdin : IO.FS.Stream) : IO (Except Error (String × Json)) := do
   let mut raw := ByteArray.empty

@@ -496,3 +496,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiConfigAgent 在 libnpmexec 的 test/registry.js 第 26 项（npx tree triggers manifest fetch）达 TAP 超时，文件总时长 30.096 秒。保留原时限，同快照独立运行 25 文件用时 27.874 秒通过。
 - writerTrace 的 6 路诊断逐轮要求深路径连续 20 次及普通 65 例全过，且 Node 启动 6 秒仍未完成即用 gdb 采集一次调用栈。108 轮中 18 轮通过，90 轮在深路径达 40 秒即失败。共完成 451 次深路径比较、18 次普通组比较，没有在采样栈中看到 AwaitCollectionBackground 或 Platform::Shutdown。该诊断本身有暂停进程和多路争用的开销，不能用其失败率推断默认套件的超时概率。保留默认门禁时限和原用例。
+
+- p11apiConfigTapB 中 libnpmexec 的 test/registry.js 第 20 项触发 TAP 超时，文件共用 30.229 秒，同一快照独立运行该工作区 25 文件通过，registry.js 用时 20.424 秒。p11apiConfigDefinitionB 的原版 repair-errors #59 中 audit 与 reify 计时合计超出外层 1,136,031 ns，保留所有断言。
+- 同步通道首轮 arbClientTapA 检出 calls.cjs 对两类端点的选择尚未直接覆盖。追加真实受限端点的成功、拒绝与关闭测试，libnpmexec 25 文件通过，四项覆盖率恢复 100%。Arborist 的通道测试同时检查进程内模拟错误和真实 Worker。进程测量使用 Linux /proc，只向独立测试拥有且核对过完整 argv 的 Lean 进程发信号。

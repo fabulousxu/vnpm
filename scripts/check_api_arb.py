@@ -52,3 +52,7 @@ def check_arb_debug_api(npm):
 
 def check_arb_inventory_api(npm):
     private_api_check(npm, "arb-inventory", "arb-inventory.jsonl", {"direct": 559, "protection": 5})
+
+
+def check_arb_client_api(npm):
+    private_api_check(npm, "arb-client", "arb-client.jsonl", {"direct": 0, "protection": 25})

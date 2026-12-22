@@ -101,3 +101,64 @@ t.test('preserve the exact write error', async t => {
   socket.write = (_, cb) => cb(problem)
   await t.rejects(exchange(socket, 'exec.ideal', [], t.fail), problem)
 })
+
+t.test('blocking API worker preserves application frames and reports shutdown failures', async t => {
+  const sent = []
+  const port = {
+    on: (event, fn) => { port.read = fn },
+    postMessage: msg => sent.push(msg),
+    close: () => { port.closed = true },
+  }
+  let failure
+  let closing
+  inject('arb-worker.cjs', {
+    'node:worker_threads': { workerData: port },
+    'calls.cjs': { open: pure => {
+      t.equal(pure, true)
+      return {
+        frame: async (method, arg) => {
+          if (failure) {
+            throw failure
+          }
+          return [method, arg]
+        },
+        close: async () => {
+          if (closing) {
+            throw closing
+          }
+        },
+      }
+    } },
+  })
+  const read = async bytes => {
+    const latch = new Int32Array(new SharedArrayBuffer(4))
+    port.closed = false
+    await port.read([latch, bytes])
+    t.equal(Atomics.load(latch, 0), 1)
+    return sent.shift()
+  }
+  const bytes = request('arb.paths', 'arg')
+  t.strictSame(await read(bytes), { frame: ['arb.paths', 'arg'] })
+  t.equal(port.closed, false)
+  t.strictSame(await read(null), { closed: true })
+  t.equal(port.closed, true)
+  failure = Object.assign(new Error('failed'), { code: 'EPIPE' })
+  t.strictSame(await read(bytes), { failure: { message: 'failed', code: 'EPIPE' } })
+  t.equal(port.closed, true)
+  closing = Object.assign(new Error('stopped'), { code: 'EIO' })
+  t.strictSame(await read(bytes), { failure: { message: 'failed (close: stopped)', code: 'EPIPE' } })
+  t.strictSame(await read(null), { failure: { message: 'stopped', code: 'EIO' } })
+  t.equal(port.closed, true)
+})
+
+t.test('limited socket carries only pure Arborist requests', async t => {
+  const pure = open(true)
+  try {
+    await t.rejects(pure.call('exec.lockStart', null), { code: 'EAPIMETHOD' })
+    await t.rejects(pure.call('arb.retire', null), { code: 'EAPIMETHOD' })
+    t.equal(await pure.call('arb.paths', ['relative', '/x', '/x/y']), 'y')
+    t.strictSame(await pure.frame('arb.paths', ['portable', 'a']), ['vnpm/1', true, 'a'])
+  } finally {
+    await pure.close()
+  }
+})

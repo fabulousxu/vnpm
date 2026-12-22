@@ -2,7 +2,7 @@
 
 const { basename } = require('node:path')
 const { URL } = require('node:url')
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../arb-client.cjs')
 
 module.exports = (name, tgz) => {
   const base = basename(tgz)
