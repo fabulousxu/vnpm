@@ -43,4 +43,46 @@ const convert = ([mode, parts, path], env, home, list) => {
   return mode === 'number' && !isNaN(value) ? +value : value
 }
 
-module.exports = { flags, plan, convert }
+// Only pure plans are batched. Resolve accessors, environment references,
+// and JS conversions one field at a time, in the source's original order.
+const active = new WeakMap()
+const batch = (opts, entries, fn) => {
+  const keys = []
+  const rows = []
+  for (const [key, input] of entries) {
+    if (typeof input === 'string' && !key.includes('${')) {
+      const type = Object.getOwnPropertyDescriptor(opts.types, key)
+      if (type && Object.hasOwn(type, 'value')) {
+        const value = type.value
+        if (Array.isArray(value) && Object.values(Object.getOwnPropertyDescriptors(value))
+          .some(property => !Object.hasOwn(property, 'value'))) {
+          continue
+        }
+        keys.push(key)
+        rows.push([...flags(value, false, opts.platform), input])
+      }
+    }
+  }
+  if (rows.length < 2) {
+    return fn()
+  }
+  const results = plan(rows)
+  const previous = active.get(opts)
+  active.set(opts, new Map(keys.map((k, i) => [k, [rows[i], results[i]]])))
+  try {
+    return fn()
+  } finally {
+    if (previous) {
+      active.set(opts, previous)
+    } else {
+      active.delete(opts)
+    }
+  }
+}
+
+const instruction = (opts, key, row) => {
+  const hit = active.get(opts)?.get(key)
+  return hit && row.every((v, i) => hit[0][i] === v) ? hit[1] : plan([row])[0]
+}
+
+module.exports = { flags, batch, instruction, convert }

@@ -1309,7 +1309,20 @@ def configNotice : IO Unit := do
       !(ConfigNotice.unknown .null).isOk do
     throw (IO.userError "config notices")
 
+def configLoad : IO Unit := do
+  unless (← request "config.environment" (.arr [
+      .arr [.str "npm_config__X_Y",.bool false],.arr [.str "npm_config_name",.bool true],
+      .arr [.str "NPM_CONFIG_//HOST:Auth",.bool false]])) ==
+      .arr [.str "_x-y",.null,.str "//HOST:Auth"] &&
+      (← request "config.exclusive" (.arr [.str "env",.str "a",.str "b",.bool false,.bool true])) ==
+        .bool false &&
+      !(ConfigLoad.exclusive (.arr [.str "user",.str "a",.str "b",.bool false,.bool true])).isOk &&
+      !(ConfigLoad.register (.arr [.str "global",.str "dup",.null,.str "user"])).isOk &&
+      !(ConfigLoad.global (.arr [.bool true,.bool false,.bool true,.bool false])).isOk do
+    throw (IO.userError "config input decisions")
+
 def run : IO Unit := do
+  configLoad
   configNotice
   configStore
   configFields

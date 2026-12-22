@@ -2094,3 +2094,8 @@
 
 - [诊断规则](Vnpm/Api/ConfigNotice.lean)识别受支持的键与作用域后缀、单横线多字符选项及类型建议。复用 [Argv](Vnpm/CLI/Argv.lean) 的参数提示。未知项按来源查询，默认排除 env 和 publishConfig。JS 保留队列、位置参数和调用者传入的对象引用。
 - [8 条证明](Vnpm/Proofs/ApiConfigNotice.lean)覆盖识别、警告来源、保留记录、参数次序和拒绝路径。[418 组对照](scripts/js/config-notice.cjs)检查重复项、移除和再次输出、无效类型的两次日志与有效性、错误对象和查询身份。另验 10 组错误协议。
+
+### P11.12d.8b.3 默认值、参数、环境与单层加载
+
+- [加载器](workspaces/config-load.cjs)实现默认值、前缀与主目录、命令行、环境以及内置、用户和全局文件的独立入口。保留原文对象、读取错误、动态 globalconfig 和 global-ignore-file 访问器。私有 nopt 与 ini 只在 JS 库中使用。纯转换计划按层批处理，环境替换与实际写入逐键完成。选择环境键只需键名及空值标记，选项检查只需匹配的短名；转换时原始配置字符串会通过进程内的私有管道传给本地子进程。
+- [Lean 规则](Vnpm/Api/ConfigLoad.lean)决定冲突抛错、环境项被显式命令行项压制、前缀与重复来源诊断。[9 条证明](Vnpm/Proofs/ApiConfigLoad.lean)覆盖拒绝与优先级。[187 组比较](scripts/js/config-load.cjs)逐步观察成功及失败时各层、来源、原文、不可用文件、参数、未识别键和日志。另验 10 组协议错误。尚未走完完整的 load。

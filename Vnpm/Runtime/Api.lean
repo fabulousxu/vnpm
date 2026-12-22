@@ -26,6 +26,7 @@ import Vnpm.Api.ExecLock
 import Vnpm.Api.ExecMatch
 import Vnpm.Api.ExecSearch
 import Vnpm.Runtime.ApiExecCache
+import Vnpm.Api.ConfigLoad
 import Vnpm.Api.ConfigNotice
 import Vnpm.Api.ConfigStore
 import Vnpm.Api.ConfigField
@@ -50,6 +51,10 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.plan" => pure (Version.plan data)
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
+  | "config.environment" => pure (ConfigLoad.environment data)
+  | "config.exclusive" => pure (ConfigLoad.exclusive data)
+  | "config.register" => pure (ConfigLoad.register data)
+  | "config.global" => pure (ConfigLoad.global data)
   | "config.flags" => pure (ConfigNotice.flags data)
   | "config.unknown" => pure (ConfigNotice.unknown data)
   | "config.store" => pure (ConfigStore.plan data)

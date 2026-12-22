@@ -1,10 +1,11 @@
 'use strict'
 
-const { join } = require('node:path')
+const { join, resolve } = require('node:path')
 const { callSync } = require('../../bridge.cjs')
 const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))
+const loader = require('../../config-load.cjs')
 const typeDefs = require('./type-defs.js')
 const parseField = require('./parse-field.js')
 const { Store, getTypesFromDefinitions, layers, before, owner, read, valid } = require('../../config-store.cjs')
@@ -70,6 +71,16 @@ class Config {
   delete (key, where = 'cli') {
     this.#store.change('delete', where, key)
   }
+
+  loadDefaults () { loader.defaults(this) }
+  loadHome () { this.home = loader.home(this) }
+  loadGlobalPrefix () { this.globalPrefix = loader.globalPrefix(this) }
+  loadEnv () { loader.environment(this) }
+  loadCLI () { loader.cli(this) }
+
+  loadBuiltinConfig () { return loader.loadFile(this, resolve(this.npmPath, 'npmrc'), 'builtin') }
+  loadUserConfig () { return loader.loadFile(this, read(this, 'userconfig'), 'user') }
+  loadGlobalConfig () { return loader.loadFile(this, read(this, 'globalconfig'), 'global') }
 
   isDefault (key) { return owner(this, key) === 'default' }
 

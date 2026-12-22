@@ -24,3 +24,7 @@ def check_config_store_api(npm):
 
 def check_config_notice_api(npm):
     private_api_check(npm, "config-notice", "config-notice.jsonl", {"direct": 418, "protection": 10})
+
+
+def check_config_load_api(npm):
+    private_api_check(npm, "config-load", "config-load.jsonl", {"direct": 187, "protection": 10})
