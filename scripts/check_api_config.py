@@ -1,7 +1,14 @@
 """Independent, loopback-only comparisons of the config library exports."""
 
 from check_api_registry import private_api_check
+from config_runtime import install
+from reference import BIN
 
 
 def check_config_text_api(npm):
     private_api_check(npm, "config-text", "config-text.jsonl", {"direct": 700, "protection": 10})
+
+
+def check_config_types_api(npm):
+    install(npm, BIN.parent)
+    private_api_check(npm, "config-types", "config-types.jsonl", {"direct": 274, "protection": 12})

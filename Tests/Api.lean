@@ -1270,7 +1270,19 @@ def configText : IO Unit := do
       !(ConfigText.scripts (.arr [.null])).isOk && !(ConfigText.replacements .null).isOk do
     throw (IO.userError "script list protocol")
 
+def configType : IO Unit := do
+  unless (← request "config.mask" (.arr [.str "text",.str "0o777"])) == .arr [.num 8,.str "777"] &&
+      (← request "config.mask" (.arr [.str "text",.str "511"])) == .arr [.num 10,.str "511"] &&
+      (← request "config.mask" (.arr [.str "floor",.str "512"])) == .bool false &&
+      (← request "config.mask" (.arr [.str "text",.str "09"])) == .null &&
+      (← request "config.semver" (.str "v1.2.3-a+1")) == .str "1.2.3-a" &&
+      (← request "config.semver" (.str "1.2.3-01")) == .null &&
+      !(ConfigType.mask (.arr [.str "other",.str "100"])).isOk &&
+      !(ConfigType.descriptions (.bool true)).isOk do
+    throw (IO.userError "config type validators")
+
 def run : IO Unit := do
+  configType
   configText
   broker
   values
