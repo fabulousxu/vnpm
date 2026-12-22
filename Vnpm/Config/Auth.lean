@@ -27,11 +27,13 @@ structure Problem where
   destination : Option String
   deriving BEq, Repr
 
+def explain (layer key : String) (destination : Option String) : String :=
+  match destination with
+  | some next => s!"`{key}` must be renamed to `{next}` in {layer} config"
+  | none => s!"`{key}` is not allowed in {layer} config"
+
 def Problem.describe (p : Problem) : String :=
-  let layer := p.location.source.label
-  match p.destination with
-  | some key => s!"`{p.key}` must be renamed to `{key}` in {layer} config"
-  | none => s!"`{p.key}` is not allowed in {layer} config"
+  explain p.location.source.label p.key p.destination
 
 def Problem.summary (p : Problem) : String :=
   let layer := p.location.source.label
@@ -39,9 +41,11 @@ def Problem.summary (p : Problem) : String :=
   | some key => s!"~ `{p.key}` renamed to `{key}` in {layer} config"
   | none => s!"- `{p.key}` deleted from {layer} config"
 
-def invalidMessage (issues : List Problem) : String :=
-  "Invalid auth configuration found: " ++ String.intercalate ", " (issues.map Problem.describe) ++
+def diagnostic (lines : List String) : String :=
+  "Invalid auth configuration found: " ++ String.intercalate ", " lines ++
     "\nPlease run `npm config fix` to repair your configuration.`"
+
+def invalidMessage (issues : List Problem) : String := diagnostic (issues.map Problem.describe)
 
 def summary (issues : List Problem) : String :=
   "The following configuration problems have been repaired:\n\n" ++

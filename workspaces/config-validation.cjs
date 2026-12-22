@@ -8,13 +8,7 @@ const scope = require('./config/lib/nerf-dart.js')
 const schema = callSync('config.auth', null)
 const moves = callSync('config.moves', null)
 
-class ErrInvalidAuth extends Error {
-  constructor (problems, message) {
-    super(message)
-    this.code = 'ERR_INVALID_AUTH'
-    this.problems = problems
-  }
-}
+const { ErrInvalidAuth } = require('./config/lib/errors.js')
 
 const current = config => {
   for (const [name, item] of config.data) {
@@ -69,7 +63,7 @@ const validate = (config, where) => {
   }
   const issue = callSync('config.auth', inputs)
   if (issue) {
-    throw new ErrInvalidAuth(issue[1], issue[0])
+    throw new ErrInvalidAuth(issue[1])
   }
   return result
 }

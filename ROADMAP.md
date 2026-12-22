@@ -2155,3 +2155,8 @@
 
 - [CLI](Vnpm/Lifecycle/Environment.lean)与[库](Vnpm/Api/ConfigAgent.lean)按相同顺序处理大小写不敏感的六类占位符、首尾 JS 空白和[CI 主机](Vnpm/Config/CI.lean)。[适配器](workspaces/config-agent.cjs)复用真实 URL、进程与 ci-info，对 JS 函数、含美元扩展的替换串和自定义对象保留原生替换语义，写回环境变量。此步覆盖剩余 3 个独立转换。
 - [10 条定理](Vnpm/Proofs/ApiConfigAgent.lean)覆盖占位符识别、主机后缀和两条执行路径。[294 组对照](scripts/js/config-agent.cjs)含 GitHub Actions、其他 CI、工作区、嵌套替换、回调和错误，另有 3 组协议拒绝。复测[版本生命周期](scripts/check_lifecycle.py)全部 79 组 CLI，新增 4 组代理字符串。
+
+### P11.12d.8e.1 认证错误类型
+
+- [公开错误类](workspaces/config/lib/errors.js)与 validate 共用原问题数组，保留原型和可枚举字段。[消息入口](Vnpm/Api/ConfigAuthError.lean)复用 CLI 诊断。[5 条定理](Vnpm/Proofs/ApiConfigAuthError.lean)含全部成功校验出非空问题的列表与错误消息一致性，前提为 JS 按原访问顺序投影问题字段。
+- [116 组对照](scripts/js/config-errors.cjs)含空数组、稀疏数组、未知动作、类型转换与异常，另 4 组协议拒绝。[校验入口](scripts/js/config-validate.cjs)增加 instanceof，596 组直接与 7 组拒绝均通过。

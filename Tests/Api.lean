@@ -1435,7 +1435,15 @@ def configAgent : IO Unit := do
       !(ConfigAgent.plan .null).isOk do
     throw (IO.userError "agent substitutions")
 
+def configAuthError : IO Unit := do
+  let fields := Json.arr [.arr [.str "a",.str "user"],.arr [.str "b",.str "c",.str "project"]]
+  let .str msg ← request "config.authError" fields | throw (IO.userError "auth error")
+  unless msg.contains "`a` is not allowed in user config, `b` must be renamed to `c` in project config" &&
+      !(ConfigAuthError.plan (.arr [.arr []])).isOk do
+    throw (IO.userError "auth error fields")
+
 def run : IO Unit := do
+  configAuthError
   configAgent
   configSelection
   configProjection

@@ -6,6 +6,9 @@ const { writeFileSync } = require('node:fs')
 const { runCases } = require('./api-live.cjs')
 const { call } = require('../../workspaces/bridge.cjs')
 const candidate = require('../../workspaces/config/lib/index.js')
+const originalErrors = require('node:module').createRequire(resolve(process.argv[2], 'package.json'))(
+  '@npmcli/config/lib/errors.js')
+const errors = require('../../workspaces/config/lib/errors.js')
 const tag = '@npmcli/config'
 const root = process.cwd()
 const uri = 'https://example.invalid/a/'
@@ -31,6 +34,7 @@ const validate = (c, effects) => {
     return []
   } catch (err) {
     assert.equal(err.code, 'ERR_INVALID_AUTH')
+    assert.ok(err instanceof (c.constructor === candidate ? errors : originalErrors).ErrInvalidAuth)
     effects.push([err.constructor.name, err.name, err.message, Object.entries(err)])
     return err.problems
   }

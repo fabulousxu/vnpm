@@ -74,3 +74,7 @@ def check_config_selection_api(npm):
 
 def check_config_agent_api(npm):
     private_api_check(npm, "config-agent", "config-agent.jsonl", {"direct": 294, "protection": 3})
+
+
+def check_config_errors_api(npm):
+    private_api_check(npm, "config-errors", "config-errors.jsonl", {"direct": 116, "protection": 4})
