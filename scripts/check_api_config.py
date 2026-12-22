@@ -48,3 +48,7 @@ def check_config_validate_api(npm):
 
 def check_config_save_api(npm):
     private_api_check(npm, "config-save", "config-save.jsonl", {"direct": 103, "protection": 20, "contrasts": 2})
+
+
+def check_config_definition_api(npm):
+    private_api_check(npm, "config-definition", "config-definition.jsonl", {"direct": 148, "protection": 8})

@@ -1372,7 +1372,20 @@ def configSave : IO Unit := do
       !(ConfigSave.plan (req .null (.str "0") false false)).isOk do
     throw (IO.userError "configuration save guard")
 
+def configDefinition : IO Unit := do
+  let row := Json.arr [.str "k",.str "j",.null,.bool false,.bool true,
+    .arr [.str "boolean",.str "array",.arr [.str "literal",.str "red"],.arr [.str "literal",.str "blue"]]]
+  let output ← request "config.definition" (.arr [.str "examples",.arr [row]])
+  let usage := "--no-k|-j|--k <red|blue>"
+  unless output == .arr [.arr [
+      .str "Boolean, \"red\", or \"blue\" (can be set multiple times)", .str "<k>",
+      .str (usage ++ " [" ++ usage ++ " ...]")]] &&
+      !(ConfigDefinition.plan (.arr [.str "validate",.arr [.str "k",.bool true,.arr [],.arr []]])).isOk &&
+      !(ConfigDefinition.plan (.arr [.str "examples",.arr [.str "bad"]])).isOk do
+    throw (IO.userError "definition shape or usage")
+
 def run : IO Unit := do
+  configDefinition
   configSave
   configAuth
   configCredential

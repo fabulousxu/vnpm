@@ -2124,3 +2124,8 @@
 
 - [Lean 决策](Vnpm/Api/ConfigSave.lean)按初始记录、目标类型、版本一致性和序列化结果选择跳过、新建、覆盖、删除或拒绝。[Linux 适配器](workspaces/config-save.cjs)使用私有版本记录、逐级不跟随链接的目录描述符、新文件独占打开和写前字节对比。用户文件最终模式 0600，项目与全局文件 0666。更新原地写入，未证明并发替换、断电或 I/O 异常下的原子性。读取、时钟精度、文件系统和 ini 编码仍在信任边界。
 - [9 条定理](Vnpm/Proofs/ApiConfigSave.lean)覆盖六类结果的充要条件和协议分支。[103 组对照](scripts/js/config-save.cjs)含 90 组六次连续保存，另测 20 组保护与 2 组有意差异。原库在全局模式和用户配置与项目配置重合时会把忽略原因当作相对路径，向进程当前目录写出名为 `(global mode enabled, ignored)` 或 `(same as "user" config, ignored)` 的文件。vnpm 对这两种来源均返回 EUNSAFEFILE。只在独立临时目录复现。
+
+### P11.12d.8d.1 自定义配置定义和用法
+
+- [Definition](workspaces/config/lib/definitions/definition.js)保留构造器、字段顺序、原型与类型对象身份。[Lean](Vnpm/Api/ConfigDefinition.lean)校验必需字段、未知字段和键，生成类型、提示、短选项、正负开关、枚举、重复参数等描述。JS 边界负责构造器识别与对象转字符串，固定表另有批量入口。
+- [9 条定理](Vnpm/Proofs/ApiConfigDefinition.lean)含校验成功的充要条件、缺失优先级和多类型参数规则。[148 组对照](scripts/js/config-definition.cjs)含 20 批各 32 个定义和 64 组独立构造，另有 8 组协议拒绝。帮助段落和内置项见后续步骤。
