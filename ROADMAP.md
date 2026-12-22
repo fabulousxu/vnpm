@@ -2129,3 +2129,8 @@
 
 - [Definition](workspaces/config/lib/definitions/definition.js)保留构造器、字段顺序、原型与类型对象身份。[Lean](Vnpm/Api/ConfigDefinition.lean)校验必需字段、未知字段和键，生成类型、提示、短选项、正负开关、枚举、重复参数等描述。JS 边界负责构造器识别与对象转字符串，固定表另有批量入口。
 - [9 条定理](Vnpm/Proofs/ApiConfigDefinition.lean)含校验成功的充要条件、缺失优先级和多类型参数规则。[148 组对照](scripts/js/config-definition.cjs)含 20 批各 32 个定义和 64 组独立构造，另有 8 组协议拒绝。帮助段落和内置项见后续步骤。
+
+### P11.12d.8d.2 帮助文本
+
+- [排版器](Vnpm/Api/ConfigHelp.lean)按 UTF-16 码元计宽，处理段落、缩进、列表、代码围栏、互斥与废弃提示。[9 条定理](Vnpm/Proofs/ApiConfigHelp.lean)覆盖宽度边界、换行条件和围栏内部段落的逐字保留。
+- [240 组对照](scripts/js/config-help.cjs)逐字比较 15 种终端宽度与 16 种输入，另有 3 组无效请求。初次手写的 Lean 例子误把独占一段的三个反引号视为持续打开的围栏。按上游规则该段也以围栏结尾，下一段会换行。现同时对照裸围栏与带语言名的围栏并分别验证。

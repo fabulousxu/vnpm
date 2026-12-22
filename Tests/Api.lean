@@ -1384,7 +1384,17 @@ def configDefinition : IO Unit := do
       !(ConfigDefinition.plan (.arr [.str "examples",.arr [.str "bad"]])).isOk do
     throw (IO.userError "definition shape or usage")
 
+def configHelp : IO Unit := do
+  let basic := Json.arr [.str "80",.str "dry",.str "false",.str "Boolean",.str "preview",.null,.null,.bool true]
+  unless (← request "config.help" basic) == .str "#### `dry`\n\n* Default: false\n* Type: Boolean\n\npreview\n\n" &&
+      ConfigHelp.wrap 5 "😀😀 x y" == "😀😀 x\ny" &&
+      ConfigHelp.format 4 "```js\n\nlong   words\n\n```\n\naaaaa b" == "```js\n\nlong   words\n\n```\n\naaaaa\nb" &&
+      ConfigHelp.format 4 "```\n\nlong   words\n\n```\n\naaaaa b" == "```\n\nlong\nwords\n\n```\n\naaaaa\nb" &&
+      !(ConfigHelp.plan .null).isOk do
+    throw (IO.userError "config markdown")
+
 def run : IO Unit := do
+  configHelp
   configDefinition
   configSave
   configAuth

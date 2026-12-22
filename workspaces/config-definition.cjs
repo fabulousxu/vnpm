@@ -56,6 +56,14 @@ class Definition {
   validate () {
     invoke('validate', shape(this))
   }
+
+  describe () {
+    const cols = Math.floor(Number(process.stdout.columns))
+    const width = Number.isNaN(cols) ? 80 : Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, cols))
+    return callSync('config.help', [String(width), String(this.key), this.defaultDescription,
+      this.typeDescription, this.description, this.deprecated || null,
+      this.exclusive ? this.exclusive.join('`, `') : null, !!this.envExport])
+  }
 }
 
 const build = entries => {
