@@ -2,7 +2,7 @@ import Lean
 import Vnpm
 
 /- Used by check_proofs.py. The driver appends the actual entry point
-   definitions in separate namespaces so all three can be inspected together. -/
+   definitions in separate namespaces so all entry points can be inspected together. -/
 namespace Inventory
 open Lean Elab Command
 
@@ -50,7 +50,7 @@ def dump (roots : Array Name) : CommandElabM Unit := do
     let obj := Json.arr #[toJson name.toString, toJson (privateToUserName name).toString,
       toJson owner.toString, toJson line, toJson (kind env info),
       toJson (uses env info.type), toJson calls, toJson (dependencies.map toString),
-      toJson info.isUnsafe, toJson info.isPartial]
+      toJson info.isUnsafe, toJson info.isPartial, toJson (env.isProjectionFn name)]
     out.putStrLn obj.compress
   out.flush
 

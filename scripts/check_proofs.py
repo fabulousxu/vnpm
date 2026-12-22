@@ -22,6 +22,7 @@ class Decl(NamedTuple):
     axioms: list[str]
     unsafe: bool
     partial: bool
+    projection: bool
 
 
 def command():
@@ -50,8 +51,11 @@ def inventory():
     return modules, entries, declarations
 
 
-CLAIM = re.compile(r"^\s*(?:(?:private|protected|public) )?theorem\s+(\S+)")
-FUNCTION = re.compile(r"^(?:(?:private|protected|public) )?(?:def|abbrev)\s+(\S+)")
+# Inline attributes precede the visibility marker. Keep the theorem
+# name tied to its Lean selection range even if more syntax is added.
+PREFIX = r"^\s*(?:@\[[^\]\n]*\]\s*)*(?:(?:private|protected|public)\s+)?"
+CLAIM = re.compile(PREFIX + r"theorem\s+([^\s(:{]+)")
+FUNCTION = re.compile(PREFIX + r"(?:def|abbrev)\s+(\S+)")
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 
 
@@ -85,7 +89,7 @@ def inspect(modules, entries, declarations):
         raise AssertionError(entries)
     via = {key: closure(names, by_name) for key, names in entries.items()}
     live = set.union(*via.values())
-    special, claims, functions = [], {}, set()
+    special, generated, claims, functions = [], [], {}, set()
     for d in declarations:
         if d.kind == "axiom" or not ALLOWED.issuperset(d.axioms):
             raise AssertionError((d.name, d.kind, d.axioms))
@@ -107,6 +111,13 @@ def inspect(modules, entries, declarations):
             if key in claims or not d.user.endswith("." + match[1]):
                 raise AssertionError(("theorem location", key, d.user))
             claims[key] = d
+        elif d.kind == "theorem":
+            # Check the other direction too. A located kernel theorem
+            # must not silently disappear when the source syntax changes.
+            derived = line.lstrip().startswith("deriving ") and d.user.rsplit(".", 1)[-1].startswith("inst")
+            if not (d.projection or derived):
+                raise AssertionError(("unclassified theorem", d.user, d.module, d.line, line))
+            generated.append(d)
         if d.kind == "definition" and not d.module.startswith("Vnpm.Proofs.") and FUNCTION.match(line):
             functions.add(d.name)
     if not claims or claims.keys() != declared:
@@ -136,6 +147,8 @@ def inspect(modules, entries, declarations):
         entrypoints=entries, extern=[location(d) for d in sorted(special)],
         unreferenced=[location(by_name[n]) for n in sorted((live & functions) - referenced)],
         outside=[location(by_name[n]) for n in sorted(functions - live)],
+        generated_theorems=[dict(**location(d), kind="projection" if d.projection else "deriving")
+                            for d in sorted(generated)],
         theorems=rows,
     )
 
