@@ -2160,3 +2160,8 @@
 
 - [公开错误类](workspaces/config/lib/errors.js)与 validate 共用原问题数组，保留原型和可枚举字段。[消息入口](Vnpm/Api/ConfigAuthError.lean)复用 CLI 诊断。[5 条定理](Vnpm/Proofs/ApiConfigAuthError.lean)含全部成功校验出非空问题的列表与错误消息一致性，前提为 JS 按原访问顺序投影问题字段。
 - [116 组对照](scripts/js/config-errors.cjs)含空数组、稀疏数组、未知动作、类型转换与异常，另 4 组协议拒绝。[校验入口](scripts/js/config-validate.cjs)增加 instanceof，596 组直接与 7 组拒绝均通过。
+
+### P11.12d.8e.2 配置库入口
+
+- [私有工作区](workspaces/config/package.json)导出 Config 及 13 个原子路径对应的 JS 文件。[组合入口](workspaces/config-definitions.cjs)按定义表连接 155 个转换键与 54 个函数身份，保留同一输出对象、可变定义和动态属性读取，未分类的特殊转换直接报错。
+- [55 组集成对照](scripts/js/config-integrated.cjs)逐字比较全部 describe() 结果、函数名字与共享关系、40 组叠加、继承与回调，以及 12 组全定义 load、校验和缓存更新。初查修正 6 个箭头函数名字为空的问题。裸转换能产生 peerOptional，加载器按互斥规则拒绝同时传入 --save-peer 与 --save-optional，另有两个各自成功的输入。原有 877 和 294 组亦复测通过。

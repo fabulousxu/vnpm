@@ -78,3 +78,7 @@ def check_config_agent_api(npm):
 
 def check_config_errors_api(npm):
     private_api_check(npm, "config-errors", "config-errors.jsonl", {"direct": 116, "protection": 4})
+
+
+def check_config_integrated_api(npm):
+    private_api_check(npm, "config-integrated", "config-integrated.jsonl", {"direct": 55, "protection": 0})

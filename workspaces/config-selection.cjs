@@ -104,8 +104,8 @@ const bind = (name, defs, copy) => {
         },
       }.flatten
     case 'global':
-    case 'location':
-      return (key, obj, flat) => {
+    case 'location': {
+      const flatten = (key, obj, flat) => {
         copy(key, obj, flat)
         if (flat.global) {
           flat.location = 'global'
@@ -114,14 +114,18 @@ const bind = (name, defs, copy) => {
           flat.global = true
         }
       }
+      return flatten
+    }
     case 'package-lock':
-    case 'package-lock-only':
-      return (key, obj, flat) => {
+    case 'package-lock-only': {
+      const flatten = (key, obj, flat) => {
         copy(key, obj, flat)
         if (flat.packageLockOnly) {
           flat.packageLock = true
         }
       }
+      return flatten
+    }
   }
 }
 

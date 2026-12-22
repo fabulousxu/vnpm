@@ -42,12 +42,13 @@ const bind = (name, defs) => {
     return agent.flatten
   }
   if (name === 'workspace' || name === 'workspaces') {
-    return (key, obj, flat) => {
+    const flatten = (key, obj, flat) => {
       defs['user-agent'].flatten('user-agent', obj, flat)
       if (name === 'workspaces') {
         flat.workspacesEnabled = obj[key] !== false
       }
     }
+    return flatten
   }
 }
 
