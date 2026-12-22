@@ -1724,7 +1724,22 @@ def arbNesting : IO Unit := do
   let .error bad := ArbNesting.plan (.arr []) | throw (IO.userError "Invalid nesting protocol")
   unless bad.code == "EAPIPROTOCOL" do throw (IO.userError "Nesting error")
 
+def arbGather : IO Unit := do
+  unless ArbGather.wave 2 [2,3,1,3,4] == some [3,4] &&
+      ArbGather.wave 2 [4] == none && ArbGather.wave 4 [1,2,2,4] == some [] do
+    throw (IO.userError "Discovery wave skipped or repeated an identity")
+  unless ArbGather.prune [1,2,3] [(1,0),(2,1)] == some [3] &&
+      ArbGather.prune [1,2,3] [(1,2)] == none && ArbGather.prune [1,2] [(2,0),(1,2)] == none &&
+      ArbGather.prune [] [] == some [] && ArbGather.prune [1,3] [] == some [1,3] do
+    throw (IO.userError "External incoming dependencies")
+  let scan ← request "arb.gather" (.arr [.str "prune",ArbGather.indices [1,2],
+    .arr [ArbGather.indices [1,0]]])
+  unless scan == .arr [.bool true,ArbGather.indices [2]] &&
+      !(ArbGather.again [1] []) && !(ArbGather.again [2,3] [2,3]) do
+    throw (IO.userError "Dependency rescan")
+
 def run : IO Unit := do
+  arbGather
   arbNesting
   arbPatchFile
   arbPatches
