@@ -27,6 +27,24 @@ def run : IO Unit := do
       plan grant address (.obj []) [] == .skip &&
       history (installEnv [("_PACOTE_NO_PREPARE_","stale")] (trail ++ [address])) == trail ++ [address] do
     throw (IO.userError "Git preparation grants, suppression and recursion")
+  let child := address ++ "::path:sub"
+  let check := fun key value => plan {grant with entries := [(key,.bool true)]} value pkg []
+  for base in [url, "git+file:///work/repo", "git+https://github.com/group/pkg.git"] do
+    let fixed := base ++ "#" ++ sha
+    let selected := fixed ++ "::path:sub"
+    for key in ["#semver:*","#path:sub", "#path:", "#unknown:option","#path:sub:x", "#ff", "#",
+        "#" ++ sha ++ "::path:sub","#" ++ sha ++ "::semver:", "#" ++ sha ++ "::extra:options"] do
+      unless check (base ++ key) fixed == .skip do throw (IO.userError ("Git scope: " ++ key))
+    unless check base selected == .skip && check (fixed ++ "::path:other") selected == .skip &&
+        check (base ++ "#path:sub") selected == .install [selected] &&
+        check (base ++ "#fffffff::path:sub") selected == .install [selected] &&
+        check (base ++ "#fffffff") fixed == .install [fixed] &&
+        check selected selected == .install [selected] &&
+        check (base ++ "#path:sub:extra") selected == .skip do
+      throw (IO.userError ("Git subdirectory authorization: " ++ base))
+  unless plan {grant with entries := [(child,.bool true),(url,.bool false)]} child pkg [] == .skip &&
+      plan {grant with entries := [(child,.bool true),(url ++ "#path:sub",.bool false)]} child pkg [] == .skip do
+    throw (IO.userError "denial for selected subdirectory")
   for key in ["preinstall","install","postinstall","prepack","build","prepare"] do
     unless required (.obj [("scripts",.obj [(key,.str "true")])]) do
       throw (IO.userError ("missing Git preparation trigger " ++ key))

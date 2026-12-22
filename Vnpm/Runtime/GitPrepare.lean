@@ -20,6 +20,7 @@ structure Snapshot where
   files : Files
   notice : String
   revision : Package.GitSource.Id
+  authority : String
 
 abbrev Run := ExceptT Result IO
 
@@ -105,7 +106,7 @@ def run (c : Context) (cl : Client) (s : Snapshot) (opts : Vnpm.Archive.Packlist
     IO (Except Result Pack.Directory) := do
   let cfg := cl.cfg
   let entries := c.access.entries ++ Lifecycle.AllowScripts.fromConfig cfg [.cli]
-  match plan {c.access with entries} (s.pkg.text "_resolved") s.pkg (history c.loaded.ctx.env) with
+  match plan {c.access with entries} s.authority s.pkg (history c.loaded.ctx.env) with
   | .skip =>
     return (← passive cl.cachePath c.loaded.ctx.home s opts).mapError (commandError cfg "")
   | .overflow => return .error (commandError cfg "EGIT" "Git preparation recursion limit exceeded")

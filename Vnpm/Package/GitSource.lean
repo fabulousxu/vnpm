@@ -44,6 +44,13 @@ def resolved (g : Git) (sha : Id) : String :=
   | some h => GitHosted.pinned h sha.text fixed
   | none => if fixed then g.save else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
 
+/-- The identity used for script authorization must retain the directory
+    selected during lookup, even if the public resolution loses it. -/
+def scopedAddress (g : Git) (id : Id) (subdir : String) : String :=
+  let fixed := resolved g id
+  if g.attrs.commit == some id.text || subdir.isEmpty then fixed
+  else fixed ++ "::path:" ++ subdir
+
 structure Ref where
   name : String
   sha : String

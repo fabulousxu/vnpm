@@ -1,4 +1,5 @@
 import Vnpm.Graph.Bundle
+import Vnpm.Lifecycle.GitScope
 import Vnpm.Lockfile.Rebuild
 import Vnpm.Config.Redact
 
@@ -106,20 +107,26 @@ def gitRef (g : Spec.Git) : String :=
   (g.attrs.commit.filter (!·.isEmpty)).getD
     ((g.hosted.map (fun h => (h.ref.dropPrefix "#").toString)).getD "")
 
-def gitMatch (resolved : String) (key : Spec.Git) : Bool := Id.run do
+def gitPolicy (repo key : Spec.Git) (deny : Bool) : Bool :=
+  GitScope.grant repo key || (deny && (gitRef repo).startsWith (gitRef key))
+
+def gitMatch (resolved : String) (key : Spec.Git) (deny := false) : Bool := Id.run do
   if !resolved.startsWith "git" then return false
   let .ok parsed := Spec.parse ⟨"/","/"⟩ resolved | return false
   let .git repo := parsed.source | return false
   let same := match key.hosted,repo.hosted with
     | some a,some b => a.host == b.host && a.project == b.project
     | _,_ => key.fetch.any (fun url => !url.isEmpty && repo.fetch == some url)
-  return same && (gitRef repo).startsWith (gitRef key)
+  return same && gitPolicy repo key deny
 
 def matchParsed (s : Subject) (parsed : Spec.Result) (deny : Bool) : Bool :=
   match parsed.source with
   | .registry c => registryMatch s parsed.request c deny
   | .alias .. => false
-  | .git g => gitMatch s.resolved g
+  | .git g =>
+    -- Hosted keys may drop a trailing '#'. Inspect the caller's actual
+    -- fragment when deciding whether the key is a whole-repository grant.
+    gitMatch s.resolved {g with save := parsed.request.rawSpec} deny
   | .path p => (sources s).any fun value =>
     value == p.save || value == p.fetch || value == "file:" ++ p.fetch
   | .remote url => (sources s).contains url

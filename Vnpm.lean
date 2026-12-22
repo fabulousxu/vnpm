@@ -127,6 +127,7 @@ import Vnpm.Proofs.Run
 import Vnpm.Proofs.DevEngines
 import Vnpm.Proofs.Process
 import Vnpm.Proofs.AllowScripts
+import Vnpm.Proofs.GitScope
 import Vnpm.Proofs.Review
 import Vnpm.Proofs.Approval
 import Vnpm.Proofs.Build

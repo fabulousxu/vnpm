@@ -81,6 +81,19 @@ def cases():
         if not cmd.startswith("i "):
             yield sample(cmd + " --allow-scripts=URL", grants={"URL": False}, code="blocked")
 
+    # A range, a path targeting another package, or an unknown key used
+    # to reduce to a repository-wide or SHA-only permission.
+    for cmd in ("pack URL --json", "diff --diff=URL --diff=."):
+        for key in ("#semver:*", "#path:other", "#anything:value", "#SHA::path:other",
+                    "#SHA::unknown:key", "#path:../bad", "#path:"):
+            yield sample(cmd, grants={"URL" + key: True}, code="blocked")
+        for grant in ("URL#SHA::path:sub", "URL#path:sub"):
+            files = {"sub/package.json": json.dumps({"name": "inner", "version": "1.0.0", "scripts": PREPARE})}
+            yield sample(cmd.replace("URL", "URL#SHA::path:sub"), files=files, grants={grant: True})
+        for grant in ("URL", "URL#SHA", "URL#path:other", "URL#SHA::path:sub:extra"):
+            files = {"sub/package.json": json.dumps({"name": "inner", "version": "1.0.0", "scripts": PREPARE})}
+            yield sample(cmd.replace("URL", "URL#SHA::path:sub"), files=files, grants={grant: True}, code="blocked")
+
 
 def command_args(env, base, server, url, sha, cmd, grants, config):
     tool = base / "tools"

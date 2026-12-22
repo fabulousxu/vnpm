@@ -168,7 +168,7 @@ private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Sp
     | .ok doc => pure doc
   let bins ← gitResult cfg (Vnpm.Archive.GitBins.discover doc.content contents.paths)
   let pkg := manifest g sha (Package.Normalize.withBins doc.content bins)
-  return ⟨doc, pkg, blobs.map Blob.item, files, "", sha⟩
+  return ⟨doc, pkg, blobs.map Blob.item, files, "", sha, scopedAddress g sha subdir⟩
 
 /-- The manifest path never comes from a checkout. Only request its blob
     for metadata, and use a bounded batch of all regular blobs for packing. -/

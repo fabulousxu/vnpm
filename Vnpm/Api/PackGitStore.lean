@@ -31,9 +31,7 @@ def request : Json → Except Api.Error Job
 /-- Resolving a ref must preserve the selected directory, even when a
     non-literal revision is replaced by a commit ID. -/
 def target (s : Source) (id : GitSource.Id) : String :=
-  let fixed := GitSource.resolved s.git id
-  if s.git.attrs.commit == some id.text || s.subdir.isEmpty then fixed
-  else fixed ++ "::path:" ++ s.subdir
+  GitSource.scopedAddress s.git id s.subdir
 
 def matchesStore (job : Job) (id : GitSource.Id) (g : Spec.Git) : Bool :=
   GitSource.localRepo (GitHosted.transport g) == some job.dir &&
