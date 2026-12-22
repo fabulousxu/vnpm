@@ -2033,3 +2033,9 @@
 - [Node 会话](workspaces/channel.cjs)通过独立的 Unix 流套接字与 [Lean](Vnpm/Runtime/ApiChannel.lean) 对话。新 [3 个原生函数](native/api-channel.c)仅链接开发版 vnpm-api，信任系统提供的已连接本地套接字、读写及 FD_CLOEXEC。应用协议由 Lean 处理，每次只允许一个在途请求，传输帧出错后终止。标准流不能提交传输请求。JSON 64 MiB、二进制 512 MiB，元数据请求回复另限 64 MiB。
 - [求解入口](Vnpm/Runtime/ApiExecJob.lean)核对缓存键与路径，禁止继承全局安装、覆盖扩展宿主和写入审计。复用 TreeResolve.prepare 与 Reify.resolve，在求解器处保留错误码，并复核脚本授权。现阶段请求 audit 提交或直接远程 Git 报 ENOTSUP。[Node 读取层](workspaces/exec-transport.cjs)只接收必要字段，由调用进程选择授权，复用原来的跳转与离线检查，缓存写入和内容检查归 Lean。HTTP 响应及运行环境属于信任边界。[12 条定理](Vnpm/Proofs/ApiExecJob.lean)覆盖缓存限制、授权、预审、路径不变与链接排序的排列性质。清点 867 个模块、35,696 个内核声明、2,251 条手写定理。核对 7 个 C 文件的 16 个原生声明。
 - [34 组通道检查](scripts/js/exec-channel.cjs)覆盖断流、大小、越序、重复结束、字节分片等。[91 组目标树差分](scripts/js/exec-solve.cjs)含 175 个节点、8 组错误，比较目标位置、命令所用清单字段、错误码、全部请求和缓存树，另 12 组安全检查。保留两边的原始事件，不主张内部日志和完整异常对象相同。复验 126 组缓存编排、140 组注册表传输及额外保护。修正标签两次请求的夹具、ETARGET 等错误丢码、节点顺序和目录来源。此步仅开放开发会话的 exec.ideal，实际安装另验。
+
+### P11.12d.7f.4 缓存清单的脚本权限
+
+- 隔离的原版 npm 和早期 vnpm 都会执行已有 npx 缓存根清单中的 predependencies、dependencies 和 postdependencies。若清单自行声明工作区，脚本还可按项目工作区获得授权。即使开启严格模式也能复现，两种探针只在临时目录写入合成标记。
+- [生命周期访问策略](Vnpm/Lifecycle/Reify.lean)区分项目和一次性缓存。[实际安装入口](Vnpm/Runtime/ExecuteInstall.lean)不再为缓存运行项目根钩子，[构建队列](Vnpm/Lifecycle/Build.lean)要求缓存工作区和普通依赖一样取得授权。显式全放行可授权工作区，缓存根仍无项目身份。普通项目原有行为不变。[4 条定理](Vnpm/Proofs/ScriptReify.lean)约束上述入口和队列，新增 [32 组双入口检查](scripts/check_exec_owners.py)逐项断言原版标记和 vnpm 的预期差异、其他文件、权限、输出、严格拒绝后清单及回滚。
+- 复验了 1,008 组依赖脚本、7 组链接回滚差异、180 组脚本 HTTP、79 组归档、24 组元数据、304 组注册表、742 组命令数据、718 组 npm exec 和 117 组 npx。

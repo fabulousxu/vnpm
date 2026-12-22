@@ -120,6 +120,7 @@ from check_npx import check_npx
 from check_exec import check_exec
 from check_exec_tty import check_ci_info, check_exec_tty
 from check_exec_sources import check_exec_sources
+from check_exec_owners import check_exec_owners
 from check_exec_lock import check_exec_lock
 from check_exec_command import check_exec_command
 from check_external_init import check_external_init
@@ -664,6 +665,7 @@ def main():
         check_browse(npm, local_bin, isolated_env)
         check_exec(npm, local_bin, isolated_env)
         check_exec_sources(npm, local_bin, isolated_env)
+        check_exec_owners(npm, local_bin, isolated_env)
         check_exec_tty(npm, local_bin, isolated_env)
         check_exec_lock(npm, local_bin, isolated_env)
         check_run(npm, local_bin, isolated_env)

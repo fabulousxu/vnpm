@@ -48,4 +48,28 @@ theorem preserve_fields {key : String} (other : key ≠ "scripts") (n : Node) (d
     (remember n data).pkg.get? key = n.pkg.get? key :=
   Json.get_set_other other _ _
 
+theorem no_cache_hooks (policy : AllowScripts.Resolution) (dry globalMode ignore changed : Bool)
+    (pkg : Json) : (cacheAccess policy).hooks dry globalMode ignore changed pkg = [] := by
+  rfl
+
+theorem ordinary_hooks (cmd : String) (policy : AllowScripts.Resolution)
+    (dry globalMode ignore changed : Bool) (pkg : Json) :
+    (explicit cmd policy).hooks dry globalMode ignore changed pkg = root dry globalMode ignore changed pkg := by
+  rfl
+
+theorem cache_requires_grant {policy : AllowScripts.Resolution} {cfg : Layers}
+    {payload : List String} {xs : List Item} {links : Bool} {h : Hook}
+    (normal : cfg.flag "dangerously-allow-all-scripts" = false)
+    (mem : h ∈ (batch ((cacheAccess policy).build cfg payload) xs links).hooks) :
+    h.item.payload = false ∧ AllowScripts.verdict h.item.identity policy.entries = some true := by
+  have ok := (permitted mem).2.1
+  simp [runnable,allowed,Access.build,cacheAccess,settings,normal] at ok
+  exact ok.2
+
+theorem explicit_workspace (cmd : String) (policy : AllowScripts.Resolution)
+    (cfg : Layers) (payload : List String) (x : Item)
+    (member : x.node.workspace = true) (separate : x.payload = false) :
+    allowed ((explicit cmd policy).build cfg payload) x = true := by
+  simp [allowed,Access.build,explicit,member,separate]
+
 end Vnpm.Lifecycle.Reify

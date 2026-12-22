@@ -20,6 +20,20 @@ def run : IO Unit := do
   let item : Build.Item := ⟨n,n,identity,{},false⟩
   let strict : Build.Settings := {strict := true}
   let approved := [("p",Json.bool true)]
+  let temporary := cacheAccess {}
+  let ordinary := explicit "install" {}
+  let grant := cacheAccess {entries := approved}
+  let member := {item with node.workspace := true}
+  let cfg := ({} : Config.Layers).set .cli {bindings := [("strict-allow-scripts",.flag true)]}
+  unless (temporary.hooks false false false true pkg).isEmpty &&
+      (grant.hooks false false false true pkg).isEmpty &&
+      (ordinary.hooks false false false true pkg).map Prod.fst == changes &&
+      !Build.runnable (temporary.build cfg) member &&
+      Build.unreviewed (temporary.build cfg) false member &&
+      Build.runnable (grant.build cfg) member &&
+      Build.runnable (ordinary.build cfg) member &&
+      !Build.unreviewed (ordinary.build cfg) false member do
+    throw (IO.userError "cache manifest acquired project script permission")
   let checkOnly := {strict with reviewOnly := some approved}
   let owner := {strict with owners := [n.realpath]}
   unless Build.unreviewed strict false item && !Build.unreviewed checkOnly false item &&

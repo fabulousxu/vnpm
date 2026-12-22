@@ -15,7 +15,8 @@ structure Access where
   report : Bool := true
 
 def Access.build (a : Access) (cfg : Layers) (payload : List String := []) : Build.Settings :=
-  {Build.settings cfg a.grants.entries with payload, reviewOnly := a.review, owners := a.owners}
+  {Build.settings cfg a.grants.entries with
+    payload, reviewOnly := a.review, owners := a.owners, trustWorkspace := !a.oneOff}
 
 def Access.options (a : Access) (cfg : Layers) (inert : Locations := {}) : Review.Options :=
   {entries := a.grants.entries, ignore := cfg.flag "ignore-scripts", inert
@@ -42,5 +43,10 @@ def root (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=
     let command ← (pkg.get "scripts").get? event
     guard (Package.Update.truthy command)
     return (event,command)
+
+/-- A synthetic cache manifest records dependencies, never the caller's
+    own project commands. Approval of a package cannot authorize its parent. -/
+def Access.hooks (a : Access) (dry globalMode ignore changed : Bool) (pkg : Json) : Json.Fields :=
+  if a.oneOff then [] else root dry globalMode ignore changed pkg
 
 end Vnpm.Lifecycle.Reify
