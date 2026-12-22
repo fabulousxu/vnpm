@@ -1300,7 +1300,17 @@ def configStore : IO Unit := do
       !(ConfigStore.plan (.str "")).isOk do
     throw (IO.userError "config store priority")
 
+def configNotice : IO Unit := do
+  let unknown := fun src k => Json.arr [.str src,.str k,.bool false,.bool false]
+  unless (← request "config.unknown" (unknown "cli" "s:bad")) == .arr [.str "bad",.null] &&
+      (← request "config.unknown" (unknown "env" "local-prefix")) == .null &&
+      (ConfigNotice.shorthand ["x","dd","v"] ["--","-x","-dd"]) == some "dd" &&
+      !(ConfigNotice.flags (.arr [.str "check",.arr [.str "dd"],.arr [.str "-dd"]])).isOk &&
+      !(ConfigNotice.unknown .null).isOk do
+    throw (IO.userError "config notices")
+
 def run : IO Unit := do
+  configNotice
   configStore
   configFields
   configType

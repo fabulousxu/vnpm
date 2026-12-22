@@ -2089,3 +2089,8 @@
 - [配置对象](workspaces/config/lib/index.js)按 [Lean 表](Vnpm/Api/ConfigStore.lean)建立七层原型链。各层自有键的七个存在位决定来源，显式 undefined 也会遮住低位。原始对象只在三种文件层跟随改写。[JS 存储](workspaces/config-store.cjs)保留引用与访问器、有效性、合并回调、缓存身份及失效顺序。
 - [12 条定理](Vnpm/Proofs/ApiConfigStore.lean)覆盖来源与 CLI 的一致性、位编码和表长、前置层不含该键、可写位置、保存模式、校验和加载顺序。首次清单检查拒绝未分类的局部 LawfulBEq 实例，现将同一证明命名为定理再注册局部实例。
 - [217 组直接比较](scripts/js/config-store.cjs)含所有 128 种存在位与逐层删除、脏标记、合并缓存、原始对象、访问器和加载前错误，另有 4 组协议拒绝。用相同的派生类覆写 loaded 访问器隔离存储操作。此处未验证 load 与文件系统。
+
+### P11.12d.8b.2 配置警告与诊断
+
+- [诊断规则](Vnpm/Api/ConfigNotice.lean)识别受支持的键与作用域后缀、单横线多字符选项及类型建议。复用 [Argv](Vnpm/CLI/Argv.lean) 的参数提示。未知项按来源查询，默认排除 env 和 publishConfig。JS 保留队列、位置参数和调用者传入的对象引用。
+- [8 条证明](Vnpm/Proofs/ApiConfigNotice.lean)覆盖识别、警告来源、保留记录、参数次序和拒绝路径。[418 组对照](scripts/js/config-notice.cjs)检查重复项、移除和再次输出、无效类型的两次日志与有效性、错误对象和查询身份。另验 10 组错误协议。
