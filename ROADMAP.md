@@ -2434,6 +2434,11 @@
 - [Lean 操作表](Vnpm/Api/ArbDependencies.lean)与[原生声明编辑](Vnpm/Package/Dependencies.lean)复用类型映射、冲突清单和警告。[可变接口](workspaces/arborist/lib/add-rm-pkg-deps.js)保留导出 Map 的实时顺序、通配符更新、peer 元数据引用、dev 同步和 bundle 去重及 ICU 排序。新增键为自有数据属性，不修改继承来的元数据。
 - [10 条定理](Vnpm/Proofs/ApiArbDependencies.lean)覆盖类型往返、默认表和原生字段对应、冲突排除、通配符、peer 和错误。[2,698 组对照和 6 组保护](scripts/js/arb-dependencies.cjs)、960 组原生声明、360 组范围通过。累计 27 份原测、37 份补充、43 次导入、4,758 份摘要和 60 份适配文件的 5,079 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13a Node 的标志、工作区和省略规则
+
+- [短路组合](Vnpm/Api/ArbDecision.lean)按先后次序执行多组「全部成立」条件。[标志规则](Vnpm/Api/ArbNodeFlags.lean)和[节点属性](workspaces/arb-node-flags.cjs)覆盖项目根与根链接目标、工作区、安装脚本、重置及清除标志和顶层省略条件。[重置树](workspaces/arborist/lib/reset-dep-flags.js)按库存顺序访问断开分支。现阶段以相同的接收对象测试方法和 getter，Node 构造器稍后接入。
+- [12 条定理](Vnpm/Proofs/ApiArbNodeFlags.lean)涵盖通用条件树的语义、空集合短路及求解器找到顶层时与原生 shouldOmit 的对应。[2,170 组对照和 5 组拒绝](scripts/js/arb-node-flags.cjs)通过，跟踪 getter 和 Set.has 的访问顺序。累计 27 份原测、38 份补充、43 次导入、4,759 份摘要和 62 份适配文件的 5,161 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

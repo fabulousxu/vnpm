@@ -2022,6 +2022,17 @@ def arbDependencies : IO Unit := do
     throw (IO.userError "Missing dependency fields")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Dependency edit protocol")
 
+def arbNodeFlags : IO Unit := do
+  let rules ← request "arb.nodeFlags" .null
+  let lookup := fun key => ["nonempty","workspace","devOptional","hasDev","hasOptional"].contains key
+  unless ArbDecision.follow lookup (rules.get "omit") == .bool true &&
+      ArbDecision.follow (fun k => lookup k && k != "hasDev") (rules.get "omit") == .bool false &&
+      ArbDecision.follow (· == "edge") (rules.get "workspace") == .str "absent" &&
+      ArbDecision.follow (· == "preinstall") (rules.get "scripts") == .bool true do
+    throw (IO.userError "Node flag rules")
+  let .error e := ArbNodeFlags.plan (.bool true) | throw (IO.userError "Unexpected flags argument")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node flags protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2039,6 +2050,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbNodeFlags
   arbDependencies
   arbLockSave
   arbLockCommit

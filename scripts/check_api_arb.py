@@ -241,3 +241,7 @@ def check_arb_lock_save_api(npm):
 
 def check_arb_dependencies_api(npm):
     private_api_check(npm, "arb-dependencies", "arb-dependencies.jsonl", {"direct": 2698, "protection": 6})
+
+
+def check_arb_node_flags_api(npm):
+    private_api_check(npm, "arb-node-flags", "arb-node-flags.jsonl", {"direct": 2170, "protection": 5})

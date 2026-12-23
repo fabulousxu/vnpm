@@ -29,4 +29,17 @@ def follow (read : String → Bool) : Json → Json
   | .arr [.str k,yes,no] => if read k then follow read yes else follow read no
   | v => v
 
+/-- Left-to-right conjunction with arbitrary continuations. A false
+    observation skips the remaining keys, including effectful getters. -/
+def requireAll (keys : List α) (yes no : Tree α β) : Tree α β :=
+  keys.foldr (fun k next => .ask k next no) yes
+
+/-- A list of alternatives in priority order. Each alternative requires
+    all its observations to hold. No speculative reads are allowed. -/
+def alternatives (groups : List (List α)) (yes no : Tree α β) : Tree α β :=
+  groups.foldr (fun keys next => requireAll keys yes next) no
+
+def anyOf (groups : List (List α)) : Tree α Bool :=
+  alternatives groups (.leaf true) (.leaf false)
+
 end Vnpm.Api.ArbDecision
