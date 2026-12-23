@@ -2589,6 +2589,11 @@
 - [Lean](Vnpm/Api/ArbPlace.lean)控制已有依赖跳过、向上查找的停止位置、保留、循环链接、下层清理与待放置的 peer。调用 [PlaceDep](workspaces/arborist/lib/place-dep.js) 会改变真实节点与边，保留选项顺序、扩展记录身份、检查历史、警告与重算集合。[14 条定理](Vnpm/Proofs/ApiArbPlace.lean)包括与 CLI 的 `alreadyValid`、`boundary`、`effective` 一致，以及报错与冲突的短路性质。
 - [4,614 组直接对照和 5 组拒绝](scripts/js/arb-place.cjs)含 512 棵真实节点图，独立断言其中 64 次跳过、176 次单独新增、48 次单独替换和 224 次连同 peer 一起放置。上游 `test/place-dep.js` 保留原始树、警告与冲突快照。累计 35 份原测、67 份补充、85 次导入、4,788 份摘要与 100 份适配文件的 9,608 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.20 平台信号与进程监听器
+
+- [Lean](Vnpm/Api/ArbSignals.lean)给出不同平台的有序信号名、容量调整和转发条件。[监听器](workspaces/arborist/lib/signal-handling.js)保留可替换的 process、首次处理后的卸载、并行注册、退出前重发和平台不支持的事件语义。[9 条定理](Vnpm/Proofs/ApiArbSignals.lean)验证清单唯一性、平台成员、监听容量和最后一个监听器的转发条件。
+- [1,162 组直接对照和 8 组拒绝](scripts/js/arb-signals.cjs)使用模拟进程，比较事件、警告、卸载后监听器与重发参数。原始 `signals.js` 和 `signal-handling.js` 测试通过，平台名模拟不代表不同系统实机测试。累计 37 份原测、68 份补充、89 次导入、4,789 份摘要与 102 份适配区文件的 9,678 个计数点通过，确认加载两份原始快照，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

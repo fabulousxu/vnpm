@@ -2334,7 +2334,19 @@ def arbPlace : IO Unit := do
       choose ["invalid","peer","clean","accepted"] "pending" == .bool false do
     throw (IO.userError "arborist trial boundaries and pending peers")
 
+def arbSignals : IO Unit := do
+  let linux ← request "arb.signals" (.str "linux")
+  let windows ← request "arb.signals" (.str "win32")
+  let resize ← request "arb.signals" (.arr [.str "limit",.num 10,.num 10])
+  let idle ← request "arb.signals" (.arr [.str "limit",.num 9,.num 10])
+  let relay ← request "arb.signals" (.arr [.str "relay",.num 0])
+  let busy ← request "arb.signals" (.arr [.str "relay",.num 1])
+  unless linux.items.length == 18 && windows.items.length == 5 &&
+      resize == .num 11 && idle == .null && relay == .bool true && busy == .bool false do
+    throw (IO.userError "arborist signal capacity and final listener")
+
 def run : IO Unit := do
+  arbSignals
   arbPlace
   arbPlacePrune
   arbPlaceConflict

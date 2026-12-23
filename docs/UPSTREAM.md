@@ -624,3 +624,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbOverrides 的 arb-patch-file-bm9nw5o0 第 944 组同样只在即时取样发现 words 目录。同树 patchFile177A 专项通过，仍需全量重试。
 
 - 修正前的 p11apiArbLockDocument 全量 arb-patch-file-snzuppgb 第 1,016 组与同树 patchFile185A 的 arb-patch-file-rb6n7xgo 第 728 组均在立即返回时看见原版创建的父目录（words 与 d），完成时内容一致。旧树两次失败均保留，另见双时序复查。
+
+- p11apiArbHiddenLock 的 exec-lock-cpfthbd7 第 26 组中，正常结束子进程后，退出事件与下个等待者进入的顺序在两端相反。同树 execLock186A 的 28 组直接比较、82 组保护和 6 组差异通过。保留完整事件顺序断言和原全量失败。

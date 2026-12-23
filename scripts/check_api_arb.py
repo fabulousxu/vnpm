@@ -349,3 +349,7 @@ def check_arb_place_prune_api(npm):
 
 def check_arb_place_api(npm):
     private_api_check(npm, "arb-place", "arb-place.jsonl", {"direct": 4614, "protection": 5})
+
+
+def check_arb_signals_api(npm):
+    private_api_check(npm, "arb-signals", "arb-signals.jsonl", {"direct": 1162, "protection": 8})
