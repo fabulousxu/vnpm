@@ -2992,3 +2992,23 @@
 
 - [入口](workspaces/arb-reify-entry.cjs)贯通加载、差分、安装、清理、保存和收尾。linked 布局暂存逻辑树，差分、落盘或清理失败仍切回逻辑树。全局仅写锁文件的错误由[命令](Vnpm/Install/Command.lean)、独立驱动与库共用。通过参数传入报告装载接口，公开方法与真实项目另测。
 - [11 条定理](Vnpm/Proofs/ApiArbReifyEntry.lean)覆盖策略、冲突与只读模式。[288 对、6 组拒绝](scripts/js/arb-reify-entry.cjs)逐阶段核对时间事件、跟踪器、报告与操作顺序，见[初始化记录](docs/UPSTREAM.md)。另测独立 reify/prune 1094 组一致、64 组缺少差分与 16 组文件保护。TAP 通过 46 个上游文件、148 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31v 报告装载与清单请求
+
+- [装载步骤](workspaces/arb-report-request.cjs)复用前一步的筛选，禁用、离线、仅根节点或空清单时不发请求。参数由既有注册表接口接收，保留原错误、计时和初始化回调。非空报告明细另测。
+- [9 条定理](Vnpm/Proofs/ApiArbReportRequest.lean)验证固定路径与参数，并证明存在根节点时与 CLI 请求条件一致。[576 对、6 组拒绝](scripts/js/arb-report-request.cjs)在两端注入相同的内存接口，核对参数、调用次数、日志和错误。复测 report-inventory 与 reify-entry。TAP 通过 46 个上游文件、149 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31w 报告条目、版本顺序和双向关联
+
+- [条目](workspaces/arborist/lib/vuln.js)按对象身份更新来源和影响集合，增删条目后重新选取最高等级并清空范围缓存。复用 CLI 的规格与版本范围逻辑，简化后原地更新同一版本数组。循环引用遇到相同对象即停止传播，见[11 条定理](Vnpm/Proofs/ApiArbReportItem.lean)中的短路、值语义、版本排列与错误顺序。
+- [2,187 对及 8 组拒绝](scripts/js/arb-report-item.cjs)核对循环、别名、构建后缀、无效输入与重复序列化。另复测清单、请求、构造器、安装入口。TAP 通过 47 个上游文件、150 个补充文件及 4 个树消费复测文件。构造顺序修复和计时差异见[记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31x 顶层版本建议与发布时间窗口
+
+- [版本选择](workspaces/arb-report-choice.cjs)与打包共用 Lean 选择器和原对象更新，按常规、强制和带时间窗口的规则分别求解，保留原日期引用。[11 条定理](Vnpm/Proofs/ApiArbReportChoice.lean)覆盖短路、失败、强制选择和 CLI 窗口判断。
+- [1,760 对、8 组拒绝](scripts/js/arb-report-choice.cjs)覆盖其他来源、别名、发布时间与缺失时间数据。清单请求 576 对、条目 2,187 对和打包版本选择 1,148 对复测通过。TAP 通过 47 个上游文件、151 个补充文件及 4 个树消费复测文件。覆盖率与独立计时记录见[上游地图](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31y 依赖图的按层计算与收尾
+
+- [报告组装](workspaces/arb-report-graph.cjs)按输入次序建立集合，按异步返回顺序追加间接项。同一名称和范围只展开一次，过滤后统一建立双向关系。[11 条定理](Vnpm/Proofs/ApiArbReportGraph.lean)证明过滤短路、同一位置只展开一次、与 CLI 顶层判断和保留条件一致。
+- [390 对、7 组拒绝](scripts/js/arb-report-graph.cjs)覆盖循环、重名包、遗漏、重复范围和两阶段失败，复测前述条目、请求、版本建议和理想树的报告入口。TAP 通过 47 个上游文件、152 个补充文件及 4 个树消费复测文件。见[分支记录](docs/UPSTREAM.md)。

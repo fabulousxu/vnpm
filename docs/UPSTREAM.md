@@ -797,3 +797,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbDiffScopeEarly 在 `check_arborist_overlap.py` 仅原版的 clock-q391vrnb/0-2 触发 `reify inside audit`，55989813 + 16220948 超出 72011091 共 199670 ns。保留原计时关系。同树 overlap221A 绑定 CPU 68–75 复跑两种模式共 18 组通过，不计入 vnpm 通过或该快照完整差分。
 - P11.12d.9d.31r.1 新增联测 reifyTrashObstacleA 在第 1 对发现旧作用域文件被移到临时名后仍留在 node_modules。原来的独立稀疏树用例都经过回滚，未覆盖移动成功后的清理。现在单独登记移动成功的非目录，复用原路径验证且限定单文件移除。reifyTrashObstacleB 的原 128 对及新增 8 对全部通过，保留原回滚与失败断言。
 - P11.12d.9d.31u 最初的 reifyEntryA 与 tapReifyEntryA 把未初始化的 Shrinkwrap 赋给节点，触发两端的 `run load() before getting or setting data`。先在独立对象上 reset，再挂到树上，保留到达结束位置的断言、所有文件与覆盖要求。reifyEntryB 的 288 对在相同的受控装载、保存和步骤回调下逐次核对状态和文件。
+
+- p11apiArbLockDocumentEarlyBBB 在 audit-fix-9ylwua7f/registry-305/js 中触发 `reify inside audit`，8,143,110 + 9,380,787 超过 17,056,740 ns 共 467,157 ns。第一次独立复跑 fix188D 时我提前清理了该快照的编译缓存，导致 test_ports 缺失。已从保存的同一源码重新构建、运行单测并核对文件。fix188E 在 CPU 64–71 复测全部 334 组及 7、21、12 组补充检查通过。保留首次失败和中断记录，整套另行重跑。
+- p11apiArbDiffActionEarlyB 在 audit-fix-i9uulm7l/registry-229/js 出现相同计时断言，51,223,034 + 10,726,469 超过 61,526,065 ns 共 423,438 ns。同树 fix220C 固定 CPU 64–71 后通过 334 组及 7、21、12 组补充检查。保留原计时关系，待完整复跑。
+- p11apiArbReifyBundles 首轮的 arb-constructor-56qkgxn9 第 1 对中，新增的 Reifier 构造器提前写入 trashList 和 bundledPayloadPaths，改变了自有符号顺序。现统一在 flagsSuspect 之后初始化。未提交的 d.29e 至 d.31v 各阶段同步修正，保留首次失败及原断言。arbRegressionB 从构造器到报告请求的 68 个接口入口通过 88,230 对直接比较、566 组保护和 5 组差异记录。完整快照仍需单独复跑。
+
+- p11apiArbQueryEarlyB 前一个工作区 libnpmfund 通过，临时目录 vnpm-api-tap-d1on8hf0 中的 libnpmorg TAP 达到既有 1,500 秒上限。测试目录已释放，确认无子进程的 TAP 进程仍指向该已删除目录，定向结束后复核已退出。org215B 用同树运行 `python3 scripts/api_tap.py libnpmorg` 通过 6 个文件及 7 份源码摘要。原因尚未确认，保留原时限与完整复跑要求。
+- P11.12d.9d.31x 在 tapReportChoiceA 中发现选择器的本地路径回退分支未覆盖，分支覆盖率为 99.99%。补测直接为 file: 请求计算时间窗口的诊断，核对完整错误消息，不更改覆盖率门槛。
+
+- P11.12d.9d.31y 的直接差分覆盖了父级不符合版本条件的情况，独立 TAP 首轮 tapReportGraphA 缺失这一分支。另加不符合条件的真实父节点，逐项检查不进入待办集合、无额外查询、无反向关系和顶层项。

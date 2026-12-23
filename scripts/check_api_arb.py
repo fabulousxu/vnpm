@@ -644,3 +644,19 @@ def check_arb_report_inventory_api(npm):
 
 def check_arb_reify_entry_api(npm):
     private_api_check(npm, "arb-reify-entry", "arb-reify-entry.jsonl", {"direct": 288, "protection": 6})
+
+
+def check_arb_report_request_api(npm):
+    private_api_check(npm, "arb-report-request", "arb-report-request.jsonl", {"direct": 576, "protection": 6})
+
+
+def check_arb_report_item_api(npm):
+    private_api_check(npm, "arb-report-item", "arb-report-item.jsonl", {"direct": 2187, "protection": 8})
+
+
+def check_arb_report_choice_api(npm):
+    private_api_check(npm, "arb-report-choice", "arb-report-choice.jsonl", {"direct": 1760, "protection": 8})
+
+
+def check_arb_report_graph_api(npm):
+    private_api_check(npm, "arb-report-graph", "arb-report-graph.jsonl", {"direct": 390, "protection": 7})

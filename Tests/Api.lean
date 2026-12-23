@@ -3407,7 +3407,82 @@ def arbReifyEntry : IO Unit := do
     | throw (IO.userError "invalid reify options accepted")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "reify options diagnostic")
 
+def arbReportRequest : IO Unit := do
+  let rules ← request "arb.reportRequest" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (fun _ => false) (rules.get "send") == .bool false &&
+      follow (· == "configured") (rules.get "address") == .str "auditRegistry" &&
+      follow (· == "items") (rules.get "address") == .str "registry" &&
+      follow (· == "present") (rules.get "populate") == .bool true &&
+      rules.get "path" == .str Audit.Bulk.endpoint &&
+      rules.get "method" == .str "POST" && rules.get "gzip" == .bool true do
+    throw (IO.userError "inventory dispatch and empty response")
+  let .error err ← Runtime.Api.dispatch "arb.reportRequest" (.arr [.str "path"])
+    | throw (IO.userError "unexpected report path override")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "report request diagnostic")
+
+def arbReportItem : IO Unit := do
+  let rules ← request "arb.reportItem" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "workspace") (rules.get "direct") == .bool true &&
+      follow (· == "member") (rules.get "known") == .str "yes" &&
+      follow (· == "simple") (rules.get "cached") == .bool false &&
+      follow (· != "different") (rules.get "propagate") == .bool false do
+    throw (IO.userError "report item decision tree")
+  let call := fun args => request "arb.reportItem" (.arr args)
+  let sorted ← call [.str "simplify",.arr [.str "2.0.0",.str "1.0.0+z",.str "1.0.0+a"],.str "*"]
+  unless sorted == .arr [.arr [.str "1.0.0+z",.str "1.0.0+a",.str "2.0.0"],.str "*"] &&
+      (← call [.str "spec",.str "npm:pkg@^1"]) == .str "^1" &&
+      (← call [.str "spec",.str "file:./local"]) == .null &&
+      (← call [.str "test",.str "^1",.str "<1.1.0",.arr [.str "1.4.0"]]) == .bool false &&
+      (← call [.str "test",.str "*",.str "^1",.arr []]) == .bool true do
+    throw (IO.userError "stable release ordering, aliases and permitted versions")
+  let .error err ← Runtime.Api.dispatch "arb.reportItem"
+    (.arr [.str "simplify",.arr [.str "first",.str "second"],.str "*"])
+    | throw (IO.userError "invalid release accepted")
+  unless err.name == "TypeError" && err.message == "Invalid Version: second" do
+    throw (IO.userError "invalid version comparator order")
+
+def arbReportChoice : IO Unit := do
+  let rules ← request "arb.reportChoice" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (fun _ => false) (rules.get "route") == .str "normal" &&
+      follow (· == "restricted") (rules.get "route") == .str "never" &&
+      follow (fun _ => true) (rules.get "route") == .str "choose" &&
+      follow (· == "cutoff") (rules.get "limited") == .bool false &&
+      follow (· == "avoid") (rules.get "blocked") == .bool true do
+    throw (IO.userError "report version selection")
+  let ver := fun v => (v,Json.obj [("name",.str "demo"),("version",.str v)])
+  let doc := Json.obj [("name",.str "demo"),("versions",.obj [ver "1.0.0",ver "2.0.0"])]
+  let force := fun s => request "arb.reportChoice"
+    (.arr [.str "force",doc,.str "^1",.str s,.obj []])
+  let .arr [.bool true,_,pkg] ← force "^1" | throw (IO.userError "missing forced resolution")
+  unless pkg.get "version" == .str "2.0.0" && pkg.get "_isSemVerMajor" == .bool true do
+    throw (IO.userError "cross-major report choice")
+  let .arr [.bool false,_,_] ← force "*" | throw (IO.userError "accepted excluded version")
+  let .error err ← Runtime.Api.dispatch "arb.reportChoice" (.arr [.str "other",doc,.str "*",.str "",.obj []])
+    | throw (IO.userError "accepted unknown selection stage")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid stage diagnostic")
+
+def arbReportGraph : IO Unit := do
+  let rules ← request "arb.reportGraph" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "fresh") (rules.get "expand") == .bool false &&
+      follow (fun _ => true) (rules.get "expand") == .bool true &&
+      follow (· == "parent") (rules.get "top") == .bool false &&
+      follow (· == "normal") (rules.get "track") == .str "window" &&
+      follow (· == "empty") (rules.get "close") == .str "drop" &&
+      (← request "arb.reportGraph" (.arr [.str "@team/demo",.str ">=1"])) == .str "@team/demo@>=1" do
+    throw (IO.userError "report expansion, tracking and scope keys")
+  let .error err ← Runtime.Api.dispatch "arb.reportGraph" (.arr [.str "name",.null])
+    | throw (IO.userError "invalid report key accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid report key diagnostic")
+
 def run : IO Unit := do
+  arbReportGraph
+  arbReportChoice
+  arbReportItem
+  arbReportRequest
   arbReifyEntry
   arbReportInventory
   arbReifyPackages

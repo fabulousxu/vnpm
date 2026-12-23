@@ -35,8 +35,7 @@ const settings = opts => {
   }
 }
 
-const pick = async (doc, wanted, opts) => {
-  const [ok, edit, data] = await call('pack.pick', [doc, wanted, settings(opts)])
+const applySelection = (doc, opts, [ok, edit, data]) => {
   let result
   if (edit) {
     const [copy, table, key, bin] = edit
@@ -62,4 +61,7 @@ const pick = async (doc, wanted, opts) => {
   return result ?? data
 }
 
-module.exports = { pick, failure, settings }
+const pick = async (doc, wanted, opts) =>
+  applySelection(doc, opts, await call('pack.pick', [doc, wanted, settings(opts)]))
+
+module.exports = { pick, failure, settings, applySelection }
