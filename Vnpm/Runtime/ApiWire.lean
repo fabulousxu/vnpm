@@ -1,5 +1,6 @@
 import Vnpm.Api.Archive
 import Vnpm.Api.ArbHash
+import Vnpm.Api.ArbBinFile
 import Vnpm.Api.PublishProof
 import Vnpm.Api.DiffCompare
 import Vnpm.Runtime.DiffInstalled
@@ -37,6 +38,8 @@ def publication (data : Json) (body : ByteArray) (bundle : Option Json) : IO Rep
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "arb.repairBin", .null => return ArbBinFile.repairBody body
+  | "arb.repairBin", _ => return .error invalid
   | "arb.idealExtract", _ => ApiIdealExtract.extract data body
   | "arb.idealArchive", .null => return ArbIdealFetch.archive (← Runtime.Archive.read body)
   | "arb.gitManifest", .arr [.str "pack.gitStore",input] => ApiGit.store input body true

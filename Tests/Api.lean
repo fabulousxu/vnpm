@@ -2926,7 +2926,36 @@ def arbBinCheck : IO Unit := do
     | throw (IO.userError "malformed bin")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bin check input diagnostics")
 
+def arbBinFile : IO Unit := do
+  let old := "#!example\r\nline\r\n"
+  let mode ← request "arb.binFile" (.arr [.num 420,.num 18,.str old])
+  unless mode == .arr [.num 493,.bool true] do
+    throw (IO.userError "bin mode or first line")
+  let .ok packet ← Runtime.ApiWire.dispatch "arb.repairBin" .null old.toUTF8
+    | throw (IO.userError "repair protocol")
+  unless packet.body == "#!example\nline\r\n".toUTF8 do
+    throw (IO.userError "expected only first line to change")
+  let .error err ← Runtime.Api.dispatch "arb.binFile" (.arr [.str "path",.str "a/../cli"])
+    | throw (IO.userError "unsupported bin path accepted")
+  unless err.code == "EUNSAFEBIN" do throw (IO.userError "bin path rejection")
+
+def arbBinLinks : IO Unit := do
+  let rules ← request "arb.binLinks" .null
+  let action := rules.get "action"
+  let follow := Api.ArbDecision.follow
+  unless follow (fun _ => true) action == .str "skip" &&
+      follow (· == "present") action == .str "conflict" &&
+      follow (· != "same") action == .str "replace" &&
+      follow (fun _ => false) action == .str "create" &&
+      follow (· == "seen") (rules.get "reserve") == .bool false do
+    throw (IO.userError "bin ownership and collision order")
+  let .error err ← Runtime.Api.dispatch "arb.binLinks" (.obj [])
+    | throw (IO.userError "unexpected bin links input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bin link input diagnostics")
+
 def run : IO Unit := do
+  arbBinLinks
+  arbBinFile
   arbBinCheck
   arbRebuildQueue
   arbRebuildSet

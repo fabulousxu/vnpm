@@ -2842,3 +2842,13 @@
 
 - [Lean 规则](Vnpm/Api/ArbBinCheck.lean)与 [Linux 预检](workspaces/arb-bin-check.cjs)实现可变 bin 的规范化、本地与全局目录、作用域别名、仅全局顶层且未强制才检查的规则。只读目标，对现有普通文件、目录、同名前缀的其他包等返回含路径的 EEXIST。
 - [8 条定理](Vnpm/Proofs/ApiArbBinCheck.lean)覆盖短路、冲突、有效键关联的输入和空集删除条件。[2,432 对、7 组拒绝](scripts/js/arb-bin-check.cjs)与原公开符号方法核对，包含清单变更、异常、自有链接及文件状态。[TAP](scripts/js/tap-arb-bin-check.cjs)累计 46 份原测、119 份补充、172 文件 15,638 个计数点和 4 份重复原测通过。第一次清单检查发现下一步的独立草稿尚未接入构建，移出本阶段后按原检查复验 1,153 模块、47,000 条内核声明、3,656 个项目命题。Windows shim 留在跨平台阶段。
+
+### P11.12d.9d.29d.2 可执行文件首行与权限
+
+- [命令文件计划](Vnpm/Api/ArbBinFile.lean)复用 CLI 的可执行权限、首行检测和修复。[Linux 适配](workspaces/arb-bin-file.cjs)经已打开的父目录描述符检查普通文件、限制 64 MiB、拒绝多重硬链接及特殊权限，按物理文件路径串行处理，必要时在同一目录写入并替换。未改动首行的文件只在确有需要时调整权限。目录条目只允许创建链接，不读写其内容。并发移动父目录和最后检查后的替换仍需调用方排除。
+- [8 条定理](Vnpm/Proofs/ApiArbBinFile.lean)包括路径、元数据拒绝、字节头长度与逐字节无截断、权限界限和二进制修复条件。[210 对、17 组拒绝](scripts/js/arb-bin-file.cjs)覆盖 10 种模式、2,048 字节边界、非 UTF-8、重复调用的字节和 inode 关系。[补测](scripts/js/tap-arb-bin-file.cjs)核对共享文件、打开后改变、重命名失败与暂存清理。累计 46 份原测、120 份补充、173 文件 15,769 个计数点及 4 份重复原测通过。
+
+### P11.12d.9d.29d.3 Linux 命令链接
+
+- [决策](Vnpm/Api/ArbBinLinks.lean)与[文件操作](workspaces/arb-bin-links.cjs)处理顶层、本地和全局安装、先占用再检查源、目标相同时保持原状、按深度与 ICU 顺序处理冲突。工作区用逻辑路径创建相对链接，源文件须与实目标一致；断链视为缺失。替换仅限普通文件和链接，拒绝移除目录、改变的工作区链接和未获准的源文件。Windows shim、瞬时锁重试和特殊权限环境未验证。
+- [9 条定理](Vnpm/Proofs/ApiArbBinLinks.lean)涵盖首个候选与 CLI 的对应、先占后排除、原链接和冲突。[984 对差分及 5 组拒绝](scripts/js/arb-bin-links.cjs)核对原版 rebuild 或 bin-links 的文件模式、内容、相对链接、时序和竞争返回值。[补测](scripts/js/tap-arb-bin-links.cjs)含失败清理。累计 46 份原测、121 份补充、174 文件 15,931 个计数点和 4 份重复原测通过。
