@@ -3317,6 +3317,14 @@ def arbReifyTrash : IO Unit := do
       | throw (IO.userError "unexpected trash path")
     unless err.code == "EUNSAFEPATH" do throw (IO.userError "trash path diagnostics")
 
+  let moved := fun name => Json.arr [.str "obstacle",.str "node_modules/@s",.str name]
+  unless (← request "arb.reifyTrash" (moved "node_modules/.@s-previous")) == .bool false do
+    throw (IO.userError "only unlink old scope files")
+  for path in ["node_modules/@s", "node_modules/sibling", "ws/node_modules/.old"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyTrash" (moved path)
+      | throw (IO.userError "unexpected sparse obstacle")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "moved file diagnostics")
+
 def arbReifySweep : IO Unit := do
   let rules ← request "arb.reifySweep" .null
   let action := fun read => Api.ArbDecision.follow read (rules.get "mode")
@@ -3346,7 +3354,24 @@ def arbReifySweep : IO Unit := do
     | throw (IO.userError "outside directory accepted")
   unless err.code == "EUNSAFEPATH" do throw (IO.userError "directory diagnostic")
 
+def arbReifyPackages : IO Unit := do
+  let rules ← request "arb.reifyPackages" .null
+  let mode := fun read => Api.ArbDecision.follow read (rules.get "mode")
+  unless mode (fun _ => true) == .str "skip" && mode (· == "only") == .str "report" &&
+      mode (fun _ => false) == .str "write" do throw (IO.userError "installation write modes")
+  let steps := (rules.get "steps").items
+  unless steps.map (fun row => row.items.head?) ==
+      ["retireShallowNodes","createSparseTree","loadBundlesAndUpdateTrees","submitQuickAudit",
+        "unpackNewModules","moveBackRetiredUnchanged","build","removeTrash"].map (some ∘ Json.str) &&
+      steps[6]? == some (.arr [.str "build",.str "rollbackMoveBackRetiredUnchanged"]) &&
+      steps.getLast? == some (.arr [.str "removeTrash",.null]) do
+    throw (IO.userError "installation order and rollback boundary")
+  let .error err ← Runtime.Api.dispatch "arb.reifyPackages" (.bool true)
+    | throw (IO.userError "unexpected reification request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "reification diagnostic")
+
 def run : IO Unit := do
+  arbReifyPackages
   arbReifySweep
   arbReifyTrash
   arbReifyBuild

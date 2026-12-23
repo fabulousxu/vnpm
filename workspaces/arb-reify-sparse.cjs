@@ -28,6 +28,7 @@ const inspect = async (arb, state, path) => {
     await arb[rename](path, retired)
     // A failed move must not enroll an untouched file for recursive cleanup.
     state.retiredPaths[path] = retired
+    state.retiredObstacles.set(retired, path)
     arb[trash].add(retired)
   }
 }

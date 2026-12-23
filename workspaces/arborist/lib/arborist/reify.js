@@ -15,7 +15,7 @@ const trees = require('../../../arb-reify-trees.cjs')
 
 module.exports = Base => class Reifier extends Base {
   #state = {
-    retiredPaths: {}, retiredUnchanged: {}, linkedActual: null,
+    retiredPaths: {}, retiredUnchanged: {}, retiredObstacles: new Map(), linkedActual: null,
     bundleUnpacked: new Set(), bundleMissing: new Set(),
     validated: new Set(), sparseDirs: new Set(), sparseRoots: new Set(), createdLinks: new Set(),
   };

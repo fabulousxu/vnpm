@@ -37,10 +37,12 @@ const empty = async (arb, state) => {
   const failures = []
   const tasks = []
   for (const path of arb[trash]) {
-    const original = originals.get(path) || path
+    const file = state.retiredObstacles?.get(path)
+    const original = file || originals.get(path) || path
     tasks.push((async () => {
       try {
-        const recursive = call('arb.reifyTrash', [relative(arb.path, original), relative(arb.path, path)])
+        const args = [relative(arb.path, original), relative(arb.path, path)]
+        const recursive = call('arb.reifyTrash', file ? ['obstacle', ...args] : args)
         await remove(path, recursive)
       } catch (error) {
         failures.push([path, error])

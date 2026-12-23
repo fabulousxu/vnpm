@@ -71,7 +71,42 @@ const trial = mask => async (Api, effects) => {
   }
 }
 
+const obstacle = (index, prefix, name, link) => async (Api, effects) => {
+  const path = write(resolve('obstacle-' + index), { hold: { marker: 'untouched' } })
+  const dir = resolve(path, prefix, 'node_modules')
+  write(dir, { [name]: link ? [resolve(path, 'hold')] : 'old' })
+  const arb = new Api({ path, offline: true })
+  const target = resolve(dir, name, 'pkg')
+  const ideal = { path: target, top: { path: resolve(path, prefix) } }
+  arb.diff = { leaves: [{ action: 'ADD', ideal }] }
+  try {
+    effects.push(snapshot(path))
+    await arb[Symbol.for('createSparseTree')]()
+    assert.equal(arb[trash].size, 1)
+    effects.push(snapshot(path), [...arb[trash]])
+    await arb[clean]()
+    effects.push(snapshot(path))
+    assert.deepEqual(fs.readdirSync(dir), [name])
+    assert(fs.statSync(target).isDirectory())
+    assert.equal(fs.readFileSync(resolve(path, 'hold/marker'), 'utf8'), 'untouched')
+  } finally {
+    if (Api === original) {
+      fs.renameSync(path, path + '-original')
+    }
+  }
+}
+
 const tests = async (compare, protect) => {
+  let ix = 0
+  for (const prefix of ['', 'ws']) {
+    for (const name of ['@scope', '.store']) {
+      for (const link of [false, true]) {
+        const { state, logs } = await compare(obstacle(ix++, prefix, name, link))
+        assert(!state.error)
+        assert(!logs.some(([level]) => level === 'warn'))
+      }
+    }
+  }
   for (let i = 0; i < 128; ++i) {
     const { state, logs } = await compare(trial(i))
     assert(!state.error)

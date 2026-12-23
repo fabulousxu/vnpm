@@ -73,3 +73,25 @@ t.test('wait for cleanup and report failures once in completion order', async t 
     process.off('log', listener)
   }
 })
+
+t.test('sparse preparation may move a non-directory at the scope path', async t => {
+  const path = t.testdir({ node_modules: { '@group': 'file' } })
+  const arb = new Arborist({ path, offline: true })
+  const pkg = resolve(path, 'node_modules/@group/pkg')
+  const ideal = { path: pkg, top: { path } }
+  arb.diff = { leaves: [{ action: 'ADD', ideal }] }
+  await arb[Symbol.for('createSparseTree')]()
+  const [old] = arb[trash]
+  t.equal(fs.readFileSync(old, 'utf8'), 'file')
+  fs.unlinkSync(old)
+  fs.mkdirSync(old)
+  fs.writeFileSync(resolve(old, 'keep'), 'data')
+  await arb[clean]()
+  t.equal(fs.readFileSync(resolve(old, 'keep'), 'utf8'), 'data')
+  fs.unlinkSync(resolve(old, 'keep'))
+  fs.rmdirSync(old)
+  fs.writeFileSync(old, 'file')
+  await arb[clean]()
+  t.notOk(fs.existsSync(old))
+  t.ok(fs.statSync(pkg).isDirectory())
+})

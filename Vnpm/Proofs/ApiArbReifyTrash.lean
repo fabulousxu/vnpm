@@ -67,4 +67,23 @@ theorem same_parent (original path : String) (recursive : Bool)
   · rw [eq]
   · exact (sibling _ _ _ ok eq).2.1
 
+theorem obstacle_iff (original path : String) (decision : Json) :
+    plan (.arr [.str "obstacle",.str original,.str path]) = .ok decision ↔
+      path ≠ original ∧ allowed original path = true ∧ decision = .bool false := by
+  simp only [plan,obstacle]
+  split <;> simp_all
+  all_goals grind
+
+theorem obstacle_not_recursive (original path : String) :
+    plan (.arr [.str "obstacle",.str original,.str path]) ≠ .ok (.bool true) := by
+  simp [obstacle_iff]
+
+theorem obstacle_sibling (original path : String) (decision : Json)
+    (ok : plan (.arr [.str "obstacle",.str original,.str path]) = .ok decision) :
+    pair original path = true ∧
+    (original.splitOn "/").dropLast = (path.splitOn "/").dropLast ∧
+    ((path.splitOn "/").getLast?.getD "").startsWith "." = true := by
+  obtain ⟨different,h,_⟩ := (obstacle_iff ..).mp ok
+  simpa [allowed,different,and_assoc] using h
+
 end Vnpm.Api.ArbReifyTrash

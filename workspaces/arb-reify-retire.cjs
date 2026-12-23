@@ -27,6 +27,7 @@ const aggregate = (failures, cause) => {
 const start = (arb, state) => {
   process.emit('time', 'start', rules.timer)
   const moves = state.retiredPaths = {}
+  state.retiredObstacles = new Map()
   for (const child of arb.diff.children) {
     if (selected(child)) {
       arb[mark](child.actual, true)

@@ -26,8 +26,15 @@ def allowed (original path : String) :=
 def remove (original path : String) : Except Error Bool :=
   if allowed original path then target original else .error outside
 
+/-- Sparse preparation may have moved a single non-directory that
+    occupied a scope, store or package name. It cannot authorize a tree. -/
+def obstacle (original path : String) : Result :=
+  if path != original && allowed original path then .ok (.bool false)
+  else .error outside
+
 def plan : Json → Result
   | .null => .ok rules
+  | .arr [.str "obstacle",.str original,.str path] => obstacle original path
   | .arr [.str original,.str path] => (remove original path).map Json.bool
   | _ => .error invalid
 

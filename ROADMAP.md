@@ -2972,3 +2972,13 @@
 
 - [sweep](workspaces/arb-reify-sweep.cjs)按树中作用域包、显式链接和命令名整理保留集合。复用 [CLI 条件](Vnpm/Install/Isolated/Sweep.lean)判断项目内链接、包目录与命令入口。按工作区过滤，覆盖卸载最后一个包，整项目切换布局时清理旧 .store。目录链接不作为遍历入口，空作用域只用 rmdir。
 - [15 条定理](Vnpm/Proofs/ApiArbReifySweep.lean)覆盖只读模式、工作区范围、保留对象、悬空命令与外部链接。[288 对、12 组拒绝](scripts/js/arb-reify-sweep.cjs)在原版 reify 入口替换无关步骤，对比真实文件树和日志。另复测 reify-trash、reify-linked。适配器 TAP 通过 46 个上游文件、145 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31r.1 稀疏建树后清理被移动的非目录
+
+- 从[稀疏建树](workspaces/arb-reify-sparse.cjs)到[清理](workspaces/arb-reify-trash.cjs)补充成功路径。移动成功后才登记非目录，下次退役重新建立表，移除时只允许同一父目录的隐藏暂存名，禁止递归移除。失败示例见[记录](docs/UPSTREAM.md)。
+- [新增 3 条定理](Vnpm/Proofs/ApiArbReifyTrash.lean)及[8 组联测](scripts/js/arb-reify-trash.cjs)，累计 136 对、26 组保护。另复测 reify-sparse、reify-retire、reify-sweep。TAP 复测 46 个上游文件、145 个补充文件及 4 个树消费文件，包括移走旧文件后同名目录出现的情形。
+
+### P11.12d.9d.31s 安装步骤与回滚边界
+
+- [安装调度](workspaces/arb-reify-packages.cjs)先清空本次链接和内嵌记录，区分预演、仅更新锁文件和普通安装。逐步等待执行和检查中断，按阶段选择恢复入口。完成文件清理后不再尝试回滚。报告步骤通过回调接入，公开 reify 入口另测。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyPackages.lean)覆盖顺序表中动作无重复、撤销方法、清理为终点以及预演优先。[520 对、6 组拒绝](scripts/js/arb-reify-packages.cjs)含 448 组调度与 72 组实际目录的三层回滚。中断使用独立事件对象，核对原始错误与监听器。另复测 reify-restore、reify-trash、reify-build、signals。适配器 TAP 通过 46 个上游文件、146 个补充文件及 4 个树消费复测文件。

@@ -627,8 +627,12 @@ def check_arb_reify_build_api(npm):
 
 
 def check_arb_reify_trash_api(npm):
-    private_api_check(npm, "arb-reify-trash", "arb-reify-trash.jsonl", {"direct": 128, "protection": 26})
+    private_api_check(npm, "arb-reify-trash", "arb-reify-trash.jsonl", {"direct": 136, "protection": 26})
 
 
 def check_arb_reify_sweep_api(npm):
     private_api_check(npm, "arb-reify-sweep", "arb-reify-sweep.jsonl", {"direct": 288, "protection": 12})
+
+
+def check_arb_reify_packages_api(npm):
+    private_api_check(npm, "arb-reify-packages", "arb-reify-packages.jsonl", {"direct": 520, "protection": 6})
