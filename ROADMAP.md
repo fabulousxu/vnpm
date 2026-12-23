@@ -2394,6 +2394,11 @@
 - [库协议](Vnpm/Api/ArbLockDocument.lean)与原生读取器共享冲突标记、三路切分、格式和错误位置。[变更计划](Vnpm/Lockfile/ConflictPlan.lean)按反向删除、替换、添加排列，区分数组删除前后的下标。[对象适配](workspaces/arb-lock-document.cjs)保留原生 JSON 解析异常、格式符号、属性顺序及 undefined 回退值。CLI 的纯 JSON 合并仍通过 Conflict.merge 处理，二者在超出 JSON 表达能力的对象上未主张等价。
 - [12 条定理](Vnpm/Proofs/ApiArbLockDocument.lean)包括允许编辑项的排列、删除逆序、格式、深度和协议错误。[2,369 组比较](scripts/js/arb-lock-document.cjs)与 5 组拒绝、477 组锁文件、1,110 组树转锁文件、libnpmversion 的 12 份 TAP 通过。累计 25 份原测、28 份补充、39 次导入、4,749 份摘要及 51 个适配文件的 3,930 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11d Shrinkwrap 隐藏锁文件时效
+
+- [Lean 协议](Vnpm/Api/ArbHiddenLock.lean)复用 CLI 的 Hidden.Fact.problem、extra 和 missing，目录更新时间容差 10 ms。按目录类型分别处理作用域、包和 node_modules，补查 .store 与未被链接覆盖的工作区。[宿主](workspaces/arb-hidden-lock.cjs)通过异步 stat、readdir 和 readlink 收集事实，保留可观察的异步错误。
+- [10 条定理](Vnpm/Proofs/ApiArbHiddenLock.lean)覆盖时效条件、边界、错误优先级、覆盖判据、观察顺序、额外目录去重及协议错误。[168 个临时目录](scripts/js/arb-hidden-lock.cjs)逐例对比原版隐藏加载，核对前后内容、链接、权限、时间与 inode，另过 6 组拒绝和原生 73 组时效检查。累计 25 份原测、29 份补充、39 次导入、4,750 份摘要及 52 份适配文件的 4,002 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

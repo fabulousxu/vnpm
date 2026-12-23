@@ -148,3 +148,7 @@ def check_arb_legacy_lock_api(npm):
 
 def check_arb_lock_document_api(npm):
     private_api_check(npm, "arb-lock-document", "arb-lock-document.jsonl", {"direct": 2369, "protection": 5})
+
+
+def check_arb_hidden_lock_api(npm):
+    private_api_check(npm, "arb-hidden-lock", "arb-hidden-lock.jsonl", {"direct": 168, "protection": 6})

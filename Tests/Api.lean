@@ -1914,6 +1914,21 @@ def arbLockDocument : IO Unit := do
     throw (IO.userError "Conflict missing documents")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Conflict protocol")
 
+def arbHiddenLock : IO Unit := do
+  let fresh ← request "arb.hiddenLock" (.arr [.str "visit",.str "node_modules/x",.num 100,.num 110,.bool true])
+  unless fresh == .arr [.bool false,.null] do throw (IO.userError "Hidden lock tolerance")
+  let removed ← request "arb.hiddenLock" (.arr [.str "finish",.arr [.str ""],.arr [.str "",.str "missing"]])
+  unless removed == .str "missing from node_modules: missing" do throw (IO.userError "Hidden missing package")
+  let extra ← request "arb.hiddenLock" (.arr [.str "extra",.obj [
+    ("node_modules/.store/p@1/node_modules/p",.obj []),("packages/a",.obj []),
+    ("packages/a/node_modules/x",.obj [])]])
+  unless extra == .arr [.arr [.str "node_modules/.store/p@1"],
+      .arr [.str "node_modules/.store/p@1/node_modules",.str "packages/a"]] do
+    throw (IO.userError "Hidden lock store and workspace")
+  let .error e := ArbHiddenLock.plan (.arr [.str "finish",.arr [.null],.arr []]) |
+    throw (IO.userError "Hidden observed locations")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Hidden lock protocol error")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1931,6 +1946,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbHiddenLock
   arbLockDocument
   arbLegacyLock
   arbLockMeta
