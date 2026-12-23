@@ -1995,6 +1995,20 @@ def arbLockCommit : IO Unit := do
     throw (IO.userError "Incomplete version transition")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock commit protocol")
 
+def arbLockSave : IO Unit := do
+  let rules ← request "arb.lockSave" .null
+  unless ArbDecision.follow (· == "present") (rules.get "yarn") == .str "size" &&
+      ArbDecision.follow (· != "hidden") (rules.get "warn") == .bool true &&
+      ArbDecision.follow (· == "absent") (rules.get "missing") == .bool false do
+    throw (IO.userError "Lock save options")
+  let create ← request "arb.lockSave" (.arr [.str "target",.null])
+  let update ← request "arb.lockSave" (.arr [.str "target",.arr [.bool true,.bool true]])
+  unless create == .bool true && update == .bool false do
+    throw (IO.userError "Lock save target")
+  let .error e := ArbLockSave.plan (.arr [.str "directory",.bool false]) |
+    throw (IO.userError "Accepted hidden lock with non-directory parent")
+  unless e.code == "EUNSAFEFILE" do throw (IO.userError "Lock save directory guard")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2012,6 +2026,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockSave
   arbLockCommit
   arbLegacyWrite
   arbLockFormat

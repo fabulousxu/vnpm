@@ -7,6 +7,7 @@ import arb_runtime
 from check_cli import snapshot
 from check_hidden import hidden_cases
 from check_lock import lock_cases, legacy_cases, options
+from check_lock_save import save_cases
 from check_lock_tree import cases as lock_graphs
 from lock_fixtures import export_locks
 from check_api_registry import private_api_check
@@ -216,3 +217,23 @@ def check_arb_lock_commit_api(npm):
                           {"direct": 2711, "protection": 5}, fixture=cases)
         if snapshot(root) != before:
             raise AssertionError("Shrinkwrap altered a load fixture")
+
+
+def save_samples(root):
+    cases = [json.loads(line) for line in save_cases(root)]
+    fixtures = export_locks(root)
+    cases.extend(dict(path=str(file.parent)) for file in sorted(fixtures.rglob("package-lock.json")))
+    if len(cases) != 181:
+        raise AssertionError("incomplete save inventory")
+    return cases
+
+
+def check_arb_lock_save_api(npm):
+    with tempfile.TemporaryDirectory(prefix="lock-api-", dir=npm.parent) as temp:
+        root = Path(temp)
+        cases = save_samples(root)
+        before = snapshot(root)
+        private_api_check(npm, "arb-lock-save", "arb-lock-save.jsonl",
+                          {"direct": 187, "protection": 9}, fixture=cases)
+        if snapshot(root) != before:
+            raise AssertionError("Shrinkwrap altered the immutable save inputs")

@@ -99,4 +99,4 @@ const write = async (file, pkg) => {
   }
 }
 
-module.exports = { read, write, publish }
+module.exports = { read, write, observe, publish }

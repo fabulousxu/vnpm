@@ -21,6 +21,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "shrinkwrap": ["shrinkwrap", "calc-dep-flags", "yarn-lock"],
     "yarn-lock": ["yarn-lock"],
     "printable": ["edge", "printable"],
     "edge": ["edge", "override-set"],
@@ -48,7 +49,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit"]
+ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save"]
 
 
 def raw_coverage(workspace):
@@ -198,7 +199,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-lock-document.cjs", staging / "workspaces/json-parse-error.cjs",
                             staging / "workspaces/arb-hidden-lock.cjs", module / "shrinkwrap.js",
                             staging / "workspaces/arb-lock-edge.cjs", staging / "workspaces/arb-lock-format.cjs",
-                            staging / "workspaces/arb-legacy-write.cjs", staging / "workspaces/arb-lock-commit.cjs"])
+                            staging / "workspaces/arb-legacy-write.cjs", staging / "workspaces/arb-lock-commit.cjs",
+                            staging / "workspaces/document.cjs", staging / "workspaces/arb-lock-save.cjs"])
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 

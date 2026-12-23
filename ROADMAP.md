@@ -2424,6 +2424,11 @@
 - [Lean 决策](Vnpm/Api/ArbLockCommit.lean)控制树与等待队列、陈旧或无版本的不可用节点、版本选择、投影和共享警告。[宿主](workspaces/arb-lock-commit.cjs)重建根和库存，保留实例 data 与返回值各自的浅拷贝语义，接入 commit、toJSON 和 toString。原版 Node、Link 和 calcDepFlags 在两端仅用于生成相同的输入。
 - [10 条定理](Vnpm/Proofs/ApiArbLockCommit.lean)覆盖丢弃条件、隐藏分支、原生 needsUpgrade 等价、升级结果与协议错误。[2,711 组比较](scripts/js/arb-lock-commit.cjs)包含 550 组文件、1,110 组图、1,024 组库存和重复提交等，另过 5 组拒绝。原生 181 组保存和 1,110 组树转文件通过。累计 25 份原测、34 份补充、39 次导入、4,755 份摘要和 57 份适配文件的 4,745 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11j Shrinkwrap 与 Yarn 保存
+
+- [Lean 判定](Vnpm/Api/ArbLockSave.lean)覆盖序列化后的转换提示、Yarn 缺失和空值的区别、写入目标、隐藏目录和缺失错误。[宿主](workspaces/arb-lock-save.cjs)复用文档描述符检查，保留已有普通文件的权限。明确差异是拒绝非常规文件、多重硬链接和非目录的隐藏父项。隐藏目标仅容忍路径不存在，其他错误向调用者传播，不递归删除已有内容。信任调用者指定的项目路径和父目录在操作期间稳定。
+- [10 条定理](Vnpm/Proofs/ApiArbLockSave.lean)、[187 组比较和 9 组保护](scripts/js/arb-lock-save.cjs)通过。包括 181 组逐次保存的返回值、警告、文件字节、模式和状态，另过原生 181 组保存和 1,110 组树转锁文件。接入整份上游 test/shrinkwrap.js，仍由原版提供输入 Node、Link 和 Arborist。累计 26 份原测、36 份补充、42 次导入、4,757 份摘要和 59 份适配文件的 4,923 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

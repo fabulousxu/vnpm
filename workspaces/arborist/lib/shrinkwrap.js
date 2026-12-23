@@ -13,6 +13,7 @@ const parse = require('../../arb-lock-document.cjs')
 const validate = require('../../arb-hidden-lock.cjs')
 const { rebuild, project } = require('../../arb-lock-commit.cjs')
 const format = require('../../arb-lock-format.cjs')
+const save = require('../../arb-lock-save.cjs')
 const relpath = require('./relpath.js')
 const YarnLock = require('./yarn-lock.js')
 const rules = call('arb.lockLoad', null)
@@ -254,6 +255,10 @@ class Shrinkwrap {
 
   toString (options = {}) {
     return format(this, rules.order, options)
+  }
+
+  save (options = {}) {
+    return save(this, options)
   }
 }
 
