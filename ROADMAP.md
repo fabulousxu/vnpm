@@ -2484,6 +2484,11 @@
 - [Lean 决策](Vnpm/Api/ArbNodeRelations.lean)处理内容匹配顺序、候选覆盖、可忽略的 peer、依赖组内部引用和去重版本顺序。[节点接口](workspaces/arb-node-relations.cjs)复用 Edge、gather-dep-set 和参数解析，保留短路与非布尔返回值。单独测试 satisfies 字符串入口时提供临时源节点的最小接收器，整类接入后需另测真实构造。
 - [11 条定理](Vnpm/Proofs/ApiArbNodeRelations.lean)包括普通节点的判定与 Resolver.sameContent 一致及版本比较对应。[9,048 组对照和 6 组拒绝](scripts/js/arb-node-relations.cjs)通过，包括循环、外部引用、无效版本、链接和短路。累计 27 份原测、45 份补充、43 次导入、4,766 份摘要和 70 份适配文件的 5,951 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13i Node 构造数据与同步清单
+
+- [Lean 规则](Vnpm/Api/ArbNodeData.lean)选择来源、同步清单步骤、文件来源回退、标志和挂接前的入链处理。[实现](workspaces/arb-node-data.cjs)按构造顺序读取选项，保留清单自身和嵌套对象的引用，使用原生 Inventory、覆盖、目录名与来源解析。完整父子和根重挂接另列。
+- [14 条定理](Vnpm/Proofs/ApiArbNodeData.lean)覆盖选项、声明类型、标志顺序和与 Normalize.attributes 的同步标识对应。[11,780 组对照和 5 组拒绝](scripts/js/arb-node-data.cjs)通过，其中包括 9,216 组清单读写轨迹、2,560 组构造选项和 4 组对象可变性场景。累计 27 份原测、46 份补充、43 次导入、4,767 份摘要和 71 份适配文件的 6,242 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

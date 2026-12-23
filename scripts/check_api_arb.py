@@ -273,3 +273,7 @@ def check_arb_node_deps_api(npm):
 
 def check_arb_node_relations_api(npm):
     private_api_check(npm, "arb-node-relations", "arb-node-relations.jsonl", {"direct": 9048, "protection": 6})
+
+
+def check_arb_node_data_api(npm):
+    private_api_check(npm, "arb-node-data", "arb-node-data.jsonl", {"direct": 11780, "protection": 5})

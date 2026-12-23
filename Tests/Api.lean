@@ -2140,7 +2140,20 @@ def arbNodeRelations : IO Unit := do
   unless e.name == "TypeError" && e.message == "Invalid Version: bad" do
     throw (IO.userError "Version validation order")
 
+def arbNodeData : IO Unit := do
+  let rules ← request "arb.nodeData" .null
+  unless ArbDecision.follow (· == "given") (rules.get "source") == .str "source" &&
+      ArbDecision.follow (· == "none") (rules.get "bundle") == .str "empty" &&
+      ArbDecision.follow (· == "explicit") (rules.get "overrideMode") == .str "given" &&
+      ArbDecision.follow (· != "rootReal") (rules.get "attach") == .bool false &&
+      ArbDecision.follow (· != "named") (rules.get "allowed") == .bool true &&
+      ArbDecision.follow (· == "value") (rules.get "resolved") == .bool false do
+    throw (IO.userError "Node data and virtual paths")
+  if let .ok _ := ArbNodeData.plan (.arr []) then
+    throw (IO.userError "Missing protocol rejection for node data")
+
 def run : IO Unit := do
+  arbNodeData
   arbNodeRelations
   arbNodeDeps
   arbNodeOverrides
