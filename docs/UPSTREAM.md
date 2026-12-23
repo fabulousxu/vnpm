@@ -622,3 +622,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbTransformB 在原版 `pacote.tarball` 深目录场景超过 `check_values` 的 40 秒，同树 writer151A 沿用原超时，1 组深目录和 65 组常规 tar 对照通过。p11apiArbOptionalB 的 arb-patch-file-u7sia_0k 第 836 组，原版即时取样看到 words，适配端尚未创建，完成后的内容与模式相同。同树 patchFile174B 全部 1,684 组、9 组拒绝和 6 组差异通过。两份全量结果仍记为失败。
 
 - p11apiArbOverrides 的 arb-patch-file-bm9nw5o0 第 944 组同样只在即时取样发现 words 目录。同树 patchFile177A 专项通过，仍需全量重试。
+
+- 修正前的 p11apiArbLockDocument 全量 arb-patch-file-snzuppgb 第 1,016 组与同树 patchFile185A 的 arb-patch-file-rb6n7xgo 第 728 组均在立即返回时看见原版创建的父目录（words 与 d），完成时内容一致。旧树两次失败均保留，另见双时序复查。

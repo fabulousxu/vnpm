@@ -2311,7 +2311,19 @@ def arbPlaceConflict : IO Unit := do
       choose ["accepted"] "witness" == .bool false do
     throw (IO.userError "arborist conflict selection")
 
+def arbPlacePrune : IO Unit := do
+  let rules ← request "arb.placePrune" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless choose ["removable","descend"] "action" == .str "drop" &&
+      choose ["descend"] "action" == .str "visit" &&
+      choose [] "action" == .str "stop" &&
+      choose ["outside","valid"] "prune" == .bool false &&
+      choose ["lower","external","ordinary"] "movable" == .bool true &&
+      choose ["rejected","peer","local"] "affected" == .bool false do
+    throw (IO.userError "arborist pruning and replacement")
+
 def run : IO Unit := do
+  arbPlacePrune
   arbPlaceConflict
   arbPlacement
   arbDiffTree
