@@ -22,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "arborist/load-virtual": ["arborist/index", "shrinkwrap", "node"],
     "index": ["index", "arborist/index", "node", "link", "edge", "shrinkwrap"],
     "unreviewed-scripts": ["unreviewed-scripts", "unreviewed-scripts"],
     "script-allowed": ["script-allowed", "script-allowed", "isolated-classes"],
@@ -65,7 +66,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts", "index"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges"]
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual"]
 
 
 def raw_coverage(workspace):
@@ -161,6 +162,12 @@ def run(target, node, env):
             snapshots[str(dest)] = [str(workspace / source), str(workspace / snapshot)]
         mirror.append(str(dest.relative_to(workspace)))
         original[mirror[-1]] = original.pop(source)
+    for source in ("test/arborist/load-virtual.js",):
+        snapshot = f"tap-snapshots/{source}.test.cjs"
+        if source not in original or snapshot not in before:
+            raise AssertionError(f"missing Arborist snapshot or test for {source}")
+        entry = str(workspace / source)
+        snapshots[entry] = [entry, str(workspace / snapshot)]
     entries = {f"../lib/{name}.js": str(module / (name + ".js"))
                for requests in original.values() for name in requests}
     expected = [{"test": file, "request": f"../lib/{name}.js", "adapter": str(module / (name + ".js"))}
@@ -284,7 +291,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-workspace-map.cjs",
                             staging / "workspaces/arb-manifest.cjs",
                             staging / "workspaces/arb-workspace-disk.cjs",
-                            staging / "workspaces/arb-virtual-edges.cjs"])
+                            staging / "workspaces/arb-virtual-edges.cjs",
+                            module / "arborist/load-virtual.js"])
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)

@@ -644,3 +644,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p2ConfigWriteDateBB 及同树 config171BB 的配置测试 test/index.js 仍超过 30 秒，分别为 30,126.525 和 30,120.559 ms。两次结果均保留。配置通道复用前的快照须按原限时重新验证。
 - p11apiArbDependencies 在 exec-lock-3_5b5y5j 第 27 组，收到 SIGTERM 的子进程退出事件和等待者进入的顺序相反。旧树 execLock193A 的 28 组直接比较、82 组保护与 6 组差异通过，未覆盖原失败记录。调整尚未提交步骤的顺序后，配置会话、补丁时序和锁退避的修正先参加后续全量回归。逐步比较改动的文件、增删行和最终树对象，未改写历史。
 - 调整前 p11apiArbNodeFlags 全量 libnpmexec/test/registry.js 于 30,083.564 ms 超时，保留 30 秒限制与原始记录。同树 exec194A 的 26 个测试文件、98 次导入和 30 份摘要通过，四项覆盖率 100%。
+
+### 虚拟树与旧快照复验
+
+- `test/arborist/load-virtual.js` 使用原临时导出中的测试、fixtures 和快照，按解析后路径核对三个直接导入、原始快照读取和全部摘要，禁止该文件加载原版 Arborist 实现。virtualTapA 原测和适配区覆盖通过。virtualTapB 增加上述快照读取与加载路径检查，通过。diff、query-selector-all、yarn-lock、shrinkwrap 的四个树准备入口继续分别计数。
+- 调整前 p11apiArbNodeInfo 的配置测试 test/index.js 及 config195A 同树复验分别用时 30,052.985、30,078.838 ms，均达到 30 秒限制。保留两次输出。
+- 调整前 p11apiArbNodeBundle 在 arb-patch-file-mxyhqe_0 第 440 组即时取样仅原版看见目录 d，完成后相同。旧树 patchFile196A 的 1,684 直接、9 拒绝及 6 差异通过。
+- 调整前 p11apiArbLockSave 在 reify inside audit 的计时关系失败。同树 fix192A 的 78 并发、226 直接、20 禁用、10 离线及 7、21、12 组附加情形通过。以上旧快照的局部复验均不算作新顺序下的完整差分。

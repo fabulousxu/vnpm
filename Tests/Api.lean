@@ -2469,7 +2469,23 @@ def arbVirtualEdges : IO Unit := do
       (rules.get "order").items.map Json.string? == ["dev","optional","peer","peerOptional","prod","workspace"].map some do
     throw (IO.userError "arborist virtual root agreement")
 
+def arbVirtual : IO Unit := do
+  let rules ← request "arb.virtual" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  let supplied ← request "arb.virtual" (.arr [.str "open",.bool false,.bool true])
+  let link ← request "arb.virtual" (.arr [.str "link",.str "node_modules/p",.str "w",.bool true])
+  let .error lock := ArbVirtual.plan (.arr [.str "open",.bool false,.bool false]) |
+    throw (IO.userError "accepted a missing lock")
+  let .error target := ArbVirtual.plan (.arr [.str "link",.str "a",.str "b",.bool false]) |
+    throw (IO.userError "accepted a missing target")
+  unless choose ["optional"] "mixed" == .bool true && choose ["nonRoot"] "reset" == .bool false &&
+      choose ["bundled","declared"] "bundle" == .bool false && supplied == .null && link == .null &&
+      lock.code == "ENOLOCK" && target.code == "EMISSINGTARGET" &&
+      target.message == (Graph.Virtual.missing "a" "b").message do
+    throw (IO.userError "arborist virtual loader")
+
 def run : IO Unit := do
+  arbVirtual
   arbVirtualEdges
   arbWorkspaceDisk
   arbManifest

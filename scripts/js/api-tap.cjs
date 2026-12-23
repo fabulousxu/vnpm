@@ -56,6 +56,21 @@ if (mirror) {
     }
     return result
   }
+} else if (config.arborist && process.argv[1] && config.snapshots[resolve(process.argv[1])]) {
+  // A direct test can keep its real fixture directory. The _load hook below
+  // routes its imports. Verify snapshot reads and reject any fallback loader.
+  const snapshot = config.snapshots[resolve(process.argv[1])]
+  const open = Module.prototype.load
+  Module.prototype.load = function (file) {
+    if (file.startsWith(resolve(workspace, 'lib') + sep)) {
+      throw new Error('Unexpected reference Arborist import: ' + file)
+    }
+    const result = open.call(this, file)
+    if (file === snapshot[1]) {
+      appendFileSync(config.snapshotLog, JSON.stringify(snapshot) + '\n')
+    }
+    return result
+  }
 } else if (config.config) {
   require('./config-tap.cjs')(config)
 } else if (exec) {

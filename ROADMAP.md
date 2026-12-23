@@ -2653,3 +2653,8 @@
 
 - [Lean](Vnpm/Api/ArbVirtualEdges.lean)给出六类根依赖的次序、应否比较、可选 peer 归类、类型和规格的短路判断。[适配层](workspaces/arb-virtual-edges.cjs)原位修改锁文件声明，保持对象身份，按名称核对现有边并检测多余根边。[11 条定理](Vnpm/Proofs/ApiArbVirtualEdges.lean)含六类完整无重复、读取短路、字符串规格下的匹配充要条件和同名不同类无法同时满足。
 - [4,114 组直接比较与 6 组协议拒绝](scripts/js/arb-virtual-edges.cjs)在相同的轻量根对象上对照上游 `loadVirtual`，保留读序、锁对象变化和异常，另测工作区绝对路径。累计 41 份原测、79 份补充、124 次导入、4,800 份摘要和 117 个适配区文件的 10,811 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.26e 从锁文件恢复虚拟依赖树
+
+- [装载入口](workspaces/arborist/lib/arborist/load-virtual.js)接入缓存、已有元数据、根指派、工作区、分批创建节点和链接、外部目标清单、旧版捆绑归属与标记重算。未找到目标和无锁的结果由 [Lean](Vnpm/Api/ArbVirtual.lean)给出。[14 条定理](Vnpm/Proofs/ApiArbVirtual.lean)包括与 CLI 的 `requireVirtual`、`Virtual.link` 和 `Flags.fromLock` 的对应、五个标记复制无遗漏无重复、根和显式节点保护。对象修改与磁盘操作通过差分验证。
+- [225 组完整图对照和 10 组协议拒绝](scripts/js/arb-virtual.cjs)覆盖根来源、三个类别的链接错误、缓存、工作区改名和标记组合，记录对象身份、出入边、锁对象、原始文件内容及时间。新增未改动的 `test/arborist/load-virtual.js`，按实际解析路径验导入，禁止回落到上游实现。累计 42 份原测、80 份补充、127 次导入、3 份直接确认读取的原快照、4,801 份摘要和 118 个适配区文件的 10,979 个计数点通过，JS 四项 100%。
