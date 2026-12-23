@@ -2464,6 +2464,11 @@
 - [执行库投影](Vnpm/Api/ExecPure.lean)加入 exec.options，复用[原有树参数验证](Vnpm/Api/TreeOptions.lean)，不开放额外的文件或锁操作。[构造入口](workspaces/exec-actual.cjs)沿用同步事件顺序，独立调用仍使用单次进程。[新增 3 条定理](Vnpm/Proofs/ApiExecPure.lean)覆盖原函数等价、缺少堆容量和地址错误优先级。
 - [通信测试](scripts/js/tap-exec-channel.cjs)加强返回值、错误、参数写回与退出监听器检查。libnpmexec 两轮均通过 26 份 TAP、98 次导入和 30 份摘要，registry.js 文件用时 17,933.409 和 17,832.6 ms，保留 30 秒限时。共享构造逻辑的 libnpmfund、libnpmpack、libnpmdiff 共 32 份 TAP 通过。15 组执行库专项共 3,227 直接、522 保护和 64 差异用例通过。
 
+### P11.12d.9d.13e Node 的可执行文件与手册路径
+
+- [Lean 规则](Vnpm/Api/ArbNodeBins.lean)归一化名称和目标、保留 JS 数字键序，选择局部或全局目录、平台后缀与手册节。[路径接口](workspaces/arb-node-bins.cjs)使用宿主路径库，将来源限制在必需字段。无效手册条目会舍弃全部手册路径，并停止后续读取。只生成名称，没有文件操作。
+- [11 条定理](Vnpm/Proofs/ApiArbNodeBins.lean)覆盖目录、后缀、键和目标的充要条件、手册末段与协议错误。[4,689 组对照和 7 组拒绝](scripts/js/arb-node-bins.cjs)通过，上游平台开关在 Linux 上覆盖了 Windows 后缀分支，未验证真实 Windows 路径。累计 27 份原测、42 份补充、43 次导入、4,763 份摘要和 67 份适配文件的 5,506 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

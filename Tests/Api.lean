@@ -2087,7 +2087,19 @@ def configPure : IO Unit := do
     let .error err := ConfigPure.dispatch key .null | throw (IO.userError "Config accepted other operation")
     unless err.code == "EAPIMETHOD" do throw (IO.userError "Config method refusal")
 
+def arbNodeBins : IO Unit := do
+  let bins ← request "arb.nodeBins" (.arr [.bool false,.bool true,
+    .arr [.arr [.str "@s/tool",.str "bin/a"],.arr [.str "unused",.str "."]]])
+  unless bins == .arr [.str ".bin",.arr [.str "tool"],.arr [.str "",.str ".cmd",.str ".ps1"],.bool false] do
+    throw (IO.userError "Node executable paths")
+  let manual ← request "arb.nodeBins" (.arr [.str "page",.str "doc/tool.1.gz"])
+  unless manual == .arr [.str "man1",.str "tool.1.gz"] do throw (IO.userError "Manual path")
+  let .error e := ArbNodeBins.plan (.arr [.str "page",.bool false]) |
+    throw (IO.userError "Expected invalid manual path")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Executable path protocol")
+
 def run : IO Unit := do
+  arbNodeBins
   configPure
   arbNodeExplain
   arbNodeBundle
