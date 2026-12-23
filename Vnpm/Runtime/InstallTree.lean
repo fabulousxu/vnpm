@@ -66,10 +66,10 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
           if cfg.read .cli "ignore-patch-failures" != some (.flag true) then
             throw (attach (e.render cfg) state.notes)
           if node.inStore then
-            let msg := "Cannot skip the failed patch for " ++ node.name ++ " under install-strategy=linked. " ++
-              "Fix the patch or install with a different strategy."
-            let result := commandError cfg "EPATCHFAILED" msg
-            let stderr := ScriptLog.line cfg "error" "code" "EPATCHFAILED" ++
+            let error := PatchApply.linked node.name
+            let msg := error.message
+            let result := commandError cfg error.code msg
+            let stderr := ScriptLog.line cfg "error" "code" error.code ++
               ScriptLog.line cfg "error" "path" patch.path ++ logLines cfg "error" msg ++ exitLog cfg
             throw (attach {result with stderr} state.notes)
           state := {state with unpatched := state.unpatched.insert node.location

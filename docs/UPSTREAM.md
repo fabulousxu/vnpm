@@ -776,3 +776,14 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbPrintableWithScheduleBB 的 labels-f0bqm68o/preview/registry-13/js 中原版 audit 49,521,224 ns 加 reify 19,699,922 ns 超过总时间 68,309,433 ns 共 911,713 ns。同树 labels180ScheduleB 的 labels-lul9zsdq/preview/registry-5/js 复现 44,297,630 + 25,663,495 超过 69,554,825 ns 共 406,300 ns。labels180ScheduleC 在 CPU 60–67 复测通过 144 直接、48 并发、48 保存预览、6 默认 VM 和 18 拒绝替换，未调整断言。
 - p11apiArbNodeExplainEarlyB 的 audit-fix-dn1_dw8c/registry-219/js 原版 40,017,688 + 46,899,252 超过总时间 86,518,069 ns 共 398,871 ns。两份完整差分的失败结果均保留，仍需整套复跑。
 - 同树 fix200ScheduleA 在 CPU 60–67 单项复测为 85 并发、219 直接、20 关闭、10 离线，另有 7 默认 VM、21 受限开关和 12 并发编辑通过。计时断言未改。
+
+### Diff 动作快照的打包异步日志
+
+- p11apiArbDiffActionEarly 在 pack-file-_42i79ta/file.jsonl 第 560 行记录额外的 TAR_ENTRY_ERROR 日志，本轮原版大小不符后临时目录 yC1okn 中 data 和 bin.js 的读取报 ENOENT。该快照早于增加空闲检查的提交。同树 packFile220A 完整复测该入口，339 直接、120 失败、33 写入、36 差异与 8 保护通过。保留原始比较与整套失败，待重新跑全套。
+
+- p11apiArbTreeCheckWithScheduleBB 在 config 的 test/index.js 第 42 项后超出 30000 ms，TAP 于 30064.735 ms 报 no plan。同一快照单跑 `python3 scripts/api_tap.py config` 通过原版与候选各 17 个文件、195 次适配器导入和 22 份源码摘要。保留原超时和覆盖率阈值，仍需从头复跑整套。
+- P11.12d.9d.31j 初次逐项对照第 160 对中，原版从缓存读到的 @scope/child 先于读取无效清单的 opt 加入结果。并发重读在新增 TAP 的两个夹具中产生另一种顺序。固定原版各用 1 和 4 个 libuv 工作线程测 200 次，缺失的 next 先于带 bin 的 @o/shared，布尔值 false 先于解析失败的清单。候选仅缓存对象，按无 bin、带 bin、没有可用对象三组稳定列出。保留 TAP 的两条原顺序断言，在单工作线程差分中分别断言两侧完整清单和文件不变，计为 2 个已知差异。普通对照仍逐元素比较，未对结果排序。
+
+- P11.12d.9d.31k，解包文件初次逐字节对比发现 cacache 索引时间不同。每次调用保留 `package-cache.jsonl` 里的整份原始缓存和起止时间，逐行验证原始摘要、序列化和本次时间范围，仅在对照中将时间置零并单独验摘要。被禁止的来源须在创建缓存之前拒绝。校验值不符时，两种归档各有一组明确差异，原版先清空旧包且可能在报错后继续写入。初次连续测试中第二次出现前次写出的 dep/lib。现在保留报错时与 beforeExit 时两份项目、缓存记录，再释放夹具。候选在两个时点均不得改变旧包，错误和日志仍须相等。
+
+- P11.12d.9d.31l 第 0 对在原版初始化时已有空缓存，第二侧缺少该目录。现每次先创建空缓存并检查初始状态。补充 TAP 另发现构造器会把缺省的 replaceRegistryHost 回填为 registry.npmjs.org，和调用时清空该值不同。保留空值断言，新增完整的默认值检查，并在两侧增加明确清空的调用。测试中的示例域名只交给受控回调记录，不发起请求。

@@ -1,5 +1,6 @@
 'use strict'
 
+const reifyNode = require('../../../arb-reify-node.cjs')
 const sparse = require('../../../arb-reify-sparse.cjs')
 const paths = require('../../../arb-reify-path.cjs')
 const retire = require('../../../arb-reify-retire.cjs')
@@ -19,6 +20,10 @@ module.exports = Base => class Reifier extends Base {
 
   [Symbol.for('diffTrees')] () {
     return trees.diff(this, this.#state)
+  }
+
+  [Symbol.for('reifyNode')] (node) {
+    return reifyNode(this, this.#state, node)
   }
 
   [Symbol.for('createSparseTree')] () {

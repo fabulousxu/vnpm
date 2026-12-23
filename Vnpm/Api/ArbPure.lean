@@ -1,4 +1,8 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbReifyNode
+import Vnpm.Api.ArbReifyExtract
+import Vnpm.Api.ArbReifyContents
+import Vnpm.Api.ArbReifyPatch
 import Vnpm.Api.ArbReifyLink
 import Vnpm.Api.ArbReifySparse
 import Vnpm.Api.ArbReifyPath
@@ -132,6 +136,10 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.reifyNode",ArbReifyNode.plan),
+  ("arb.reifyExtract",ArbReifyExtract.plan),
+  ("arb.reifyContents",ArbReifyContents.plan),
+  ("arb.reifyPatch",ArbReifyPatch.plan),
   ("arb.reifyLink",ArbReifyLink.plan),
   ("arb.reifySparse",ArbReifySparse.plan),
   ("arb.reifyPath",ArbReifyPath.plan),

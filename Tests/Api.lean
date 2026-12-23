@@ -3172,7 +3172,79 @@ def arbReifyLink : IO Unit := do
       | throw (IO.userError "non-package link accepted")
     unless err.code == "EUNSAFEPATH" do throw (IO.userError "link path diagnostics")
 
+def arbReifyPatch : IO Unit := do
+  let rules ← request "arb.reifyPatch" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "ignore") (rules.get "action") == .str "clear" &&
+      follow (· != "internal") (rules.get "action") == .str "reject" &&
+      follow (fun _ => true) (rules.get "action") == .str "throw" do
+    throw (IO.userError "post-extraction patch policy")
+  let pair := fun expected => Json.arr [.str "verify",.str "a",.str "a.patch",expected,.str "recorded"]
+  let same ← request "arb.reifyPatch" (pair (.str "recorded"))
+  unless same == .null do throw (IO.userError "registered patch identity")
+  for expected in [Json.null,.str "different"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyPatch" (pair expected)
+      | throw (IO.userError "patch mismatch not reported")
+    unless err.code == "EPATCHINTEGRITY" && err.details ==
+        [("path",.str "a.patch"),("node",.str "a")] do
+      throw (IO.userError "patch mismatch details")
+
+def arbReifyContents : IO Unit := do
+  let call := request "arb.reifyContents"
+  let scopes := Json.arr [.arr [.str "x"],.arr [.str "x",.str "@s/y"],.arr [.str "@s/y"]]
+  let found ← call (.arr [.str "locate",.arr [.str "x",.str "z",.str "@s/y"],scopes])
+  unless found == .arr [.num 0,.null,.num 1] do
+    throw (IO.userError "closest bundled copy")
+  let rows ← call (.arr [.str "entries",.arr [.arr [.str "node_modules",.bool true],
+    .arr [.str "node_modules",.bool false],.arr [.str "lib",.bool true]]])
+  unless rows == .arr [.str "node_modules",.str "lib"] do
+    throw (IO.userError "depth-one dependency exclusion")
+  let bins ← call (.arr [.str "bins",.arr [.str "run"]])
+  unless bins == .arr [.str "run",.str "run.cmd",.str "run.ps1"] do
+    throw (IO.userError "bin candidates")
+  for bad in ["/bad","..","a/b",".GiT"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyContents" (.arr [.str "bins",.arr [.str bad]])
+      | throw (IO.userError "invalid bin accepted")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "unexpected bin error")
+
+def arbReifyExtract : IO Unit := do
+  let slot := "work/node_modules/@s/demo"
+  let clean := fun (names : List String) =>
+    Json.arr [.str "clean",.str slot,.arr (names.map Json.str)]
+  let decisions ← request "arb.reifyExtract" (clean ["work/node_modules/.bin/tool",slot ++ "/lib",
+    slot ++ "/node_modules/dep",slot ++ "/node_modules/@other/dep",
+    slot ++ "/node_modules/.bin/run",slot ++ "/node_modules"])
+  unless decisions == .arr [.bool false,.bool true,.bool true,.bool true,.bool false,.bool false] do
+    throw (IO.userError "recursive and single package entries")
+  let target := fun dir cache => Json.arr [.str "target",.str slot,.str dir,.str cache]
+  let _ ← request "arb.reifyExtract" (target "/app/a" "/app/another")
+  for invalid in [target "/app/a" "/app/a/tmp",target "/app/a" "/app",
+    clean [slot ++ "/lib",slot ++ "/../other"],clean ["work/node_modules/.bin/a/b"],
+    clean ["work/node_modules/sibling"],clean [slot ++ "/node_modules/.bin"]] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyExtract" invalid
+      | throw (IO.userError "unexpected package extraction clearance")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "package target error")
+
+def arbReifyNode : IO Unit := do
+  let rules ← request "arb.reifyNode" .null
+  let select := fun read => Api.ArbDecision.follow read (rules.get "select")
+  unless select (· == "specified") == .str "damaged" &&
+      select (· != "specified") == .str "package" &&
+      select (fun _ => true) == .str "resolved" &&
+      select (· == "version") == .str "damaged" do
+    throw (IO.userError "reify node source")
+  let valid := Api.ArbDecision.follow (· != "root") (rules.get "root")
+  let bad := Api.ArbDecision.follow (· != "valid") (rules.get "root")
+  unless valid == .bool true && bad == .bool false do
+    throw (IO.userError "reify request root eligibility")
+  let spec ← request "arb.reifyNode" (.arr [.str "spec",.str "@s/alias",.str "file:/tmp/f.tgz"])
+  unless spec == .str "@s/alias@file:/tmp/f.tgz" do throw (IO.userError "resolved reify name")
+
 def run : IO Unit := do
+  arbReifyNode
+  arbReifyExtract
+  arbReifyContents
+  arbReifyPatch
   arbReifyLink
   arbReifySparse
   arbReifyPath

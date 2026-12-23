@@ -69,6 +69,21 @@ def applyTo (root : System.FilePath) (data : ByteArray) : ExceptT Error IO Unit 
       if let .error e ← (edit root f dest).run then throw ⟨e,some dest.label⟩
     | .ok none => pure ()
 
+def mismatch (path : String) : Graph.Error :=
+  ⟨"EPATCHINTEGRITY","patch file " ++ path ++ " does not match the recorded integrity"⟩
+
+def linked (name : String) : Graph.Error :=
+  failure ("Cannot skip the failed patch for " ++ name ++ " under install-strategy=linked. " ++
+    "Fix the patch or install with a different strategy.")
+
+def reasonLine (name path reason : String) :=
+  "failed to apply " ++ path ++ " to " ++ name ++ ": " ++ reason
+
+def unsynced (name : String) :=
+  name ++ " was installed unpatched; package.json still declares " ++
+    "this patch, so the lockfile is out of sync and `npm ci` will fail until the patch is fixed or its " ++
+    "patchedDependencies entry is removed"
+
 /-- Check the on-disk registration again before applying the exact bytes
     already measured during resolution. -/
 def confirm (root : String) (p : Resolver.Patches.Patch) : IO (Except Graph.Error Unit) := do
@@ -77,12 +92,10 @@ def confirm (root : String) (p : Resolver.Patches.Patch) : IO (Except Graph.Erro
   return do
     let now ← current
     if now.integrity != p.integrity || now.content != p.content then
-      throw ⟨"EPATCHINTEGRITY","patch file " ++ p.path ++ " does not match the recorded integrity"⟩
+      throw (mismatch p.path)
 
 def ignored (cfg : Layers) (name path reason : String) :=
-  Install.Command.warning cfg "patch" ("failed to apply " ++ path ++ " to " ++ name ++ ": " ++ reason) ++
-  Install.Command.warning cfg "patch" (name ++ " was installed unpatched; package.json still declares " ++
-    "this patch, so the lockfile is out of sync and `npm ci` will fail until the patch is fixed or its " ++
-    "patchedDependencies entry is removed")
+  Install.Command.warning cfg "patch" (reasonLine name path reason) ++
+  Install.Command.warning cfg "patch" (unsynced name)
 
 end Vnpm.Runtime.PatchApply

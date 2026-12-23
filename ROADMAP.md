@@ -2922,3 +2922,23 @@
 
 - [链接实现](workspaces/arb-reify-link.cjs)检查 node_modules、保留未声明工作区的纯树链接、选择根覆盖路径或原始记录并追踪新链接，严格模式下先保存原件。显式文件覆盖与 [CLI](Vnpm/Install/Materialize.lean)共享相对路径计算。当前文件操作限 Linux 项目内安装位置，链接目标允许指向外部本地包。
 - [12 条定理](Vnpm/Proofs/ApiArbReifyLink.lean)涉及覆盖选择短路、保存策略、路径和 CLI 一致性。[640 对、13 组拒绝](scripts/js/arb-reify-link.cjs)比较原版 reifyNode 的链接分支和随后的清理、旧目录与链接恢复。tapReifyLinkA 通过 46 个原测、135 个补充和 4 个树消费文件，190 个适配文件共 17,653 个计数点全覆盖。
+
+### P11.12d.9d.31i 解包后核对并应用补丁
+
+- [补丁步骤](workspaces/arb-reify-patch.cjs)重新读取项目内文件，对同一份字节核对登记值并应用更改。缺失或不匹配时停止，允许忽略的应用错误在普通布局中输出两条警告并清空登记，链接存储中仍须失败。消息复用 [CLI](Vnpm/Runtime/PatchApply.lean)。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyPatch.lean)验证错误传播到可选依赖分支的条件、策略短路与消息。[224 对、7 组拒绝](scripts/js/arb-reify-patch.cjs)从相同的解包后文件开始核对，另通过 164 组 CLI 安装补丁测试。tapReifyPatchA 通过 46 个原测、136 个补充和 4 个树消费文件，191 个适配文件共 17,713 个计数点全覆盖。
+
+### P11.12d.9d.31j 清单、命令与内嵌依赖
+
+- [深度一的内容枚举](workspaces/arb-reify-contents.cjs)保留目录中独立的 node_modules，跟踪声明的内嵌依赖和可选依赖，遇到同名副本时按距离选取。命令文件同时检查普通、cmd 和 ps1 三个候选。[10 条定理](Vnpm/Proofs/ApiArbReifyContents.lean)覆盖声明规范化、目录筛选、路径分量、查找失败、最近位置和返回下标上界。
+- [773 对、10 组拒绝、2 组差异](scripts/js/arb-reify-contents.cjs)核对已安装文件、缓存对象和顺序。缺失清单和非对象 JSON 的回调次序差异见[记录](docs/UPSTREAM.md)。适配器 TAP 通过上游 46 个文件、137 个补充文件和 4 个树消费复测文件。
+
+### P11.12d.9d.31k 项目中的归档交付
+
+- [解包与合并](workspaces/arb-reify-extract.cjs)使用现有的临时提取接口，预检完整清单、已有目录和占用的文件，按[清理计划](Vnpm/Api/ArbReifyExtract.lean)区分单一文件与递归目录，保留无关依赖和已创建的目录模式。新文件独占创建。假设项目根稳定，运行期间的外部改写或写入中断仍可能留下部分结果，恢复需结合外层 reify。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyExtract.lean)包括目录分离、命令分量、操作数范围、不得递归清空 node_modules、批量拒绝与返回顺序。[100 对、17 组拒绝、2 组差异](scripts/js/arb-reify-extract.cjs)检查本地 tar 和 tgz、权限、缓存及内容。校验错误时保留原包，见[记录](docs/UPSTREAM.md)。适配器 TAP 通过 46 个上游文件、138 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31l 单个节点的安装
+
+- [reifyNode](workspaces/arb-reify-node.cjs)串联命令检查、目录验证、链接或包来源选择、实际交付、存储节点脚本刷新、补丁与弃用消息。损坏的锁记录会解除父子关系并登记清理。复用隔离图的直接依赖判定，以及理想树的注册表选项与可选依赖失败处理。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyNode.lean)覆盖缺失与不可用来源、包名版本回退、有效入边、注册表选项与目录检查。[768 对、7 组拒绝](scripts/js/arb-reify-node.cjs)包括 160 组使用本地归档的调用，其余核对受控交付、错误、事件顺序和对象变化。适配器 TAP 通过 46 个上游文件、139 个补充文件和 4 个树消费复测文件。

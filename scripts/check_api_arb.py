@@ -589,3 +589,21 @@ def check_arb_reify_sparse_api(npm):
 
 def check_arb_reify_link_api(npm):
     private_api_check(npm, "arb-reify-link", "arb-reify-link.jsonl", {"direct": 640, "protection": 13})
+
+
+def check_arb_reify_patch_api(npm):
+    private_api_check(npm, "arb-reify-patch", "arb-reify-patch.jsonl", {"direct": 224, "protection": 7})
+
+
+def check_arb_reify_contents_api(npm):
+    private_api_check(npm, "arb-reify-contents", "arb-reify-contents.jsonl",
+                      {"direct": 773, "protection": 10, "contrasts": 2}, synchronize_io=True)
+
+
+def check_arb_reify_extract_api(npm):
+    private_api_check(npm, "arb-reify-extract", "arb-reify-extract.jsonl",
+                      {"direct": 100, "protection": 17, "contrasts": 2})
+
+
+def check_arb_reify_node_api(npm):
+    private_api_check(npm, "arb-reify-node", "arb-reify-node.jsonl", {"direct": 768, "protection": 7})
