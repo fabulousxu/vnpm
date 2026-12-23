@@ -337,6 +337,7 @@ import Vnpm.Proofs.ApiArbNodeOverrides
 import Vnpm.Proofs.ApiArbNodeDeps
 import Vnpm.Proofs.ApiArbNodeRelations
 import Vnpm.Proofs.ApiArbNodeData
+import Vnpm.Proofs.ApiArbNodeMove
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

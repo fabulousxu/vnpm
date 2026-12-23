@@ -240,7 +240,7 @@ from check_api_arb import check_arb_lock_format_api, check_arb_legacy_write_api,
 from check_api_arb import check_arb_lock_save_api, check_arb_dependencies_api, check_arb_node_flags_api
 from check_api_arb import check_arb_node_info_api, check_arb_node_bundle_api, check_arb_node_explain_api
 from check_api_arb import check_arb_node_bins_api, check_arb_node_overrides_api, check_arb_node_deps_api
-from check_api_arb import check_arb_node_relations_api, check_arb_node_data_api
+from check_api_arb import check_arb_node_relations_api, check_arb_node_data_api, check_arb_node_move_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -483,6 +483,7 @@ def main():
         check_arb_node_deps_api(npm)
         check_arb_node_relations_api(npm)
         check_arb_node_data_api(npm)
+        check_arb_node_move_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

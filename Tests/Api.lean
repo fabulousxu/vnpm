@@ -2152,7 +2152,21 @@ def arbNodeData : IO Unit := do
   if let .ok _ := ArbNodeData.plan (.arr []) then
     throw (IO.userError "Missing protocol rejection for node data")
 
+def arbNodeMove : IO Unit := do
+  let rules ← request "arb.nodeMove" .null
+  unless ArbDecision.follow (· == "self") (rules.get "check") == .str "setting node to its own fsParent" &&
+      ArbDecision.follow (· == "current") (rules.get "sameFs") == .bool true do
+    throw (IO.userError "Filesystem parent rules")
+  for (path,expected) in [("node_modules/a",Json.arr [.str "a",.str "a"]),
+      ("/base/node_modules/@团队\\工具",.arr [.str "@团队\\工具",.str "@团队/工具"]),
+      ("/x/node_modules/foo/",.null),("xnode_modules/bar",.null)] do
+    let actual ← request "arb.nodeMove" (.arr [.str "name",.str path])
+    unless actual == expected do throw (IO.userError "Moved node suffix")
+  if let .ok _ := ArbNodeMove.plan (.arr [.str "name"]) then
+    throw (IO.userError "Expected missing path error")
+
 def run : IO Unit := do
+  arbNodeMove
   arbNodeData
   arbNodeRelations
   arbNodeDeps
