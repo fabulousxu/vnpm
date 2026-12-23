@@ -185,3 +185,7 @@ def check_arb_lock_load_api(npm):
                           {"direct": 3502, "protection": 7}, fixture=cases)
         if snapshot(root) != before:
             raise AssertionError("Shrinkwrap altered a load fixture")
+
+
+def check_arb_lock_edge_api(npm):
+    private_api_check(npm, "arb-lock-edge", "arb-lock-edge.jsonl", {"direct": 3906, "protection": 5})

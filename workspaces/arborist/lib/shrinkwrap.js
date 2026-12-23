@@ -8,6 +8,7 @@ const { log } = require('../../log.cjs')
 const choose = require('../../arb-decision.cjs')
 const { metadata, checkYarnLock } = require('../../arb-lock-meta.cjs')
 const legacy = require('../../arb-legacy-lock.cjs')
+const addEdge = require('../../arb-lock-edge.cjs')
 const parse = require('../../arb-lock-document.cjs')
 const validate = require('../../arb-hidden-lock.cjs')
 const relpath = require('./relpath.js')
@@ -216,6 +217,10 @@ class Shrinkwrap {
       fill(this, node)
     }
     this.#waiting.set(loc, node)
+  }
+
+  addEdge (edge) {
+    addEdge(this, edge, this.#waiting)
   }
 
   #update (loc) {

@@ -235,7 +235,7 @@ from check_api_arb import check_arb_gather_api, check_arb_optional_api, check_ar
 from check_api_arb import check_arb_flags_api, check_arb_overrides_api, check_arb_edge_api
 from check_api_arb import check_arb_printable_api, check_arb_tree_check_api, check_arb_yarn_api
 from check_api_arb import check_arb_lock_meta_api, check_arb_legacy_lock_api, check_arb_lock_document_api
-from check_api_arb import check_arb_hidden_lock_api, check_arb_lock_load_api
+from check_api_arb import check_arb_hidden_lock_api, check_arb_lock_load_api, check_arb_lock_edge_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -463,6 +463,7 @@ def main():
         check_arb_lock_document_api(npm)
         check_arb_hidden_lock_api(npm)
         check_arb_lock_load_api(npm)
+        check_arb_lock_edge_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

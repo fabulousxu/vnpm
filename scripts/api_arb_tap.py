@@ -48,7 +48,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge"]
 
 
 def raw_coverage(workspace):
@@ -196,7 +196,8 @@ def run(target, node, env):
                            [*entries.values(), module / "tree-check.js", module / "override-resolves.js",
                             staging / "workspaces/arb-lock-meta.cjs", staging / "workspaces/arb-legacy-lock.cjs",
                             staging / "workspaces/arb-lock-document.cjs", staging / "workspaces/json-parse-error.cjs",
-                            staging / "workspaces/arb-hidden-lock.cjs", module / "shrinkwrap.js"])
+                            staging / "workspaces/arb-hidden-lock.cjs", module / "shrinkwrap.js",
+                            staging / "workspaces/arb-lock-edge.cjs"])
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 

@@ -2404,6 +2404,11 @@
 - [类入口](workspaces/arborist/lib/shrinkwrap.js)接入静态与实例加载、重置、格式、Yarn 提示、节点元数据、按路径读删和 add 等待队列。[Lean 协议](Vnpm/Api/ArbLockLoad.lean)控制版本优先级、古老格式判定、旧表转换和已知字段匹配。[运行时](Vnpm/Runtime/ApiPack.lean)用现有 readPackage 与 normalizeChecked 读取可选根清单，不执行清单脚本。
 - [11 条定理](Vnpm/Proofs/ApiArbLockLoad.lean)包括文件顺序、隐藏模式、CLI 版本选择一致性、冲突拒绝与错误消息。[3,502 组对照和 7 组拒绝](scripts/js/arb-lock-load.cjs)包含原生读取 477 组和隐藏检查 73 组的全部文件样例，另有延迟写入、重复调用和 getter 顺序。累计 25 份原测、30 份补充、39 次导入、4,751 份摘要及 53 份适配文件的 4,271 个计数点通过，JS 四项 100%。尚未将整份上游 shrinkwrap.js 原测记入适配层。
 
+### P11.12d.9d.11f Shrinkwrap 的 Yarn 边更新
+
+- [Lean 决策](Vnpm/Api/ArbLockEdge.lean)区分有效边、缺失字段、索引可用性与版本、完整性、来源冲突，对默认 Yarn 源复用原生地址转换。[宿主](workspaces/arb-lock-edge.cjs)原地更新匹配的条目和节点，保留用户实现的 getter、setter、文件相对路径和不同于 undefined 的 null 语义，再登记路径等待刷新。
+- [9 条定理](Vnpm/Proofs/ApiArbLockEdge.lean)覆盖判定、完整节点短路、版本冲突和默认源。[3,906 组对照及 5 组拒绝](scripts/js/arb-lock-edge.cjs)通过。累计 25 份原测、31 份补充、39 次导入、4,752 份摘要和 54 份适配文件的 4,352 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

@@ -1945,6 +1945,20 @@ def arbLockLoad : IO Unit := do
       e.message == "Unsupported lockfileVersion 5. This npm only supports up to 4. Please upgrade npm." do
     throw (IO.userError "Lock version error")
 
+def arbLockEdge : IO Unit := do
+  let rules ← request "arb.lockEdge" .null
+  unless ArbDecision.follow (fun _ => true) (rules.get "lookup") == .bool false &&
+      ArbDecision.follow (· == "entry") (rules.get "accepts") == .bool true &&
+      ArbDecision.follow (· != "registry") (rules.get "rewrite") == .bool false do
+    throw (IO.userError "Yarn edge rules")
+  let source ← request "arb.lockEdge" (.arr [.str "default",.str "https://registry.yarnpkg.com/x"])
+  let fixed ← request "arb.lockEdge" (.arr [.str "normalize",.str "https://registry.yarnpkg.com/x"])
+  unless source == .bool true && fixed == .str "https://registry.npmjs.org/x" do
+    throw (IO.userError "Yarn edge rewrite")
+  let .error e := ArbLockEdge.plan (.arr [.str "default",.null]) |
+    throw (IO.userError "Malformed locked address")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Locked edge protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1962,6 +1976,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockEdge
   arbLockLoad
   arbHiddenLock
   arbLockDocument
