@@ -2439,6 +2439,11 @@
 - [短路组合](Vnpm/Api/ArbDecision.lean)按先后次序执行多组「全部成立」条件。[标志规则](Vnpm/Api/ArbNodeFlags.lean)和[节点属性](workspaces/arb-node-flags.cjs)覆盖项目根与根链接目标、工作区、安装脚本、重置及清除标志和顶层省略条件。[重置树](workspaces/arborist/lib/reset-dep-flags.js)按库存顺序访问断开分支。现阶段以相同的接收对象测试方法和 getter，Node 构造器稍后接入。
 - [12 条定理](Vnpm/Proofs/ApiArbNodeFlags.lean)涵盖通用条件树的语义、空集合短路及求解器找到顶层时与原生 shouldOmit 的对应。[2,170 组对照和 5 组拒绝](scripts/js/arb-node-flags.cjs)通过，跟踪 getter 和 Set.has 的访问顺序。累计 27 份原测、38 份补充、43 次导入、4,759 份摘要和 62 份适配文件的 5,161 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13b Node 名称、祖先与解析
+
+- [Lean 标识和查找规则](Vnpm/Api/ArbNodeInfo.lean)覆盖根名称、别名、作用域与普通目录、当前子节点和向上查找。[节点属性](workspaces/arb-node-info.cjs)由 Node 路径库提供路径分段，保留 ancestry 惰性迭代、两类父节点及全局顶层的假值语义。入边只用现有规格解析器分类。
+- [9 条定理](Vnpm/Proofs/ApiArbNodeInfo.lean)包含与原生 Graph.Node.pkgid 的对应、目录充要条件、查找短路和错误。[4,353 组对照和 5 组拒绝](scripts/js/arb-node-info.cjs)涵盖 1,022 种父链、名称、版本、目录和入边。累计 27 份原测、39 份补充、43 次导入、4,760 份摘要和 63 份适配文件的 5,275 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

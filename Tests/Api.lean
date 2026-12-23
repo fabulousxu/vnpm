@@ -2033,6 +2033,19 @@ def arbNodeFlags : IO Unit := do
   let .error e := ArbNodeFlags.plan (.bool true) | throw (IO.userError "Unexpected flags argument")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node flags protocol")
 
+def arbNodeInfo : IO Unit := do
+  let id ← request "arb.nodeInfo"
+    (.arr [.str "id",.bool false,.bool true,.bool true,.str "a",.str "b",.str "1"])
+  let slot ← request "arb.nodeInfo"
+    (.arr [.str "container",.bool true,.str "@s/x",.str "x",.str "@s",.str "node_modules"])
+  let rules ← request "arb.nodeInfo" .null
+  unless id == .str "a@npm:b@1" && slot == .bool true &&
+      ArbDecision.follow (fun _ => false) (rules.get "lookup") == .str "missing" do
+    throw (IO.userError "Node identity and paths")
+  let .error e := ArbNodeInfo.plan (.arr [.str "container"]) |
+    throw (IO.userError "Missing Node folder arguments")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node path protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2050,6 +2063,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbNodeInfo
   arbNodeFlags
   arbDependencies
   arbLockSave
