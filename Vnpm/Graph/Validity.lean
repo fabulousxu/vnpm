@@ -116,6 +116,40 @@ def Dependency.validate (dep : Dependency) (o : Origin) (c : Candidate) : Valida
   if c.name != dep.name then ⟨false, []⟩
   else Validity.accepted o c dep.spec dep.accept
 
+/-- On an unlocked edge validation is a pure function of the complete
+    declaration, origin and candidate. Locked origins can consult the
+    parent's lock entry and are always checked directly. -/
+structure Validation.Input where
+  dependency : Dependency
+  base : String
+  home : String
+  installLinks : Bool
+  resolved : String
+  candidate : Candidate
+  deriving DecidableEq
+
+def Validation.Input.run (input : Input) : Validation :=
+  input.dependency.validate
+    ⟨⟨input.base, input.home⟩, input.installLinks, input.resolved, .null⟩ input.candidate
+
+structure Validation.Saved where
+  input : Input
+  result : Validation
+  correct : result = input.run
+
+def Validation.recall (q : Input) (old : Option Saved) : Saved :=
+  match old with
+  | some hit => if hit.input = q then hit else ⟨q, q.run, rfl⟩
+  | none => ⟨q, q.run, rfl⟩
+
+def Dependency.checkCached (d : Dependency) (old : Option Validation.Saved)
+    (o : Origin) (c : Candidate) : Validation × Option Validation.Saved :=
+  match o.locked with
+  | .null =>
+    let checked := Validation.recall ⟨d, o.ctx.base, o.ctx.home, o.installLinks, o.resolved, c⟩ old
+    (checked.result, some checked)
+  | _ => (d.validate o c, none)
+
 /-- A selective override excludes the versions matched by its selector.
     Versions elsewhere in the original range remain eligible. Bundled
     dependencies of installed packages keep their raw requirements. -/

@@ -102,6 +102,10 @@ def check_local_install(npm, binary, isolated_env, command, count):
     label = f"size-{command}-{count}"
     a,b = pair(npm,binary,isolated_env,case,label)
     verify(label,a,b)
+    verify_local_result(b, count)
+
+
+def verify_local_result(b, count):
     report = json.loads(b[1])
     assert len(report["add"]) == count
     assert "project/node_modules/discard/package.json" not in b[3]
@@ -125,7 +129,23 @@ def check_workloads(npm, binary, isolated_env):
         if a != b or a[0] or len(json.loads(a[1])["add"]) != count:
             raise AssertionError((count,a[0],b[0]))
     check_local_install(npm, binary, isolated_env, "ci", 1306)
-    print("Performance fixtures: two 1306-dependency ls queries and five local ci sizes match.")
+    check_local_install(npm, binary, isolated_env, "install", 1306)
+    print("Performance fixtures: two 1306-dependency ls queries, five local ci sizes, "
+          "and 1306 local archives installed without a lock match.")
+
+
+def measured_installs():
+    """Use the same 1306 tarballs in both variants. Only install drops the lock."""
+    locked = local_ci(1306)
+    unlocked = locked.copy()
+    del unlocked["project/package-lock.json"]
+    settings = {"UV_THREADPOOL_SIZE":"1"}
+    flags = ["--no-fund","--ignore-scripts","--no-audit","--json"]
+    return {
+        "ci-1306": Case(["ci",*flags],files=locked,env=settings),
+        "install-1306": Case(["install",*flags],files=unlocked,
+                             env={**settings, "NODE_OPTIONS":"--max-old-space-size=500"}),
+    }
 
 
 def private_cold(root, files):
@@ -198,6 +218,7 @@ def measure(base, raw, samples):
     (raw/"environment.json").write_text(json.dumps(metadata,indent=2)+"\n")
     print(json.dumps(metadata),flush=True)
     cases = workloads()
+    cases.update(measured_installs())
     root = base/"fixture"
     rows = []
     tasks = [(name, True) for name in ("version","prefix")]+[(name, False) for name in cases]
@@ -221,6 +242,12 @@ def measure(base, raw, samples):
                     f.write(json.dumps(record)+"\n")
                 shutil.rmtree(root)
             verify(name,pair_results["npm"],pair_results["vnpm"])
+            if name in ("ci-1306", "install-1306"):
+                result = pair_results["vnpm"]
+                verify_local_result(result,1306)
+                for field in ("project/package.json","project/package-lock.json"):
+                    if field in case.files and result[3][field][2] != case.files[field].encode():
+                        raise AssertionError((label, i, field, "rewritten"))
         for impl in entries:
             data = [v for v in rows if v["task"]==label and v["impl"]==impl and v["index"]>=0]
             ms = [v["ns"]/1e6 for v in data]

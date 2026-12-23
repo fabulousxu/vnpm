@@ -135,8 +135,46 @@ private def checkQueue : IO Unit := do
   if (Resolver.Ideal.Work.next? {tree := t, pending := ["missing"]} true).isSome then
     throw (IO.userError "missing queue entry returned")
 
+/-- arborist/build-ideal-tree.js: reuse the virtual root within one visit.
+    Siblings must not inherit ordinary placements from each other. -/
+private def checkProposals : IO Unit := do
+  let opts : Graph.Options := {root := "/p", home := "/h"}
+  let pkg := Json.obj [("dependencies",.obj [("a",.str "*"),("b",.str "*")])]
+  let .ok tree := Tree.build opts [Node.create opts.root "" pkg] |
+    throw (IO.userError "candidate source tree")
+  let some src := tree.node? "" | throw (IO.userError "source node")
+  let [a,b] := tree.edgesOut "" | throw (IO.userError "source edges")
+  let env : Candidate.Environment := {tree, settings := settings (.obj [])}
+  let calls ← IO.mkRef #[]
+  let fetcher : Candidate.Fetch IO := fun q => do
+    let name := q.spec.request.name.getD ""
+    calls.modify (·.push name)
+    return .ok (.obj [("name",.str name), ("version",.str "1.0.0")])
+  let provider : Candidate.Provider IO := ⟨fetcher,ModuleRules.skip⟩
+  let fresh := Candidate.seed env src
+  let .ok first ← (Candidate.propose env provider src a none 8 fresh).run |
+    throw (IO.userError "first candidate")
+  let .ok second ← (Candidate.propose env provider src b (some first.group) 8 fresh).run |
+    throw (IO.userError "second candidate")
+  unless (child? first.group.tree "" "a").isSome && (child? first.group.tree "" "b").isNone &&
+      (child? second.group.tree "" "a").isNone && (child? second.group.tree "" "b").isSome do
+    throw (IO.userError "ordinary candidate leaked into a sibling")
+  let invalid := {src with pkg := pkg.set "dependencies" (.obj [("bad",.bool true)])}
+  let failed := Candidate.seed env invalid
+  for kind in [Kind.peer,.peerOptional] do
+    let .ok kept := failed.select kind (some first.group) |
+      throw (IO.userError "peer lost its group")
+    unless (child? kept.tree "" "a").isSome do throw (IO.userError "missing peer")
+  let .ok again ← (Candidate.propose env provider invalid a (some first.group) 8 failed).run |
+    throw (IO.userError "reusable package must precede source construction")
+  let .error (.graph err) ← (Candidate.propose env provider invalid b (some first.group) 8 failed).run |
+    throw (IO.userError "missing source error")
+  unless again.dep.name == "a" && err.message == "must provide string spec" &&
+      (← calls.get) == #["a","b"] do throw (IO.userError "candidate fetch order or error")
+
 def run : IO Unit := do
   checkQueue
+  checkProposals
   let base := Json.obj [("root", .str "/project")]
   let pkg := Json.obj [("name", .str "app"), ("dependencies", .obj [("a", .str "1")])]
   let d := base.set "pkg" pkg

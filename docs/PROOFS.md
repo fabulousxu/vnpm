@@ -85,3 +85,15 @@
 ### P11.13d.3 目录缓存
 
 [placeCached_eq](../Vnpm/Proofs/Tree.lean) 对任意初始缓存和增量表证明 [Index.build](../Vnpm/Graph/Tree.lean) 每次取到的节点与未缓存定位相同。缓存值的依赖类型要求它等于当前根目录、实际节点路径的纯词法运算。没有把最近父包、链接判断或工作区归属存入缓存。placeCached_declares 覆盖后续声明的完整 Except 值，placeCached_records 证明非根节点的键被保存。三者均仅依赖 propext、Classical.choice、Quot.sound。
+
+### P11.13d.4 校验记录与重连
+
+[七个新命题](../Vnpm/Proofs/Tree.lean)从 Validation.recall_eq 开始。checkCached_eq 量化全部来源、声明与候选，checkCached_locked 确认有锁元数据时重算且不留下可复用项。cached_bind、row_eq 将单次校验等式推广至边记录和任意长度的完整出边列表。reconnect_outgoing 对每个位置的查询相等，包括位置缺失。reconnect_incoming 对整个反向表给出等式。旧数组可以来自其他图、不同声明次序或不同长度。先验条件由 [Saved](../Vnpm/Graph/Validity.lean) 的值和证明共同给出，构造新条目时直接调用当前校验函数。7 条定理和原绑定、存在性证明的传递依赖均限于 propext、Classical.choice、Quot.sound。
+
+### P11.13d.5 候选启动
+
+[seed_select 与 propose_eq_unshared](../Vnpm/Proofs/Ideal.lean)量化任意来源、上次候选组和请求，后者还量化提供者、任意 Monad 和深度上限。定理直接使用运行代码的 seed 构造函数，比较共享初始树与每条请求按需调用 start 的完整 ExceptT，包括早返、选择、递归求解和错误。两条均仅依赖 propext、Classical.choice、Quot.sound。运行时 Thunk 是否缓存及实际分配数量不属于该等式。
+
+### P11.13d.6 相等声明与边复用
+
+[withDeclarations_eq](../Vnpm/Proofs/Tree.lean) 不依赖公理，证明完整声明列表相等时返回旧节点与总是覆盖列表的结果一致。Edge.share_eq 仅用 propext，说明任何旧边都不改变新边的结果。row_eq、reconnect_outgoing、reconnect_incoming 强化至任意旧边数组与任意旧表，仍仅依赖 propext、Classical.choice、Quot.sound。内存数字来自实际进程测量。

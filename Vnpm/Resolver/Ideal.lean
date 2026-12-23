@@ -140,11 +140,12 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider :
     (prefetch : List Candidate.Request → m Unit) (notify : Progress.Observer m) : ExceptT Rejection m Work := do
   let s := env.settings
   let env := {env with tree := w.tree}
+  let fresh := Candidate.seed env n
   let mut groups := w.groups
   let mut tasks := []
   for e in problems w.tree s (.ofList w.failures) w.conflicts n.location do
     let group := groups[n.location]?
-    let proposed ← (Candidate.propose env provider n e group peerLimit).run
+    let proposed ← (Candidate.propose env provider n e group peerLimit fresh).run
     let task ← ExceptT.mk (pure (proposed.mapError fun
       | .graph e => w.reject (.graph e)
       | .conflict detail => w.reject (.peer detail)))

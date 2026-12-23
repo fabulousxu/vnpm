@@ -121,6 +121,11 @@ def placeCached (n : Node) (opts : Options) (nodes : Map Node)
       | none => ⟨directories key, rfl⟩
     (n.withAncestors opts (dirs.val.filterMap (nonLink? nodes)), fresh.insert key dirs)
 
+/-- A rebuilt source may belong to many simultaneous candidates. Keep its
+    declared list only when every freshly validated dependency agrees. -/
+def withDeclarations (n : Node) (deps : List Dependency) : Node :=
+  if n.deps = deps then n else {n with deps}
+
 def declare (n : Node) (opts : Options) : Except Error Node := do
   if n.isLink then return { n with deps := [] }
   let scope : Scope := {
@@ -128,7 +133,7 @@ def declare (n : Node) (opts : Options) : Except Error Node := do
     legacyPeerDeps := opts.legacyPeerDeps, workspaces := if n.isRoot then opts.workspaces else [] }
   match Dependency.collect n.pkg scope with
   | .error msg => throw ⟨"", msg⟩
-  | .ok deps => return { n with deps }
+  | .ok deps => return n.withDeclarations deps
 
 end Node
 
@@ -139,7 +144,14 @@ structure Edge extends Dependency where
   errors : List (String × Package.Spec.Error) := []
   overridePath : Option OverrideSet.Path := none
   selector : Option String := none
-  deriving Repr, BEq
+  deriving Repr, BEq, DecidableEq
+
+/-- A batch can hold many virtual versions of the same root at once.
+    Share an immutable edge only after checking its complete value. -/
+def Edge.share (e : Edge) (previous : Option Edge) : Edge :=
+  match previous with
+  | some old => if old = e then old else e
+  | none => e
 
 structure Index where
   opts : Options
@@ -184,16 +196,30 @@ def candidates (idx : Index) (src : Node) (d : Dependency) :=
 def resolve (idx : Index) (src : Node) (d : Dependency) : Option (String × Node) :=
   Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src d)
 
-def bind (idx : Index) (src : Node) (d : Dependency) : Edge :=
+def bindWith (idx : Index) (src : Node) (d : Dependency)
+    (check : Origin → Candidate → Validation × Option Validation.Saved) :
+    Edge × Option Validation.Saved :=
   match idx.resolve src d with
-  | none => { d with src := src.location, dest := none, problem := d.problem src.isTop false none }
+  | none => ({ d with src := src.location, dest := none, problem := d.problem src.isTop false none }, none)
   | some (loc, child) =>
     let o := src.origin idx.opts idx.lock
     let o := if d.original.isSome then { o with ctx.base := idx.opts.root, resolved := "" } else o
-    let v := d.validate o child.candidate
+    let checked := check o child.candidate
     let localChild := child.parent == some src.location
-    { d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some v)
-             errors := v.errors }
+    ({ d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some checked.1)
+              errors := checked.1.errors }, checked.2)
+
+def bind (idx : Index) (src : Node) (d : Dependency) : Edge :=
+  (idx.bindWith src d (fun o c => (d.validate o c, none))).1
+
+abbrev Prior := Array (Option Validation.Saved)
+
+/-- Position is only a lookup hint. Reordering a declaration or changing a
+    provider cannot make an old result valid for a different input. -/
+def row (idx : Index) (src : Node) (prior : Prior) (edges : Array Edge) :=
+  src.deps.mapIdx fun i d =>
+    let checked := idx.bindWith src d (d.checkCached (prior[i]?.join))
+    (checked.1.share edges[i]?, checked.2)
 
 end Index
 
@@ -209,6 +235,7 @@ structure Tree extends Index where
   outgoing : Map (List Edge)
   incoming : Map (List Edge)
   flags : Map Flags := {}
+  checks : Map Index.Prior := {}
 
 namespace Tree
 
@@ -224,9 +251,21 @@ def connect (idx : Index) : Tree :=
   let outgoing := idx.nodes.map fun _ n => n.deps.map (idx.bind n)
   { idx with outgoing, incoming := reverseEdges idx outgoing }
 
+/-- During placement only, carry validation results forward one iteration.
+    Resolution, peer locality, errors and the reverse index are rebuilt. -/
+def reconnect (idx : Index) (previous : Map Index.Prior) (edges : Map (List Edge) := {}) : Tree :=
+  let rows := idx.nodes.map fun loc n =>
+    idx.row n (previous[loc]?.getD #[]) (edges[loc]?.getD []).toArray
+  let outgoing := rows.map fun _ row => row.map Prod.fst
+  let checks := rows.map fun _ row => (row.map Prod.snd).toArray
+  { idx with outgoing, incoming := reverseEdges idx outgoing, checks }
+
 def build (opts : Options) (records : List Node) (locked : Json := .null)
-    (previous : Node.DirectoryCache := {}) : Except Error Tree :=
-  connect <$> Index.build opts records locked previous
+    (previous : Option Tree := none) : Except Error Tree := do
+  let idx ← Index.build opts records locked ((previous.map (·.directories)).getD {})
+  return match previous with
+    | some old => reconnect idx old.checks old.outgoing
+    | none => connect idx
 
 def node? (t : Tree) (loc : String) := t.nodes[loc]?
 def edgesOut (t : Tree) (loc : String) := t.outgoing[loc]?.getD []

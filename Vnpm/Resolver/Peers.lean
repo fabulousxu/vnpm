@@ -139,15 +139,30 @@ def reusable (env : Environment) (g : Group) (e : Edge) : Option Node := do
   guard (satisfies env.tree n e)
   return n
 
+/-- All proposals for one source start from the same virtual root.
+    Delay construction so a reusable package or optional peer shortcut
+    still takes precedence, including when the root would fail to build. -/
+structure Seed (env : Environment) (src : Node) where
+  initial : Thunk (Except Graph.Error Group)
+  correct : initial.get = start env src
+
+def seed (env : Environment) (src : Node) : Seed env src :=
+  ⟨Thunk.mk fun _ => start env src, rfl⟩
+
+def Seed.select {env : Environment} {src : Node} (fresh : Seed env src)
+    (kind : Kind) (reuse : Option Group) : Except Graph.Error Group :=
+  match reuse with
+  | some g => if kind.isPeer then .ok g else fresh.initial.get
+  | none => fresh.initial.get
+
 def propose (env : Environment) (provider : Provider m) (src : Node) (e : Edge)
-    (reuse : Option Group) (limit : Nat) : ExceptT Error m Proposal := do
+    (reuse : Option Group) (limit : Nat) (fresh : Seed env src := seed env src) :
+    ExceptT Error m Proposal := do
   if let some g := reuse then
     if let some dep := reusable env g e then return ⟨e, g, dep⟩
   if let some dep := shortcut env src e then
     return ⟨e, {source := src, tree := env.tree}, dep⟩
-  let base ← match reuse with
-    | some g => if e.kind.isPeer then pure g else checked (start env src)
-    | none => checked (start env src)
+  let base ← checked (fresh.select e.kind reuse)
   let demand : Demand := {src, edge := e, required := e.kind != .peerOptional}
   let g ← expand env provider base demand limit
   return ⟨e, g, ← g.atName e.name⟩

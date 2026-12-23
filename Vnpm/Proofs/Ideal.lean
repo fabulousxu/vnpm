@@ -5,6 +5,34 @@ namespace Vnpm.Resolver
 
 open Graph
 
+theorem Candidate.seed_select (env : Environment) (src : Node) (kind : Kind)
+    (reuse : Option Group) :
+    (seed env src).select kind reuse =
+      match reuse with
+      | some g => if kind.isPeer then .ok g else start env src
+      | none => start env src := by
+  cases reuse <;> rfl
+
+/-- Compare sharing against constructing the virtual source at every request,
+    including both early returns and propagation of provider errors. -/
+theorem Candidate.propose_eq_unshared {m : Type → Type} [Monad m]
+    (env : Environment) (provider : Provider m) (src : Node) (e : Edge)
+    (reuse : Option Group) (limit : Nat) :
+    propose env provider src e reuse limit (seed env src) =
+      (do
+        if let some g := reuse then
+          if let some dep := reusable env g e then return ⟨e, g, dep⟩
+        if let some dep := shortcut env src e then
+          return ⟨e, {source := src, tree := env.tree}, dep⟩
+        let base ← match reuse with
+          | some g => if e.kind.isPeer then pure g else checked (start env src)
+          | none => checked (start env src)
+        let demand : Demand := {src, edge := e, required := e.kind != .peerOptional}
+        let g ← expand env provider base demand limit
+        return ⟨e, g, ← g.atName e.name⟩ : ExceptT Error m Proposal) := by
+  cases reuse <;> cases h : e.kind <;>
+    simp only [propose, seed_select, h, Kind.isPeer] <;> rfl
+
 theorem Candidate.failed_preserves_error (g : Group) (e : Edge) (q : Request) (err : Graph.Error) :
     (fetched g e q (.error err)).error = some err ∧
     (fetched g e q (.error err)).location = Location.dependency "" e.name := by

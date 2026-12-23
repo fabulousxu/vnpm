@@ -5,7 +5,7 @@ namespace Vnpm.Package.Spec
 structure Error where
   code : String := ""
   message : String
-  deriving Repr, BEq
+  deriving Repr, BEq, DecidableEq
 
 structure Request where
   raw : String

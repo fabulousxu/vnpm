@@ -24,7 +24,7 @@ def reconnect (t : Tree) (records : List Node) (fresh : List String := [])
     else match t.node? loc with
       | some prev => {n with deps := prev.deps}
       | none => n
-  Overrides.applyProject (Tree.connect {idx with nodes, opts := t.opts}) true
+  Overrides.applyProject (Tree.reconnect {idx with nodes, opts := t.opts} t.checks t.outgoing) true
 
 def retained (drop : Locations) (n : Node) : Bool :=
   !n.search.any drop.contains

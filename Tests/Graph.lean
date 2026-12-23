@@ -43,14 +43,14 @@ private def checkDirectoryCache : IO Unit := do
     throw (IO.userError "nested slot was not recorded")
   let link := Node.create opts.root top (.obj []) (some "packages/parent")
   for rows in [[make "",kid], [make "",link,make "packages/parent",kid]] do
-    let .ok current := Tree.build opts rows .null first.directories |
+    let .ok current := Tree.build opts rows .null (some first) |
       throw (IO.userError "reparenting")
     let some child := current.node? sub | throw (IO.userError "child lost")
     unless child.search == [sub,""] && child.parent.isNone && child.fsParent == some "" &&
         current.directories.size == rows.length - 1 do
       throw (IO.userError "stale or linked parent reused")
   let .ok restored := Tree.build {opts with global := true} [make "",make top,kid] .null
-      first.directories | throw (IO.userError "global reparenting")
+      (some first) | throw (IO.userError "global reparenting")
   unless (restored.node? top).any (·.globalTop) &&
       (restored.node? sub).any (fun n => !n.globalTop && n.parent == some top) do
     throw (IO.userError "global state lost on directory cache hit")
@@ -60,11 +60,74 @@ private def checkDirectoryCache : IO Unit := do
       moved.search == (kid.place changed first.nodes).search && moved.search == [sub] do
     throw (IO.userError "relative path reused across roots")
   let invalid := {kid with pkg := .obj [("dependencies",.obj [("a",.bool false)])]}
-  let .error bad := Tree.build opts [make "",make top,invalid] .null first.directories |
+  let .error bad := Tree.build opts [make "",make top,invalid] .null (some first) |
     throw (IO.userError "cached directory hid invalid manifest")
   unless bad.message == "must provide string spec" do throw (IO.userError "wrong declaration error")
 
+/-- dep-valid.js, edge.js, build-ideal-tree.js: a previous round can
+    contain a stale slot, failed validation, or a different declaration. -/
+private def checkValidationCache : IO Unit := do
+  let dep : Dependency := {name := "x", spec := "file:local.tgz"}
+  let o : Origin := {ctx := ⟨"/p","/home"⟩}
+  let c : Candidate := {name := "x", version := "1.0.0", resolved := "file:/p/local.tgz"}
+  let (hit, saved) := dep.checkCached none o c
+  unless hit.valid && saved.isSome do throw (IO.userError "local archive should be cached")
+  for parent in [o, {o with ctx.base := "/other"}, {o with resolved := "file:/other/p.tgz"},
+      {o with locked := .obj []}] do
+    for target in [c, {c with name := "Y"}, {c with isLink := true},
+        {c with resolved := "file:/p/other.tgz"}, {c with version := "2.1.0"}] do
+      for edge in [dep, {dep with spec := "^1"}, {dep with spec := "bad tag"},
+          {dep with spec := "bad tag", accept := some "^2"}] do
+        let (result, next) := edge.checkCached saved parent target
+        unless result == edge.validate parent target && next.isSome == (parent.locked == .null) do
+          throw (IO.userError "validation cache mismatch")
+  let opts : Graph.Options := {root := "/p", home := "/home"}
+  let make := Node.create opts.root
+  let a := make "node_modules/a" (.obj [("version",.str "1.0.0")])
+  let b := make "node_modules/b" (.obj [("version",.str "2.0.0")])
+  let fields := [("a",Json.str "^1"),("b",Json.str "bad tag")]
+  let root := fun ds => make "" (.obj [("dependencies",.obj ds)])
+  let .ok initial := Index.build opts [root fields,a,b] |
+    throw (IO.userError "first validation index")
+  let first := Tree.reconnect initial {}
+  let some prior := first.checks[""]? | throw (IO.userError "missing source cache")
+  unless prior.size == 2 && prior.all Option.isSome &&
+      (first.edgesOut "").map (·.errors.length) == [0,1] do
+    throw (IO.userError "expected both a success and an error")
+  let [original, _] := first.edgesOut "" | throw (IO.userError "incomplete source edges")
+  let changed : List Edge := [
+    {original with name := "A"}, {original with spec := "^2"},
+    {original with kind := .peer}, {original with accept := some "*"},
+    {original with original := some "latest"}, {original with src := a.location},
+    {original with dest := none}, {original with problem := some .invalid},
+    {original with errors := [("tag", ⟨"EINVALIDTAGNAME", "invalid"⟩)]},
+    {original with overridePath := some ["app","a"]}, {original with selector := some "^1"}]
+  for item in changed do
+    unless item != original && item.share (some original) == item &&
+        original.share (some item) == original do
+      throw (IO.userError "partial match reused an edge")
+  let some src := first.node? "" | throw (IO.userError "missing source")
+  for deps in [src.deps, src.deps.reverse, [], changed.map (·.toDependency)] do
+    unless (src.withDeclarations deps).deps == deps do
+      throw (IO.userError "partial match reused declarations")
+  for ds in [fields,fields.reverse,[("b",.str "2")],fields ++ [("c",.str "*")],[]] do
+    for rows in [[a,b], [b], [], [{a with pkg := b.pkg},b]] do
+      let .ok idx := Index.build opts (root ds :: rows) |
+        throw (IO.userError "changed validation index")
+      let direct := Tree.connect idx
+      let reused := Tree.reconnect idx first.checks
+      for loc in ["", a.location, b.location, "node_modules/c"] do
+        unless direct.edgesOut loc == reused.edgesOut loc && direct.edgesIn loc == reused.edgesIn loc do
+          throw (IO.userError "cached binding altered edge membership or order")
+      for edges in [first.outgoing, first.outgoing.insert "" changed,
+          first.outgoing.insert "" (first.edgesOut "").reverse] do
+        let shared := Tree.reconnect idx first.checks edges
+        for loc in ["", a.location, b.location, "node_modules/c"] do
+          unless direct.edgesOut loc == shared.edgesOut loc && direct.edgesIn loc == shared.edgesIn loc do
+            throw (IO.userError "stale previous edges changed results")
+
 def run : IO Unit := do
+  checkValidationCache
   checkAssembly
   checkDirectoryCache
   -- workspaces/arborist/test/node.js: dependency types, peer flags and workspaces.

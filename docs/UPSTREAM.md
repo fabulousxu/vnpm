@@ -897,3 +897,14 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - P11.13d.3 的 pathGraphA 通过依赖声明、有效性、树、标志、覆盖和关系 1,080、2,876、224、524、162、632 组，place 75 与 1,944 组，placement 50 与 2,592 组，理想树 1,084 组。pathLargeA 使用 P11.13d.1 的本地归档，有锁 ci 和无锁 install 对照的退出、两路原始输出和全部 10,946、10,948 项文件快照一致。两次分别添加 1,306 个包。合计耗时约 5.1、49.4 秒，含两端进程、用例创建和快照采集。各子进程仍独立执行 40 秒限制。快照总数包含缓存目录，可能因内容摘要不同而变动。
 - p11apiArbPlaceConflictEarlyBB 的原版 audit-fix-h_ma7c20/registry-18 两个子计时之和超出父项 4,888 ns。同树 fix224C 在 CPU 68–75 通过 334 组及附加 7、21、12 项。原日志和断言均保留，另排全量复测。
+
+- P11.13d.4 的 memoGraphA 复跑 P11.13d.3 全部 11,243 组和 benchmark.check_workloads。新增完整无锁 install 与本地 ci 使用相同初始项目，仅删除项目锁并变更命令。memoRepeatA 三轮均完整比较两端状态、原始输出及磁盘，npm 进程约 9.122、11.016、10.222 秒，vnpm 约 14.486、13.015、13.033 秒，含隔离启动器。memoRSSA 在相同规模另设 NODE_OPTIONS=--max-old-space-size=500，用 [measure.c](../scripts/measure.c) 等待目标进程，峰值 641,076 和 319,168 KiB，10,948 个快照项及原始流相同。Node 参数不限制 Lean 进程，也不限制整个 Node 进程的 RSS。以上是并行负载下的观察值。
+- p11apiPackWindows 的原版 repair-errors-qks5xnqd/registry-57 父计时比子项之和短 444,094 ns。原样复测 repair267A 在 CPU 67–74 通过 224 组和两类各 24 组附加检查，核对 27 项必需脚本失败。保留断言，另排全量复测。
+
+- P11.13d.5 的 seedCompareA 通过 1,084 组理想树及全部 benchmark.check_workloads。seedRSSA 复用 P11.13d.4 的 1,306 个本地归档、Node 堆参数及计量口径，两端文件、原始输出和退出相同，npm 约 14.343 秒、605,660 KiB，vnpm 约 9.889 秒、319,072 KiB。单轮数据不等同于稳定性能保证。
+- p11apiArbVirtualEdgesB 原版 labels-ztzem8b8/registry-29 的子计时之和超出父项 329,809 ns。同树 labels238B 在 CPU 66–73 通过 192、48、6、18 组，保留原断言与全量复测。
+
+- P11.13d.6 的 edgeCompareA 通过 P11.13d.3 的 11,243 组和所有规模用例。edgeRSSA 开启相等边复用，沿用前一轮测量口径，vnpm 峰值 212,764 KiB、耗时约 10.00 秒。edgeRSSB 同时复用完全相等的声明，峰值 91,352 KiB、耗时约 12.57 秒。与 seedRSSA 的 319,072 KiB 比较，两项合计节约约 71% 的峰值。各轮 10,948 个快照项及两路原始输出、退出码均相等。单轮用时会受共享环境影响。
+
+- P11.13d.7 的 largeBenchmarkA 运行 [benchmark.py](../scripts/benchmark.py) --samples 9，额外检查 176 条记录的状态、逐对原始流以及冷热缓存标记。完整表和目录见[性能记录](PERFORMANCE.md)。
+- p11apiArbWorkspaceDiskB 的原版 audit-fix-_8hu5_j_/default-engine/registry-5 子计时之和超出父项 357,043 ns。同树 fix237B 的 audit-fix-0y34cpwp/default-engine/registry-6 与 fix237C 的 audit-fix-zw1ls7qb/registry-202 分别超出 910,635 和 1,040,078 ns。fix237D 在 CPU 72–77、79、81 通过 334 组和 7、21、12 项附加检查，另排全量复测。
