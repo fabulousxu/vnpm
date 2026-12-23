@@ -34,14 +34,14 @@ theorem internal_edge (owner : Node) (omitted : List String) (e : Edge) (ordinar
 
 theorem no_second_visit (g : View) (loc path : String) (rows : Rows) (fuel : Nat)
     (seen : rows.seen.contains loc = true) : visit g loc path rows fuel = .ok rows := by
-  rw [visit.eq_def]
+  rw [visit,visitUsing.eq_def]
   simp [seen]
   rfl
 
 theorem patched_key (g : View) (n : Node) (digest : ByteArray)
     (found : g.opts.patches.byLocation.contains n.location = true) :
     storageKey g n digest = identifier g n ++ "-" ++ token digest ++ "+patch" := by
-  simp [storageKey,found]
+  simp [storageKey,renderKey,found]
 
 theorem seen_order (l : Layout) (key : String) (item : Item) (seen : l.rows.contains key.toLower = true) :
     (l.add key item).order = l.order := by

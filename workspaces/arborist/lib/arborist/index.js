@@ -9,6 +9,7 @@ const Tracker = require('../tracker.js')
 const ideal = require('../../../arb-ideal-entry.cjs')
 const Builder = require('./rebuild.js')
 const Reifier = require('./reify.js')
+const IsolatedReifier = require('./isolated-reifier.js')
 const VirtualLoader = require('./load-virtual.js')
 const ActualLoader = require('./load-actual.js')
 const workspaces = require('../../../arb-workspace-set.cjs')
@@ -68,7 +69,7 @@ const normal = (opts, ctor) => ({
   workspacesEnabled: opts.workspacesEnabled !== false,
 })
 
-class Arborist extends Reifier(Builder(VirtualLoader(ActualLoader(Tracker(EventEmitter))))) {
+class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoader(Tracker(EventEmitter)))))) {
   #ideal
 
   constructor (options = {}) {

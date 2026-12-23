@@ -16,12 +16,15 @@ structure Branch where
   optional : List String := []
   deriving Repr
 
-def Branch.hashOrder (b : Branch) := b.deps ++ b.dirs ++ b.optional
+def hashGroups {α : Type} (dirs deps optional : List α) := deps ++ dirs ++ optional
+
+def Branch.hashOrder (b : Branch) := hashGroups b.dirs b.deps b.optional
+
+def declarationGroups := [("dependencies",""),("devDependencies","dev"),
+    ("optionalDependencies","optional"),("peerDependencies","peer")]
 
 def declared (pkg : Json) (omitted : List String) : Locations :=
-  let groups := [("dependencies",""),("devDependencies","dev"),
-    ("optionalDependencies","optional"),("peerDependencies","peer")]
-  .ofList <| groups.flatMap fun (field,key) =>
+  .ofList <| declarationGroups.flatMap fun (field,key) =>
     if key.isEmpty || !omitted.contains key then ((pkg.get field).fields.map Prod.fst) else []
 
 def keepEdge (owner : Node) (omitted : List String) (e : Edge) : Bool :=

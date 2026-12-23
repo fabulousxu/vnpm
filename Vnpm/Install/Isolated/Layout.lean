@@ -45,12 +45,14 @@ def Layout.add (l : Layout) (key : String) (item : Item) : Layout :=
   let order := if l.rows.contains id then l.order else l.order.push id
   {l with rows := l.rows.insert id item, order}
 
+def memberParent (declared : Bool) (loc : String) := if declared then "" else loc
+
 def Layout.member (l : Layout) (loc : String) : Except Graph.Error Layout := do
   let some n := l.view.tree.node? loc | throw ⟨"EINVALIDTREE","Missing workspace: " ++ loc⟩
   let name := package n
   let declared := l.view.direct.contains name
   let kind := if declared then Kind.member else .undeclared
-  let path := Location.dependency (if declared then "" else loc) name
+  let path := Location.dependency (memberParent declared loc) name
   return l.add name {kind,origin := loc,path,name,target := some loc}
 
 def Layout.store (l : Layout) (loc : String) : Except Graph.Error Layout := do
@@ -84,6 +86,8 @@ def Layout.bundles (l : Layout) : Except Graph.Error Layout := do
   if !stack.isEmpty then throw ⟨"EINVALIDTREE","Bundle discovery exceeded graph size"⟩
   return layout
 
+def storeRef (dest : String) := "file:" ++ (dest.drop "node_modules/".length).toString
+
 def Layout.connect (l : Layout) (parent owner loc : String) (external optional : Bool) :
     Except Graph.Error Layout := do
   let some n := l.view.tree.node? loc | return l
@@ -94,8 +98,11 @@ def Layout.connect (l : Layout) (parent owner loc : String) (external optional :
   let name := if external || n.packageName.isEmpty then n.name else n.packageName
   if !slotName name then throw ⟨"EINSTALL","Unsafe linked dependency: " ++ name⟩
   let path := Location.dependency parent name
-  let resolved := if external then "file:" ++ (dest.drop "node_modules/".length).toString else n.resolved
+  let resolved := if external then storeRef dest else n.resolved
   return l.add path {kind := .link,origin := loc,path,name := key,target := some dest,resolved,optional,owner}
+
+def edgeGroups {α : Type} (dirs deps optional : α) :=
+  [(dirs,false,false),(deps,true,false),(optional,true,true)]
 
 /-- Expand the owner before siblings and append each link on return.
     A cycle closes by adding an edge to the already visited package. -/
@@ -109,7 +116,7 @@ def process (l : Layout) (loc : String) (external : Bool) (fuel : Nat) :
     let mut layout := {l with seen := l.seen.insert id}
     let parent := if external then base id else loc
     let branch := l.view.out loc
-    for (deps,store,optional) in [(branch.dirs,false,false),(branch.deps,true,false),(branch.optional,true,true)] do
+    for (deps,store,optional) in edgeGroups branch.dirs branch.deps branch.optional do
       for child in deps do
         layout ← process layout child store fuel
         layout ← layout.connect parent loc child store optional

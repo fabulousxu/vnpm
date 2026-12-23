@@ -264,7 +264,8 @@ from check_api_arb import check_arb_ideal_fetch_api, check_arb_ideal_extract_api
 from check_api_arb import check_arb_rebuild_scope_api, check_arb_rebuild_set_api, check_arb_rebuild_queue_api
 from check_api_arb import check_arb_bin_check_api, check_arb_bin_file_api, check_arb_bin_links_api
 from check_api_arb import check_arb_reify_failure_api, check_arb_rebuild_script_api
-from check_api_arb import check_arb_rebuild_entry_api
+from check_api_arb import check_arb_rebuild_entry_api, check_arb_isolated_graph_api
+from check_api_arb import check_arb_isolated_key_api, check_arb_isolated_tree_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -574,6 +575,9 @@ def main():
         check_arb_reify_failure_api(npm)
         check_arb_rebuild_script_api(npm)
         check_arb_rebuild_entry_api(npm)
+        check_arb_isolated_graph_api(npm)
+        check_arb_isolated_key_api(npm)
+        check_arb_isolated_tree_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

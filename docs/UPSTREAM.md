@@ -757,3 +757,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 ### tar 写入器的原实现耗时
 
 - p11apiArbLockFormatEarlyB 快照运行全量差分时，scripts/check_writer.py 的原版 Node tar 对照进程达到 40 秒限时。保留测试、输入和原超时。writer192A 在同一快照、相同隔离条件下单独执行 check_writer，深层目录 1 例和普通输入 65 例均一致，源目录检查通过。此单项结果不计作全量通过。
+
+### Printable 快照原版的重叠计时
+
+- p11apiArbPrintableWithScheduleB 的原版 audit-fix-63jjwpmn/registry-165 中 audit 和 reify 分别为 37,776,795 和 12,351,366 ns，总和高于 summary 50,108,201 ns 共 19,960 ns。原版先启动 reify 再停止 audit 的顺序见前文。保留原断言，同树 fix180ScheduleA 单项复测通过 79 并发、225 直接、20 关闭、10 离线和 7、21、12 组附加检查。完整复验另计。

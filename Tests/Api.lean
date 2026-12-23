@@ -2984,7 +2984,60 @@ def arbRebuildScript : IO Unit := do
     | throw (IO.userError "unexpected script request")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "script input diagnostics")
 
+def arbIsolatedGraph : IO Unit := do
+  let rules ← request "arb.isolatedGraph" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "workspace") (rules.get "owners") == .bool true &&
+      follow (· == "optional") (rules.get "omit") == .bool false &&
+      follow (fun k => k == "peer" || k == "noPeer") (rules.get "omit") == .bool true &&
+      follow (fun _ => true) (rules.get "discover") == .str "local" &&
+      follow (· != "local") (rules.get "discover") == .str "external" &&
+      follow (· != "targetOutside") (rules.get "discover") == .str "skip" &&
+      rules.get "groups" == .arr [.str "externalDependencies",.str "localDependencies",
+        .str "externalOptionalDependencies"] do
+    throw (IO.userError "linked installation dependency selection")
+  let .error err ← Runtime.Api.dispatch "arb.isolatedGraph" (.arr [])
+    | throw (IO.userError "unexpected graph request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "graph input diagnostics")
+
+def arbIsolatedKey : IO Unit := do
+  let child := fun (name : String) (edges : List String) =>
+    Json.arr [.str name,.str "1",.str "local",.null,.arr (edges.map Json.str)]
+  let text ← request "arb.isolatedKey" (.arr [.str "text",.arr [
+    child "root" ["2","1"], child "a" ["2"], child "b" ["0","1"]]])
+  unless text == .str "root@1->b@1->a@1::local,root@1->b@1::local,root@1::local" do
+    throw (IO.userError "linked key first visits and sorting")
+  let name ← request "arb.isolatedKey" (.arr [.str "key",.str "x",.str "1",.bool true,
+    .str "AAAAAAAAAAAAAAAAAAAAAA=="])
+  unless name == .str "x@1-AAAAAAAAAAAAAAAAAAAAAA+patch" do
+    throw (IO.userError "linked key patch suffix")
+  for invalid in [Json.arr [.str "text",.arr [child "root" ["1"]]],
+      .arr [.str "text",.arr [child "root" [],child "other" []]],
+      .arr [.str "key",.str "a",.str "1",.bool false,.str "AA=="]] do
+    let .error err ← Runtime.Api.dispatch "arb.isolatedKey" invalid
+      | throw (IO.userError "unexpected linked key success")
+    unless err.code == "EAPIPROTOCOL" do throw (IO.userError "linked key diagnostics")
+
+def arbIsolatedTree : IO Unit := do
+  let rules ← request "arb.isolatedTree" .null
+  unless Api.ArbDecision.follow (· == "project") (rules.get "owner") == .str "root" &&
+      Api.ArbDecision.follow (· == "listed") (rules.get "bundle") == .bool false do
+    throw (IO.userError "linked group owner or missing bundle")
+  let ws ← request "arb.isolatedTree" (.arr [.str "member",.bool false,.str "ws",.str "@g/demo"])
+  let store ← request "arb.isolatedTree" (.arr [.str "store",.str "sample@1-tag",.str "sample"])
+  unless ws == .arr [.str "ws/node_modules/@g/demo",.bool true] &&
+      store == .arr [.str "node_modules/.store/sample@1-tag/node_modules",
+        .str "node_modules/.store/sample@1-tag/node_modules/sample",
+        .str "file:.store/sample@1-tag/node_modules/sample"] do
+    throw (IO.userError "linked workspace and store paths")
+  let .error err ← Runtime.Api.dispatch "arb.isolatedTree" (.arr [.str "member",.str "wrong"])
+    | throw (IO.userError "unexpected linked tree request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "linked tree diagnostics")
+
 def run : IO Unit := do
+  arbIsolatedTree
+  arbIsolatedKey
+  arbIsolatedGraph
   arbRebuildScript
   arbReifyFailure
   arbBinLinks

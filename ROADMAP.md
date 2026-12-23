@@ -2867,3 +2867,18 @@
 
 - [Builder](workspaces/arborist/lib/arborist/rebuild.js)把默认实际树加载、工作区筛选、显式节点、许可审阅、脚本和命令链接接到同一个 Arborist 实例。复用队列与旧锁判定，独立实例不共享这两项。没有替换上游包或调用其实现。
 - [224 组项目差分](scripts/js/arb-rebuild-entry.cjs)逐项核对真实文件内容、权限、链接文本、树和包引用、重复调用、失败与计时。目录分别创建，排除 inode 编号与修改时刻。[补测](scripts/js/tap-arb-rebuild-entry.cjs)错误码草稿经上游 test/arborist/rebuild.js:644 和原版执行核实为 ESTRICTALLOWSCRIPTS，补入整段消息。46 份上游文件、124 份补测、178 个适配文件四项全覆盖及 4 份树消费复跑通过。依赖 reify 的上游重建测试文件尚未计入。
+
+### P11.12d.9d.30a 链接布局的依赖图
+
+- [图投影](workspaces/arb-isolated-graph.cjs)保留可循环代理、旧实例缓存、声明过滤、外部和本地包、legacy peer 补选、可选元数据、包来源与工作区归属。[规则](Vnpm/Api/ArbIsolatedGraph.lean)复用 [CLI](Vnpm/Install/Isolated/Graph.lean) 的声明分组与依赖顺序，区分创建次序与存储键遍历次序。
+- [15 条定理](Vnpm/Proofs/ApiArbIsolatedGraph.lean)覆盖判定短路、与 keepEdge 对应及分组顺序。[3,072 对和 6 组拒绝](scripts/js/arb-isolated-graph.cjs)比较首次返回、异步完成与重复调用的标识关系、字段、异常和观察轨迹。首轮覆盖检查发现遗漏 dev 和 peer 省略回调，[补测](scripts/js/tap-arb-isolated-graph.cjs)加入直接和传递依赖并存的四种筛选，复验 46 份上游文件、125 份补测、179 个适配文件四项全覆盖和 4 份树消费复跑通过。
+
+### P11.12d.9d.30b 存储键和引用校验
+
+- [存储键](Vnpm/Install/Isolated/Key.lean)的首次访问、分支路径、UTF-16 排序、补丁后缀和编码用于 CLI 与[工作区](Vnpm/Api/ArbIsolatedKey.lean)。[宿主](workspaces/arb-isolated-key.cjs)按对象身份收集引用，调用 Node 标准库计算 16 字节 SHAKE256。只要求该接口提供符合规范的摘要。
+- [12 条定理](Vnpm/Proofs/ApiArbIsolatedKey.lean)覆盖重复访问、深度不足、缺失依赖、叶节点、排序保留、成功输入的访问数、编码拒绝与 CLI 结果。[1,104 对和 12 组拒绝](scripts/js/arb-isolated-key.cjs)对照原版实际存储位置与依赖读取序列，覆盖环、菱形、同值不同对象、空槽、补丁和非 BMP 字符。46 份上游文件、126 份补测、180 个适配文件四项全覆盖和 4 份树消费复跑通过。
+
+### P11.12d.9d.30c 公开链接布局
+
+- [公开类](workspaces/arborist/lib/arborist/isolated-reifier.js)接入 makeIdealGraph 和 createIsolatedTree。[内存树](workspaces/arb-isolated-tree.cjs)处理随包闭包、工作区占位、相同键、双向边、命令列表与可选回边。与 [CLI](Vnpm/Install/Isolated/Layout.lean)共用分组、工作区父位置和来源表达式。构造内存位置不赋予写盘权限。
+- [11 条定理](Vnpm/Proofs/ApiArbIsolatedTree.lean)覆盖筛选、短路、分组与两类路径。[396 对和 7 组拒绝](scripts/js/arb-isolated-tree.cjs)对照重复调用、异常、合成环、真实磁盘和理想树路径，联合编号核对两个对象图及链接私有目标。[补测](scripts/js/tap-arb-isolated-tree.cjs)验证缺目标、重键及命令路径。46 份上游文件、127 份补测、182 个适配文件四项全覆盖及 4 份树消费复跑通过。依赖完整安装的 isolated-mode.js 未计入。

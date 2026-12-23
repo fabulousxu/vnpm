@@ -545,3 +545,15 @@ def check_arb_rebuild_script_api(npm):
 
 def check_arb_rebuild_entry_api(npm):
     private_api_check(npm, "arb-rebuild-entry", "arb-rebuild-entry.jsonl", {"direct": 224, "protection": 0})
+
+
+def check_arb_isolated_graph_api(npm):
+    private_api_check(npm, "arb-isolated-graph", "arb-isolated-graph.jsonl", {"direct": 3072, "protection": 6})
+
+
+def check_arb_isolated_key_api(npm):
+    private_api_check(npm, "arb-isolated-key", "arb-isolated-key.jsonl", {"direct": 1104, "protection": 12})
+
+
+def check_arb_isolated_tree_api(npm):
+    private_api_check(npm, "arb-isolated-tree", "arb-isolated-tree.jsonl", {"direct": 396, "protection": 7})

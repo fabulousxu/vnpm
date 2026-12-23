@@ -402,6 +402,9 @@ import Vnpm.Proofs.ApiArbBinFile
 import Vnpm.Proofs.ApiArbBinLinks
 import Vnpm.Proofs.ApiArbReifyFailure
 import Vnpm.Proofs.ApiArbRebuildScript
+import Vnpm.Proofs.ApiArbIsolatedGraph
+import Vnpm.Proofs.ApiArbIsolatedKey
+import Vnpm.Proofs.ApiArbIsolatedTree
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
