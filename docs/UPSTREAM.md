@@ -708,3 +708,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbLockCommitEarly 的 labels-uokcojp2/registry-135/js 在参考 npm 中计时 62,330,385 + 20,711,644 ns，脚本为 81,287,772 ns。同树 labels194A 以 CPU 0–23、60–95 复验通过 139 组直接、53 组并发、48 组预览保存、6 组默认 VM 和 18 组拒绝。
 - p11apiArbNodeFlagsEarly 的 audit-fix-fqtqgwl0/registry-313/js 在参考 npm 中计时 4,368,835 + 9,315,738 ns，脚本为 13,584,326 ns。同树 fix197A 复验通过 226 组直接、78 组并发、20 组关闭、10 组离线、7 组默认 VM、21 组受限开关及 12 组并发编辑。两处原版均可能出现 `workspaces/arborist/lib/arborist/index.js` 先启动 reify 再结束 audit 的重叠，已保留原日志和全部计时断言，仍需完整复验。
 - tapCandidateA 断言通过，候选节点语句覆盖率 98.73%、函数 96%。加入项目外目录在 installLinks 开关两种状态下的断言，tapCandidateB 全部通过，适配层 139 个文件、12,904 个计数项四项全覆盖。
+
+### 放置队列之前的旧快照限时
+
+- p11apiArbEdgeWithSchedule 的配置测试 test/index.js 完成 37 个子测试后耗时 30,061.436 ms。同树 config179ScheduleA 的 test/index.js 耗时 30,072.605 ms，test/definitions/definitions.js 在 29,679.139 ms 收到 SIGTERM。config179ScheduleB 两文件耗时 30,394.865、31,003.356 ms，后者第 35 个子测试超时，整套覆盖率未达标。原输出、30 秒限时和覆盖率要求全部保留。
+- p11apiArbNodeExplainEarly 的 libnpmexec/test/registry.js 在第 22 个子测试超时，耗时 30,101.921 ms。原覆盖率检查也失败。该项和前项在同一批机器负载下出现，未据此断定根因。
+- 允许 CPU 0–23、48–83 调度，按原参数依次复验。exec200EarlyA 通过 26 份、98 次导入、30 份摘要，config179ScheduleC 通过 17 份、195 次导入、22 份摘要，两者四项覆盖率均为 100%。仍需各自完整复验。
+
+- idealPlacementA 初次给候选侧直接构造新根，根的初始标记及锁文件根条目的键顺序与参考侧已有树不同。改为两端各自执行建树前的读取、扩展和请求步骤，在根处理开始事件同时设置依赖，按原字段和顺序比较图与锁。idealPlacementB 全部 512 对与 7 组拒绝通过。
+- tapIdealPlacementA 用只有 checkYarnLock 的对象构造夹具，设置 meta 时缺少 add 方法。改为真实 Shrinkwrap 并调用 reset，tapIdealPlacementB 通过，适配层 142 个文件、13,265 个计数项四项全覆盖。

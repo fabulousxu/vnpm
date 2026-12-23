@@ -2758,7 +2758,24 @@ def arbIdealPeers : IO Unit := do
     | throw (IO.userError "unexpected peer query")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "peer query error")
 
+def arbIdealPlacement : IO Unit := do
+  let rules ← request "arb.idealPlacement" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["invalid","clear"] "broken" == .bool true &&
+      test ["invalid"] "broken" == .bool false &&
+      test ["seen","saving"] "incoming" == .str "retry" &&
+      test ["seen","requested"] "incoming" == .str "keep" &&
+      test ["seen","readOnly","requested"] "incoming" == .str "retry" &&
+      test ["absent"] "incoming" == .str "add" &&
+      test ["present","link"] "link" == .bool false &&
+      test ["present","link","target"] "link" == .bool true do
+    throw (IO.userError "placement queue and prefetch")
+  let .error err ← Runtime.Api.dispatch "arb.idealPlacement" (.arr [.str "incoming"])
+    | throw (IO.userError "unexpected placement query")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "placement query error")
+
 def run : IO Unit := do
+  arbIdealPlacement
   arbIdealPeers
   arbIdealEdge
   arbIdealCandidate

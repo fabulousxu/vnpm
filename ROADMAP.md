@@ -2776,3 +2776,8 @@
 
 - [决策](Vnpm/Api/ArbIdealPeers.lean)和[递归](workspaces/arb-ideal-peers.cjs)按名称处理未满足同级边，递归返回后重查实际父节点与目标。可选边先查实际提供者；已有冲突目标先在独立环境试算能否替换。区分允许冲突、记录冲突、停止、抛错，保留 ERESOLVE 的解释内容与读取顺序。
 - [768 组比较与 8 组拒绝](scripts/js/arb-ideal-peers.cjs)对照原版首次放置前的递归图和说明；[补测](scripts/js/tap-arb-ideal-peers.cjs)检查脱离、失败节点、替换、二次有效性与身份。累计 43 份原测、101 份补充、131 次导入及 4 份加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealPeers.lean)含抛错充要条件、短路与解析器容忍规则一致。
+
+### P11.12d.9d.28t 放置结果、重新入队与预取
+
+- [规则](Vnpm/Api/ArbIdealPlacement.lean)与[解析器](Vnpm/Resolver/Ideal.lean)按替换、保存和显式变更决定是否重访。[放置流程](workspaces/arb-ideal-placement.cjs)处理实际 PlaceDep 子树，跟踪已放置的失败节点、需重评的依赖和链接。预取失败留给正式解析重试，内部协议错误直接上抛。
+- [512 组比较、7 组拒绝](scripts/js/arb-ideal-placement.cjs)从双方各自建树开始，到根处理结束，覆盖四种安装策略、替换、同级组及失败；[补测](scripts/js/tap-arb-ideal-placement.cjs)检查重新入队、共享子树、调试错误和缓存。累计 43 份原测、102 份补充、131 次导入和 4 份加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealPlacement.lean)含重访策略对应、替换入队与无变更保持。

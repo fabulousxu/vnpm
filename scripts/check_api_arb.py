@@ -485,3 +485,7 @@ def check_arb_ideal_edge_api(npm):
 
 def check_arb_ideal_peers_api(npm):
     private_api_check(npm, "arb-ideal-peers", "arb-ideal-peers.jsonl", {"direct": 768, "protection": 8})
+
+
+def check_arb_ideal_placement_api(npm):
+    private_api_check(npm, "arb-ideal-placement", "arb-ideal-placement.jsonl", {"direct": 512, "protection": 7})

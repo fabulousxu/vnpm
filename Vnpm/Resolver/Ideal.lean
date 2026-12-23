@@ -87,6 +87,10 @@ def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
     if retry then work := work.enqueue n.location
   return work
 
+/-- A changed destination must invalidate a prior visit when replacing a node
+    or when the current request writes or explicitly mutates the tree. -/
+def recheckSource (replace save requested : Bool) := replace || save || requested
+
 def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run do
   let some n := p.installed? | return w
   let some live := w.tree.node? n.location | return w
@@ -95,7 +99,7 @@ def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run 
   let replace := p.selected.any (·.decision.self == .replace)
   for e in w.tree.edgesIn n.location do
     if idOf e == idOf p.edge || e.problem.isNone || w.conflicts.contains (idOf e) then continue
-    w := w.enqueue e.src (replace || s.save || s.requested)
+    w := w.enqueue e.src (recheckSource replace s.save s.requested)
   w := w.enqueue live.location true
   for n in p.needEvaluation do w := w.enqueue n.location true
   let env : Candidate.Environment := {tree := w.tree, settings := s}
