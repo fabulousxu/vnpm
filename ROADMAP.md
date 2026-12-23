@@ -2529,6 +2529,11 @@
 - [Lean 判定](Vnpm/Api/ArbQueryNotices.lean)复用 CLI 的版本范围解析和分类条件。[对象接口](workspaces/arb-query-notices.cjs)延迟读取，按首次可见顺序对名称和版本去重，保留匹配记录引用，嵌套查询可复用上层已获得的响应。测试在独立进程内提供合成记录，验证选项、读取次数、筛选、错误及未命中时已有字段不变。
 - [10 条定理](Vnpm/Proofs/ApiArbQueryNotices.lean)覆盖根与私有节点短路、选择条件编译、通配和显式分类、版本交集及错误顺序。[2,024 组直接对照和 6 组拒绝](scripts/js/arb-query-notices.cjs)通过。累计 29 份原测、53 份补充、65 次导入、4,774 份摘要和 79 份适配文件的 7,550 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.14f Node 查询入口
+
+- [查询入口](workspaces/arborist/lib/query-selector-all.js)组合前述 Lean 选择器和 [Packument](Vnpm/Api/Packument.lean) 请求策略，延迟加载元数据传输，保留导出函数名称、参数个数与异步接口。[共用响应处理](workspaces/pack-response.cjs)分离日期转换和限长读取。把 `Node.querySelectorAll` 接到相同路径。
+- [216 组回环差分](scripts/js/arb-query.cjs)核对请求方法、路径、头、原始请求体、响应、对象变化、日志及异常，只在比较时替换 HTTP 日志耗时，原始记录仍保留。上游 `test/query-selector-all.js` 的 181 个选择器和附加用例通过，构造原始树用的 Arborist 主类仍来自原版。累计 30 份原测、56 份补充、66 次导入、4,777 份摘要和 88 份适配文件的 8,193 个计数点通过，JS 四项 100%。`libnpmpack` 12 份 TAP 文件通过。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

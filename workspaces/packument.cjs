@@ -4,8 +4,7 @@ const { call, maxBuffer } = require('./bridge.cjs')
 const { sendPrepared } = require('./registry.cjs')
 const { config, hints, configure } = require('./registry-options.cjs')
 const { FetchError } = require('./provider.cjs')
-const { cutoff } = require('./pack-source.cjs')
-const { collect } = require('./pack-remote.cjs')
+const { cutoff, collect } = require('./pack-response.cjs')
 
 const metadata = async res => {
   const bytes = await collect(res.body, maxBuffer)

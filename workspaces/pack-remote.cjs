@@ -1,6 +1,7 @@
 'use strict'
 
-const { call, problem } = require('./bridge.cjs')
+const { call } = require('./bridge.cjs')
+const input = require('./pack-response.cjs')
 const { capacity } = require('./binary.cjs')
 const { sendPrepared } = require('./registry.cjs')
 const { config, hints, configure } = require('./registry-options.cjs')
@@ -45,19 +46,7 @@ const prepare = async (target, opts, scope) => {
   return { prepared: configure(options, identity, request, plan), options }
 }
 
-const collect = async (stream, limit = capacity) => {
-  let length = 0
-  const parts = []
-  for await (const chunk of stream) {
-    length += chunk.length
-    if (length > limit) {
-      stream.destroy()
-      throw problem('EAPISIZE', 'Package archive exceeds size limit')
-    }
-    parts.push(chunk)
-  }
-  return Buffer.concat(parts, length)
-}
+const collect = (stream, limit = capacity) => input.collect(stream, limit)
 
 // A remote without a cache or a claim need not emit an integrity event.
 const transfer = async (entry, opts, integrity) => {

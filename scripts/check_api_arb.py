@@ -305,3 +305,7 @@ def check_arb_query_updates_api(npm):
 
 def check_arb_query_notices_api(npm):
     private_api_check(npm, "arb-query-notices", "arb-query-notices.jsonl", {"direct": 2024, "protection": 6})
+
+
+def check_arb_query_api(npm):
+    private_api_check(npm, "arb-query", "arb-query.jsonl", {"direct": 216, "protection": 0})

@@ -11,6 +11,7 @@ class Node {
     construct(this, options, Node)
   }
 
+  querySelectorAll (query, opts) { return require('./query-selector-all.js')(this, query, opts) }
   toJSON () { return printableTree(this) }
   [inspect.custom] () { return this.toJSON() }
 }

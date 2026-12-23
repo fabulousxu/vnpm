@@ -183,7 +183,7 @@ const evaluate = async (groups, initial, context) => {
   return result
 }
 
-module.exports = extensions => async (target, query, options) => {
+module.exports = extensions => async function querySelectorAll (target, query, options) {
   const inventory = [...target.root.inventory.values()]
   if (!query) {
     return []

@@ -11,17 +11,7 @@ const { prepare } = require('./tree-options.cjs')
 const { log } = require('./log.cjs')
 const { verify } = require('./pack-digest.cjs')
 
-const cutoff = opts => {
-  // Building the default child options serializes the cutoff immediately,
-  // before any registry or cache access.
-  if (opts.before && !opts.npmCliConfig) {
-    if (typeof opts.before.toISOString !== 'function') {
-      throw new TypeError('this.before.toISOString is not a function')
-    }
-    return opts.before.toISOString()
-  }
-  return ''
-}
+const { cutoff } = require('./pack-response.cjs')
 
 const policies = opts => ({
   directory: opts.allowDirectory,

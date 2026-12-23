@@ -14,6 +14,7 @@ import tempfile
 
 from api_tap import missing_branches, sources
 import arb_runtime
+import api_runtime
 from reference import BIN, ROOT, export_reference
 from sigstore_runtime import digest
 from upstream import full_reference, validate_links, workspace_test
@@ -21,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "query-selector-all": ["query-selector-all"],
     "link": ["link", "node", "shrinkwrap"],
     "tree-check": ["tree-check", "node", "link", "edge", "tree-check"],
     "add-rm-pkg-deps": ["add-rm-pkg-deps"],
@@ -52,7 +54,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check"}
-ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices"]
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query"]
 
 
 def raw_coverage(workspace):
@@ -114,6 +116,7 @@ def run(target, node, env):
     export = target.parent / 'source'
     export_reference(export)
     provider = arb_runtime.install(export, staging / '.lake/build')
+    registry = api_runtime.install(export, staging / '.lake/build')
     tracked = {}
     for source in [*shared.glob("*.cjs"), *((shared / "arborist").rglob("*.js")),
                    shared / "arborist/package.json", BIN / "vnpm-api"]:
@@ -172,6 +175,8 @@ def run(target, node, env):
     sys.stdout.buffer.write(result.stdout)
     sys.stdout.buffer.flush()
     validate_links(target)
+    if digest(registry) != api_runtime.EXPECTED:
+        raise AssertionError('changed registry support files')
     if digest(provider) != arb_runtime.EXPECTED:
         raise AssertionError('changed hosted Git support files')
     if before != sources(workspace):
@@ -218,7 +223,9 @@ def run(target, node, env):
                             staging / "workspaces/arb-query-plan.cjs",
                             staging / "workspaces/arb-query-match.cjs",
                             staging / "workspaces/arb-query-updates.cjs",
-                            staging / "workspaces/arb-query-notices.cjs"])
+                            staging / "workspaces/arb-query-notices.cjs",
+                            staging / "workspaces/pack-response.cjs", staging / "workspaces/packument.cjs",
+                            staging / "workspaces/registry.cjs"])
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 
