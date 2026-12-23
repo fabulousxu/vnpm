@@ -509,3 +509,15 @@ def check_arb_ideal_extract_api(npm):
 
 def check_arb_ideal_entry_api(npm):
     private_api_check(npm, "arb-ideal-entry", "arb-ideal-entry.jsonl", {"direct": 288, "protection": 6})
+
+
+def check_arb_rebuild_scope_api(npm):
+    private_api_check(npm, "arb-rebuild-scope", "arb-rebuild-scope.jsonl", {"direct": 523, "protection": 6})
+
+
+def check_arb_rebuild_set_api(npm):
+    private_api_check(npm, "arb-rebuild-set", "arb-rebuild-set.jsonl", {"direct": 1310, "protection": 6})
+
+
+def check_arb_rebuild_queue_api(npm):
+    private_api_check(npm, "arb-rebuild-queue", "arb-rebuild-queue.jsonl", {"direct": 6504, "protection": 8})

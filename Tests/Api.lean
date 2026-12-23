@@ -2868,7 +2868,55 @@ def arbIdealEntry : IO Unit := do
     | throw (IO.userError "unexpected ideal tree input")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "ideal tree input diagnostics")
 
+def arbRebuildScope : IO Unit := do
+  let rules ← request "arb.rebuildScope" .null
+  let store : String → Bool := fun key => key == "store" || key == "link"
+  unless Api.ArbDecision.follow store (rules.get "bucket") == .str "store" &&
+      rules.get "links" == .arr [.str "preinstall",.str "prepare"] &&
+      rules.get "deps" == .arr [.str "preinstall"] &&
+      rules.get "after" == .arr [.str "install",.str "postinstall"] do
+    throw (IO.userError "rebuild events or store priority")
+  unless Api.ArbDecision.follow (· == "disabled") (rules.get "source") == .str "exclude" &&
+      Api.ArbDecision.follow (· == "strict") (rules.get "strict") == .bool false do
+    throw (IO.userError "workspace or strict scope")
+  let .error err ← Runtime.Api.dispatch "arb.rebuildScope" (.bool false)
+    | throw (IO.userError "unexpected rebuild scope input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "rebuild scope input diagnostics")
+
+def arbRebuildSet : IO Unit := do
+  let rules ← request "arb.rebuildSet" .null
+  let marked : String → Bool := (["marked","initial","empty"].contains ·)
+  let follow := Api.ArbDecision.follow
+  unless follow marked (rules.get "refresh") == .bool true &&
+      follow (· != "initial") (rules.get "refresh") == .bool false &&
+      follow (· == "target") (rules.get "skip") == .bool true &&
+      follow (· == "bin") (rules.get "include") == .bool true &&
+      follow (· != "enabled") (rules.get "native") == .bool false do
+    throw (IO.userError "build set discovery")
+  let .error err ← Runtime.Api.dispatch "arb.rebuildSet" (.arr [])
+    | throw (IO.userError "unexpected rebuild set input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "rebuild set input diagnostics")
+
+def arbRebuildQueue : IO Unit := do
+  let rules ← request "arb.rebuildQueue" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "all") (rules.get "allowed") == .bool false &&
+      follow (· != "allowed") (rules.get "enqueue") == .bool true &&
+      follow (· == "self") (rules.get "owner") == .bool true &&
+      follow (· == "store") (rules.get "skip") == .bool false &&
+      rules.get "links" == .arr [.str "preinstall",.str "prepare",.str "install",.str "postinstall"] do
+    throw (IO.userError "rebuild review or queue policy")
+  let help ← request "arb.rebuildQueue" (.arr [.str "help",.arr [.str "  x: file:./local"]])
+  unless help == .str (CLI.BuildLog.lateHelp ["  x: file:./local"]) do
+    throw (IO.userError "strict review details")
+  let .error err ← Runtime.Api.dispatch "arb.rebuildQueue" (.arr [.str "help",.arr [.null]])
+    | throw (IO.userError "unexpected rebuild queue input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "rebuild queue input diagnostics")
+
 def run : IO Unit := do
+  arbRebuildQueue
+  arbRebuildSet
+  arbRebuildScope
   arbIdealEntry
   arbIdealExtract
   arbIdealFetch

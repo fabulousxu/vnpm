@@ -36,6 +36,10 @@ def strict (cfg : Layers) (xs : List Entry) (oneOff := false) : Option Result :=
       "`npm install-scripts deny`, or bypass this check with `--dangerously-allow-all-scripts`."
   return some (strictError cfg rows help)
 
+def lateHelp (keys : List String) :=
+  let sources := if keys.isEmpty then "" else "\nMatching source policy keys:\n" ++ String.intercalate "\n" keys
+  "Review the listed scripts and update the applicable install-script policy before retrying." ++ sources
+
 def lateText (blocked : List Item) (links : Bool) :=
   let name := fun (x : Item) =>
     let (n,v) := Lifecycle.ScriptIdentity.display x.identity x.target.name x.target.version
@@ -45,9 +49,7 @@ def lateText (blocked : List Item) (links : Bool) :=
     "  " ++ label n v ++ " (" ++ describe (commands x links) ++ ")"
   let keys := (blocked.filterMap fun x => (Lifecycle.ScriptIdentity.sourceKey x.identity).map
     (fun key => "  " ++ (name x).1 ++ ": " ++ key)).eraseDups
-  let sources := if keys.isEmpty then "" else "\nMatching source policy keys:\n" ++ String.intercalate "\n" keys
-  strictText rows ("Review the listed scripts and update the applicable " ++
-    "install-script policy before retrying." ++ sources)
+  strictText rows (lateHelp keys)
 
 def late (cfg : Layers) (o : Settings) (xs : List Item) (links : Bool) : Option Result := Id.run do
   let blocked := xs.filter (unreviewed o links)

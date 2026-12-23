@@ -67,4 +67,4 @@ const seed = (arb, state, tree) => {
   }
 }
 
-module.exports = { DepsQueue, seed }
+module.exports = { DepsQueue, seed, order }

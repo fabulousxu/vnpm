@@ -2822,3 +2822,18 @@
 
 - [路由](scripts/js/api-tap.cjs)增加 get-workspace-nodes、patched-dependencies-resolve 和 arborist/package-extensions 原文件。包扩展测试使用的模拟注册表也导入同一构造器。拒绝从参考仓库的 lib 回退，并核对导出身份。
 - [逐进程检查](scripts/api_arb_tap.py)核实 get-workspace-nodes 的 4 次工作区调用、补丁和扩展两份原测的 14、10 次建树。累计 46 份原测、115 份补充、136 次导入、4,837 份摘要、168 个文件的 15,140 个计数点和 4 份使用 vnpm 树的重复原测通过。参考实现的 60 份文件单独计。
+
+### P11.12d.9d.29a 重建范围与生命周期顺序
+
+- [Lean 计划](Vnpm/Api/ArbRebuildScope.lean)和[宿主执行](workspaces/arb-rebuild-scope.cjs)实现 rebuild 的工作区范围、存储链接后置、本地链接目标去重、严格预检顺序及普通依赖与链接两批事件。保留迭代器、对象身份和前后阶段独立的选项读取。[9 条定理](Vnpm/Proofs/ApiArbRebuildScope.lean)覆盖分支、存储链接短路、与 CLI 包分类及脚本顺序一致、prepare 位置与事件不重复。
+- [差分](scripts/js/arb-rebuild-scope.cjs)借原实现对移除清单的逐节点检查观察分组，523 对和 6 组拒绝通过。首轮在初始化后发现缺 install、postinstall 空队列，修正创建逻辑后保留断言重跑。[补充测试](scripts/js/tap-arb-rebuild-scope.cjs)覆盖执行中选项变动、预检失败等。累计 46 份原测、116 份补充、169 文件 15,259 个计数点和 4 份重复原测通过。执行操作仍由内部接口提供，待收集、策略、链接和运行实现后再接入公开方法。
+
+### P11.12d.9d.29b 收集重建候选包
+
+- [Lean](Vnpm/Api/ArbRebuildSet.lean)和[收集器](workspaces/arb-rebuild-set.cjs)处理本次已见对象、逻辑与目标路径移除标记、旧锁文件元数据、补读期间的预留与二次检查、原生构建描述文件探测及默认命令。随包子树按后序访问、按身份防环，全部任务结算后按提交顺序传播首个异常，复用理想树比较器排序。
+- [10 条定理](Vnpm/Proofs/ApiArbRebuildSet.lean)涵盖短路、禁止二次补读、原生探测与 CLI 一致及候选条件。[1,310 对和 6 组拒绝](scripts/js/arb-rebuild-set.cjs)在原版队列结束时观察排序、引用、清单和文件，未执行命令。[补测](scripts/js/tap-arb-rebuild-set.cjs)检查提前结束、错误顺序和循环子图。累计 46 份原测、117 份补充、170 文件 15,403 个计数点、4 份重复原测通过。全局 bin 检查尚由宿主回调提供。
+
+### P11.12d.9d.29c 重建策略与队列
+
+- [规则](Vnpm/Api/ArbRebuildQueue.lean)和[执行器](workspaces/arb-rebuild-queue.cjs)区分审阅策略与实际执行许可，覆盖项目根、工作区、存储链接、随包路径、准备阶段和目标包身份。严格模式与 [CLI](Vnpm/CLI/BuildLog.lean)共用提示排版。[11 条定理](Vnpm/Proofs/ApiArbRebuildQueue.lean)检查选项、跳过规则、随包路径短路、bin 入队独立性、事件列表及错误协议。
+- [6,504 对差分和 8 组拒绝](scripts/js/arb-rebuild-queue.cjs)在原实现执行前的移除检查处记录实选路径，覆盖执行与审阅策略不同、重复来源和本地绝对路径。[补充断言](scripts/js/tap-arb-rebuild-queue.cjs)核对队列对象身份及来源提示。累计 46 份原测、118 份补充、171 文件 15,539 个计数点和 4 份重复原测通过。

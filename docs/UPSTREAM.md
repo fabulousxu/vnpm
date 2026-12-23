@@ -740,3 +740,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - tapIdealRouteA 被引用检查拒绝。mock-registry/lib/index.js 第 1 行需要 @npmcli/arborist，给后续 tarball 读取提供构造器。仅对这三份原测进程的这一实际请求增加导入映射和身份检查。tapIdealRouteB 用原始测试、夹具与快照通过，逐进程调用数见 [进度](../ROADMAP.md)。
 - p11apiArbQueryEarly 的完整差分中，上游原版 test/arborist/load-actual.js 的 selflink 在第 53 行与快照不符，glob 链接目标缺少 graceful-fs 等子项，尚未进入 vnpm 重放。相同源码和断言的 baseline215A 复验 60 份上游原测、30 份接入 vnpm 的原测、56 份补充、66 次导入与 88 文件 8,197 个覆盖计数点通过。首次差异保留，尚需复跑整个快照。
+
+### 补测重建队列期间的早期快照复验
+
+- p11apiArbLockEdgeEarlyB 在原 JS 的 labels-13xz6oa9/preview/registry-10 记录 audit 65,283,510 ns、reify 12,813,348 ns、bin:audit:script 77,915,846 ns。同树 labels191B 的 registry-185 又记录 57,686,040 + 13,925,335 大于 71,392,773 ns。原树 labels191C 在 CPU 48–55 通过 142 直接、50 并发、48 预览保存、6 默认 VM 和 18 拒绝。
+- p11apiArbQueryNoticesEarly 的原 JS 在 audit-fix-eiov1g7f/registry-275 记录 13,166,441 + 17,208,078 大于 28,818,659 ns。fix214A 在同树通过 87 并发、217 直接、20 关闭、10 离线、7 默认 VM、21 受限开关与 12 并发编辑。上游 workspaces/arborist/lib/arborist/index.js 第 287–288 行在结束第一项计时前调用第二项。两处均保留所有原始字段和计时断言，需完整快照复跑。
+
+### 重建队列中的本地来源
+
+- tapRebuildQueueA 新增的来源提示断言在未按安装形式记录的 resolved 上失败，且未进入添加来源行的分支。rebuildSourceProbe 从固定提交的独立导出调用 getPolicySourceKey，输入 file:./node_modules/local 返回 null，输入绝对路径和加 file: 前缀的绝对路径均得到 file:./node_modules/local。保留相对形式并断言无建议行，给已安装形式核对原来的去重次数，再加入两种名称下的 48 对差分。没有改动上游文件或任何已有快照。
