@@ -64,7 +64,7 @@ def filters (cfg : Layers) (actual ideal : Tree) (change : Requests.Change) (s :
   if cfg.isGlobal then ((s.explicit.map Prod.snd) ++ change.remove).map top
   else
     let enabled := cfg.get "workspaces" != some (.flag false)
-    let root := !enabled || (change.includeRoot && !change.workspaces.isEmpty)
+    let root := Diff.includeRootDeps enabled change.includeRoot (!change.workspaces.isEmpty)
     let members := if enabled then change.workspaces.map top else []
     let fromRoot := fun (t : Tree) => ((t.edgesOut "").filter (·.kind != .workspace)).filterMap (·.dest)
     members ++ if root then fromRoot ideal ++ fromRoot actual else []

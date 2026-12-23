@@ -5,6 +5,9 @@ namespace Vnpm.Install.Diff
 
 open Graph Resolver
 
+def includeRootDeps (enabled includeRoot hasNames : Bool) :=
+  !enabled || (includeRoot && hasNames)
+
 structure Index where
   tree : Tree
   children : Graph.Map (List String) := {}

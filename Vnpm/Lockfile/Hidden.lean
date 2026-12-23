@@ -44,14 +44,25 @@ def validate (lockTime : Int) (packages : Json) (facts : List Fact) : Option Err
     (missing facts (packages.fields.map Prod.fst)).map fun loc =>
       ⟨"", "missing from node_modules: " ++ loc⟩
 
+/-- A marker first becomes eligible after a nonempty key. If its first
+    segment is empty, the next slash itself counts as the first character.
+    The marker requires a preceding slash, hence the lower bounds. -/
+def keyStart (parts : Array String) (i : Nat) :=
+  (3 ≤ i && parts[i-2]? == some ".store" && parts[i-1]? != some "") ||
+  (4 ≤ i && parts[i-3]? == some ".store" && parts[i-2]? == some "")
+
+def step (parts : Array String) (s : Bool × Option Nat) (i : Nat) : Bool × Option Nat :=
+  let pending := s.1 || keyStart parts i
+  if pending && parts[i]? == some "node_modules" then (false,some i) else (pending,s.2)
+
+/-- Select the last eligible .store marker and its first following
+    /node_modules/ delimiter. A later incomplete marker cannot erase an
+    earlier match. The anchored JS expression stops at a line terminator. -/
 def store? (location : String) : Option String := do
-  let marker := "/.store/"
-  let parts := location.splitOn marker
-  guard (parts.length > 1)
-  let rest := parts.getLast?.getD ""
-  let head :: _ :: _ := rest.splitOn "/node_modules/" | none
-  guard (!head.isEmpty)
-  return String.intercalate marker parts.dropLast ++ marker ++ head
+  let line := (location.takeWhile fun c => !['\r','\n',Char.ofNat 0x2028,Char.ofNat 0x2029].contains c).toString
+  let parts := (line.splitOn "/").toArray
+  let pos ← ((List.range (parts.size - 1)).foldl (step parts) (false,none)).2
+  return String.intercalate "/" (parts.extract 0 pos).toList
 
 structure Extra where
   marked : List String := []

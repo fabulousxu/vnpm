@@ -2882,3 +2882,13 @@
 
 - [公开类](workspaces/arborist/lib/arborist/isolated-reifier.js)接入 makeIdealGraph 和 createIsolatedTree。[内存树](workspaces/arb-isolated-tree.cjs)处理随包闭包、工作区占位、相同键、双向边、命令列表与可选回边。与 [CLI](Vnpm/Install/Isolated/Layout.lean)共用分组、工作区父位置和来源表达式。构造内存位置不赋予写盘权限。
 - [11 条定理](Vnpm/Proofs/ApiArbIsolatedTree.lean)覆盖筛选、短路、分组与两类路径。[396 对和 7 组拒绝](scripts/js/arb-isolated-tree.cjs)对照重复调用、异常、合成环、真实磁盘和理想树路径，联合编号核对两个对象图及链接私有目标。[补测](scripts/js/tap-arb-isolated-tree.cjs)验证缺目标、重键及命令路径。46 份上游文件、127 份补测、182 个适配文件四项全覆盖及 4 份树消费复跑通过。依赖完整安装的 isolated-mode.js 未计入。
+
+### P11.12d.9d.31a 安装树加载与筛选
+
+- [加载与差异计算](workspaces/arb-reify-trees.cjs)接入两个符号方法。只写锁文件、全局、普通安装分别只建理想树、先建理想树再筛实际树、并行启动。筛选保留显式请求、工作区和根边顺序，链接布局使用理想侧筛选。两种 CLI 布局共享 [includeRootDeps](Vnpm/Install/Diff.lean)。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyTrees.lean)核对时序、排除条件、短路与 CLI 的根依赖筛选。[960 对和 6 组拒绝](scripts/js/arb-reify-trees.cjs)包含属性访问次序、同步和异步错误、实际 Diff 对象与父子引用。首次覆盖检查缺少不纳入根依赖的分支，[补入](scripts/js/tap-arb-reify-trees.cjs)只选工作区和空名单后 46 份上游文件、128 份补测、183 个适配文件四项全覆盖及 4 份树消费复跑通过。
+
+### P11.12d.9d.31b 链接布局的差异视图和隐藏锁
+
+- [视图](workspaces/arb-reify-linked.cjs)按路径核对现存项与链接实际目标，兼容原树名称查找。隐藏锁只登记物理条目、工作区及存储目录。[解析](Vnpm/Lockfile/Hidden.lean)在读写两侧选最后一个有完整匹配的 .store，取其首个有效 /node_modules/ 边界，兼顾空片段和行终止符。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyLinked.lean)覆盖访问短路、实际条目、匹配保留与分隔符。[384 对和 5 组拒绝](scripts/js/arb-reify-linked.cjs)从原版 diff 入参和写出的文件验证视图及嵌套路径。首轮发现两侧构造器日志缺一项，改为各自实际构造 Arborist 后逐项一致。重建 dataProbe 后原有隐藏锁 168 对、6 组拒绝和 73 组数据也通过。46 份上游文件、129 份补测、184 个适配文件四项全覆盖与 4 份树消费复跑通过。

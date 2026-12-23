@@ -1,10 +1,18 @@
 'use strict'
 
 const failure = require('../../../arb-reify-failure.cjs')
+const trees = require('../../../arb-reify-trees.cjs')
 
-// Private state for retirement. Paths are only recorded at this stage.
 module.exports = Base => class Reifier extends Base {
-  #state = { retiredPaths: {} };
+  #state = { retiredPaths: {}, linkedActual: null };
+
+  [Symbol.for('loadTrees')] (options) {
+    return trees.load(this, options)
+  }
+
+  [Symbol.for('diffTrees')] () {
+    return trees.diff(this, this.#state)
+  }
 
   [Symbol.for('addNodeToTrashList')] (node, retire = false) {
     return failure.mark(this, this.#state, node, retire)

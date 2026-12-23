@@ -68,7 +68,7 @@ def selection (l : Layout) (f : Filter) : Except Graph.Error (Option Locations) 
   let members := if f.enabled then g.members.filter fun loc =>
       (g.tree.node? loc).any (fun n => f.names.contains (package n))
     else []
-  let includeRoot := !f.enabled || (f.includeRoot && !f.names.isEmpty)
+  let includeRoot := Diff.includeRootDeps f.enabled f.includeRoot (!f.names.isEmpty)
   let next := fun loc => (g.out loc).hashOrder
   let roots := if includeRoot then next "" else []
   if members.isEmpty && roots.isEmpty then return none

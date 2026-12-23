@@ -761,3 +761,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 ### Printable 快照原版的重叠计时
 
 - p11apiArbPrintableWithScheduleB 的原版 audit-fix-63jjwpmn/registry-165 中 audit 和 reify 分别为 37,776,795 和 12,351,366 ns，总和高于 summary 50,108,201 ns 共 19,960 ns。原版先启动 reify 再停止 audit 的顺序见前文。保留原断言，同树 fix180ScheduleA 单项复测通过 79 并发、225 直接、20 关闭、10 离线和 7、21、12 组附加检查。完整复验另计。
+
+### NodeRoot 快照中的原版标签计时
+
+- p11apiArbNodeRootEarly 的 labels-cum10f78/names/registry-12 原版记录 audit 62,572,658 ns、reify 20,906,190 ns，合计超过 bin:audit:script 83,434,439 ns 共 44,409 ns。同树 labels208A 原断言复测通过 143 直接、49 并发、48 预览保存、6 默认 VM 和 18 拒绝替换。保留原始输出与全量重跑要求。
+
+- p11apiArbTreeCheckWithScheduleB 的 labels-8x3tqdfm/registry-149 原版记录 44,668,658 + 30,548,740 超过 73,373,242 ns 共 1,844,156 ns。同树 labels181ScheduleA 通过 140 直接、52 并发、48 预览、6 默认 VM 和 18 拒绝替换，计时约束未变。

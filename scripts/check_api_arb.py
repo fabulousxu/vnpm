@@ -557,3 +557,11 @@ def check_arb_isolated_key_api(npm):
 
 def check_arb_isolated_tree_api(npm):
     private_api_check(npm, "arb-isolated-tree", "arb-isolated-tree.jsonl", {"direct": 396, "protection": 7})
+
+
+def check_arb_reify_trees_api(npm):
+    private_api_check(npm, "arb-reify-trees", "arb-reify-trees.jsonl", {"direct": 960, "protection": 6})
+
+
+def check_arb_reify_linked_api(npm):
+    private_api_check(npm, "arb-reify-linked", "arb-reify-linked.jsonl", {"direct": 384, "protection": 5})

@@ -3034,7 +3034,42 @@ def arbIsolatedTree : IO Unit := do
     | throw (IO.userError "unexpected linked tree request")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "linked tree diagnostics")
 
+def arbReifyTrees : IO Unit := do
+  let rules ← request "arb.reifyTrees" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (fun _ => true) (rules.get "schedule") == .str "ideal" &&
+      follow (· == "global") (rules.get "schedule") == .str "serial" &&
+      follow (fun _ => false) (rules.get "schedule") == .str "concurrent" &&
+      follow (· == "nested") (rules.get "keep") == .bool true &&
+      follow (fun _ => false) (rules.get "keep") == .bool false &&
+      follow (· == "include") (rules.get "includeRoot") == .bool false &&
+      follow (· == "disabled") (rules.get "includeRoot") == .bool true do
+    throw (IO.userError "installation tree ordering and diff filters")
+  let .error err ← Runtime.Api.dispatch "arb.reifyTrees" (.str "load")
+    | throw (IO.userError "unexpected reify trees input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "reify trees diagnostics")
+
+def arbReifyLinked : IO Unit := do
+  let rules ← request "arb.reifyLinked" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "link") (rules.get "redirect") == .bool false &&
+      follow (fun k => ["link","store","missing"].contains k) (rules.get "exclude") == .bool true &&
+      follow (· == "mismatch") (rules.get "exclude") == .bool false do
+    throw (IO.userError "linked comparison tree paths")
+  let parent := "node_modules/.store/@g/item@1"
+  for (suffix,expected) in [("/node_modules/pkg",Json.str parent),
+      ("/node_modules/pkg/.store/unclosed",.str parent),
+      ("/node_modules/.store/next/node_modules/dep",.str (parent ++ "/node_modules/.store/next")),
+      ("/node_modules",.null),("line\nbreak/node_modules/item",.null)] do
+    unless (← request "arb.reifyLinked" (.str (parent ++ suffix))) == expected do
+      throw (IO.userError "hidden container detection")
+  let .error err ← Runtime.Api.dispatch "arb.reifyLinked" (.arr [])
+    | throw (IO.userError "unexpected linked metadata request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "linked metadata diagnostics")
+
 def run : IO Unit := do
+  arbReifyLinked
+  arbReifyTrees
   arbIsolatedTree
   arbIsolatedKey
   arbIsolatedGraph
