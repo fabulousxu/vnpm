@@ -99,3 +99,29 @@ t.test('parent observation errors are propagated', async t => {
   t.equal(state.sparseDirs.size, 0)
   t.type(sparse.create, 'function')
 })
+
+t.test('rollback removes a partial root if a deeper mkdir fails', async t => {
+  const path = t.testdir({ node_modules: { keep: 'original' } })
+  const arb = make(path, ['@scope/name'])
+  const { mkdir } = require('node:fs/promises')
+  const calls = []
+  const failure = new Error('mkdir failed')
+  const paths = inject('arb-reify-path.cjs', {
+    'node:fs/promises': { mkdir: async key => {
+      calls.push(key.split('/').pop())
+      if (calls.length === 2) {
+        throw failure
+      }
+      return mkdir(key)
+    } },
+  })
+  const impl = inject('arb-reify-sparse.cjs', { 'arb-reify-path.cjs': paths })
+  const state = { sparseDirs: new Set(), sparseRoots: new Set(), retiredPaths: {} }
+  t.equal(await impl.create(arb, state).catch(error => error), failure)
+  t.strictSame(calls, ['@scope', 'name'])
+  t.strictSame([...state.sparseRoots], [resolve(path, 'node_modules/@scope')])
+  t.ok(fs.statSync(resolve(path, 'node_modules/@scope')).isDirectory())
+  t.equal(await impl.rollback(arb, state, failure).catch(error => error), failure)
+  t.strictSame(fs.readdirSync(resolve(path, 'node_modules')), ['keep'])
+  t.equal(fs.readFileSync(resolve(path, 'node_modules/keep'), 'utf8'), 'original')
+})

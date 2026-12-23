@@ -1,7 +1,6 @@
 'use strict'
 
-const { lstatSync } = require('node:fs')
-const { rm, symlink, unlink } = require('node:fs/promises')
+const { lstat, rm, symlink, unlink } = require('node:fs/promises')
 const { dirname, join, relative } = require('node:path')
 const { call } = require('./arb-client.cjs')
 const choose = require('./arb-decision.cjs')
@@ -11,9 +10,19 @@ const rules = call('arb.reifyLink', null)
 const trash = Symbol.for('trashList')
 const rename = Symbol.for('renamePath')
 
-const info = async path => {
+const info = async (path, create = false) => {
   try {
-    return await parent(path, false, key => lstatSync(key, { throwIfNoEntry: false }))
+    return await parent(path, create, async key => {
+      try {
+        return await lstat(key)
+      } catch (error) {
+        if (error.path === key) {
+          error.path = path
+          error.message = error.message.replace(key, () => path)
+        }
+        throw error
+      }
+    })
   } catch (error) {
     if (error.code !== 'ENOENT') {
       throw error
@@ -76,7 +85,7 @@ const link = async (arb, state, node) => {
   if (choose(rules.save, {
     strict: () => arb.options.strictAllowScripts, enabled: () => !arb.options.ignoreScripts,
     policy: () => !arb.options.dangerouslyAllowAllScripts, fresh: () => !state.retiredPaths[node.path],
-  }) && await info(node.path)) {
+  }) && await info(node.path, true)) {
     const retired = retirePath(node.path)
     await arb[rename](node.path, retired)
     state.retiredPaths[node.path] = retired

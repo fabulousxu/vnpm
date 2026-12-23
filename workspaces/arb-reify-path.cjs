@@ -1,7 +1,7 @@
 'use strict'
 
-const { constants, openSync, closeSync, lstatSync, mkdirSync } = require('node:fs')
-const { rename, rm } = require('node:fs/promises')
+const { constants, openSync, closeSync, lstatSync } = require('node:fs')
+const { mkdir, rename, rm } = require('node:fs/promises')
 const { basename, dirname, relative, resolve } = require('node:path')
 const { call } = require('./arb-client.cjs')
 const { problem } = require('./bridge.cjs')
@@ -11,10 +11,40 @@ const again = Symbol.for('renamePath')
 const directory = constants.O_DIRECTORY | constants.O_RDONLY | constants.O_NOFOLLOW
 const blocked = () => problem(rules.code, rules.message)
 
+// Separate a successful mkdir from an EEXIST race. A sibling may
+// have created the same directory while we awaited the system call.
+const createChild = async (name, path, first) => {
+  let created = false
+  let failure
+  try {
+    await mkdir(name)
+    created = true
+  } catch (error) {
+    failure = error
+  }
+  const action = choose(rules.creation, {
+    created: () => created,
+    first: () => first,
+    exists: () => failure?.code === 'EEXIST',
+    directory: () => lstatSync(name, { throwIfNoEntry: false })?.isDirectory(),
+  })
+  if (action === 'throw') {
+    if (failure?.path === name) {
+      failure.path = path
+      failure.message = failure.message.replace(name, () => path)
+    }
+    throw failure
+  }
+  if (action === 'blocked') {
+    throw blocked()
+  }
+  return action === 'record'
+}
+
 // Linux development adapter. Never follow a link in a parent component.
 // Keep the descriptor open for each attempt. A retry checks the parents again.
 // Record the first directory we actually created, as recursive mkdir does.
-const directoryAt = async (path, create, visit) => {
+const directoryAt = async (path, create, visit, register) => {
   let fd = openSync('/', directory)
   let made
   let prefix = ''
@@ -27,8 +57,10 @@ const directoryAt = async (path, create, visit) => {
         if (!create) {
           throw problem('ENOENT', 'Missing directory')
         }
-        mkdirSync(name)
-        made ??= prefix
+        if (await createChild(name, prefix, made === undefined)) {
+          made = prefix
+          register?.(prefix)
+        }
       } else if (!current.isDirectory()) {
         throw blocked()
       }

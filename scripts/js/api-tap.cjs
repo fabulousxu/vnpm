@@ -77,6 +77,8 @@ if (config.publicTests?.includes(publicTest)) {
   const snapshot = config.snapshots[entry]
   const mocked = config.directMocks[entry] || []
   const aliases = config.directAliases?.[entry] || {}
+  const archive = config.archiveMocks?.[entry]
+  let installed
   const find = Module._resolveFilename
   Module._resolveFilename = function (request, parent, ...rest) {
     // libtap resolves every mock key against the calling test. Use
@@ -109,10 +111,13 @@ if (config.publicTests?.includes(publicTest)) {
       process.argv[1] = snapshot[0]
     }
     const fromMock = this.constructor.name === 'MockedModule'
-    if (fromMock && mocked.includes(file)) {
+    if (fromMock && (mocked.includes(file) || installed?.has(file))) {
       throw new Error('Unapplied Arborist mock: ' + file)
     }
     const result = open.call(this, file)
+    if (archive && file === resolve(workspace, '../../node_modules/libtap/lib/mock.js')) {
+      installed = require('./arb-tap-mocks.cjs')(this.exports, entry, archive, config.archiveLog)
+    }
     if (fromMock && this.parent?.filename === entry && imported.has(file)) {
       appendFileSync(evidence, JSON.stringify({
         test: relative(workspace, entry), request: imported.get(file), adapter: file,

@@ -58,11 +58,9 @@ const create = (arb, state) => {
       await checked.get(current)
     }
     state.sparseDirs.add(node.path)
-    await directoryAt(path, true, (_, made) => {
-      if (made) {
-        state.sparseRoots.add(made)
-      }
-    })
+    // A later component can fail. Enroll the first new parent while its
+    // descriptor is held, even when we never reach the final directory.
+    await directoryAt(path, true, () => {}, made => state.sparseRoots.add(made))
   }
   return settle(leaves.map(prepare)).then(() => process.emit('time', 'end', rules.timer))
 }

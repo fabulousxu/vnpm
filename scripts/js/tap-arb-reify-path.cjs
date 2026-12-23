@@ -64,3 +64,59 @@ t.test('surface removal failure and never recursively replace twice', async t =>
   t.equal(await test(async () => {}), collision)
   t.equal(count, 3)
 })
+
+t.test('only the winner of a concurrent mkdir registers the shared parent', async t => {
+  const path = t.testdir()
+  const first = resolve(path, 'node_modules')
+  const registered = []
+  const walk = () => directoryAt(first, true, (_, made) => made, root => registered.push(root))
+  const results = await Promise.all(Array.from({ length: 16 }, walk))
+  t.strictSame(registered, [first])
+  t.equal(results.filter(name => name === first).length, 1)
+  t.equal(results.filter(name => name === undefined).length, 15)
+  t.ok(fs.statSync(first).isDirectory())
+})
+
+t.test('an EEXIST race may continue only through a directory', async t => {
+  const path = t.testdir({ keep: { file: 'data' } })
+  const { mkdir } = require('node:fs/promises')
+  const mark = []
+  const trial = make => inject('arb-reify-path.cjs', {
+    'node:fs/promises': { mkdir: async name => {
+      make(name)
+      return mkdir(name)
+    } },
+  }).directoryAt(resolve(path, 'node_modules'), true, (_, made) => made, root => mark.push(root))
+  const collision = make => t.rejects(trial(make), { code: 'EUNSAFEPATH' })
+  await collision(name => fs.symlinkSync('keep', name))
+  const slot = resolve(path, 'node_modules')
+  t.equal(fs.readlinkSync(slot), 'keep')
+  t.equal(fs.readFileSync(resolve(path, 'keep/file'), 'utf8'), 'data')
+  fs.unlinkSync(slot)
+  await collision(name => fs.writeFileSync(name, 'other'))
+  t.equal(fs.readFileSync(slot, 'utf8'), 'other')
+  fs.unlinkSync(slot)
+  t.equal(await trial(name => fs.mkdirSync(name)), undefined)
+  t.strictSame(mark, [])
+})
+
+t.test('creation errors preserve identity and report the public directory name', async t => {
+  const path = t.testdir()
+  const next = resolve(path, '$1')
+  const failure = Object.assign(new Error(), { code: 'EACCES' })
+  const verify = error => inject('arb-reify-path.cjs', {
+    'node:fs/promises': { mkdir: async name => {
+      if (error === failure) {
+        error.path = name
+        error.message = 'denied ' + name
+      }
+      throw error
+    } },
+  }).directoryAt(next, true, () => t.fail('unexpected directory')).catch(cause => cause)
+  t.equal(await verify(failure), failure)
+  t.equal(failure.path, next)
+  t.equal(failure.message, 'denied ' + next)
+  const other = new Error('failed')
+  t.equal(await verify(other), other)
+  t.strictSame(fs.readdirSync(path), [])
+})

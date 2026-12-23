@@ -84,3 +84,29 @@ t.test('strict links move an original aside only once and track actual creations
   await t.rejects(link(arb, s, node), { code: 'EUNSAFEPATH' })
   t.notOk(fs.existsSync(node.path))
 })
+
+t.test('strict link inspection errors precede renaming and keep the logical path', async t => {
+  const inject = require('./fixtures/vnpm-inject.cjs')
+  const path = t.testdir({ node_modules: { dep: 'preserved' }, source: {} })
+  const node = { path: resolve(path, 'node_modules/dep'), realpath: resolve(path, 'source') }
+  const arb = new Arborist({ path, offline: true, strictAllowScripts: true })
+  const s = state()
+  const failure = Object.assign(new Error('denied'), { code: 'EACCES' })
+  let inspected
+  const failing = inject('arb-reify-link.cjs', {
+    'node:fs/promises': { lstat: async key => {
+      inspected = key
+      failure.path = key
+      failure.message = 'denied ' + key
+      throw failure
+    } },
+  })
+  t.equal(await failing.link(arb, s, node).catch(error => error), failure)
+  t.match(inspected, /^\/proc\/self\/fd\/\d+\/dep$/)
+  t.equal(failure.path, node.path)
+  t.equal(failure.message, 'denied ' + node.path)
+  t.equal(fs.readFileSync(node.path, 'utf8'), 'preserved')
+  t.strictSame(s.retiredPaths, {})
+  t.equal(s.createdLinks.size, 0)
+  t.equal(arb[trash].size, 0)
+})

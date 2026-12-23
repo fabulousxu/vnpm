@@ -1,6 +1,7 @@
 """Cumulative Arborist submodule tests. The independent 60-file upstream
 workspace suite remains in upstream.py with its original plan check."""
 
+from collections import Counter
 import hashlib
 import json
 import os
@@ -27,6 +28,9 @@ from upstream_registry import fixture_registry
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "arborist/rebuild": (["index", "relpath"] + ["arborist/index"] * 35 +
+                         ["retire-path", "arborist/index"] * 2 + ["retire-path"] +
+                         ["arborist/index"] * 17 + ["retire-path"] + ["arborist/index"] * 9),
     "arborist/build-ideal-tree": ["index"],
     "isolated-mode": ["arborist/index"],
     "arborist/validate-path": ["arborist/index"],
@@ -140,6 +144,30 @@ def compare_assertions(reference, candidate, workspace, tests):
             raise AssertionError(("different TAP assertions", file, start,
                                   expected[start:start+3], received[start:start+3]))
         print(f"Arborist nested TAP: {file} {len(received)} rows, {total} subtests.")
+
+
+def check_rebuild_mocks(rows):
+    counts = Counter(row[0] for row in rows)
+    mocks = [row for row in rows if row[0] == "mock"]
+    keys = Counter(k for row in mocks for k in row[3])
+    if (counts != {"mock": 63, "manifest": 10, "extract": 17, "script": 29, "descriptor": 6, "io": 3} or
+            [r[1] for r in mocks] != list(range(1, 64)) or
+            any(r[2] != "../../lib/arborist/index.js" for r in mocks) or
+            keys != {"@npmcli/run-script": 60, "pacote": 11, "node:fs/promises": 3}):
+        raise AssertionError(("rebuild mocks", rows))
+    for row in rows:
+        if row[0] != "mock":
+            key = {"script": "@npmcli/run-script", "manifest": "pacote", "extract": "pacote",
+                   "io": "node:fs/promises", "descriptor": "node:fs/promises"}[row[0]]
+            if key not in mocks[row[1] - 1][3]:
+                raise AssertionError(("call without matching mock", row))
+    events = Counter(row[2] for row in rows if row[0] == "script")
+    if events != {"install": 17, "postinstall": 5, "prepare": 4, "preinstall": 3}:
+        raise AssertionError(("unexpected rebuild lifecycle", events))
+    if [row[2:] for row in rows if row[0] == "io"] != [
+            ["lstat", "ENOENT"], ["lstat", "EACCES"], ["rm", "EACCES"]]:
+        raise AssertionError(("missing link inspection or rollback error", rows))
+    print(f"Arborist rebuild mocks: {dict(counts)}.")
 
 
 def check_adapter_coverage(workspace, staging, previous, required):
@@ -269,7 +297,7 @@ def run(target, node, env):
             snapshots[str(dest)] = [str(workspace / source), str(workspace / snapshot)]
         mirror.append(str(dest.relative_to(workspace)))
         original[mirror[-1]] = original.pop(source)
-    for source in ("test/arborist/build-ideal-tree.js", "test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
+    for source in ("test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
                    "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js", "test/arborist/audit.js"):
         snapshot = f"tap-snapshots/{source}.test.cjs"
         if source not in original or snapshot not in before:
@@ -282,7 +310,7 @@ def run(target, node, env):
                 for file, requests in original.items() for name in requests]
     expected.append({"test": "../../mock-registry/lib/index.js", "request": "@npmcli/arborist",
                      "adapter": str(module / "index.js")})
-    registry_tests = ["test/arborist/build-ideal-tree.js", "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
+    registry_tests = ["test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
                       "test/arborist/audit.js", "test/arborist/reify-package-extensions.js",
                       "test/arborist/reify-npm-extension.js", "test/arborist/reify-patch.js"]
     registry_log = target.parent / "registry-arborist.jsonl"
@@ -333,6 +361,8 @@ def run(target, node, env):
     archive_reader = str(staging / "workspaces/arb-ideal-extract.cjs")
     direct_aliases[ideal] = {"pacote": archive_reader}
     direct_mocks[ideal] = [archive_reader]
+    rebuild = str(workspace / "test/arborist/rebuild.js")
+    archive_log = target.parent / "arborist-archives.jsonl"
     public_log = target.parent / "arborist-public.jsonl"
     if not PUBLIC.keys() <= original.keys():
         raise AssertionError("missing public API test")
@@ -345,6 +375,7 @@ def run(target, node, env):
                                "npm-package-arg": str(staging / "workspaces/arb-script-parse.cjs")},
              "arborist": mirror, "directMocks": direct_mocks, "directMockLog": str(direct_mock_log),
              "directTests": direct_tests, "directAliases": direct_aliases,
+             "archiveMocks": {rebuild: str(staging / "workspaces")}, "archiveLog": str(archive_log),
              "snapshots": snapshots, "snapshotLog": str(snapshot_log)}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
@@ -384,6 +415,10 @@ def run(target, node, env):
     resolved_mocks = [json.loads(line) for line in direct_mock_log.read_text().splitlines()]
     if sorted(resolved_mocks) != sorted([test, path] for test, paths in direct_mocks.items() for path in paths):
         raise AssertionError(("unexpected Arborist mock paths", resolved_mocks, direct_mocks))
+    injections = [json.loads(line) for line in archive_log.read_text().splitlines()]
+    if {row[0] for row in injections} != {rebuild}:
+        raise AssertionError(("unexpected mock owner", injections))
+    check_rebuild_mocks([row[1:] for row in injections])
     fixtures = [json.loads(line) for line in fixture_log.read_text().splitlines()]
     if sorted(fixtures) != sorted([test, path] for test, path in tree_loads.items()):
         raise AssertionError(("unexpected reference fixture loaders", fixtures))
@@ -402,6 +437,7 @@ def run(target, node, env):
         raise AssertionError((paths, plans, files))
     compare_assertions(reference, result.stdout, workspace, {
         "test/arborist/build-ideal-tree.js": 142,
+        "test/arborist/rebuild.js": 66,
         "test/isolated-mode.js": 59,
     })
     for file in {Path(path).name for path in entries.values()}:

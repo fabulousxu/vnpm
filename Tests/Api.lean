@@ -3130,6 +3130,13 @@ def arbReifyPath : IO Unit := do
       follow (· == "nonempty") (rules.get "retry") == .str "replace" &&
       follow (fun _ => false) (rules.get "retry") == .str "throw" do
     throw (IO.userError "rename failure decisions")
+  let creation := rules.get "creation"
+  unless follow (· == "created") creation == .str "continue" &&
+      follow (fun _ => true) creation == .str "record" &&
+      follow (· == "exists") creation == .str "blocked" &&
+      follow (· != "created") creation == .str "continue" &&
+      follow (fun _ => false) creation == .str "throw" do
+    throw (IO.userError "concurrent directory creation and rollback ownership")
   let src := "ws/node_modules/@org/pkg"
   let move := fun dst => Json.arr [.str "pair",.str src,.str dst]
   let ok ← request "arb.reifyPath" (move "ws/node_modules/@org/pkg-old")

@@ -66,4 +66,40 @@ theorem no_more_retries (read : String → Bool) (second : read "retried" = true
     follow read (rules.get "retry") = .str "ignore" ∧ retry.trace read = ["missing","retried"] := by
   simp [retry_rule,retry,Tree.trace,missing,second]
 
+theorem creation_rule (read : String → Bool) :
+    follow read (rules.get "creation") = .str (
+      if read "created" then (if read "first" then "record" else "continue")
+      else if read "exists" then (if read "directory" then "continue" else "blocked")
+      else "throw") := by
+  change follow read (creation.encode id Json.str) = _
+  rw [ArbEdge.follow_correct _ _ _ _ (by intro; rfl)]
+  rfl
+
+theorem record_iff (read : String → Bool) :
+    follow read (rules.get "creation") = .str "record" ↔
+      read "created" = true ∧ read "first" = true := by
+  rw [creation_rule]
+  split <;> split <;> simp_all
+  split <;> simp_all
+
+theorem concurrent_iff (read : String → Bool) (other : read "created" = false) :
+    follow read (rules.get "creation") = .str "continue" ↔
+      read "exists" = true ∧ read "directory" = true := by
+  rw [creation_rule]
+  simp only [other,Bool.false_eq_true,↓reduceIte]
+  split <;> simp_all
+
+theorem create_failure (read : String → Bool)
+    (failed : read "created" = false) (other : read "exists" = false) :
+    follow read (rules.get "creation") = .str "throw" ∧
+    creation.trace read = ["created","exists"] := by
+  simp [creation_rule,creation,Tree.trace,failed,other]
+
+theorem occupied (read : String → Bool)
+    (failed : read "created" = false) (conflict : read "exists" = true)
+    (bad : read "directory" = false) :
+    follow read (rules.get "creation") = .str "blocked" ∧
+    creation.trace read = ["created","exists","directory"] := by
+  simp [creation_rule,creation,Tree.trace,failed,conflict,bad]
+
 end Vnpm.Api.ArbReifyPath

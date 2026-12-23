@@ -22,7 +22,15 @@ def retry : Tree String String :=
   .ask "missing" (.ask "retried" (.leaf "ignore") (.leaf "again"))
     (alternatives [["exists"],["nonempty"]] (.leaf "replace") (.leaf "throw"))
 
+/-- Register the first directory made by this walk immediately. An
+    EEXIST from a concurrent creator is usable only after another
+    directory check. It never grants ownership for rollback. -/
+def creation : Tree String String :=
+  .ask "created" (.ask "first" (.leaf "record") (.leaf "continue"))
+    (.ask "exists" (.ask "directory" (.leaf "continue") (.leaf "blocked")) (.leaf "throw"))
+
 def rules : Json := .obj [
+  ("creation",creation.encode id Json.str),
   ("retry",retry.encode id Json.str), ("code",.str outside.code), ("message",.str outside.message),
   ("required",.str "`source` and `destination` file required")]
 
