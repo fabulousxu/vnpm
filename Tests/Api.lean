@@ -1899,6 +1899,21 @@ def arbLegacyLock : IO Unit := do
     throw (IO.userError "Legacy name must be a string")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Legacy protocol")
 
+def arbLockDocument : IO Unit := do
+  let parts ← request "arb.lockDocument" (.str "<<<<<<<\n{}\n|||||||\n[]\n=======\n[1]\n>>>>>>>")
+  unless parts == .arr [.str "[]",.str "{}",.str "[1]"] do
+    throw (IO.userError "Conflict section order")
+  let simple ← request "arb.lockDocument" (.str "{\"x\":\"=======\"}")
+  unless simple == .null do throw (IO.userError "Partial conflict marker")
+  let edits ← request "arb.lockDocument" (.arr [.str "merge",
+    .obj [("x",.num 1),("y",.num 1),("z",.num 1)],.obj [("z",.num 2),("w",.num 2)]])
+  unless edits == .arr [.arr [.str "remove",.arr [.str "y"]],.arr [.str "remove",.arr [.str "x"]],
+      .arr [.str "replace",.arr [.str "z"]],.arr [.str "add",.arr [.str "w"]]] do
+    throw (IO.userError "Conflict edit order")
+  let .error e := ArbLockDocument.plan (.arr [.str "merge"]) |
+    throw (IO.userError "Conflict missing documents")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Conflict protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1916,6 +1931,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockDocument
   arbLegacyLock
   arbLockMeta
   arbYarn

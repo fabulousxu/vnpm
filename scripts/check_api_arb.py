@@ -144,3 +144,7 @@ def check_arb_lock_meta_api(npm):
 
 def check_arb_legacy_lock_api(npm):
     private_api_check(npm, "arb-legacy-lock", "arb-legacy-lock.jsonl", {"direct": 1827, "protection": 5})
+
+
+def check_arb_lock_document_api(npm):
+    private_api_check(npm, "arb-lock-document", "arb-lock-document.jsonl", {"direct": 2369, "protection": 5})

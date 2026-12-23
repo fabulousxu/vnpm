@@ -2389,6 +2389,11 @@
 - [Lean 协议](Vnpm/Api/ArbLegacyLock.lean)将作用域名称保留为一个键，查找按目录从近至远，指定地址来源、版本推断和依赖类别。[对象适配](workspaces/arb-legacy-lock.cjs)处理链接目标、旧记录恢复、缓存对象、延迟更新、两种表的同步删除。由原版 loadFiles 注入内存锁文件，单独对照转换后的 packages。后续接入真实加载与等待队列。
 - [11 条定理](Vnpm/Proofs/ApiArbLegacyLock.lean)包括依赖分类与原生 Legacy.depKey 等价、最近匹配、父路径、短路和错误请求。[1,827 组比较](scripts/js/arb-legacy-lock.cjs)和 5 组协议拒绝通过，另过原生 477 组读取与 1,110 组树转锁文件。累计 25 份原测、27 份补充、39 次导入、4,748 份摘要及 49 份适配文件的 3,833 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11c Shrinkwrap 文档格式和冲突合并
+
+- [库协议](Vnpm/Api/ArbLockDocument.lean)与原生读取器共享冲突标记、三路切分、格式和错误位置。[变更计划](Vnpm/Lockfile/ConflictPlan.lean)按反向删除、替换、添加排列，区分数组删除前后的下标。[对象适配](workspaces/arb-lock-document.cjs)保留原生 JSON 解析异常、格式符号、属性顺序及 undefined 回退值。CLI 的纯 JSON 合并仍通过 Conflict.merge 处理，二者在超出 JSON 表达能力的对象上未主张等价。
+- [12 条定理](Vnpm/Proofs/ApiArbLockDocument.lean)包括允许编辑项的排列、删除逆序、格式、深度和协议错误。[2,369 组比较](scripts/js/arb-lock-document.cjs)与 5 组拒绝、477 组锁文件、1,110 组树转锁文件、libnpmversion 的 12 份 TAP 通过。累计 25 份原测、28 份补充、39 次导入、4,749 份摘要及 51 个适配文件的 3,930 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

@@ -39,7 +39,7 @@ def keep (ours : Json) (key : String) : Bool :=
 private def commonPrefix (a b : List Json) : Nat :=
   ((a.zip b).takeWhile fun (x, y) => Inspect.asString x == Inspect.asString y).length
 
-private def trimRight (old ours : List Json) : Bool :=
+def trimRight (old ours : List Json) : Bool :=
   if old.length ≤ ours.length then true else
     let n := old.length - ours.length
     let pairs := (List.range ours.length).reverse.map (· + 1)
@@ -85,8 +85,11 @@ def merge (base ours theirs : Json) : Nat → Except String Json
 def readJson (raw : String) : Except String Json :=
   (Json.parseFile raw).mapError (fun _ => JsonError.describe raw)
 
+def hasConflict (text : String) :=
+  text.contains "<<<<<<<" && text.contains "=======" && text.contains ">>>>>>>"
+
 def decode (text : String) : Except String (Json × Package.Layout) := do
-  if !(text.contains "<<<<<<<" && text.contains "=======" && text.contains ">>>>>>>") then
+  if !hasConflict text then
     return (← readJson text, Package.layout text)
   let parts := split (text.dropPrefix "\uFEFF").toString
   let base ← readJson parts.base

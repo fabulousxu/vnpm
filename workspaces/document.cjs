@@ -12,15 +12,7 @@ const metadata = { bigint: true }
 const readFlags = fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK
 const changed = () => Object.assign(new Error('File changed since it was read'), { code: 'ESTALE' })
 
-class JSONParseError extends SyntaxError {
-  constructor (systemError, [position, message]) {
-    super(message)
-    Object.assign(this, { position, code: 'EJSONPARSE', systemError })
-  }
-  get name () { return this.constructor.name }
-  set name (value) {}
-  get [Symbol.toStringTag] () { return this.constructor.name }
-}
+const JSONParseError = require('./json-parse-error.cjs')
 
 const sameFile = (a, b) => a.ino === b.ino && a.dev === b.dev
 const stable = (a, b) => sameFile(a, b) && a.ctimeNs === b.ctimeNs
