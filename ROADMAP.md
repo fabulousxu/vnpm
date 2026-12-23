@@ -3042,3 +3042,18 @@
 
 - [lockfileString](workspaces/arborist/lib/arborist/index.js)按原选项构建或复用理想树，再调用已验证的格式化路径。[240 对](scripts/js/arb-lock-string.cjs)核对三版锁文件、制表符及换行、工作区、无效清单、树复用和原始文件完全不变。另测序列化异常和参数对象身份。
 - 复测格式化 1,340 对、理想树入口 288 对和公开安装 72 对。TAP 通过 49 个上游文件、158 个补充文件及 4 个树消费复测文件。单独读取上游 test/arborist/index.js 的进程覆盖数据，确认命中候选序列化语句恰好 4 次。
+
+### P11.12d.9d.31af 显式清理、工作区过滤与命令链接
+
+- [prune](workspaces/arborist/lib/arborist/index.js)复用已验证的理想树标志与安装入口。显式调用不受自动清理开关影响，按工作区设置限定作用范围。[55 对](scripts/js/arb-prune.cjs)核对过滤前后文件树、已删除的命令链接、保留的 .bin 及依赖图。
+- 同步文件系统任务顺序的 55 对连续通过五轮。另复测安装 72 对、理想树标志 812 对和锁文件字符串 240 对。TAP 通过 50 个上游文件、159 个补充文件及 4 个树消费复测文件，包含原 test/arborist/pruner.js 的 7 个子测试及快照。见[并发与运行环境记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31ag 重复包名与去重入口
+
+- [公开去重](workspaces/arborist/lib/arborist/index.js)优先装载虚拟树，异步失败时读取实际树，保持索引键的原值与次序。[13 条定理](Vnpm/Proofs/ApiArbDedupe.lean)证明 [CLI 计数表](Vnpm/Install/Command.lean)与树中出现次数一致、只选重复名、先后次序和公开掩码与 CLI 一致。
+- [1,024 对、12 组拒绝](scripts/js/arb-dedupe.cjs)核对属性读取、回退与失败顺序、对象身份、更新范围和原选项不变。复测清理 55 对、公开安装 72 对、CLI 安装预览 253 组。TAP 通过 51 个上游文件、160 个补充文件及 4 个树消费复测文件，含原 test/arborist/deduper.js 两种来源及快照。
+
+### P11.12d.9d.31ah 显式报告、工作区范围与可选安装
+
+- [入口计划](Vnpm/Api/ArbAudit.lean)与 CLI 共用全局错误。禁用锁时先读取实际树再构建理想树。工作区包含、排除顺序保留，安装启动后先结束计时再等待安装。[12 条定理](Vnpm/Proofs/ApiArbAudit.lean)核对实际计划、有效范围与 CLI 匹配、固定布尔开关和错误。
+- [1,408 对、12 组拒绝](scripts/js/arb-audit.cjs)核对两种来源、异常、回调顺序、安装任务与对象身份。复测报告装载 320 对、安装 72 对、独立 CLI 608 组和 57、20 组补充检查。TAP 通过 52 个上游文件、161 个补充文件和 4 个树消费复测文件，含原 test/arborist/audit.js 的 8 个子测试与快照。

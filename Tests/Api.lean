@@ -3531,7 +3531,39 @@ def arbReportCalculator : IO Unit := do
     | throw (IO.userError "accepted invalid cache signal")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid cache signal diagnostic")
 
+def arbDedupe : IO Unit := do
+  let names := ["z","a","one","a","z","a","@s/b","@s/b"]
+  unless Install.Command.duplicateNames names == ["z","a","@s/b"] &&
+      (Install.Command.duplicateNames ["a","A"]).isEmpty do
+    throw (IO.userError "duplicate names out of inventory order")
+  let output ← request "arb.dedupe" (.arr [.num 0,.num 1,.num 2,.num 3,.num 4294967295])
+  unless output.get "preferDedupe" == .bool true &&
+      output.get "keep" == .arr [.bool false,.bool false,.bool true,.bool true,.bool true] &&
+      (← request "arb.dedupe" (.arr [])).get "keep" == .arr [] do
+    throw (IO.userError "invalid duplicate selection")
+  for bad in [Json.null,.num (-1),.num ⟨15,1⟩,.bool true,.str "2",.obj [],.arr []] do
+    let .error err ← Runtime.Api.dispatch "arb.dedupe" (.arr [.num 3,bad])
+      | throw (IO.userError "accepted invalid cardinality")
+    unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid cardinality diagnostic")
+
+def arbAudit : IO Unit := do
+  let start ← request "arb.audit" (.arr [.str "start",.bool true])
+  unless start.text "code" == "EAUDITGLOBAL" &&
+      start.text "message" == Arborist.AuditReport.globalFailure.message &&
+      (← request "arb.audit" (.arr [.str "start",.bool false])) == .null &&
+      (← request "arb.audit" (.arr [.str "load",.bool true])) == .arr [.str "actual",.str "ideal"] &&
+      (← request "arb.audit" (.arr [.str "load",.bool false])) == .arr [.str "virtual"] &&
+      (← request "arb.audit" (.arr [.str "filter",.bool true,.bool true])) ==
+        .arr [.str "include",.str "exclude"] &&
+      (← request "arb.audit" (.arr [.str "result",.bool true])) == .str "reify" do
+    throw (IO.userError "unexpected audit plan")
+  let .error err ← Runtime.Api.dispatch "arb.audit" (.arr [.str "start",.str "false"])
+    | throw (IO.userError "accepted ambiguous global mode")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "global mode diagnostic")
+
 def run : IO Unit := do
+  arbAudit
+  arbDedupe
   arbReportCalculator
   arbReportCache
   arbReportRange

@@ -433,6 +433,8 @@ import Vnpm.Proofs.ApiArbReportGraph
 import Vnpm.Proofs.ApiArbReportRange
 import Vnpm.Proofs.ApiArbReportCache
 import Vnpm.Proofs.ApiArbReportCalculator
+import Vnpm.Proofs.ApiArbDedupe
+import Vnpm.Proofs.ApiArbAudit
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

@@ -6,7 +6,11 @@ const { homedir } = require('node:os')
 const { call } = require('../../../arb-client.cjs')
 const choose = require('../../../arb-decision.cjs')
 const Tracker = require('../tracker.js')
+const AuditReport = require('../audit-report.js')
+const auditPlan = args => call('arb.audit', args)
+const phase = auditPlan(null)
 const ideal = require('../../../arb-ideal-entry.cjs')
+const flags = require('../../../arb-ideal-flags.cjs')
 const Builder = require('./rebuild.js')
 const Reifier = require('./reify.js')
 const IsolatedReifier = require('./isolated-reifier.js')
@@ -138,6 +142,57 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
 
   async buildIdealTree (options = {}) {
     return ideal.run(this, this.#ideal, options)
+  }
+
+  async audit (options = {}) {
+    this.addTracker(phase)
+    const problem = auditPlan(['start', !!this.options.global])
+    if (problem) {
+      throw Object.assign(new Error(problem.message), { code: problem.code })
+    }
+    const merged = { ...this.options, ...options }
+    process.emit('time', 'start', phase)
+    let tree
+    for (const step of auditPlan(['load', merged.packageLock === false])) {
+      if (step === 'actual') {
+        await this.loadActual(merged)
+      } else if (step === 'ideal') {
+        await this.buildIdealTree()
+        tree = this.idealTree
+      } else {
+        tree = await this.loadVirtual()
+      }
+    }
+    for (const step of auditPlan(['filter', !!this.options.workspaces.length, !merged.workspacesEnabled])) {
+      merged.filterSet = step === 'include'
+        ? this.workspaceDependencySet(tree, this.options.workspaces, this.options.includeWorkspaceRoot)
+        : this.excludeWorkspacesDependencySet(tree)
+    }
+    this.auditReport = await AuditReport.load(tree, merged)
+    // The install begins while the audit timer is active. Leave its
+    // promise pending until after the audit tracker has been closed.
+    const result = auditPlan(['result', !!merged.fix]) === 'reify' ? this.reify(merged) : this.auditReport
+    process.emit('time', 'end', phase)
+    this.finishTracker(phase)
+    return result
+  }
+
+  async dedupe (options = {}) {
+    const merged = { ...this.options, ...options }
+    const tree = await this.loadVirtual().catch(() => this.loadActual())
+    const keys = []
+    const sizes = []
+    for (const key of tree.inventory.query('name')) {
+      keys.push(key)
+      sizes.push(tree.inventory.query('name', key).size)
+    }
+    const { keep, preferDedupe } = call('arb.dedupe', sizes)
+    const names = keys.filter((_, index) => keep[index])
+    return this.reify({ ...merged, preferDedupe, update: { names } })
+  }
+
+  prune (options = {}) {
+    return flags.prune(this, options)
   }
 
   async lockfileString (options = {}) {

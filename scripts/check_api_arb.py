@@ -684,3 +684,16 @@ def check_arb_reify_public_api(npm):
 
 def check_arb_lock_string_api(npm):
     private_api_check(npm, "arb-lock-string", "arb-lock-string.jsonl", {"direct": 240, "protection": 0})
+
+
+def check_arb_prune_api(npm):
+    private_api_check(npm, "arb-prune", "arb-prune.jsonl",
+                      {"direct": 55, "protection": 0}, synchronize_io=True)
+
+
+def check_arb_dedupe_api(npm):
+    private_api_check(npm, "arb-dedupe", "arb-dedupe.jsonl", {"direct": 1024, "protection": 12})
+
+
+def check_arb_audit_api(npm):
+    private_api_check(npm, "arb-audit", "arb-audit.jsonl", {"direct": 1408, "protection": 12})

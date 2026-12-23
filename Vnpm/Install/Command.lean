@@ -35,13 +35,20 @@ def validate (cfg : Layers) (doc : CommandDoc) (args : List String) : Option CLI
     return some (commandError cfg globalLock.code globalLock.message)
   return none
 
-def duplicates (t : Tree) : List String := Id.run do
-  let mut seen : Std.HashSet String := {}
-  let mut more : Std.HashSet String := {}
-  for n in t.all do
-    if seen.contains n.name then more := more.insert n.name
-    seen := seen.insert n.name
-  return (t.all.map (·.name)).eraseDups.filter more.contains
+def repeated (size : Nat) : Bool := decide (1 < size)
+
+def addName (counts : Std.HashMap String Nat) (name : String) :=
+  counts.insert name (counts.getD name 0 + 1)
+
+def multiplicities (names : List String) := names.foldl addName {}
+
+/-- Keep first occurrence order, independently of the order in which a
+    second occurrence was encountered or how the hash map is laid out. -/
+def duplicateNames (names : List String) : List String :=
+  let counts := multiplicities names
+  names.eraseDups.filter fun key => repeated (counts.getD key 0)
+
+def duplicates (t : Tree) : List String := duplicateNames (t.all.map (·.name))
 
 def warning (cfg : Layers) (key message : String) : String :=
   let key := paint (cfg.string "color" == "always") "94" "39" key

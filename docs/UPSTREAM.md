@@ -818,3 +818,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiArbPlaceConflictEarly 的 labels224B 固定 CPU 48–55，同树复跑通过直接 143 组、并发 49 组、预览保存 48 组、默认引擎对照和 18 组拒绝。此前两次失败与原时间断言均保留。
 - P11.12d.9d.31ad 公开 reify 首轮探索中，reifyPublicA 的第 21 对在原版禁用 packageLock 后保留了未声明包。另测旧文件文本和 extraneous 标志，其余写入仍断言旧目录消失。reifyPublicB 的第 46 对中，linked 策略下无引用的工作区没有在磁盘创建入口。核对树中的工作区标志、锁文件中的链接及物理目录不存在。常规模式仍须读到原始相对链接。reifyPublicC 对六种项目和十二种选项逐对比较图、日志、文件权限、链接数和字节。
+
+- p11apiArbInstallScriptsEarly 的 selection-f2k2x25p/registry-122 中 reify --package-lock-only 的 reify:save 分别在原版第 44 行和候选第 27 行。相同快照的 picker229A 在 CPU 48–55 复跑 483 组、72 组数组与标签和 6 组输出检查通过。原断言不变，完整差分另行复跑。
+- P11.12d.9d.31af 单文件诊断 pruneSingleA 直接用 node 启动时未带工作区 tap.node-arg，nock 记录到模拟请求的端口为 80。按照上游配置在隔离副本预加载 scripts/disable-agent-for-tests.js 并设 LC_ALL=sk 后，pruneSingleB 原始 7 个子测试通过。完整 TAP 始终使用原配置。pruneA 第 17 对与 pruneC 第 50 对表明，排除工作区时有普通根边才会限制筛选范围。分别核对未选中旧包内容与无该过滤时旧包被清理。pruneB 和 pruneD 第 29 对的两个目录读取先后不同，导致移除标记顺序不同。新加的 55 对逐项对照将双方文件系统工作线程都固定为 1，连续复测五次，不重排日志、文件或树。默认并发另由原 TAP 及安装入口覆盖。

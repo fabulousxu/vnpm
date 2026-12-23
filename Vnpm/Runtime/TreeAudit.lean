@@ -160,8 +160,8 @@ def repair (m : TreeLog.Monitor) (job : Reify.Context) (result : Review)
 
 def run (l : TreeLog.Listener) (ctx : Config.Context) (lock : Lockfile.Options)
     (init script : Nat) : IO UInt32 := do
-  if l.opts.flag "global" then
-    return ← l.fail init ⟨"EAUDITGLOBAL","`npm audit` does not support testing globals"⟩
+  if let some problem := AuditReport.checkGlobal (l.opts.flag "global") then
+    return ← l.fail init problem
   let job ← match ← TreeResolve.prepare l ctx .audit lock with
     | .error e => return ← l.fail init e
     | .ok job => pure job

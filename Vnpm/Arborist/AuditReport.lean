@@ -6,6 +6,12 @@ namespace Vnpm.Arborist.AuditReport
 
 open Audit
 
+def globalFailure : Graph.Error :=
+  ⟨"EAUDITGLOBAL","`npm audit` does not support testing globals"⟩
+
+def checkGlobal (globalMode : Bool) : Option Graph.Error :=
+  if globalMode then some globalFailure else none
+
 def location (s : String) := if s.isEmpty then "#ROOT" else s
 
 def issue (a : Advisory) :=
