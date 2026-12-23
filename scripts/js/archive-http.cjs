@@ -98,7 +98,7 @@ const suite = async (trace, fn) => {
     return { ...row, events: normalize(events, stop - start) }
   }
   try {
-    await fn(a.url, b.url, run)
+    await fn(a.url, b.url, run, a.server)
   } finally {
     for (const { server } of [a, b]) {
       server.closeAllConnections()

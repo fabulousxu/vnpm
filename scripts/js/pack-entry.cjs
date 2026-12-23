@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
-const { mkdirSync, writeFileSync } = require('node:fs')
+const { appendFileSync, mkdirSync, writeFileSync } = require('node:fs')
+const { setImmediate: tick } = require('node:timers/promises')
 const { settled, packageTimes } = require('./archive-cache.cjs')
 const { resolve, join } = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -12,7 +13,62 @@ const upstream = require(join(process.argv[2], 'workspaces/libnpmpack'))
 const npa = require(join(process.argv[2], 'node_modules/npm-package-arg'))
 const pack = require('../../workspaces/libnpmpack')
 
-const check = async (origin, foreign, run) => {
+// The server keeps a connection idle across the local directory, file,
+// and Git cases. A new lookup can start in the same turn as its FIN.
+// Observe natural closes between option groups, without touching agents,
+// retry counts, socket timeouts, or requests within a group.
+const observeGroups = server => {
+  const trace = resolve('entry-connections.jsonl')
+  const sockets = new Map()
+  let group = 0
+  let total = 0
+  server.on('connection', socket => {
+    const seen = { opened: Date.now(), requests: [] }
+    seen.finished = new Promise(ready => socket.once('close', hadError => {
+      ready({ opened: seen.opened, requests: seen.requests, closed: Date.now(), hadError })
+    }))
+    sockets.set(socket, seen)
+  })
+  server.on('request', req => {
+    sockets.get(req.socket).requests.push({ time: Date.now(), method: req.method, url: req.url })
+  })
+  const drain = async expected => {
+    const records = await Promise.all([...sockets.values()].map(connection => connection.finished))
+    // Let the client observe EOF before re-entering the shared agent.
+    await tick()
+    await tick()
+    appendFileSync(trace, JSON.stringify({ group, expected, records }) + '\n')
+    assert.equal(records.length, sockets.size)
+    assert(records.length > 0)
+    for (const [socket, observation] of sockets) {
+      assert(socket.destroyed)
+      assert.equal((await observation.finished).hadError, false)
+    }
+    const count = records.reduce((sum, record) => sum + record.requests.length, 0)
+    assert.equal(count, expected)
+    const requests = records.flatMap(record => record.requests)
+    assert(requests.every(req => req.method === 'GET'))
+    assert.equal(requests.filter(req => req.url === '/r/@s%2fdemo').length, 12)
+    assert.equal(requests.filter(req => req.url === '/r/x.tgz').length, expected - 12)
+    total += count
+    sockets.clear()
+    group++
+  }
+  return {
+    // Six registry forms and four direct forms, each run on both sides.
+    // Each invocation has two requests. Only the registry forms run in
+    // the final group where direct remote sources are disabled.
+    next: async () => { if (sockets.size) { await drain((6 + 4) * 2 * 2) } },
+    finish: async () => {
+      await drain(6 * 2 * 2)
+      assert.equal(group, 7)
+      assert.equal(total, 264)
+    },
+  }
+}
+
+const check = async (origin, foreign, run, server) => {
+  const groups = observeGroups(server)
   const bytes = await make(upstream, '1.0.0')
   const good = payload(bytes)
   const tarball = origin + '/r/x.tgz'
@@ -103,6 +159,7 @@ const check = async (origin, foreign, run) => {
       { name: 'named', rawSpec: './p.tgz', where: root }, npa('file:./p.tgz', root)]) {
       await pair(arg, opts)
     }
+    await groups.next()
     for (const arg of [name, name + '@^1', 'alias@npm:@s/demo@1', { raw: name },
       { name, rawSpec: 'latest' }, npa(name + '@1')]) {
       await pair(arg, opts, [doc, good])
@@ -151,6 +208,7 @@ const check = async (origin, foreign, run) => {
     assert(!result.side['project/pkg/hooks'])
     ++protection
   }
+  await groups.finish()
   console.log(JSON.stringify({ direct, failed, writes, protection }))
 }
 

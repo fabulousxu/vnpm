@@ -723,3 +723,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbTreeCheckWithSchedule 的配置测试 test/index.js 在重复参数累积用例达到 30,064.084 ms，原限时 30 秒。同树 config181ScheduleA 的命令行最小发布年龄优先级用例处耗时 30,128.084 ms；config181ScheduleB 允许 CPU 0–47、60–95 调度，17 份、195 次导入、22 份摘要和四项覆盖率检查通过。
 - p11apiArbPrintableWithSchedule 的 labels-coaxnuzz/preview/default-engine/registry-0/js 在参考 npm 中的 audit 和 reify 合计 50,921,201 + 18,434,305 ns，脚本为 69,044,941 ns，超出 310,565 ns。同树 labels180ScheduleA 以 CPU 24–31 复验 136 组直接、56 组并发、48 组预览保存、6 组默认 VM、18 组拒绝通过。
 - p11apiArbPatchOrderEarlyWithScheduleB 的 exec-lock-9ciyjv8k 在第 28 组观察到子进程 SIGTERM 与下一次持锁的顺序不同，参考先记录退出，候选先进入。同树 execLock177ScheduleA 通过 28 组直接、82 组保护和 6 组差异。此树尚未引入后面的锁等待计时修正。以上失败原始输出与原断言均保留，三份快照仍需完整复验。
+
+### 打包入口按组选项观察空闲连接
+
+- p11apiArbLockDocumentEarlyB 的 pack-entry-pyu39zqy 在 direct=195、原版读取 @s/demo 时收到 ECONNRESET，回环服务没有请求，仍有两份计划响应。上一条原版 HTTP 调用结束距本次开始 5,998 ms；先前 pack-entry-7p0621j5 的间隔为 5,997 ms。同树 packEntry188EarlyA 完整复验 246 对（含 37 失败、33 写出）及 6 组拒绝通过，仍须完整差分。
+- 夹具按组选项记录连接与请求，在下一组 HTTP 调用前等待上一组所有连接自然关闭，保留每组内部的连续请求，未改服务超时、客户端重试次数、180 秒总限时、原始行与原断言。新增 entry-connections.jsonl，逐组检查关闭、错误、方法和请求路径计数。packWindowsA 首次给新断言计算数量时漏计一个注册表对象形式。逐项核对已有六个注册表形式和四个直接地址形式，每种两端各两次请求，前六组每组 40 次，最后一组只有注册表形式共 24 次。
+- packWindowsB 连续两轮均通过 246 对与 6 组拒绝。每轮 498 行原始数据、264 次 GET、14 条连接，末次请求到关闭间隔分别为 6,000–6,010 ms、6,000–6,016 ms。另核对前组最后一次关闭不晚于后组首次建立。未把原始失败改为成功。
