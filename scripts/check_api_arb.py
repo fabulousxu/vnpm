@@ -281,3 +281,7 @@ def check_arb_node_data_api(npm):
 
 def check_arb_node_move_api(npm):
     private_api_check(npm, "arb-node-move", "arb-node-move.jsonl", {"direct": 4869, "protection": 6})
+
+
+def check_arb_node_root_api(npm):
+    private_api_check(npm, "arb-node-root", "arb-node-root.jsonl", {"direct": 639, "protection": 5})

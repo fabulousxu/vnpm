@@ -2494,6 +2494,11 @@
 - [Lean 规则](Vnpm/Api/ArbNodeMove.lean)判定 node_modules 末尾名称、父关系不变的情况、元数据登记条件及调试错误优先级。[接口](workspaces/arb-node-move.cjs)先移除旧索引，再刷新入链和两类子节点，最后恢复位置索引。替换还会转移子节点并分离旧目标。
 - [10 条定理](Vnpm/Proofs/ApiArbNodeMove.lean)包括普通和作用域后缀、末尾分隔符、错误优先级及自引用短路。[4,869 组对照和 6 组拒绝](scripts/js/arb-node-move.cjs)在根赋值边界记录路径、旧父关系和回调，包括中文和交错分隔符。累计 27 份原测、47 份补充、43 次导入、4,768 份摘要和 72 份适配文件的 6,465 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13k Node 根挂接与整类构造
+
+- [Lean 规则](Vnpm/Api/ArbNodeRoot.lean)复用 Graph.Location.dependency，判定新旧父关系、顶层收养、真实路径配对、依赖刷新和原链接目标迁移。[根设置器](workspaces/arb-node-root.cjs)按对象身份先分离整组再重挂，保留索引、元数据回调和调试检查。[Node](workspaces/arborist/lib/node.js)通过原型描述符组合前述实现并接入构造、展示与 inspect。尚缺 querySelectorAll 和完整 node.js 原测。
+- [11 条定理](Vnpm/Proofs/ApiArbNodeRoot.lean)包括祖先查找和顶层收养位置的一致性、子位置键唯一性和链接不收养子节点。[639 组真实 Node 对照和 5 组拒绝](scripts/js/arb-node-root.cjs)覆盖 512 组跨树变更、120 组构造和 7 组字符串及 Edge 查询并比较展示。累计 27 份原测、48 份补充、43 次导入、4,769 份摘要和 74 份适配文件的 6,798 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

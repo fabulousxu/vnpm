@@ -589,3 +589,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - nodeRelTapA 的 arb-node-relations.cjs 分支覆盖为 94.11%，缺少右操作数非字符串分支。新增数字版本及原始错误消息断言后，nodeRelTapB 通过完整入口及四项覆盖率。
 
 - nodeDataA 在第 9,282 组对照发现路径为 `/` 的节点在根挂接前后有不同的 linksIn。加入真实根设置的首个状态转换并增加目标槽断言，nodeDataB 通过 11,780 组原版对照和 5 组拒绝，nodeDataTapB 覆盖有路径和无路径保留两种分支。
+
+- nodeRootTapA 的 arb-node-root.cjs 未走完链接祖先的非调试路径、无原 fsParent 的顶层收养、无普通父节点的链接配对和已有同根依赖。加入真实节点与索引上的回归断言后 nodeRootTapB 保持 27 份原测和 48 份补充全部通过，四项覆盖率均为 100%。

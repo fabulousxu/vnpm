@@ -2165,7 +2165,20 @@ def arbNodeMove : IO Unit := do
   if let .ok _ := ArbNodeMove.plan (.arr [.str "name"]) then
     throw (IO.userError "Expected missing path error")
 
+def arbNodeRoot : IO Unit := do
+  let rules ← request "arb.nodeRoot" .null
+  unless ArbDecision.follow (· == "ordinary") (rules.get "adopt") == .str "child" &&
+      ArbDecision.follow (fun k => k != "ordinary") (rules.get "adopt") == .str "release" &&
+      ArbDecision.follow (· == "otherLink") (rules.get "counterpart") == .str "attach" &&
+      ArbDecision.follow (· != "lost") (rules.get "moveTarget") == .bool false do
+    throw (IO.userError "Placement and link pairing")
+  let loc ← request "arb.nodeRoot" (.arr [.str "child",.str "lib",.str "@s/a"])
+  unless loc == .str "lib/node_modules/@s/a" do throw (IO.userError "Child location")
+  if let .ok _ := ArbNodeRoot.plan (.arr [.str "child"]) then
+    throw (IO.userError "Invalid child protocol")
+
 def run : IO Unit := do
+  arbNodeRoot
   arbNodeMove
   arbNodeData
   arbNodeRelations
