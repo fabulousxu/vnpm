@@ -445,3 +445,11 @@ def check_arb_ideal_flags_api(npm):
 
 def check_arb_ideal_problems_api(npm):
     private_api_check(npm, "arb-ideal-problems", "arb-ideal-problems.jsonl", {"direct": 768, "protection": 6})
+
+
+def check_arb_ideal_updates_api(npm):
+    private_api_check(npm, "arb-ideal-updates", "arb-ideal-updates.jsonl", {"direct": 454, "protection": 7})
+
+
+def check_arb_ideal_add_api(npm):
+    private_api_check(npm, "arb-ideal-add", "arb-ideal-add.jsonl", {"direct": 384, "protection": 7})

@@ -378,6 +378,8 @@ import Vnpm.Proofs.ApiArbIdealQueue
 import Vnpm.Proofs.ApiArbIdealInit
 import Vnpm.Proofs.ApiArbIdealFlags
 import Vnpm.Proofs.ApiArbIdealProblems
+import Vnpm.Proofs.ApiArbIdealUpdates
+import Vnpm.Proofs.ApiArbIdealAdd
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

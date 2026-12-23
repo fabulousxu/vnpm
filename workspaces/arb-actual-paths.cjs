@@ -6,7 +6,7 @@ const { call } = require('./arb-client.cjs')
 const step = (...args) => call('arb.actualPaths', args)
 const { scope, installed } = call('arb.actualPaths', null)
 
-const names = async (dir, direct) => {
+const entriesIn = async dir => {
   const entries = []
   for (const item of await readdir(dir)) {
     if (item.startsWith(scope)) {
@@ -17,11 +17,13 @@ const names = async (dir, direct) => {
       entries.push(item)
     }
   }
-  return step('names', direct, entries)
+  return entries
 }
+const visible = (direct, entries) => step('names', direct, entries)
+const names = async (dir, direct) => visible(direct, await entriesIn(dir))
 
 // Callers pass resolved POSIX paths. The unbounded walk is used for
 // cached filesystem parents, never for missing dependency searches.
 const parents = (path, root = null) => step('parents', root, resolve(path))
 
-module.exports = { names, parents, installed }
+module.exports = { entriesIn, visible, names, parents, installed }

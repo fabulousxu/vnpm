@@ -2622,7 +2622,32 @@ def arbIdealProblems : IO Unit := do
       !(test ["name","satisfies"] "eligible") && test ["name","outside","satisfies"] "eligible" do
     throw (IO.userError "arborist unresolved edges")
 
+def arbIdealUpdates : IO Unit := do
+  let rules ← request "arb.idealUpdates" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["local","names"] "enqueue" == .bool true && test ["names"] "enqueue" == .bool false &&
+      test ["global","all"] "scan" == .bool true && test ["global"] "scan" == .bool false &&
+      test ["named","nested"] "affected" == .bool false && test ["named","nested","outside"] "affected" == .bool true &&
+      test ["named"] "include" == .bool true && test ["symbolic"] "link" == .bool false &&
+      (← request "arb.idealUpdates" (.arr [])) == .str "*" &&
+      (← request "arb.idealUpdates" (.arr [.str "/p"])) == .str "file:/p" do
+    throw (IO.userError "arborist global update requests")
+
+def arbIdealAdd : IO Unit := do
+  let rules ← request "arb.idealAdd" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["raw","tag"] "tag" == .bool true && test ["tag"] "tag" == .bool false &&
+      test ["unnamed"] "lookup" == .bool true && test ["workspace"] "root" == .bool true &&
+      test ["excluded"] "bypassAge" == .bool false && test ["before","excluded"] "bypassAge" == .bool true &&
+      test ["file"] "rewrite" == .str "relative" && test ["directory"] "rewrite" == .str "realpath" &&
+      test [] "rewrite" == .str "keep" &&
+      (← request "arb.idealAdd" (.arr [.str "pin",.str "@s/p",.str "2.1.0"])) == .str "@s/p@2.1.0" &&
+      (← request "arb.idealAdd" (.arr [.str "local",.str "../dep"])) == .str "file:../dep" do
+    throw (IO.userError "arborist resolved additions")
+
 def run : IO Unit := do
+  arbIdealAdd
+  arbIdealUpdates
   arbIdealProblems
   arbIdealFlags
   arbIdealInit

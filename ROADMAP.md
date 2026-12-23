@@ -2718,3 +2718,13 @@
 
 - [规则](Vnpm/Api/ArbIdealProblems.lean)区分缺失与无效的 peerOptional，依次考虑捆绑、加载失败、工作区、刷新与显式请求。[证明](Vnpm/Proofs/ApiArbIdealProblems.lean)把传输后的选择规则与 CLI 的 Resolver.problem 对齐，并验证失败时短路和复用条件。可变节点的引用身份、子节点广度优先遍历仍由[适配层](workspaces/arb-ideal-problems.cjs)负责。
 - [768 组直接比较、6 组协议拒绝](scripts/js/arb-ideal-problems.cjs)借助公开构树的队列计时事件，观察 256 组属性读取与被选边、512 组复用搜索的访问次序和进入放置或继续解析的分支。两侧共用原版前置构树，仅验该阶段。累计 43 份原测、91 份补充、131 次导入及 4 份切换加载器复测通过。7 条新增定理的传递公理检查通过。
+
+### P11.12d.9d.28j 指定更新与全局包
+
+- [规则](Vnpm/Api/ArbIdealUpdates.lean)判定本地入队、依赖者资格、全局扫描、显式选择和链接目标。[适配层](workspaces/arb-ideal-updates.cjs)按原顺序通知跟踪器、复用已安装包名称过滤、保留符号链接的直接目标。仅在目录扫描阶段按上游处理读取失败。[9 条定理](Vnpm/Proofs/ApiArbIdealUpdates.lean)覆盖两种模式互斥、顶层及缺失属性短路与依赖描述。
+- [454 组直接比较和 7 组拒绝](scripts/js/arb-ideal-updates.cjs)含 64 组本地选择和 390 组固定初始输入的全局更新，见[前置加载次序记录](docs/UPSTREAM.md)。累计 43 份原测、92 份补充、131 次导入、4 份切换加载器复测和新增定理传递公理检查通过。
+
+### P11.12d.9d.28k 新增依赖、标签与路径
+
+- [规则](Vnpm/Api/ArbIdealAdd.lean)给出显式标签、清单请求、发布时间、固定版本和相对文件路径分支。[适配层](workspaces/arb-ideal-add.cjs)复用参数解析、普通依赖编辑及 realpath 缓存。按原顺序同步加入已命名约束，异步请求按完成顺序发布，单个失败保留已经完成的请求。这里由调用方提供清单读取器。
+- [384 组直接比较、7 组协议拒绝](scripts/js/arb-ideal-add.cjs)在公开构树的请求阶段对等注入内存清单，覆盖已命名约束、链接链、归档、慢标签以及 72 组失败。累计 43 份原测、93 份补充、131 次导入、4 份切换加载器复测通过。[9 条定理](Vnpm/Proofs/ApiArbIdealAdd.lean)含与 CLI 延迟选择、路径及标签版本的对应，传递公理检查通过。
