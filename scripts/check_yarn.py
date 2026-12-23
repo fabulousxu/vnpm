@@ -34,6 +34,23 @@ def cases(npm):
         yield dict(text=text, specs=[name+"@"+req, name, "other@^1"], locked=locked)
 
 
+    # yarn-lock.js "invalid yarn lockfile data throws". Match both the
+    # partial table and diagnostic, including UTF-16 rather than byte offsets.
+    for newline, lead, item, end in product(
+            ["\n", "\r\n"], ["", "# 😀", "junk\r#suffix", "# a\r#b", "#\r\r"],
+            [":", "bad", "\ufeffnot-a-header:", "  :", "  x:", "  x a", "  x ",
+             "  x  ", "  x \"\"", "  x a ", "  x \"a ", "  x \"a b\"",
+             "  x a\tb", "  x\ty z", "  x\u2028a z", "  x a\u2029b", "     a b",
+             "   a b", "    k \"1 2\"", "    k v", "    k v ", "\r  x y", "lost\r  x y",
+             "lost\r  bad", "\r", "\r\r", "  resolved url#first#second", "  x '''"],
+            ["", "\n", "\r", "\r\n"]):
+        yield dict(text=newline.join([lead, "a@1:", "  version 1", "  dependencies:", item]) + end)
+    for header, meta in product(
+            ['"a@1, two",a@x', 'a@1, a@2', 'a@1,  a@1', 'a@1, "a@two, three"',
+             'a@1, ""', 'a@1, "x', 'a@^1,    a@~1', 'a@1, a@2, '],
+            ['version "1.0.0"', 'resolved "url#legacy"', 'extra "abc xyz"', 'version 2']):
+        yield dict(text=f'{header}:\n  {meta}\n')
+
 def check_yarn(npm, env, binary):
     check_values(npm, env, binary, "yarn", list(map(json.dumps, cases(npm))), """
 const Yarn = require('./workspaces/arborist/lib/yarn-lock.js')

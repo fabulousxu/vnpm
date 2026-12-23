@@ -37,9 +37,7 @@ def endQuote (s : String) : Bool :=
 
 /-- Match Arborist's parser, including its joining of delimited pieces
     within quoted values without reinserting the delimiter. -/
-def split (s : String) (specs : Bool) : List String := Id.run do
-  let raw := s.splitOn (if specs then "," else " ")
-  let chunks := if specs then raw.map (fun chunk => (chunk.dropWhile (· == ' ')).toString) else raw
+def splitChunks (chunks : List String) : List String := Id.run do
   let mut result := #[]
   let mut openText := none
   for chunk in chunks do
@@ -55,50 +53,109 @@ def split (s : String) (specs : Bool) : List String := Id.run do
     else result := result.push (SemVer.trim chunk)
   return result.toList ++ openText.toList
 
+def split (s : String) (specs : Bool) : List String :=
+  let raw := s.splitOn (if specs then "," else " ")
+  let chunks := if specs then
+    raw.head?.toList ++ raw.tail.map (fun chunk => (chunk.dropWhile (· == ' ')).toString)
+    else raw
+  splitChunks chunks
+
 def single (s : String) := !s.isEmpty && !s.toList.any SemVer.whitespace
 
-def update (entry : Entry) (sub : Option String) (line : String) : Option (Entry × Option String) := do
-  let some raw := line.dropPrefix? "  " | none
-  let data := entry.data
-  if raw.endsWith ":" && single raw.toString then
-    let k := (raw.dropEnd 1).toString
-    return ({entry with data := data.set k (.obj [])}, some k)
-  let nested := raw.startsWith "  "
-  let trimmed := if nested then (raw.drop 2).toString else raw.toString
-  let [key, val] := split trimmed false | none
-  guard (single ((trimmed.splitOn " ").headD "") && !(trimmed.endsWith " "))
-  if nested then
-    let field ← sub
-    let data := data.set field ((data.get field).set key (.str val))
-    return ({entry with data}, sub)
-  let value := if key == "resolved" then (val.takeWhile (· != '#')).toString else val
-  return ({entry with data := data.set key (.str value)}, sub)
+inductive Event where
+  | comment | blank | header (text : String) | section (name : String)
+  | assignment (nested : Bool) (text : String) | invalid
+  deriving Repr, DecidableEq
 
-def parse (text : String) : Table := Id.run do
+/-- Literal spaces determine indentation and separate a key from its
+    value. A value must have at least one character before unquoting. -/
+def classify (line : String) : Event := Id.run do
+  if line.startsWith "#" then return .comment
+  if line.isEmpty then return .blank
+  if line.contains '\u2028' || line.contains '\u2029' then return .invalid
+  if let some raw := line.dropSuffix? ":" then
+    if raw.toString.toList.head?.any (!SemVer.whitespace ·) then return .header raw.toString
+    if let some field := raw.toString.dropPrefix? "  " then
+      if single field.toString then return .section field.toString
+  let some raw := line.dropPrefix? "  " | return .invalid
+  let nested := raw.startsWith "  "
+  let text := if nested then (raw.drop 2).toString else raw.toString
+  let key := (text.takeWhile (· != ' ')).toString
+  if single key && key.length + 1 < text.length then return .assignment nested text
+  return .invalid
+
+structure Row where
+  event : Event
+  source : SyntaxError
+  deriving Repr
+
+/-- The upstream line matcher is unanchored. After an embedded bare CR
+    only its suffix participates, but offsets include all UTF-16 units. -/
+def row (start lineNo : Nat) (raw : String) : Row :=
+  let body := (raw.dropSuffix "\r").toString
+  let text := (body.takeEndWhile (· != '\r')).toString
+  let cr := if raw.endsWith "\r" then "\r" else ""
+  let position := start + (Utf16.length body - Utf16.length text)
+  ⟨classify text, ⟨position,lineNo,text ++ cr ++ "\n"⟩⟩
+
+def scan (text : String) : Array Row := Id.run do
   let lines := text.splitOn "\n"
-  let mut out : Table := {}
-  let mut block : Option Entry := none
-  let mut sub := none
+  let raw := if text.endsWith "\n" then lines.dropLast else lines
+  let mut rows := #[]
   let mut offset := 0
-  for (raw, i) in lines.zipIdx do
-    let start := offset
-    offset := offset + Utf16.length raw + 1
-    let line := (raw.dropSuffix "\r").toString
-    if line.startsWith "#" then continue
-    let header := line.endsWith ":" && line.toList.head?.any (!SemVer.whitespace ·)
-    if header || line.isEmpty then
-      if let some e := block then out := out.push e
-      block := if header then some {specs := (split (line.dropEnd 1).toString true).eraseDups} else none
-      sub := none
-      continue
-    if let some (e, key) := block.bind (update · sub line) then
-      block := some e
-      sub := key
-    else
-      if let some e := block then out := out.push e
-      return {out with error := some ⟨start, i + 1, raw ++ "\n"⟩}
-  if let some e := block then out := out.push e
-  return out
+  for part in raw do
+    rows := rows.push (row offset (rows.size + 1) part)
+    offset := offset + Utf16.length part + 1
+  return rows
+
+def scalar (key value : String) : String :=
+  if key == "resolved" then (value.takeWhile (· != '#')).toString else value
+
+def update (entry : Entry) (sub : Option String) (action : Event) :
+    Option (Entry × Option String) := do
+  let data := entry.data
+  match action with
+  | .section k => return ({entry with data := data.set k (.obj [])}, some k)
+  | .assignment nested text =>
+    let [key, val] := split text false | none
+    if nested then
+      let field ← sub
+      let .obj pairs := data.get field | none
+      let data := data.set field ((Json.obj pairs).set key (.str val))
+      return ({entry with data}, sub)
+    return ({entry with data := data.set key (.str (scalar key val))}, sub)
+  | _ => none
+
+structure Reader where
+  out : Table := {}
+  block : Option Entry := none
+  section? : Option String := none
+  deriving Repr
+
+def Reader.finish (s : Reader) : Table :=
+  match s.block with
+  | none => s.out
+  | some e => s.out.push e
+
+def Reader.step (s : Reader) : Event → Option Reader
+  | .comment => some s
+  | .blank => some {out := s.finish}
+  | .header raw => some {
+    out := s.finish
+    block := some {specs := (split raw true).eraseDups}
+  }
+  | event => do
+    let (e,key) ← update (← s.block) s.section? event
+    return {s with block := some e, section? := key}
+
+def Reader.consume (s : Reader) : List Row → Table
+  | [] => s.finish
+  | item :: rest =>
+    match s.step item.event with
+    | some next => next.consume rest
+    | none => {s.finish with error := some item.source}
+
+def parse (text : String) : Table := Reader.consume {} (scan text).toList
 
 def quote (s : String) :=
   if s.startsWith "true" || s.startsWith "false" ||
