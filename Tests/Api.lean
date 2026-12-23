@@ -2299,7 +2299,20 @@ def arbPlacement : IO Unit := do
       choose ["conflict"] "conclude" == .str "CONFLICT" do
     throw (IO.userError "arborist placement policy")
 
+def arbPlaceConflict : IO Unit := do
+  let rules ← request "arb.placeConflict" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless choose ["placed","strict"] "select" == .str "placed" &&
+      choose ["self","strict"] "select" == .str "fail" &&
+      choose ["self","strict","force"] "select" == .str "self" &&
+      choose ["mine","force"] "select" == .str "warn" &&
+      choose ["project","peer"] "source" == .str "mine" &&
+      choose ["project","peer"] "incoming" == .str "entries" &&
+      choose ["accepted"] "witness" == .bool false do
+    throw (IO.userError "arborist conflict selection")
+
 def run : IO Unit := do
+  arbPlaceConflict
   arbPlacement
   arbDiffTree
   arbDiffScope

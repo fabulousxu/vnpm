@@ -2574,6 +2574,11 @@
 - [Lean 判定](Vnpm/Api/ArbPlacement.lean)给出已有与空位置、同包请求、版本比较、两次替换、遮蔽和 peer 迁移的短路顺序。[CanPlaceDep](workspaces/arborist/lib/can-place-dep.js)保留调用方的节点、边、Symbol、递归路径、缓存、子项顺序与调试快照。[17 条定理](Vnpm/Proofs/ApiArbPlacement.lean)检查实际导出规则，其中候选异常、版本顺序和 peer 冲突结果与 CLI 的 `Context.step`、`compareVersions`、`Step.finish` 对照。宿主对象的可变状态和调用次序由测试检查。
 - [38,116 组直接对照、6 组协议拒绝](scripts/js/arb-placement.cjs)覆盖 32,768 种替换条件、4,096 张含环小图、版本异常和属性访问顺序。上游 `test/can-place-dep.js` 连同冲突子树快照通过。累计 34 份原测、64 份补充、80 次导入、4,785 份摘要与 97 份适配文件的 9,131 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.19b 放置冲突与归属
+
+- [Lean](Vnpm/Api/ArbPlaceConflict.lean)按工作区、项目、普通入边、间接 peer 入口判断归属，给出完整放置、强制回退、警告与拒绝的优先级。[9 条定理](Vnpm/Proofs/ApiArbPlaceConflict.lean)包括任意候选列表的选择结果与 `Resolver.Place.select` 一致，已成功或强制时不再查询归属。[JS](workspaces/arb-place-conflict.cjs)保持错误字段顺序、警告事件、冲突标记及第一个有当前节点的 peer 说明。
+- [6,656 组对照和 5 组拒绝](scripts/js/arb-place-conflict.cjs)比较原版 `PlaceDep` 相关方法的取值、副作用和异常，构造器尚未接入。累计 34 份原测、65 份补充、80 次导入、4,786 份摘要及 98 份适配文件的 9,239 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

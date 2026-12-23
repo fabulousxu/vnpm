@@ -618,3 +618,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - diffScopeA 的第 9 组输入含空筛选节点。原版对 `filterNode` 解构，适配端改用相同解构，保留原生 TypeError 消息。diffScopeB 的 10,240 组和全部 5 组协议拒绝通过。
 
 - p2ConfigWriteDateB 的 arb-patch-file-io2x9gtf 第 548 组复现父目录中间状态差异。同树 patchFile171B（第 872 组）和限制 CPU 0 的 patchFile171C（第 440 组）均有同类差异，目录分别为 words 和 d，完成后内容一致。patchFile171D 常规独立复跑 1,684 组、9 组拒绝和 6 组差异通过。全量重试和消除时序差异仍未完成，保留即时取样，不把单项通过当作完整通过。
+
+- p11apiArbTransformB 在原版 `pacote.tarball` 深目录场景超过 `check_values` 的 40 秒，同树 writer151A 沿用原超时，1 组深目录和 65 组常规 tar 对照通过。p11apiArbOptionalB 的 arb-patch-file-u7sia_0k 第 836 组，原版即时取样看到 words，适配端尚未创建，完成后的内容与模式相同。同树 patchFile174B 全部 1,684 组、9 组拒绝和 6 组差异通过。两份全量结果仍记为失败。
+
+- p11apiArbOverrides 的 arb-patch-file-bm9nw5o0 第 944 组同样只在即时取样发现 words 目录。同树 patchFile177A 专项通过，仍需全量重试。
