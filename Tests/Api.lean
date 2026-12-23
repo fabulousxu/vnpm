@@ -1959,6 +1959,17 @@ def arbLockEdge : IO Unit := do
     throw (IO.userError "Malformed locked address")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Locked edge protocol")
 
+def arbLockFormat : IO Unit := do
+  let order ← request "arb.lockFormat" (.arr [.arr [.bool true,.num 0],.arr [.bool false,.num 2],
+    .arr [.bool false,.num 1],.arr [.bool true,.num 1],.arr [.bool false,.num 2]])
+  unless order == .arr [.num 2,.num 1,.num 4,.num 0,.num 3] do
+    throw (IO.userError "Lock format priorities and locale tie order")
+  unless (← request "arb.lockFormat" (.arr [])) == .arr [] do
+    throw (IO.userError "Empty lock format")
+  let .error e := ArbLockFormat.plan (.arr [.arr [.bool false,.num ⟨-1,0⟩]]) |
+    throw (IO.userError "Invalid formatting position")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock format protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1976,6 +1987,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockFormat
   arbLockEdge
   arbLockLoad
   arbHiddenLock

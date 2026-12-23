@@ -189,3 +189,7 @@ def check_arb_lock_load_api(npm):
 
 def check_arb_lock_edge_api(npm):
     private_api_check(npm, "arb-lock-edge", "arb-lock-edge.jsonl", {"direct": 3906, "protection": 5})
+
+
+def check_arb_lock_format_api(npm):
+    private_api_check(npm, "arb-lock-format", "arb-lock-format.jsonl", {"direct": 1340, "protection": 5})

@@ -2409,6 +2409,11 @@
 - [Lean 决策](Vnpm/Api/ArbLockEdge.lean)区分有效边、缺失字段、索引可用性与版本、完整性、来源冲突，对默认 Yarn 源复用原生地址转换。[宿主](workspaces/arb-lock-edge.cjs)原地更新匹配的条目和节点，保留用户实现的 getter、setter、文件相对路径和不同于 undefined 的 null 语义，再登记路径等待刷新。
 - [9 条定理](Vnpm/Proofs/ApiArbLockEdge.lean)覆盖判定、完整节点短路、版本冲突和默认源。[3,906 组对照及 5 组拒绝](scripts/js/arb-lock-edge.cjs)通过。累计 25 份原测、31 份补充、39 次导入、4,752 份摘要和 54 份适配文件的 4,352 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11g Shrinkwrap JSON 字段和输出格式
+
+- [Lean 排序](Vnpm/Api/ArbLockFormat.lean)采用值类型、首选键下标和英文排序位置。[宿主](workspaces/arb-lock-format.cjs)以现有 ICU 排序提供同优先级键的次序，保留共享引用、循环异常、toJSON、数字键、格式参数和换行替换。直接在代入相同 toJSON 的两端比较，后续接入 commit。
+- [10 条定理](Vnpm/Proofs/ApiArbLockFormat.lean)覆盖解码位置、排序、下标排列及唯一性、对象优先级、同序键和协议错误。[1,340 组对照和 5 组拒绝](scripts/js/arb-lock-format.cjs)通过。累计 25 份原测、32 份补充、39 次导入、4,753 份摘要及 55 份适配文件的 4,419 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。
