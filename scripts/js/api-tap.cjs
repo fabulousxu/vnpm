@@ -21,12 +21,22 @@ for (const [request, adapter] of Object.entries(entries)) {
 const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.argv[1]) === resolve(workspace, t))
 if (mirror) {
   const entry = resolve(process.argv[1])
+  const snapshot = config.snapshots[entry]
   const open = Module.prototype.load
   Module.prototype.load = function (file) {
     if (file.startsWith(resolve(workspace, 'lib') + sep)) {
       throw new Error('Unexpected reference Arborist import: ' + file)
     }
+    // libtap uses argv[1] for both the snapshot path and the names of
+    // individual assertions. Preserve the original entry name while loading
+    // byte-identical test code with imports relative to its mirrored path.
+    if (snapshot && file === entry) {
+      process.argv[1] = snapshot[0]
+    }
     const result = open.call(this, file)
+    if (snapshot && file === snapshot[1]) {
+      appendFileSync(config.snapshotLog, JSON.stringify(snapshot) + '\n')
+    }
     // libtap can load the mirrored target without a cached parent after chdir.
     const parent = this.parent?.filename ??
       (this.constructor.name === 'MockedModule' ? entry : undefined)

@@ -2534,6 +2534,11 @@
 - [查询入口](workspaces/arborist/lib/query-selector-all.js)组合前述 Lean 选择器和 [Packument](Vnpm/Api/Packument.lean) 请求策略，延迟加载元数据传输，保留导出函数名称、参数个数与异步接口。[共用响应处理](workspaces/pack-response.cjs)分离日期转换和限长读取。把 `Node.querySelectorAll` 接到相同路径。
 - [216 组回环差分](scripts/js/arb-query.cjs)核对请求方法、路径、头、原始请求体、响应、对象变化、日志及异常，只在比较时替换 HTTP 日志耗时，原始记录仍保留。上游 `test/query-selector-all.js` 的 181 个选择器和附加用例通过，构造原始树用的 Arborist 主类仍来自原版。累计 30 份原测、56 份补充、66 次导入、4,777 份摘要和 88 份适配文件的 8,193 个计数点通过，JS 四项 100%。`libnpmpack` 12 份 TAP 文件通过。
 
+### P11.12d.9d.14g Node 原测与快照
+
+- [测试驱动](scripts/api_arb_tap.py)镜像未修改的 `test/node.js` 和路径辅助文件，保留 `t.mock` 的相对导入关系。[导入检查](scripts/js/api-tap.cjs)让 libtap 从原入口名定位快照，验证加载的文件和源摘要，沿用 28 条上游快照。新增[辅助函数对照](scripts/js/tap-arb-node-fixture.cjs)检查 Map 键和路径值。
+- 累计 31 份原测、57 份补充、74 次导入、4,778 份摘要和 89 份适配区文件的 8,232 个计数点通过，JS 四项 100%。本步验证 Linux 路径和本机分支。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

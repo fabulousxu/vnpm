@@ -22,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "node": ["node", "override-set", "link", "shrinkwrap", "tree-check", "node", "link", "node"],
     "query-selector-all": ["query-selector-all"],
     "link": ["link", "node", "shrinkwrap"],
     "tree-check": ["tree-check", "node", "link", "edge", "tree-check"],
@@ -53,8 +54,8 @@ IMPORTS = {
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
-MIRROR = {"debug", "inventory", "tree-check"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query"]
+MIRROR = {"debug", "inventory", "tree-check", "node"}
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture"]
 
 
 def raw_coverage(workspace):
@@ -130,6 +131,14 @@ def run(target, node, env):
     # Cwd checks and t.mock depend on the physical relationship between
     # test/ and lib/. Copy bytes unchanged alongside the tested module.
     mirror = []
+    snapshots = {}
+    snapshot_log = target.parent / "arborist-snapshots.jsonl"
+    fixture = "test/fixtures/utils.js"
+    path = module.parent / fixture
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as handle:
+        handle.write((workspace / fixture).read_bytes())
+    tracked[path] = bytes.fromhex(before[fixture])
     for name in sorted(MIRROR):
         source = f"test/{name}.js"
         dest = module.parent / source
@@ -137,12 +146,17 @@ def run(target, node, env):
         with dest.open("xb") as handle:
             handle.write((workspace / source).read_bytes())
         tracked[dest] = bytes.fromhex(before[source])
+        snapshot = f"tap-snapshots/{source}.test.cjs"
+        if snapshot in before:
+            snapshots[str(dest)] = [str(workspace / source), str(workspace / snapshot)]
         mirror.append(str(dest.relative_to(workspace)))
         original[mirror[-1]] = original.pop(source)
     entries = {f"../lib/{name}.js": str(module / (name + ".js"))
                for requests in original.values() for name in requests}
     expected = [{"test": file, "request": f"../lib/{name}.js", "adapter": str(module / (name + ".js"))}
                 for file, requests in original.items() for name in requests]
+    if str(module.parent / "test/node.js") not in snapshots:
+        raise AssertionError("missing Node snapshots")
     if len(original) != len(IMPORTS) or len(set(mirror)) != len(MIRROR):
         raise AssertionError("incomplete Arborist test mirror")
     fixture = "test/fixtures/vnpm-inject.cjs"
@@ -159,7 +173,8 @@ def run(target, node, env):
         before[test] = hashlib.sha256(source.read_bytes()).hexdigest()
         files.append(test)
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
-             "tests": list(original), "mocks": {}, "arborist": mirror}
+             "tests": list(original), "mocks": {}, "arborist": mirror,
+             "snapshots": snapshots, "snapshotLog": str(snapshot_log)}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
     # ProcessDB.expunge removes earlier counters with the same test ID,
@@ -184,6 +199,9 @@ def run(target, node, env):
     for path, checksum in tracked.items():
         if hashlib.sha256(path.read_bytes()).digest() != checksum:
             raise AssertionError(f"changed adapter {path}")
+    reads = [json.loads(line) for line in snapshot_log.read_text().splitlines()]
+    if sorted(reads) != sorted(snapshots.values()):
+        raise AssertionError(("unexpected Arborist snapshot loads", reads, snapshots))
     calls = [json.loads(line) for line in evidence.read_text().splitlines()]
     if sorted(calls, key=lambda c: c["test"]) != sorted(expected, key=lambda c: c["test"]):
         raise AssertionError((calls, expected))
@@ -225,7 +243,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-query-updates.cjs",
                             staging / "workspaces/arb-query-notices.cjs",
                             staging / "workspaces/pack-response.cjs", staging / "workspaces/packument.cjs",
-                            staging / "workspaces/registry.cjs"])
+                            staging / "workspaces/registry.cjs", module.parent / "test/fixtures/utils.js"])
+    print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 
