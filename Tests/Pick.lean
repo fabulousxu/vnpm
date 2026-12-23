@@ -43,6 +43,10 @@ def run : IO Unit := do
     throw (IO.userError "registry publication timestamp")
   unless Package.Platform.checkList "x64" ["!arm64"] &&
       !(Package.Platform.checkList "x64" ["x64", "!x64"]) do throw (IO.userError "platform deny list")
+  unless !Package.Platform.checkList "!linux" ["!linux", "other"] &&
+      Package.Platform.checkList "!linux" ["!linux"] &&
+      !Package.Platform.checkList "!linux" ["!!linux"] do
+    throw (IO.userError "a negative entry cannot grant a positive platform match")
   IO.println "Registry version preferences, policy, cutoff timestamps and platform checks passed."
 
 end Tests.Pick

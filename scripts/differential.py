@@ -252,6 +252,8 @@ from check_api_arb import check_arb_script_identity_api, check_arb_script_policy
 from check_api_arb import check_arb_constructor_api, check_arb_workspace_set_api, check_arb_workspace_map_api
 from check_api_arb import check_arb_manifest_api, check_arb_workspace_disk_api, check_arb_virtual_edges_api
 from check_api_arb import check_arb_virtual_api, check_arb_actual_paths_api, check_arb_actual_api
+from check_api_arb import check_arb_install_checks_api, check_arb_ideal_settings_api
+from check_api_arb import check_arb_ideal_checks_api, check_arb_ideal_finish_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -527,6 +529,10 @@ def main():
         check_arb_virtual_api(npm)
         check_arb_actual_paths_api(npm)
         check_arb_actual_api(npm)
+        check_arb_install_checks_api(npm)
+        check_arb_ideal_settings_api(npm)
+        check_arb_ideal_checks_api(npm)
+        check_arb_ideal_finish_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

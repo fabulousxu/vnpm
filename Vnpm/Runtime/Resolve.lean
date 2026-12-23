@@ -72,8 +72,7 @@ private def warnings (tree : Tree) : IO Notes := do
     if !n.workspace || n.isLink || n.isRoot then continue
     let dir := System.FilePath.mk n.realpath
     if (← (dir / ".npm-extension.mjs").pathExists) || (← (dir / ".npm-extension.cjs").pathExists) then
-      notes := notes.push ("npm-extension", s!"\".npm-extension\" in workspace {n.name} is ignored; " ++
-        "it is only honored at the workspace root")
+      notes := notes.push (ExtensionRules.ignored "npm-extension" n.name)
   return notes.toList
 
 /-- Probe partial entries in the same session as full resolution, while

@@ -409,3 +409,19 @@ def check_arb_actual_paths_api(npm):
 
 def check_arb_actual_api(npm):
     private_api_check(npm, "arb-actual", "arb-actual.jsonl", {"direct": 155, "protection": 9})
+
+
+def check_arb_install_checks_api(npm):
+    private_api_check(npm, "arb-install-checks", "arb-install-checks.jsonl", {"direct": 8627, "protection": 10})
+
+
+def check_arb_ideal_settings_api(npm):
+    private_api_check(npm, "arb-ideal-settings", "arb-ideal-settings.jsonl", {"direct": 2248, "protection": 11})
+
+
+def check_arb_ideal_checks_api(npm):
+    private_api_check(npm, "arb-ideal-checks", "arb-ideal-checks.jsonl", {"direct": 4116, "protection": 6})
+
+
+def check_arb_ideal_finish_api(npm):
+    private_api_check(npm, "arb-ideal-finish", "arb-ideal-finish.jsonl", {"direct": 117, "protection": 9})

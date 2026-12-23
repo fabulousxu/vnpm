@@ -369,6 +369,10 @@ import Vnpm.Proofs.ApiArbVirtualEdges
 import Vnpm.Proofs.ApiArbVirtual
 import Vnpm.Proofs.ApiArbActualPaths
 import Vnpm.Proofs.ApiArbActual
+import Vnpm.Proofs.ApiArbInstallChecks
+import Vnpm.Proofs.ApiArbIdealSettings
+import Vnpm.Proofs.ApiArbIdealChecks
+import Vnpm.Proofs.ApiArbIdealFinish
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

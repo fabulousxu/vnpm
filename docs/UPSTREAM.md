@@ -661,3 +661,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - actualB 新增的根链接成功用例误写 `../library`，导致两个实现都报告 ENOENT。将目标改为夹具根目录下实际存在的同级 `library`，保留成功断言与独立的 `../missing` 拒绝用例，actualC 和 actualDirect 完整通过。
 - p11apiExecPureBBB 计时断言失败。labels-m9eosi_6/names/registry-12/js 原版两个阶段 67,269,185 + 25,943,941 ns 比脚本总耗时 92,240,929 ns 多 972,197 ns。同树 labels159BBB 的 144 直接、48 并发、48 次预览、6 次默认引擎与 18 个替换拒绝通过。仍需完整回归。
 - 调整前 p11apiExecOptions 的 arb-patch-file-lkeyilts 第 404 组再次即时观察到父目录差异，patchFile199A 的 1,684 直接、9 拒绝及 6 差异通过。
+
+### 安装条件与回归
+
+- p11apiArbOverridesB、p11apiArbLockMetaEarly 和调整前的 p11apiArbNodeBins 中，libnpmexec/test/registry.js 先后用时 30,144.421、30,086.706、30,078.579 ms，均触发原 30 秒限制。同树依次复验 exec177B、exec186EarlyA、exec200A，26 个文件、98 次导入和 30 份摘要分别通过，四项覆盖率 100%，用时 18,487.989、18,599.637、17,904.981 ms。3 次完整回归失败均保留。
+- 调整前 p11apiArbNodeOverrides 的 arb-patch-file-ckp35osr 第 836 组即时取样仅原版观察到目录 words。旧树 patchFile201A 的 1,684 直接、9 拒绝和 6 差异通过。
+- installChecksA 第 22 组数字版本与合法范围相遇时，原版抛出 TypeError。调整非字符串版本的读取和错误分支，installChecksB 的 8,522 组通过。扩充后 installChecksC 第 8,522 组暴露混合排除列表对以 ! 开头实际值的误匹配。修正共享规则，installChecksD 和 installChecksDirect 均通过 8,627 组和 10 组拒绝。CLI 的 installChecksCliA 通过 628 组平台、5,622 组选包、724 组顺序以及 Arborist 选包对照。
+- p11apiArbPatchOrderEarly 在 labels-e3dkiyl3/preview/registry-4/js 的原版两段计时 30,532,047 + 13,709,338 ns 超过脚本总耗时 44,237,898 ns。同树 labels183EarlyA 的 144 直接、48 并发、48 预览、6 默认 VM 和 18 拒绝复验通过。保留首次失败及原断言。
+
+- 调整前 p11apiConfigChannel 的 repair-errors-j99_wpo5/registry-126/js 在原版计时断言失败，73,163,366 + 67,627,578 ns 超过 140,644,601 ns。同树 repairErrors198A 通过 80 帧、16 摘要、98 并发、30 直接、24 次即时及 24 次常规比较，保留 27 次预期脚本失败和首次完整回归失败记录。

@@ -2505,7 +2505,64 @@ def arbActual : IO Unit := do
       global.items.getLast? == some (.str "dependencies") && err.code == "EAPIPROTOCOL" do
     throw (IO.userError "arborist actual tree actions")
 
+def arbInstallChecks : IO Unit := do
+  let node ← request "arb.installChecks" (.arr [.str "engines",.str "1.0.0",.str "2.0.0",
+      .str ">=2",.str "2",.bool true])
+  let npm ← request "arb.installChecks" (.arr [.str "engines",.str "1.0.0",.str "2.0.0",
+      .str ">=2",.str "3",.bool true])
+  let malformed ← request "arb.installChecks" (.arr [.str "check",.str "linux",.arr [.null]])
+  let blocked ← request "arb.installChecks" (.arr [.str "check",.str "linux",.arr [.str "!linux",.null]])
+  let family ← request "arb.installChecks" (.arr [.str "report",.bool false,.arr [.str "/lib/ld-musl-x"]])
+  unless node == .bool true && npm == .bool false && malformed == .null &&
+      blocked == .bool false && family == .str "musl" do
+    throw (IO.userError "arborist install checks")
+
+def arbIdealSettings : IO Unit := do
+  let rules ← request "arb.idealSettings" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  let name ← request "arb.idealSettings" (.arr [.bool true,.str "@s/x",.str "@s/x"])
+  let .error rm ← Runtime.Api.dispatch "arb.idealSettings" (.arr [.bool false,.str "./a",.null])
+    | throw (IO.userError "removed a path")
+  let .error update ← Runtime.Api.dispatch "arb.idealSettings" (.arr [.bool true,.str "p@1",.str "p"])
+    | throw (IO.userError "updated a range")
+  unless test ["noAdd","noRemove","noUpdate","global"] "globalError" == .bool true &&
+      test ["noAdd","noRemove","global"] "globalError" == .bool false &&
+      test ["all"] "reset" == .bool true && test ["named"] "mutate" == .bool true &&
+      test ["array"] "updateKind" == .str "names" && name == .null &&
+      rm.code == "ERMARGS" && rm.message.endsWith "npm rm <pkg>" &&
+      update.code == "EUPDATEARGS" && update.message.endsWith "npm update p" do
+    throw (IO.userError "arborist ideal tree settings")
+
+def arbIdealChecks : IO Unit := do
+  let rules ← request "arb.idealChecks" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test [] "required" == .bool true && test ["omit"] "required" == .bool false &&
+      test ["optional","omit"] "active" == .bool true && test ["optional","inert"] "active" == .bool false &&
+      test ["devEngines"] "dev" == .bool false && test ["root","devEngines"] "dev" == .bool true &&
+      test ["optional","strict"] "failure" == .str "disable" &&
+      test ["internal","optional"] "failure" == .str "stop" &&
+      test ["strict"] "failure" == .str "stop" && test [] "failure" == .str "warn" do
+    throw (IO.userError "arborist ideal tree checks")
+
+def arbIdealFinish : IO Unit := do
+  let rules ← request "arb.idealFinish" .null
+  let ignored ← request "arb.idealFinish" (.arr [.str "module",.str "a"])
+  let selector ← request "arb.idealFinish" (.arr [.str "selector",.str "x",.str "2.0.0"])
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless rules.get "steps" == .arr [.str "check",.str "patches",.str "package",.str "module"] &&
+      test ["workspace"] "member" == .bool false && test ["workspace","target"] "member" == .bool true &&
+      test ["workspace","target","file"] "localFile" == .bool false &&
+      test ["workspace","target","nonroot","file"] "localFile" == .bool true &&
+      ignored == .arr [.str "npm-extension",.str "\".npm-extension\" in workspace a is ignored; it is only honored at the workspace root"] &&
+      selector == .arr [.str "packageExtensions",
+        .str "selector matches workspace package x@2.0.0; edit its package.json directly instead of using packageExtensions"] do
+    throw (IO.userError "arborist ideal tree finish")
+
 def run : IO Unit := do
+  arbIdealFinish
+  arbIdealChecks
+  arbIdealSettings
+  arbInstallChecks
   arbActual
   arbActualPaths
   arbVirtual

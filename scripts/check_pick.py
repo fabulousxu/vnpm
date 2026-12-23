@@ -15,6 +15,10 @@ def check_platform(npm, env, binary):
                 for force in [False, True]:
                     cases.append(dict(pkg={key: requirement}, os=os, cpu=cpu, libc=libc, force=force,
                                       npm="12.2.3", node="v24.21.0"))
+    for os, requirement in product(("!linux", "!!linux"), (
+            ["!linux", "other"], ["!!linux", "other"], ["!linux"], ["!!linux"], ["any"])):
+        cases.append(dict(pkg={"os": requirement}, os=os, cpu="x64", libc="", force=False,
+                          npm="12.2.3", node="v24.21.0"))
     for node, npm_ver, node_range, npm_range, force in product(
             ["v24.21.0", "v20.0.0-beta.2", ""], ["12.0.0", ""],
             [">=21", ">=20", "^19.0", "*", "bad", "20.0.0-beta.2", ""],

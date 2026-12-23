@@ -1,4 +1,8 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbIdealFinish
+import Vnpm.Api.ArbIdealChecks
+import Vnpm.Api.ArbIdealSettings
+import Vnpm.Api.ArbInstallChecks
 import Vnpm.Api.ArbActual
 import Vnpm.Api.ArbActualPaths
 import Vnpm.Api.ArbVirtual
@@ -88,6 +92,10 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.idealFinish",ArbIdealFinish.plan),
+  ("arb.idealChecks",ArbIdealChecks.plan),
+  ("arb.idealSettings",ArbIdealSettings.plan),
+  ("arb.installChecks",ArbInstallChecks.plan),
   ("arb.actual",ArbActual.plan),
   ("arb.actualPaths",ArbActualPaths.plan),
   ("arb.virtual",ArbVirtual.plan),

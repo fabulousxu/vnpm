@@ -26,17 +26,23 @@ def refresh (tree : Tree) (table : Table) (lock : Lockfile.State) (hash : Option
   let affected := tree.all.filter (stale table)
   Mutation.remove tree (.ofList (affected.map (·.location)))
 
+def ignored (kind name : String) : String × String :=
+  let field := if kind == "npm-extension" then ".npm-extension" else kind
+  (kind, s!"\"{field}\" in workspace {name} is ignored; it is only honored at the workspace root")
+
+def matched (name version : String) : String × String :=
+  ("packageExtensions", s!"selector matches workspace package {name}@{version}; " ++
+    "edit its package.json directly instead of using packageExtensions")
+
 def notes (table : Table) (tree : Tree) : List (String × String) := Id.run do
   if table.raw.isNone then return []
   let mut warnings := []
   for n in tree.all do
     if !n.workspace || n.isLink then continue
     if (n.pkg.get? "packageExtensions").isSome then
-      warnings := ("packageExtensions",
-        s!"\"packageExtensions\" in workspace {n.name} is ignored; it is only honored at the workspace root") :: warnings
+      warnings := ignored "packageExtensions" n.name :: warnings
     if table.wouldMatch n.name n.version then
-      warnings := ("packageExtensions", s!"selector matches workspace package {n.name}@{n.version}; " ++
-        "edit its package.json directly instead of using packageExtensions") :: warnings
+      warnings := matched n.name n.version :: warnings
   return warnings.reverse
 
 end Vnpm.Resolver.ExtensionRules

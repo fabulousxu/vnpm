@@ -23,7 +23,7 @@ def engineOk (pkg : Json) (npm node : String) (force := false) : Bool :=
     'any' is special only as the single element. -/
 def checkList (value : String) (allowed : List String) : Bool :=
   allowed == ["any"] || (!allowed.contains ("!" ++ value) &&
-    (allowed.contains value || allowed.all (·.startsWith "!")))
+    ((!value.startsWith "!" && allowed.contains value) || allowed.all (·.startsWith "!")))
 
 def supported (value : String) (required : Json) : Bool :=
   if !truthy required then true

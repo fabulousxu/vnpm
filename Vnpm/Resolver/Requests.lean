@@ -38,14 +38,16 @@ def Change.select (c : Change) (tree : Tree) : Change × List (String × String)
   targets := targets.reverse ++ (if c.includeRoot then [""] else [])
   return ({c with targets}, notes.reverse)
 
+def badName (update : Bool) (parsed : Option String) : Graph.Error :=
+  let name := parsed.getD (if update then "undefined" else "<pkg>")
+  let kind := if update then "Update" else "Remove"
+  let action := if update then "update" else "rm"
+  let code := if update then "EUPDATEARGS" else "ERMARGS"
+  ⟨code, kind ++ " arguments must only contain package names, eg:\n    npm " ++ action ++ " " ++ name⟩
+
 def checkName (ctx : Spec.Context) (raw : String) (update : Bool) : Except Graph.Error Unit := do
   let arg ← (Spec.parse ctx raw).mapError fun e => ⟨e.code, e.message⟩
-  if arg.request.name != some raw then
-    let name := arg.request.name.getD (if update then "undefined" else "<pkg>")
-    let kind := if update then "Update" else "Remove"
-    let action := if update then "update" else "rm"
-    let code := if update then "EUPDATEARGS" else "ERMARGS"
-    throw ⟨code, kind ++ " arguments must only contain package names, eg:\n    npm " ++ action ++ " " ++ name⟩
+  if arg.request.name != some raw then throw (badName update arg.request.name)
 
 def validate (ctx : Spec.Context) (c : Change) : Except Graph.Error Unit := do
   if !c.updateAll then
