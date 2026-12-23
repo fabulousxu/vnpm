@@ -2367,7 +2367,21 @@ def arbInstallScripts : IO Unit := do
       choose ["loaded"] "accept" == .bool false && choose ["empty","marked"] "hydrate" == .bool true do
     throw (IO.userError "arborist installation metadata")
 
+def arbScriptIdentity : IO Unit := do
+  let rules ← request "arb.scriptIdentity" .null
+  let inStore ← request "arb.scriptIdentity" (.arr [.str "store", .arr [.str "/p"],
+    .arr [.str "/p/node_modules/.store/x"]])
+  let notStore ← request "arb.scriptIdentity" (.arr [.str "store", .arr [.str "/p"],
+    .arr [.str "/p/node_modules/.store-other/x"]])
+  let exact ← request "arb.scriptIdentity" (.arr [.str "exact",.str "1.0.0 || 2.0.0"])
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless inStore == .bool true && notStore == .bool false && exact == .bool true &&
+      choose ["unknown","store","empty"] "delegate" == .bool true &&
+      choose ["registry","named"] "consensus" == .bool false do
+    throw (IO.userError "arborist script identity candidates")
+
 def run : IO Unit := do
+  arbScriptIdentity
   arbInstallScripts
   arbPackumentCache
   arbSignals

@@ -2604,6 +2604,11 @@
 - [Lean](Vnpm/Api/ArbInstallScripts.lean)复用来源形状、磁盘脚本规范化和锁文件提示文本。[库入口](workspaces/arborist/lib/install-scripts.js)按需读取清单、检查 binding.gyp 和版本，区分文件缺失与内容无法解析。仅返回事件文本，不运行脚本。重复加载共享纯计算通道，保留各自的节点、模拟依赖和目录读取。[11 条定理](Vnpm/Proofs/ApiArbInstallScripts.lean)核对事件次序、原生构建条件、版本与 `Review.enumerate` 的回退。
 - [8,454 组直接对照和 7 组协议拒绝](scripts/js/arb-install-scripts.cjs)检查真实文件、冻结对象、读取次序和异常。保持上游原测字节不变，按解析后的文件名关联 node-gyp 的 24 次模拟，另查 24 次加载的监听器回收。累计 38 份原测、70 份补充、113 次导入、4,791 份摘要与 106 个适配区文件的 9,863 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.23a 包身份与来源
+
+- [Lean 规则](Vnpm/Api/ArbScriptIdentity.lean)决定注册表来源、共享存储路径边界、直接与别名入边、链接一致性和精确版本列表。[对象读取](workspaces/arb-script-identity.cjs)依次处理归档名、入边与链接，保留来源顺序、短路与显示回退。[11 条定理](Vnpm/Proofs/ApiArbScriptIdentity.lean)包含 CLI 的存储区与注册表判断一致性、别名优先及版本列表条件。
+- [8,168 组对照和 7 组拒绝](scripts/js/arb-script-identity.cjs)覆盖路径、链接、边、属性读取和来源形状。累计 38 份原测、71 份补充、113 次导入、4,792 份摘要与 107 个适配区文件的 10,042 个计数点通过，JS 四项 100%。本步只提取身份，完整匹配入口另验。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。
