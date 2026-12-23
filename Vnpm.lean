@@ -386,6 +386,7 @@ import Vnpm.Proofs.ApiArbIdealTasks
 import Vnpm.Proofs.ApiArbIdealInflate
 import Vnpm.Proofs.ApiArbIdealManifest
 import Vnpm.Proofs.ApiArbIdealCandidate
+import Vnpm.Proofs.ApiArbIdealEdge
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

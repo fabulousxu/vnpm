@@ -2766,3 +2766,8 @@
 
 - [决策](Vnpm/Api/ArbIdealCandidate.lean)复用解析器的项目内相对目录判断。[节点构造](workspaces/arb-ideal-candidate.cjs)按请求来源处理目录直连、传递依赖的路径重算、工作区复用、扩展和缺少版本的清单。保留失败节点、错误对象及其 requiredBy，区分清单读取与协议失败。
 - [512 组比较与 7 组拒绝](scripts/js/arb-ideal-candidate.cjs)在原版公开建树过程中观察放置前的真实父子关系、链接目标、包、错误和文件。累计 43 份原测、99 份补充、131 次导入及 4 份加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealCandidate.lean)覆盖线上规则、短路顺序和解析器缺版本错误一致性。递归选取与同级依赖仍待接入。
+
+### P11.12d.9d.28r 虚拟根、主约束与同级约束
+
+- [选取规则](Vnpm/Api/ArbIdealEdge.lean)和[边解析](workspaces/arb-ideal-edge.cjs)按来源缓存虚拟根并映射链接目标，区分请求顺序与放置排序。先插入主候选，再按实时有效性尝试同级约束，必要时重新挂回主候选；记录请求来源和必需集合，全局顶层停止递归。
+- [512 组比较与 7 组拒绝](scripts/js/arb-ideal-edge.cjs)在[临时原版首次放置处](scripts/js/arb-ideal-context.cjs)取图，比较候选、包、节点身份、错误、边和读取顺序。本步用单一同级请求回调隔离递归。累计 43 份原测、100 份补充、131 次导入及 4 份加载器复测通过。[11 条定理](Vnpm/Proofs/ApiArbIdealEdge.lean)覆盖线上决策、跳过读取和两条请求的必需性与解析器一致。

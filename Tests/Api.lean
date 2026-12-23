@@ -2723,7 +2723,26 @@ def arbIdealCandidate : IO Unit := do
     | throw (IO.userError "malformed candidate name accepted")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "malformed candidate error")
 
+def arbIdealEdge : IO Unit := do
+  let rules ← request "arb.idealEdge" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["reuse"] "cached" == .bool false &&
+      test ["advisory","invalid"] "retry" == .bool true &&
+      test ["second"] "refine" == .bool false &&
+      test ["second","valid"] "refine" == .bool true &&
+      test ["primary"] "required" == .bool false &&
+      test ["primary","advisory","secondary","nonOptional"] "required" == .bool true &&
+      test ["regular","secondary","nonOptional"] "required" == .bool false &&
+      test ["global","project"] "skip" == .bool true &&
+      test ["found","valid"] "available" == .bool true &&
+      test ["present"] "accept" == .bool false do
+    throw (IO.userError "virtual root and advisory requests")
+  let .error err ← Runtime.Api.dispatch "arb.idealEdge" (.arr [.str "skip"])
+    | throw (IO.userError "unexpected edge query")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "edge query error")
+
 def run : IO Unit := do
+  arbIdealEdge
   arbIdealCandidate
   arbIdealManifest
   arbIdealInflate

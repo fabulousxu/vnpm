@@ -477,3 +477,7 @@ def check_arb_ideal_manifest_api(npm):
 
 def check_arb_ideal_candidate_api(npm):
     private_api_check(npm, "arb-ideal-candidate", "arb-ideal-candidate.jsonl", {"direct": 512, "protection": 7})
+
+
+def check_arb_ideal_edge_api(npm):
+    private_api_check(npm, "arb-ideal-edge", "arb-ideal-edge.jsonl", {"direct": 512, "protection": 7})
