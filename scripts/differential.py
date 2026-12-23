@@ -112,7 +112,7 @@ from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
-from check_config import date_cases, numeric_cases as numeric_config_cases
+from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_config_local import cases as local_address_cases, check_no_addresses
 from check_pkg import edit_cases, fix_cases, get_cases
@@ -310,6 +310,7 @@ from check_api_git_hosted import check_git_discovery, check_git_recovery, check_
 from check_api_version import check_api_version, check_api_documents, check_hook_env, check_version_live
 from check_api_values import check_api_values
 from check_chars import check_chars
+from check_url_data import check_url_data
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
 from check_api_membership import check_membership_plan, check_membership_live, check_api_access
@@ -405,6 +406,7 @@ def main():
         check_paths(npm, env, BIN / "dataProbe")
         check_api_values(npm, env)
         check_chars(env)
+        check_url_data(env)
         check_api_tree(npm, env)
         check_api_read(npm)
         check_membership_plan(npm, env)
@@ -827,6 +829,7 @@ def main():
         check_cases("Config masks", list(mask_cases()), npm, local_bin, isolated_env)
         check_cases("Config numbers", list(numeric_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config dates", list(date_cases()), npm, local_bin, isolated_env)
+        check_cases("Config URLs", list(url_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)

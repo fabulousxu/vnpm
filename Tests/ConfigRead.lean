@@ -4,7 +4,70 @@ namespace Tests.ConfigRead
 
 open Vnpm Vnpm.Config
 
+/-- nopt/lib/type-defs.js validateUrl and npm config get/set. -/
+private def checkUrls : IO Unit := do
+  for (s,want) in [
+      ("HTTPS://EXAMPLE.INVALID:00443/a/../p", "https://example.invalid/p"),
+      ("http://EXAMPLE.INVALID:008080/a/./b//c/..", "http://example.invalid:8080/a/b//"),
+      ("http://192.0.513", "http://192.0.2.1/"),
+      ("http://[2001:0DB8:0:0:1:0:0:2]:80/", "http://[2001:db8::1:0:0:2]/"),
+      ("http://[::ffff:192.0.2.1]/", "http://[::ffff:c000:201]/"),
+      ("https://test.invalid?q=a b#", "https://test.invalid/?q=a%20b#"),
+      ("https://test.invalid/a\\b?q=x\\y#f\\g", "https://test.invalid/a/b?q=x\\y#f\\g"),
+      ("https://test.invalid/a/.%2E/b", "https://test.invalid/b"),
+      ("https://bücher.invalid/包", "https://xn--bcher-kva.invalid/%E5%8C%85"),
+      ("https://%C3%BC.invalid", "https://xn--tda.invalid/"),
+      ("https://例子.测试", "https://xn--fsqu00a.xn--0zwm56d/"),
+      ("https://ＦＯＯ。ｉｎｖａｌｉｄ", "https://foo.invalid/"),
+      ("ftp:EXAMPLE.INVALID:21", "ftp://example.invalid/"),
+      ("wss://EXAMPLE.INVALID:0443", "wss://example.invalid/"),
+      ("file://localhost/c|/folder/../../top", "file:///c:/top"),
+      ("file:C:\\projects\\app", "file:///C:/projects/app"),
+      ("git+https://HOST.INVALID/a b", "git+https://HOST.INVALID/a%20b"),
+      ("custom:/..//q", "custom:/.//q"),
+      ("opaque:a b  ?a='b c'", "opaque:a b %20?a='b%20c'")] do
+    unless Url.option s == some want do throw (IO.userError ("URL mismatch " ++ s))
+    for key in urlKeys do
+      unless checkedUrl? key (.text s) == some (.text want) do
+        throw (IO.userError ("URL option " ++ key ++ " = " ++ s))
+  for s in ["a/b","//host.invalid","https://", "http://test.invalid:65536",
+      "http://test.invalid:-1", "http://192.0.2.256", "http://192.0.2.08",
+      "http://[:::]", "http://[1:2:3:4:5:6:7::8]", "http://[::ffff:192.0.02.1]",
+      "https://bad%20host.invalid", "https://%XX.invalid", "file://test.invalid:"] do
+    unless (Url.option s).isNone do throw (IO.userError ("accepted invalid URL " ++ s))
+  unless Idna.ascii "é.invalid" == Idna.ascii "e\u0301.invalid" &&
+      Idna.ascii "한글.invalid" == Idna.ascii "한글.invalid" &&
+      Idna.ascii "억.invalid" == some "xn--rud7923g.invalid" &&
+      Idna.ascii "억.a\u0301" == some "xn--ph5b.xn--1ca" &&
+      (Idna.ascii "\u0301e.invalid").isNone do throw (IO.userError "Unicode domain mapping")
+  for n in [0,1,255,256,65535,65536,16777215,16777216,4294967295] do
+    let parts := Url.IPv4.octets n
+    unless Url.IPv4.pack parts == some n do throw (IO.userError "IPv4 packing")
+  for i in [:256] do
+    let words := (List.range 8).map fun j => if i / 2^j % 2 == 1 then j+1 else 0
+    unless Url.IPv6.parse (Url.IPv6.render words) == some words do
+      throw (IO.userError ("IPv6 compression " ++ toString i))
+
+/-- Inspect the same packed cells and interval search used at runtime. -/
+private def checkDomainTable : IO Unit := do
+  let mut previous := 0
+  for i in [:Idna.Data.bandData.size/16] do
+    let start := Idna.Data.cell Idna.Data.bandData (4*i)
+    unless (if i == 0 then start == 0 else previous < start) &&
+        Idna.Data.band start == 4*i &&
+        (i == 0 || Idna.Data.band (start-1) == 4*(i-1)) do
+      throw (IO.userError s!"invalid character band {i}")
+    previous := start
+  for i in [:Idna.Data.pairData.size/12] do
+    let first := Idna.Data.cell Idna.Data.pairData (3*i)
+    let second := Idna.Data.cell Idna.Data.pairData (3*i+1)
+    let result := Idna.Data.cell Idna.Data.pairData (3*i+2)
+    unless Idna.combine first second == some result do
+      throw (IO.userError s!"invalid composition pair {i}")
+
 def run : IO Unit := do
+  checkUrls
+  checkDomainTable
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   let initial := ({} : Layers).set .defaults (defaults ctx)

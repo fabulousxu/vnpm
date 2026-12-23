@@ -11,6 +11,7 @@ import random
 import subprocess
 
 from check_data import json_equal
+from check_url_options import batches as url_batches
 from help_data import metadata
 from test_ports import guard
 
@@ -311,6 +312,10 @@ def check_options(npm, env, binary):
                                      f"npm={want!r}, vnpm={got!r}")
 
     check(env, inputs)
+    urls = 0
+    for rows in url_batches():
+        check(env, rows)
+        urls += len(rows)
     numbers = list(numeric_cases())
     if len(numbers) != 2662:
         raise AssertionError(("numeric case count", len(numbers)))
@@ -326,5 +331,5 @@ def check_options(npm, env, binary):
         check(dict(env, TZ=zone) if zone else env, date_rows)
         check(dict(env, TZ=zone) if zone else env, generated)
     print(f"Typed config: {len(inputs)} command and global CLI cases, "
-          f"{len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases, "
+          f"{urls} URL cases, {len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases, "
           f"{len(generated)*len(zones)} generated dates match.")

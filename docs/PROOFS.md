@@ -108,3 +108,9 @@
 
 - [LegacyDate](../Vnpm/Proofs/LegacyDate.lean)的 14 条定理连接 [Before.parse](../Vnpm/Config/Before.lean)、[旧式时钟](../Vnpm/Config/LegacyDate.lean)和运行时使用的毫秒检查。clip_iff 对任意整数给出闭区间和不改值的充要条件。月份、年分界、日优先与年优先检验命名日期的实际字段，clock_bounds 把一天的上界等号限定在无 AM/PM 的 24 点。am_pm 给出相同时钟从上午到下午增加的精确毫秒数。
 - resolve_offset 验证任意规则下带偏移的结果可逆，without_offset 连接原有本地时间规则。from_named 和 invalid_clock 检查组合与拒绝路径。numeric_priority、legacy_result 给出两类解析器的调用次序及返回值。全部仅依赖 propext、Classical.choice、Quot.sound。尚未证明分词覆盖 V8 的全部日期语法，日历换算和系统时区数据仍依赖 Std.Time。
+
+### P2.3 URL 与 Unicode 标签
+
+- [URL 的 19 条定理](../Vnpm/Proofs/Url.lean)验证端口成功与省略条件、IPv4 32 位界和八位组往返、IPv6 展开长度及最早最长零段的选择与边界。另验证文件盘符在任意后续分段下保留、非法地址拒绝、组件串接，以及 URL 选项与其他键在 checkedUrl? 的分流。
+- [国际化域名的 17 条定理](../Vnpm/Proofs/Idna.lean)覆盖真实编码器的变长整数与任意后续字符的解码往返、单射、遍历计数、有限有序区间的二分选择、码位对索引、韩文字母组合、首位标记拒绝和标签分支。digit_spec 以内核归约证明全部 36 个字符，不依赖公理。IPv6.expand_iff 用 propext 与 Quot.sound。其余 34 条用 propext、Classical.choice、Quot.sound。
+- 字符表的有序性、生成环境及与当前 Node 的行为一致性依靠生成检查与差分。单测在运行表的每个区间入口、前一位置和每一对规范组合上验证查找，枚举 IPv6 八组的全部 256 个零位置组合。尚无完整 Punycode 字符串解码定理、Unicode 规范等价证明或整个 URL 解析器的全称等价证明。

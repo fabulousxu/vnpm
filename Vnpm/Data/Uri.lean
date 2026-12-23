@@ -30,7 +30,7 @@ def escape (s : String) (reserved : String) : String :=
       ((out.push '%').push (digit (n / 16))).push (digit (n % 16))
     else out.push c) ""
 
-private def dotPart (encoded : Bool) (part : String) : String :=
+def dotPart (encoded : Bool) (part : String) : String :=
   if encoded then (part.replace "%2e" ".").replace "%2E" "." else part
 
 /-- Normalize a URL path without collapsing consecutive slashes. Path

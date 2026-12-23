@@ -94,6 +94,7 @@
 - [x] P2 加载配置时生成子进程环境。
 - [x] P2.1 复核配置数字的二进制舍入、十进制输出和极端指数。
 - [x] P2.2 复核 before 的英文月份、旧式时钟、时区与时间上限。
+- [x] P2.3 复核配置 URL 的地址、路径、国际化域名和写回。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3204,3 +3205,9 @@
 
 - [日期入口](Vnpm/Config/Before.lean)优先保留 ISO 与数字语法。带 T 的数字日期须满足 ISO 字段宽度。旧式输入用[分词与时钟](Vnpm/Config/LegacyDate.lean)读取英文月份、星期前缀、嵌套注释、AM/PM、时区名称和偏移量。时区修正后检查毫秒上限，越界诊断保留原始拼写。CLI 选项和独立 Arborist 共用解析，注册表元数据保持原来的 ISO 语法。
 - [14 条定理](Vnpm/Proofs/LegacyDate.lean)与[Lean 回归](Tests/Validation.lean)覆盖日期推断、过午夜、时间偏移、解析优先级和失败。六种时区设置各有 307 个显式和 2,410 个生成输入，另有 [384 个 CLI 读取](scripts/check_config.py)、1,458 个新增写入和 [486 个新增独立 Arborist 选项](scripts/check_arborist.py)。未穷尽 V8 的宽松分词、历史时区或全部扩展年。
+
+### P2.3 配置选项的 URL 规范化
+
+- nopt 的五类 URL 键在 [checkedUrl?](Vnpm/Config/Url.lean) 使用[选项语法](Vnpm/Config/UrlOption.lean)及[主机与端口](Vnpm/Config/UrlHost.lean)。处理路径段、百分号、UTF-8、协议默认端口、IPv4、IPv6、文件盘符、查询和片段。其余调用原 url? 的模块保留原有解析策略。
+- [域名转换](Vnpm/Data/Idna.lean)使用[字符表](Vnpm/Data/IdnaData.lean)和 [Punycode](Vnpm/Data/Punycode.lean)。表按固定 Node 的 Unicode 17.0、Ada 4.0.0 生成，[生成检查](scripts/check_url_data.py)遍历码位。运行路径只在 Lean 处理字符串。国际化标签的组合和检查针对当前基线，尚未证明完整 URL 规范或各平台版本等价。
+- [36 条定理](docs/PROOFS.md)及[单测](Tests/ConfigRead.lean)覆盖取值界限、压缩顺序、表查找、编码段往返和配置入口。[10,106 组选项](scripts/check_url_options.py)和 [720 组命令](scripts/check_config.py)纳入默认差分。

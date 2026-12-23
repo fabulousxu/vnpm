@@ -1,4 +1,5 @@
 import Vnpm.Config.Schema
+import Vnpm.Config.UrlOption
 
 namespace Vnpm.Config
 
@@ -39,6 +40,6 @@ def checkedUrl? (key : String) (v : Value) : Option Value := do
   if key == "proxy" && v == .flag false then return v
   if key.endsWith "url" && v == .text "" then return v
   let .text s := v | none
-  return .text (← url? s)
+  return .text (← Url.option s)
 
 end Vnpm.Config

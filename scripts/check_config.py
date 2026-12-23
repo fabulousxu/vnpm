@@ -39,6 +39,26 @@ def date_cases():
                 yield Case(args, files={"project/.npmrc": "before=${DATE}\n"}, env={**local, "DATE":s})
 
 
+def url_cases():
+    # test/lib/commands/config.js plus nopt/lib/type-defs.js validateUrl.
+    # These cases inspect config values and npmrc bytes without using a URL.
+    for key in ("registry", "proxy", "https-proxy", "init-author-url", "init.author.url"):
+        for s in ("HTTPS://EXAMPLE.INVALID:00443/a/./b/../c", "https://test.invalid?q=汉 字#ok",
+                  "https://example.invalid/a b", "https://a.invalid/%2e/%2E./next",
+                  "https://bücher.invalid/straße", "https://例子.测试/包",
+                  "http://[2001:0db8:0:0:0:0:0:1]:08080/q", "https://a.invalid:65536",
+                  "https://bad host.invalid/", "http://192.0.2.1:00080",
+                  "ws://HOST.invalid:80", "file:///C|/docs/../../readme",
+                  "file://localhost/tmp/目录", "git+https://HOST.invalid/a/../b",
+                  "mailto:名 字@example.invalid?subject=js 4", "custom:folder a?query=two words"):
+            for args in (["config", "get", key], ["config", "list", "--json"]):
+                yield Case([*args, "--" + key + "=" + s])
+                yield Case(args, env={"npm_config_" + key.replace("-", "_"): s})
+                yield Case(args, files={"home/.npmrc": key + "=" + s + "\n"})
+                yield Case(args, files={"project/.npmrc": key + "=${ADDRESS}\n"}, env={"ADDRESS":s})
+            yield Case(["config", "set", key+"="+s])
+
+
 def mask_cases():
     # config/lib/parse-field.js parses text before nopt.clean for env and files.
     # The CLI validates text before converting it to the numeric field.
