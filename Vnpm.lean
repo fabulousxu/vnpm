@@ -330,6 +330,7 @@ import Vnpm.Proofs.ApiArbLockSave
 import Vnpm.Proofs.ApiArbDependencies
 import Vnpm.Proofs.ApiArbNodeFlags
 import Vnpm.Proofs.ApiArbNodeInfo
+import Vnpm.Proofs.ApiArbNodeBundle
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

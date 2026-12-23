@@ -2444,6 +2444,11 @@
 - [Lean 标识和查找规则](Vnpm/Api/ArbNodeInfo.lean)覆盖根名称、别名、作用域与普通目录、当前子节点和向上查找。[节点属性](workspaces/arb-node-info.cjs)由 Node 路径库提供路径分段，保留 ancestry 惰性迭代、两类父节点及全局顶层的假值语义。入边只用现有规格解析器分类。
 - [9 条定理](Vnpm/Proofs/ApiArbNodeInfo.lean)包含与原生 Graph.Node.pkgid 的对应、目录充要条件、查找短路和错误。[4,353 组对照和 5 组拒绝](scripts/js/arb-node-info.cjs)涵盖 1,022 种父链、名称、版本、目录和入边。累计 27 份原测、39 份补充、43 次导入、4,760 份摘要和 63 份适配文件的 5,275 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13c Node 的捆绑依赖归属
+
+- [Lean 搜索规则](Vnpm/Api/ArbNodeBundle.lean)决定已访问节点、父链、显式声明和入边的查询顺序，区分项目根与依赖内的包。[节点接口](workspaces/arb-node-bundle.cjs)在递归查询间共享同一份数组或 Set，只接受与当前父节点相同的入边归属。
+- [9 条定理](Vnpm/Proofs/ApiArbNodeBundle.lean)包含已访问时与原生 lookup 的对应、短路和进入入边查询的充要条件。[13,824 组对照和 5 组拒绝](scripts/js/arb-node-bundle.cjs)覆盖循环、跨层引用、访问序列与二次查询。累计 27 份原测、40 份补充、43 次导入、4,761 份摘要和 65 份适配文件的 5,335 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

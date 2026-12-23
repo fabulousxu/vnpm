@@ -2046,6 +2046,15 @@ def arbNodeInfo : IO Unit := do
     throw (IO.userError "Missing Node folder arguments")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node path protocol")
 
+def arbNodeBundle : IO Unit := do
+  let rules ← request "arb.nodeBundle" .null
+  unless ArbDecision.follow (· == "visit") (rules.get "search") == .str "incoming" &&
+      ArbDecision.follow (· != "seen") (rules.get "search") == .str "ancestor" &&
+      ArbDecision.follow (· == "found") (rules.get "matches") == .bool false do
+    throw (IO.userError "Node bundle search")
+  let .error e := ArbNodeBundle.plan (.str "edge") | throw (IO.userError "Unexpected bundle input")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node bundle protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2063,6 +2072,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbNodeBundle
   arbNodeInfo
   arbNodeFlags
   arbDependencies
