@@ -579,3 +579,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - cfgChanTapC 的随后一轮 libnpmexec 在 test/registry.js 第 26 项达到 30,298.459 ms，覆盖率已满，套件仍按失败处理。cfgChanExecD 复跑整套 26 份通过，同一文件 27,867.163 ms。所有测量保留原 30 秒限时。
 
 - nodeBinsA 的 4,680 组路径对照通过后，在 nodeBinsB 增加手册项的 getter。第 4,686 组原版遇到无效首项立即结束，适配层多读了第二项。改成每次只提交一个手册项，并保留路径类型异常。nodeBinsC 的 4,689 组直接比较和 7 组拒绝及 nodeBinsTapB 全部通过。
+
+- p11apiArbMatchBB 的上游 audit-fix-anztjf1q/default-engine/registry-0 计时中 audit 219,360,429 ns 加 reify 76,746,854 ns 比 bin:audit:script 292,585,102 ns 多 3,522,181 ns。保持原断言，原快照 fix145A 复跑通过 334 个主用例、7 个默认运行时、21 个受限选项与 12 个编辑竞态用例。

@@ -2098,7 +2098,19 @@ def arbNodeBins : IO Unit := do
     throw (IO.userError "Expected invalid manual path")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Executable path protocol")
 
+def arbNodeOverrides : IO Unit := do
+  let rules ← request "arb.nodeOverrides" .null
+  unless ArbDecision.follow (· == "incoming") (rules.get "added") == .str "adopt" &&
+      ArbDecision.follow (fun k => ["incoming","current"].contains k) (rules.get "added") == .str "conflict" &&
+      ArbDecision.follow (· == "edge") (rules.get "reload") == .bool false do
+    throw (IO.userError "Incoming override rules")
+  let .error e := ArbNodeOverrides.plan (.arr [.str "conflict",.str "x",.str "1"]) |
+    throw (IO.userError "Expected conflicting root dependency")
+  unless e.code == "EOVERRIDE" && e.message == "Override for x@1 conflicts with direct dependency" do
+    throw (IO.userError "Root override diagnostic")
+
 def run : IO Unit := do
+  arbNodeOverrides
   arbNodeBins
   configPure
   arbNodeExplain

@@ -6,4 +6,5 @@ module.exports = {
   parent: Symbol('_parent'),
   explain: Symbol('_explain'),
   cached: Symbol('_explanation'),
+  reload: Symbol('_reloadNamedEdges'),
 }

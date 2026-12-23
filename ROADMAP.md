@@ -2469,6 +2469,11 @@
 - [Lean 规则](Vnpm/Api/ArbNodeBins.lean)归一化名称和目标、保留 JS 数字键序，选择局部或全局目录、平台后缀与手册节。[路径接口](workspaces/arb-node-bins.cjs)使用宿主路径库，将来源限制在必需字段。无效手册条目会舍弃全部手册路径，并停止后续读取。只生成名称，没有文件操作。
 - [11 条定理](Vnpm/Proofs/ApiArbNodeBins.lean)覆盖目录、后缀、键和目标的充要条件、手册末段与协议错误。[4,689 组对照和 7 组拒绝](scripts/js/arb-node-bins.cjs)通过，上游平台开关在 Linux 上覆盖了 Windows 后缀分支，未验证真实 Windows 路径。累计 27 份原测、42 份补充、43 次导入、4,763 份摘要和 67 份适配文件的 5,506 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13f Node 入边覆盖和按名刷新
+
+- [Lean 决策](Vnpm/Api/ArbNodeOverrides.lean)覆盖实际生效的覆盖、根依赖冲突、增删边和按名刷新的条件。[节点接口](workspaces/arb-node-overrides.cjs)保留覆盖对象、日志、元数据回调、重新计算的顺序和清空后的 undefined。普通子节点和文件系统子节点共用刷新起点。
+- [11 条定理](Vnpm/Proofs/ApiArbNodeOverrides.lean)包含原生 protect 拒绝时的判定、错误码和完整消息对应。[8,168 组直接对照和 5 组拒绝](scripts/js/arb-node-overrides.cjs)通过，包括 4,096 组刷新查询。累计 27 份原测、43 份补充、43 次导入、4,764 份摘要和 68 份适配文件的 5,675 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

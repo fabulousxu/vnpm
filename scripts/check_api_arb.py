@@ -261,3 +261,7 @@ def check_arb_node_explain_api(npm):
 
 def check_arb_node_bins_api(npm):
     private_api_check(npm, "arb-node-bins", "arb-node-bins.jsonl", {"direct": 4689, "protection": 7})
+
+
+def check_arb_node_overrides_api(npm):
+    private_api_check(npm, "arb-node-overrides", "arb-node-overrides.jsonl", {"direct": 8168, "protection": 5})
