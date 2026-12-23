@@ -10,14 +10,21 @@ def needed (state : Lockfile.State) : Bool :=
   let old := if version.exponent == 0 then decide (version.mantissa < 2) else decide (version < 2)
   state.ancient || (state.loaded && old)
 
-def heading (state : Lockfile.State) :=
-  if state.ancient then "ancient lockfile" else "old lockfile"
+def title (ancient : Bool) :=
+  if ancient then "ancient lockfile" else "old lockfile"
+
+def heading (state : Lockfile.State) := title state.ancient
+
+def description (filename : String) :=
+  "\nThe " ++ filename ++ " file was created with an old version of npm,\n" ++
+    "so supplemental metadata must be fetched from the registry.\n\n" ++
+    "This is a one-time fix-up, please be patient...\n"
+
+def failureMessage (name id : String) := "Could not fetch metadata for " ++ name ++ "@" ++ id
 
 def announcement (state : Lockfile.State) : List (String × String) :=
   if state.ancient || state.options.requested.all (· ≥ Lockfile.defaultVersion) then
-    [(heading state, "\nThe " ++ state.options.filename ++ " file was created with an old version of npm,\n" ++
-      "so supplemental metadata must be fetched from the registry.\n\n" ++
-      "This is a one-time fix-up, please be patient...\n")]
+    [(heading state, description state.options.filename)]
   else []
 
 def wanted (n : Node) : String :=
@@ -50,7 +57,7 @@ def run {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (t : Tree)
       let pkg := pkg.set "_id" (.str (pkg.text "name" ++ "@" ++ pkg.text "version"))
       records := records.push {n with pkg}
     | .error e =>
-      let msg := "Could not fetch metadata for " ++ n.name ++ "@" ++ id ++ " " ++ e.message
+      let msg := failureMessage n.name id ++ " " ++ e.message
       messages := messages ++ [(heading state, msg)]
       liftM (notify (.warning (heading state) msg))
       records := records.push n

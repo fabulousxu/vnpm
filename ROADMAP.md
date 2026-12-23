@@ -2751,3 +2751,8 @@
 
 - [规则](Vnpm/Api/ArbIdealTasks.lean)按可用并行度保留一个名额，队列非空时至少发起一项，按失败、活动数和剩余项决定下一步。[执行层](workspaces/arb-ideal-tasks.cjs)只用于返回 Promise 的内部任务，按输入次序交付结果，保留首次拒绝值和既有任务继续释放槽位的时序。微任务调度依赖 Node。
 - [1,515 组比较及 9 组拒绝](scripts/js/arb-ideal-tasks.cjs)直接对照原依赖，包括逐次完成、倒序和同批完成。累计 43 份原测、96 份补充、131 次导入及 4 份切换加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealTasks.lean)覆盖初始宽度、补充名额上界、结束和拒绝分支，传递公理检查通过。
+
+### P11.12d.9d.28o 早期锁文件元数据补全
+
+- [规则](Vnpm/Api/ArbIdealInflate.lean)复用 CLI 的锁版本、提示和计时标签。[适配层](workspaces/arb-ideal-inflate.cjs)依次排除根和非安装位置，按并发上限读取清单，按任务记录错误并保留旧节点，再重算标记。显式配置和隐藏锁不提升原始版本号。清单由调用方提供。
+- [768 组比较与 8 组拒绝](scripts/js/arb-ideal-inflate.cjs)核对筛选、选择来源、提示、属性写入、计时、跟踪及失败。首轮 TAP 缺少选择文件路径的分支，新增真实 Node 和隐藏锁断言后累计 43 份原测、97 份补充、131 次导入及 4 份切换加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealInflate.lean)含来源选择、补全条件和提示与 CLI 的一致性，传递公理检查通过。

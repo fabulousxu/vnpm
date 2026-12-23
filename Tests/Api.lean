@@ -2677,7 +2677,21 @@ def arbIdealTasks : IO Unit := do
       test [] == .str "wait" do
     throw (IO.userError "arborist ideal tree task concurrency")
 
+def arbIdealInflate : IO Unit := do
+  let rules ← request "arb.idealInflate" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["loaded","old"] "legacy" == .bool true && test ["ancient"] "start" == .bool false &&
+      test ["nonempty","legacy"] "start" == .bool true && test ["default"] "warn" == .bool true &&
+      test ["dependency"] "visit" == .bool false && test ["dependency","installed"] "visit" == .bool true &&
+      test ["resolved","noVersion"] "useResolved" == .bool true &&
+      test ["resolved","file"] "useResolved" == .bool true && test ["default"] "promote" == .bool false &&
+      (← request "arb.idealInflate" (.arr [.str "heading",.bool false])) == .str "old lockfile" &&
+      (← request "arb.idealInflate" (.arr [.str "failure",.str "p",.str "1"])) ==
+        .str "Could not fetch metadata for p@1" do
+    throw (IO.userError "arborist supplemental metadata")
+
 def run : IO Unit := do
+  arbIdealInflate
   arbIdealTasks
   arbIdealRequests
   arbIdealReport
