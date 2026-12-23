@@ -19,6 +19,7 @@ for (const [request, adapter] of Object.entries(entries)) {
 // libtap creates its own Module subclass for each t.mock() call. Keep
 // the real mock resolver and serve the same mapped paths to its cache.
 const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.argv[1]) === resolve(workspace, t))
+let archiveForTest
 const publicTest = config.publicTests && process.argv[1] && relative(workspace, resolve(process.argv[1]))
 if (config.publicTests?.includes(publicTest)) {
   const entry = resolve(process.argv[1])
@@ -116,7 +117,12 @@ if (config.publicTests?.includes(publicTest)) {
     }
     const result = open.call(this, file)
     if (archive && file === resolve(workspace, '../../node_modules/libtap/lib/mock.js')) {
-      installed = require('./arb-tap-mocks.cjs')(this.exports, entry, archive, config.archiveLog)
+      const forward = config.forwardArchives?.includes(entry)
+      const adapter = require('./arb-tap-mocks.cjs')(this.exports, entry, archive, config.archiveLog, forward)
+      installed = adapter.expected
+      if (forward) {
+        archiveForTest = adapter.fixture
+      }
     }
     if (fromMock && this.parent?.filename === entry && imported.has(file)) {
       appendFileSync(evidence, JSON.stringify({
@@ -177,6 +183,9 @@ if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
+  if (archiveForTest && request === 'pacote' && parent?.filename === resolve(process.argv[1])) {
+    return archiveForTest()
+  }
   // The mock registry takes the package constructor as a tarball option.
   // Route that one fixture import too and attest to the export identity.
   const registryTest = config.registryTests?.includes(publicTest)

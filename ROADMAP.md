@@ -3112,3 +3112,8 @@
 
 - [清单分支](Vnpm/Api/ArbIdealDamaged.lean)区分无法解析的文本和缺少的地址。构建依赖树时保留原字段，下载目标为空，安装时沿用损坏节点的移除流程。[9 条定理](Vnpm/Proofs/ApiArbIdealDamaged.lean)覆盖上下文无关性、解析结果、归档拒绝、验证及身份约束。
 - [72 对、21 组拒绝](scripts/js/arb-ideal-damaged.cjs)对照实际树、锁、文件、日志和缓存次数。含数字文本的边界及单文件运行情况见[记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31at 安装原测与归档委托
+
+- [适配测试](scripts/api_arb_tap.py)已对 vnpm 运行 Arborist 全部 60 个原测试文件、163 个补充文件和 4 个树消费复测文件。独立计数覆盖 216 个 JS 文件。逐行核对 `reify.js` 的 1,504 行计划和断言，含原有的文件系统条件跳过。
+- [调用记录](scripts/js/arb-tap-mocks.cjs)验证 14 次模拟、45 次解包和 17 次实际委托，检查并发目录创建和注入错误。复现和边界见[上游地图](docs/UPSTREAM.md)。仍需核对可见原型和工作区导出的声明类型。

@@ -1,7 +1,7 @@
 """Cumulative Arborist submodule tests. The independent 60-file upstream
 workspace suite remains in upstream.py with its original plan check."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 import os
@@ -28,6 +28,8 @@ from upstream_registry import fixture_registry
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "arborist/reify": (["signal-handling", "index", "arborist/index", "signal-handling", "arborist/index"] +
+                       ["index"] * 12 + ["shrinkwrap"] * 3 + ["index"]),
     "arborist/rebuild": (["index", "relpath"] + ["arborist/index"] * 35 +
                          ["retire-path", "arborist/index"] * 2 + ["retire-path"] +
                          ["arborist/index"] * 17 + ["retire-path"] + ["arborist/index"] * 9),
@@ -170,6 +172,128 @@ def check_rebuild_mocks(rows):
     print(f"Arborist rebuild mocks: {dict(counts)}.")
 
 
+def creation_events(rows):
+    # Derive the number of EEXIST responses independently of the error
+    # log. One concurrent call creates a given directory. All other
+    # overlapping calls must observe the same inode and report EEXIST.
+    pending, probes, faults = {}, [], []
+    winners = defaultdict(list)
+    completed = []
+    number = 0
+    for index, row in enumerate(rows):
+        if row[0] == "start":
+            _, owner, request, path = row
+            number += 1
+            if (request != number or owner not in {1, 2, *range(4, 15)} or
+                    not path.startswith("/") or ".." in Path(path).parts):
+                raise AssertionError(("unexpected directory attempt", row))
+            pending[request] = owner, path, index
+        elif row[0] in {"fault", "directory"}:
+            _, owner, request, *detail = row
+            source, path, begin = pending.pop(request)
+            if owner != source:
+                raise AssertionError(("changed directory owner", row, source))
+            if row[0] == "fault":
+                faults.append((owner, *detail))
+                if rows[index+1] != ["io", owner, "mkdir", *detail]:
+                    raise AssertionError(("unreported injected failure", row))
+            else:
+                created, dev, inode = detail
+                if type(created) is not bool or not dev.isdecimal() or int(inode) <= 0:
+                    raise AssertionError(("missing directory identity", row))
+                key = owner, path, dev, inode
+                if created:
+                    winners[key].append((begin, index))
+                probes.append((key, begin, index, created))
+        else:
+            completed.append(row)
+    if pending or not probes or faults != [(1, "poop"), (1, "poop")]:
+        raise AssertionError(("missing directory attempts", pending, len(probes), faults))
+    owners = Counter()
+    for key, begin, end, created in probes:
+        owner, path, dev, inode = key
+        same = [(a, b) for a, b in winners[key] if a < end and begin < b]
+        if len(same) != 1:
+            raise AssertionError(("expected one concurrent creator", owner, path, begin, end, same))
+        if not created:
+            owners[owner] += 1
+            if rows[end+1] != ["io", owner, "mkdir", "EEXIST"]:
+                raise AssertionError(("unreported directory collision", owner, path, end))
+    if not owners:
+        raise AssertionError("no overlapping directory creation")
+    print(f"Arborist reify directories: {number} calls, {sum(owners.values())} collisions, {len(faults)} faults.")
+    return completed, owners
+
+
+def check_reify_mocks(rows, creators):
+    # Track every direct mock. The archive wrapper delegates real tarballs
+    # and handles the four synthetic Git URLs itself. Other extract mocks
+    # assert on the caller's options without fetching anything.
+    counts = Counter(row[0] for row in rows)
+    fs = ["node:fs/promises", "@npmcli/fs"]
+    debug = "../../lib/debug.js"
+    expected = [["../..", fs + ["../../lib/signal-handling.js", debug]],
+                ["../../lib/arborist", fs + ["pacote"]],
+                ["../../lib/arborist", ["pacote"]]] + [["../..", fs + [debug, "pacote"]]] * 11
+    mocks = [row[1:] for row in rows if row[0] == "mock"]
+    if mocks != [[i, *row] for i, row in enumerate(expected, 1)]:
+        raise AssertionError(("reify mocks", mocks))
+    extracts = Counter(row[1] for row in rows if row[0] == "extract")
+    forwards = [row[1:] for row in rows if row[0] == "forward"]
+    if (extracts != dict(enumerate([1, 21, 1, 1, 1] + [3, 2] * 4, 2)) or
+            forwards != [[3]] * 17 or [row for row in rows if row[0] == "fixture"] != [["fixture"]] * 3):
+        raise AssertionError(("reify extraction", extracts, forwards, rows))
+    errors = Counter(tuple(row[1:]) for row in rows if row[0] == "io")
+    overlaps = {(owner, "mkdir", "EEXIST"): count for owner, count in creators.items()}
+    total = 19 + sum(creators.values())
+    if errors != {**overlaps, (1, "mkdir", "poop"): 2, (1, "rm", "rm fail"): 4, (1, "rename", "rename fail"): 1,
+                  (1, "rename", "some other error"): 2, (1, "rename", "EEXIST"): 2,
+                  (1, "rename", "ENOTEMPTY"): 2, (1, "rename", "ENOENT"): 6}:
+        raise AssertionError(("reify filesystem errors", errors, rows))
+    if counts != {"mock": 14, "extract": 45, "forward": 17, "fixture": 3, "io": total}:
+        raise AssertionError(("unexpected reify events", rows))
+    print(f"Arborist reify mocks: {dict(counts)}.")
+
+
+def check_creation_examples():
+    # Reproduce the first observed collision schedule deterministically.
+    # Vary completion order. In a real run this comes from the simultaneous
+    # attempts on a particular inode, not the number of error messages.
+    rows = []
+    seq = 0
+    for owner, siblings in [(1, 16), (12, 1), (14, 1)]:
+        attempts = range(seq+1, seq+siblings+2)
+        rows.extend(["start", owner, i, f"/dir-{owner}"] for i in attempts)
+        for i in reversed(attempts):
+            created = i == (attempts.start if owner == 1 else attempts.stop-1)
+            rows.append(["directory", owner, i, created, "1", str(owner)])
+            if not created:
+                rows.append(["io", owner, "mkdir", "EEXIST"])
+        seq += siblings + 1
+    for i in range(2):
+        seq += 1
+        rows.extend([["start", 1, seq, "/bad"], ["fault", 1, seq, "poop"], ["io", 1, "mkdir", "poop"]])
+    errors, overlaps = creation_events(rows)
+    if (overlaps != {1: 16, 12: 1, 14: 1} or 19 + sum(overlaps.values()) != 37 or
+            Counter(tuple(row[1:]) for row in errors) != {
+                (1, "mkdir", "EEXIST"): 16, (12, "mkdir", "EEXIST"): 1, (14, "mkdir", "EEXIST"): 1,
+                (1, "mkdir", "poop"): 2}):
+        raise AssertionError(("recorded directory schedule", overlaps, errors))
+    # Corrupt a successful record, the identities or the failure event.
+    i = next(i for i, row in enumerate(rows) if row[0] == "directory")
+    for key, replacement in [(i, ["directory", 1, 17, True, "1", "1"]),
+                             (i, ["directory", 1, 17, False, "1", "2"]),
+                             (i, ["directory", 1, 17, False, "2", "1"]),
+                             (i, ["directory", 2, 17, False, "1", "1"]),
+                             (i+1, ["io", 1, "mkdir", "ENOENT"]),
+                             (i-1, ["start", 1, 17, "/other"])]:
+        try:
+            creation_events(rows[:key] + [replacement] + rows[key+1:])
+        except AssertionError:
+            continue
+        raise AssertionError(("accepted inconsistent directory trace", key, replacement))
+
+
 def check_adapter_coverage(workspace, staging, previous, required):
     # Only NEW reports can supply adapter hits. Aggregate every statement,
     # function and branch separately by absolute filename. An original file
@@ -242,6 +366,7 @@ def public_calls(workspace, module, before, log):
 def run(target, node, env):
     workspace = target / "workspaces/arborist"
     before = sources(workspace)
+    check_creation_examples()
     previous, reference = baseline(target, workspace, node, env)
     if sources(workspace) != before:
         raise AssertionError("changed reference Arborist sources")
@@ -297,7 +422,7 @@ def run(target, node, env):
             snapshots[str(dest)] = [str(workspace / source), str(workspace / snapshot)]
         mirror.append(str(dest.relative_to(workspace)))
         original[mirror[-1]] = original.pop(source)
-    for source in ("test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
+    for source in ("test/arborist/reify.js", "test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
                    "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js", "test/arborist/audit.js"):
         snapshot = f"tap-snapshots/{source}.test.cjs"
         if source not in original or snapshot not in before:
@@ -310,7 +435,7 @@ def run(target, node, env):
                 for file, requests in original.items() for name in requests]
     expected.append({"test": "../../mock-registry/lib/index.js", "request": "@npmcli/arborist",
                      "adapter": str(module / "index.js")})
-    registry_tests = ["test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
+    registry_tests = ["test/arborist/reify.js", "test/arborist/rebuild.js", "test/arborist/build-ideal-tree.js", "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
                       "test/arborist/audit.js", "test/arborist/reify-package-extensions.js",
                       "test/arborist/reify-npm-extension.js", "test/arborist/reify-patch.js"]
     registry_log = target.parent / "registry-arborist.jsonl"
@@ -361,6 +486,7 @@ def run(target, node, env):
     archive_reader = str(staging / "workspaces/arb-ideal-extract.cjs")
     direct_aliases[ideal] = {"pacote": archive_reader}
     direct_mocks[ideal] = [archive_reader]
+    reify = str(workspace / "test/arborist/reify.js")
     rebuild = str(workspace / "test/arborist/rebuild.js")
     archive_log = target.parent / "arborist-archives.jsonl"
     public_log = target.parent / "arborist-public.jsonl"
@@ -375,7 +501,8 @@ def run(target, node, env):
                                "npm-package-arg": str(staging / "workspaces/arb-script-parse.cjs")},
              "arborist": mirror, "directMocks": direct_mocks, "directMockLog": str(direct_mock_log),
              "directTests": direct_tests, "directAliases": direct_aliases,
-             "archiveMocks": {rebuild: str(staging / "workspaces")}, "archiveLog": str(archive_log),
+             "archiveMocks": {key: str(staging / "workspaces") for key in (rebuild, reify)},
+             "forwardArchives": [reify], "archiveLog": str(archive_log),
              "snapshots": snapshots, "snapshotLog": str(snapshot_log)}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))
@@ -392,6 +519,15 @@ def run(target, node, env):
         passed["NODE_EXTRA_CA_CERTS"] = fixture["NODE_EXTRA_CA_CERTS"]
         passed["NODE_OPTIONS"] = fixture["NODE_OPTIONS"] + " " + passed["NODE_OPTIONS"]
         result = subprocess.run(args, cwd=target, env=passed, timeout=1500, stdout=subprocess.PIPE)
+        artifacts = ROOT / ".lake/build/differential"
+        artifacts.mkdir(parents=True, exist_ok=True)
+        traces = Path(tempfile.mkdtemp(prefix="arborist-tap-", dir=artifacts))
+        (traces / "reference.tap").write_bytes(reference)
+        (traces / "candidate.tap").write_bytes(result.stdout)
+        for log in (archive_log, evidence, snapshot_log, registry_log, direct_mock_log, fixture_log, public_log):
+            if log.is_file():
+                shutil.copyfile(log, traces / log.name)
+        print(f"Arborist adapter traces at {traces}.", flush=True)
         sys.stdout.buffer.write(result.stdout)
         sys.stdout.buffer.flush()
     validate_links(target)
@@ -416,9 +552,10 @@ def run(target, node, env):
     if sorted(resolved_mocks) != sorted([test, path] for test, paths in direct_mocks.items() for path in paths):
         raise AssertionError(("unexpected Arborist mock paths", resolved_mocks, direct_mocks))
     injections = [json.loads(line) for line in archive_log.read_text().splitlines()]
-    if {row[0] for row in injections} != {rebuild}:
+    if {row[0] for row in injections} != {rebuild, reify}:
         raise AssertionError(("unexpected mock owner", injections))
-    check_rebuild_mocks([row[1:] for row in injections])
+    check_rebuild_mocks([row[1:] for row in injections if row[0] == rebuild])
+    check_reify_mocks(*creation_events([row[1:] for row in injections if row[0] == reify]))
     fixtures = [json.loads(line) for line in fixture_log.read_text().splitlines()]
     if sorted(fixtures) != sorted([test, path] for test, path in tree_loads.items()):
         raise AssertionError(("unexpected reference fixture loaders", fixtures))
@@ -438,6 +575,7 @@ def run(target, node, env):
     compare_assertions(reference, result.stdout, workspace, {
         "test/arborist/build-ideal-tree.js": 142,
         "test/arborist/rebuild.js": 66,
+        "test/arborist/reify.js": 114,
         "test/isolated-mode.js": 59,
     })
     for file in {Path(path).name for path in entries.values()}:
