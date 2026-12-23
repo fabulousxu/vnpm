@@ -2,6 +2,7 @@
 
 const globalBin = require('../../../arb-global-bin.cjs')
 const entry = require('../../../arb-reify-entry.cjs')
+const session = require('../../../arb-ideal-session.cjs')
 const AuditReport = require('../audit-report.js')
 const submit = Symbol('submitQuickAudit')
 const trash = require('../../../arb-reify-trash.cjs')
@@ -32,7 +33,9 @@ module.exports = Base => class Reifier extends Base {
 
   async reify (options = {}) {
     this.#state.globalBins.clear()
-    return entry.reify(this, this.#state, options, () => this[submit]())
+    // Reuse a lazy JSON channel for archive decisions during installation.
+    // Building the ideal tree and transferring bytes keep their own lifetimes.
+    return session(() => entry.reify(this, this.#state, options, () => this[submit]()))
   }
 
   [submit] () {

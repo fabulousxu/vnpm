@@ -707,6 +707,11 @@ def check_arb_ideal_session_api(npm):
     private_api_check(npm, "arb-ideal-session", "arb-ideal-session.jsonl", {"direct": 28, "protection": 5})
 
 
+def check_arb_reify_session_api(npm):
+    private_api_check(npm, "arb-reify-session", "arb-reify-session.jsonl",
+                      {"direct": 16, "contrasts": 4, "protection": 8})
+
+
 def check_arb_ideal_missing_api(npm):
     private_api_check(npm, "arb-ideal-missing", "arb-ideal-missing.jsonl", {"direct": 48, "protection": 6})
 

@@ -278,6 +278,7 @@ from check_api_arb import check_arb_report_graph_api, check_arb_report_range_api
 from check_api_arb import check_arb_report_calculator_api, check_arb_report_load_api
 from check_api_arb import check_arb_reify_public_api, check_arb_lock_string_api, check_arb_prune_api
 from check_api_arb import check_arb_dedupe_api, check_arb_audit_api, check_arb_sweep_owner_api
+from check_api_arb import check_arb_reify_session_api
 from check_api_arb import check_arb_ideal_session_api, check_arb_ideal_missing_api, check_arb_reify_global_api
 from check_api_arb import check_arb_global_bin_api, check_arb_ideal_locator_api, check_arb_ideal_damaged_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
@@ -628,6 +629,7 @@ def main():
         check_arb_audit_api(npm)
         check_arb_sweep_owner_api(npm)
         check_arb_ideal_session_api(npm)
+        check_arb_reify_session_api(npm)
         check_arb_ideal_missing_api(npm)
         check_arb_reify_global_api(npm)
         check_arb_global_bin_api(npm)

@@ -3123,3 +3123,8 @@
 - [Arborist](workspaces/arborist/lib/arborist/index.js) 将理想树状态、请求副本、建树和裁剪放回对应继承层，恢复安装层构造次序与异步方法签名。同步核对 Node、Link、配置类的公开成员声明顺序。增加 13 对[构造与继承测试](scripts/js/arb-constructor.cjs)，含替换父层方法、异常接收者及拒绝时机。
 - 在原有 260 项清单之上，[工作区复核](scripts/check_workspace_api.py)分别加载两套入口，对照 12 包的 462 项属性描述，验证 12 组反例。范围与证据索引见[工作区清单](docs/WORKSPACES.md)。复测 101 个上游文件、240 个补充文件和 4 个树消费复测，统计方法和已知差异见[上游地图](docs/UPSTREAM.md)。
 - P11.12d 的核对范围为这版工作区公开入口及记录在案的调用、流、状态与错误分支。未证明任意 JS 程序下的等价性。库适配器依赖 Node 与开发构建，尚未独立分发。P11 的平台、发布包和整体验收仍开放。
+
+### P11.12d.9e.1 安装归档的调用会话
+
+- [安装入口](workspaces/arborist/lib/arborist/reify.js)为一次 reify 延迟建立单独的 Lean 请求通道，建树、解包字节与同步图决策的生命周期保持独立。无归档决策时不创建额外进程。
+- [调用复核](scripts/js/arb-reify-session.cjs)覆盖 16 对逐条对照、4 对并发日志和 8 组同时安装、拒绝、关闭与迟到回调。用 8 个归档时，安装期间 16 次元数据决策从 16 个单次进程降到 1 个进程。复跑全部 Arborist 适配原测和补充文件，测量范围见[上游地图](docs/UPSTREAM.md)。
