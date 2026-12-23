@@ -1,4 +1,5 @@
 import Vnpm.Api.ExecCache
+import Vnpm.Api.TreeOptions
 import Vnpm.Api.ExecSearch
 import Vnpm.Api.ExecLookup
 import Vnpm.Api.ExecPolicy
@@ -10,6 +11,7 @@ def request (data : Json) := (ExecMatch.parse data).map ExecMatch.describe
 
 /-- Pure projections that must complete before observable JS callbacks. -/
 def select : String → Option (Json → Result)
+  | "exec.options" => some TreeOptions.prepare
   | "exec.bin" => some ExecLookup.choose
   | "exec.request" => some request
   | "exec.initial" => some ExecSearch.initial

@@ -2459,6 +2459,11 @@
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。
 - [7 条定理](Vnpm/Proofs/ApiConfigPure.lean)检查名称唯一、查表范围、结果来源和拒绝。19 组专项套件共 7,115 直接、140 保护和 2 个差异用例通过。配置 TAP 19 文件、195 次导入、24 份摘要连续三轮通过，四项覆盖率 100%。两个耗时最长的原测在本机三轮均低于 9 秒，原限时为 30 秒。[原始超时与复验记录](docs/UPSTREAM.md)保留了首次结果及另行复跑的 libnpmexec。
 
+### P11.12d.7g.4 复用执行库的树参数检查
+
+- [执行库投影](Vnpm/Api/ExecPure.lean)加入 exec.options，复用[原有树参数验证](Vnpm/Api/TreeOptions.lean)，不开放额外的文件或锁操作。[构造入口](workspaces/exec-actual.cjs)沿用同步事件顺序，独立调用仍使用单次进程。[新增 3 条定理](Vnpm/Proofs/ApiExecPure.lean)覆盖原函数等价、缺少堆容量和地址错误优先级。
+- [通信测试](scripts/js/tap-exec-channel.cjs)加强返回值、错误、参数写回与退出监听器检查。libnpmexec 两轮均通过 26 份 TAP、98 次导入和 30 份摘要，registry.js 文件用时 17,933.409 和 17,832.6 ms，保留 30 秒限时。共享构造逻辑的 libnpmfund、libnpmpack、libnpmdiff 共 32 份 TAP 通过。15 组执行库专项共 3,227 直接、522 保护和 64 差异用例通过。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

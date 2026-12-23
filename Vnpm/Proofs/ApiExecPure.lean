@@ -3,7 +3,7 @@ import Vnpm.Api.ExecPure
 namespace Vnpm.Api.ExecPure
 
 def names : List String := ["exec.bin","exec.request","exec.initial","exec.add","exec.lookup",
-  "exec.find","exec.required","exec.plan","exec.prompt"]
+  "exec.find","exec.required","exec.plan","exec.prompt","exec.options"]
 
 theorem accepted (method : String) :
     (select method).isSome = true ↔ method ∈ names := by
@@ -35,5 +35,21 @@ theorem request_success (data result : Json) (h : dispatch "exec.request" data =
   | ok spec =>
     simp [hx, Except.map] at h
     exact ⟨spec,rfl,h⟩
+
+theorem option_equivalence (data : Json) :
+    dispatch "exec.options" data = TreeOptions.prepare data := by rfl
+
+theorem missing_heap (data : Json) (h : (data.text "heap").toNat? = none) :
+    dispatch "exec.options" data = .error invalid := by
+  rw [option_equivalence]
+  simp [TreeOptions.prepare,h]
+  rfl
+
+theorem rejection_precedes_validation (data : Json) (limit : Nat)
+    (heap : (data.text "heap").toNat? = some limit) (err : Error)
+    (invalidAddress : TreeOptions.registry (data.get "registry") = .error err) :
+    dispatch "exec.options" data = .error err := by
+  rw [option_equivalence]
+  simp [TreeOptions.prepare,heap,invalidAddress,bind,Except.bind]
 
 end Vnpm.Api.ExecPure

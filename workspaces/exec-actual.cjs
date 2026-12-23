@@ -1,7 +1,9 @@
 'use strict'
 
 const { call, problem, unpack } = require('./bridge.cjs')
-const { prepare } = require('./tree-options.cjs')
+const tree = require('./tree-options.cjs')
+const { callSync } = require('./exec-pure.cjs')
+const prepare = opts => tree.prepare(opts, callSync, 'exec.options')
 
 class Inventory extends Map {
   query (field, name) {

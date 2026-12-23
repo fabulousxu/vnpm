@@ -1583,6 +1583,13 @@ def arbPure : IO Unit := do
     unless e.code == "EAPIMETHOD" do throw (IO.userError "Unexpected method error")
 
 def execPure : IO Unit := do
+  let input := Json.obj [("heap",.str "4096"),("registry",.str "https://example.invalid////")]
+  let ordinary ← request "arborist.prepare" input
+  let fromSession ← request "exec.options" input
+  unless ordinary == fromSession && ordinary.items.head? == some (.str "https://example.invalid/") do
+    throw (IO.userError "Exec tree options")
+  let .error bad := ExecPure.dispatch "exec.options" .null | throw (IO.userError "Expected heap check")
+  unless bad.code == "EAPIPROTOCOL" do throw (IO.userError "Exec tree option protocol")
   let .ok (.bool true) := ExecPure.dispatch "exec.required" (.arr [.bool true,.bool false,.bool false])
     | throw (IO.userError "Exec direct policy")
   for method in ["exec.manifest","arb.paths","exec.lockStart","exec.prepare"] do
