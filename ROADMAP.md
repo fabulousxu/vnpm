@@ -2756,3 +2756,8 @@
 
 - [规则](Vnpm/Api/ArbIdealInflate.lean)复用 CLI 的锁版本、提示和计时标签。[适配层](workspaces/arb-ideal-inflate.cjs)依次排除根和非安装位置，按并发上限读取清单，按任务记录错误并保留旧节点，再重算标记。显式配置和隐藏锁不提升原始版本号。清单由调用方提供。
 - [768 组比较与 8 组拒绝](scripts/js/arb-ideal-inflate.cjs)核对筛选、选择来源、提示、属性写入、计时、跟踪及失败。首轮 TAP 缺少选择文件路径的分支，新增真实 Node 和隐藏锁断言后累计 43 份原测、97 份补充、131 次导入及 4 份切换加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealInflate.lean)含来源选择、补全条件和提示与 CLI 的一致性，传递公理检查通过。
+
+### P11.12d.9d.28p 单条依赖边的清单读取与缓存
+
+- [规则](Vnpm/Api/ArbIdealManifest.lean)复用 CLI 与打包接口的来源判断和错误消息。[读取流程](workspaces/arb-ideal-manifest.cjs)先检查请求所属项目，组装配置后应用锁文件，再按实际请求键查询缓存。仅成功完成的读取进入缓存，失败及未完成调用保持独立。这里使用注入的清单读取器。
+- [1,024 组比较、8 组拒绝](scripts/js/arb-ideal-manifest.cjs)对照原版进入放置前的锁选择、重复查询、别名、读取失败和本地归档。累计 43 份原测、98 份补充、131 次导入及 4 份切换加载器复测通过。[7 条定理](Vnpm/Proofs/ApiArbIdealManifest.lean)含与打包接口的对应、短路及错误性质，传递公理检查通过。

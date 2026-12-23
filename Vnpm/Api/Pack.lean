@@ -18,10 +18,9 @@ def permission (s : Spec.Result) (policy : Json) (root exception : Bool) : Excep
   let value := lookup policy kind
   if exception || Registry.SourcePolicy.allowed value root then .ok ()
   else
-    let which := if value == "root" then " non-root" else ""
     .error {
       code := "EALLOW" ++ kind.toUpper, details := [("package",.str s.format)]
-      message := s!"Fetching{which} packages of type \"{kind}\" have been disabled"}
+      message := Registry.SourcePolicy.message kind value}
 
 /-- A named directory is the subject of pack. A resolved source is a
     second fetch, allowed as a remote only for registry-typed requests. -/

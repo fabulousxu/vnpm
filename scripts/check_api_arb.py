@@ -469,3 +469,7 @@ def check_arb_ideal_tasks_api(npm):
 
 def check_arb_ideal_inflate_api(npm):
     private_api_check(npm, "arb-ideal-inflate", "arb-ideal-inflate.jsonl", {"direct": 768, "protection": 8})
+
+
+def check_arb_ideal_manifest_api(npm):
+    private_api_check(npm, "arb-ideal-manifest", "arb-ideal-manifest.jsonl", {"direct": 1024, "protection": 8})

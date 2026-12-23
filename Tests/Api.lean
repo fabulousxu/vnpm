@@ -2690,7 +2690,22 @@ def arbIdealInflate : IO Unit := do
         .str "Could not fetch metadata for p@1" do
     throw (IO.userError "arborist supplemental metadata")
 
+def arbIdealManifest : IO Unit := do
+  let rules ← request "arb.idealManifest" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  let check := fun kind value owner =>
+    request "arb.idealManifest" (.arr [.str "policy",.str kind,.str value,.bool owner])
+  unless test ["workspace"] "owner" == .bool true && test [] "owner" == .bool false &&
+      test ["known"] "reuse" == .str "reuse" && test [] "reuse" == .str "load" &&
+      (← check "file" "root" true) == .null && (← check "remote" "all" false) == .null &&
+      (← check "directory" "none" true) ==
+        .arr [.str "EALLOWDIRECTORY",.str "Fetching packages of type \"directory\" have been disabled"] &&
+      (← check "git" "root" false) ==
+        .arr [.str "EALLOWGIT",.str "Fetching non-root packages of type \"git\" have been disabled"] do
+    throw (IO.userError "arborist manifest loading rules")
+
 def run : IO Unit := do
+  arbIdealManifest
   arbIdealInflate
   arbIdealTasks
   arbIdealRequests

@@ -257,7 +257,7 @@ from check_api_arb import check_arb_ideal_checks_api, check_arb_ideal_finish_api
 from check_api_arb import check_arb_ideal_extensions_api, check_arb_ideal_queue_api, check_arb_ideal_init_api
 from check_api_arb import check_arb_ideal_flags_api, check_arb_ideal_problems_api, check_arb_ideal_updates_api
 from check_api_arb import check_arb_ideal_add_api, check_arb_ideal_report_api, check_arb_ideal_requests_api
-from check_api_arb import check_arb_ideal_tasks_api, check_arb_ideal_inflate_api
+from check_api_arb import check_arb_ideal_tasks_api, check_arb_ideal_inflate_api, check_arb_ideal_manifest_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -548,6 +548,7 @@ def main():
         check_arb_ideal_requests_api(npm)
         check_arb_ideal_tasks_api(npm)
         check_arb_ideal_inflate_api(npm)
+        check_arb_ideal_manifest_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

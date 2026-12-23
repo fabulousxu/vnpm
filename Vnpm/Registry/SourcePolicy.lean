@@ -16,12 +16,15 @@ structure Denial where
   detail : String
   deriving Repr, BEq
 
+def message (source policy : String) :=
+  let which := if policy == "root" then " non-root" else ""
+  s!"Fetching{which} packages of type \"{source}\" have been disabled"
+
 def check (cfg : Config.Layers) (spec : Package.Spec.Result) (root := false) : Option Denial :=
   let source := kind spec
   let policy := cfg.string ("allow-" ++ source) "all"
   if allowed policy root then none else
-    let which := if policy == "root" then " non-root" else ""
-    let summary := s!"Fetching{which} packages of type \"{source}\" have been disabled"
+    let summary := message source policy
     let detail := if source == "git" || source == "remote" then
         "Refusing to fetch \"" ++ Config.redact spec.format ++ "\""
       else ""

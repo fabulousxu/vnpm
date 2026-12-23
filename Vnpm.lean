@@ -384,6 +384,7 @@ import Vnpm.Proofs.ApiArbIdealReport
 import Vnpm.Proofs.ApiArbIdealRequests
 import Vnpm.Proofs.ApiArbIdealTasks
 import Vnpm.Proofs.ApiArbIdealInflate
+import Vnpm.Proofs.ApiArbIdealManifest
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
