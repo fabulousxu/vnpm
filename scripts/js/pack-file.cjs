@@ -139,9 +139,38 @@ const run = async (original, test) => {
   return normalize(row, start, stop)
 }
 
+// A rejected extractor can still own libuv filesystem requests. Record
+// the original return-time observation first. Drain outstanding callbacks
+// with the same HOME still present, before starting the other library.
+let drained = 0
+const idle = async (original, test) => {
+  const late = []
+  const log = (...args) => late.push(args)
+  process.on('log', log)
+  try {
+    await new Promise(resolve => process.once('beforeExit', resolve))
+  } finally {
+    process.off('log', log)
+  }
+  const files = snapshot()
+  const serial = process.argv[3] === '--serial'
+  const row = { original, test, serial, late, files }
+  fs.appendFileSync(resolve('pool.jsonl'), JSON.stringify(row) + '\n')
+  assert.deepStrictEqual(late, [])
+  drained++
+  return files
+}
+
 const compare = async (test, expected) => {
+  const serial = process.argv[3] === '--serial'
   const a = await run(true, test)
+  if (serial) {
+    assert.deepStrictEqual(await idle(true, test), a.files)
+  }
   const b = await run(false, test)
+  if (serial) {
+    assert.deepStrictEqual(await idle(false, test), b.files)
+  }
   assert.deepStrictEqual(b, a, inspect({ direct, test, a, b }, { depth: 7, maxStringLength: 140 }))
   assert.equal(a.error?.code, expected)
   if (expected) {
@@ -172,32 +201,40 @@ const rejectedStream = async (pairs, sourceFiles) => {
       input: JSON.stringify(pairs), env: { ...process.env, UV_THREADPOOL_SIZE: '1' },
       stdio: ['pipe', 'pipe', 'inherit'],
     }))
-  assert.deepStrictEqual(control, { direct: 32, failed: 32 })
+  assert.deepStrictEqual(control, { direct: 32, failed: 32, drained: 64 })
+  drained += control.drained
   direct += control.direct
   failed += control.failed
   for (const [test, code] of pairs) {
     const a = await run(true, test)
+    const settled = await idle(true, test)
     const b = await run(false, test)
+    assert.deepStrictEqual(await idle(false, test), b.files)
     assert.equal(a.error?.code, code)
     assert.deepStrictEqual(b.logs, a.logs)
     assert.deepStrictEqual(b.error, a.error)
     assert.equal(Object.keys(b.files).length, 6)
     const prefix = 'home/.npm/_cacache/tmp/'
     assert(!Object.keys(b.files).some(key => key.startsWith(prefix)))
-    const extra = {}
-    const residual = Object.keys(a.files).filter(key => key.startsWith(prefix))
-    if (residual.length) {
-      const dir = residual[0]
-      assert.match(dir, /^home\/\.npm\/_cacache\/tmp\/[a-zA-Z0-9]{6}$/)
-      extra[dir] = [0o40700, null]
-      for (const path of residual.slice(1)) {
-        assert(path.startsWith(dir + '/'))
-        const name = path.slice(dir.length + 1)
-        assert(Object.hasOwn(sourceFiles, name))
-        extra[path] = sourceFiles[name]
+    const residualFiles = files => {
+      const extra = {}
+      const residual = Object.keys(files).filter(key => key.startsWith(prefix))
+      if (residual.length) {
+        const dir = residual[0]
+        assert.match(dir, /^home\/\.npm\/_cacache\/tmp\/[a-zA-Z0-9]{6}$/)
+        extra[dir] = [0o40700, null]
+        for (const path of residual.slice(1)) {
+          assert(path.startsWith(dir + '/'))
+          const name = path.slice(dir.length + 1)
+          assert(Object.hasOwn(sourceFiles, name))
+          extra[path] = sourceFiles[name]
+        }
       }
+      return extra
     }
+    const extra = residualFiles(a.files)
     assert.deepStrictEqual(a, { ...b, files: { ...b.files, ...extra } })
+    assert.deepStrictEqual(settled, { ...b.files, ...residualFiles(settled) })
     contrasts++
   }
 }
@@ -210,7 +247,7 @@ const main = async () => {
     for (const [test, expected] of JSON.parse(fs.readFileSync(0))) {
       await compare(test, expected)
     }
-    console.log(JSON.stringify({ direct, failed }))
+    console.log(JSON.stringify({ direct, failed, drained }))
     return
   }
   const pairs = []
@@ -334,7 +371,7 @@ const main = async () => {
   }
   await assert.rejects(send('pack.record', [cache, 'from', bad, meta], first), { code: 'EINTEGRITY' })
   await assert.rejects(call('pack.begin', '/'), { code: 'EPACKUNSAFE' })
-  console.log(JSON.stringify({ direct, failed, writes, contrasts, protection }))
+  console.log(JSON.stringify({ direct, failed, writes, contrasts, protection, drained }))
 }
 
 main().catch(e => { console.error(e); process.exitCode = 1 })

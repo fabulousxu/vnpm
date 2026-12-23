@@ -684,3 +684,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbActual 在 labels-4105vo3z/registry-53/js 的原版输出中，两段计时 41,435,382 + 15,587,329 ns 超过脚本计时 55,913,855 ns。保留原断言和原始记录。同树 labels241A 固定 CPU 44–51 复验 143 组直接、49 组并发、48 组预览保存、6 组默认 VM、18 组拒绝通过。局部复验不计入完整差分。
 
 - idealUpdatesA 第 271 组的前置全局 loadActual 在两次独立运行中以 p,a,b 和 p,b,a 的顺序形成 dependencies。idealUpdatesB 在进入 userRequests 时先断言全局更新的输入为空，再以相同顺序加入 b、keep 并指定待更新名称，隔离前序并发 stat 的影响。仍按原顺序比较完整对象、显式边和日志。原版完整构树中的并发顺序未据此判定。
+
+### 拒绝流的异步收尾
+
+- p11apiArbNodeInfoEarly 的 pack-file-fqbk_op9 第 571 行在原版返回时记录到 tmp/XKQ9QC 的 bin.js 和 data。重置目录后第 572 行的候选日志中出现同一随机目录打开 package.json 的两条 ENOENT，原始日志已保留。同树 packFile198A 的 339 对直接比较、120 组失败、33 组写入、36 组对照、8 组保护检查通过。
+- 增加返回后等待 Node 的 beforeExit 事件，在同一目录补拍文件树并单独保留这段时间的全部日志，要求为空。packDrainedA 通过。packDrainedB 在重建可执行文件期间启动 vnpm-api 得到 ENOENT，见 pack-file-guvjcix0 第 736 行。重建结束后 packDrainedC 连续三次完整文件套件通过。每次保留 file.jsonl 的 758 条调用记录，另有 pool.jsonl 的 128 条空闲检查，未修改原版调用或计时归一化。

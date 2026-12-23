@@ -31,7 +31,7 @@ def check_pack_directory(npm):
 
 def check_pack_file(npm):
     private_api_check(npm, "pack-file", "file.jsonl", {"direct": 339, "failed": 120, "writes": 33,
-                                                     "contrasts": 36, "protection": 8})
+                                                     "contrasts": 36, "protection": 8, "drained": 128})
 
 
 def check_pack_digest(npm):
