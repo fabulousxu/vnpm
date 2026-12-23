@@ -99,10 +99,12 @@ def cached (cl : Client) (id : String) : Run Json := do
 
 /-- cacache receives a JS string for advisories. Its size field counts
     UTF-16 units, while the content digest always covers the UTF-8 bytes. -/
-def store (cl : Client) (key text : String) : IO Unit := do
-  let h ← DiskCache.store cl.cachePath text.toUTF8
-  let time ← DiskCache.clock
-  DiskCache.insert cl.cachePath {key,integrity := h.render,time,size := some (Utf16.length text)}
+def storeText (root : System.FilePath) (key text : String) : IO Unit := do
+  let h ← DiskCache.store root text.toUTF8
+  DiskCache.insert root (Advisory.entry key text h.render (← DiskCache.clock))
+
+def store (cl : Client) (key text : String) : IO Unit :=
+  storeText cl.cachePath key text
 
 /-- The source ID can be supplied by the server. Escape controls in the
     timing label only. Keep cache and graph identities byte-for-byte. -/

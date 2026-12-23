@@ -9,7 +9,7 @@ const snapshot = path => files(path).map(([key, mode, nlink, , , data]) => [key,
 
 // Preserve each byte before comparing the cache. Only the insertion time
 // within this invocation and the matching checksum depend on the clock.
-const cacheFiles = (cache, original, index, start) => {
+const checkedFiles = (cache, original, index, start, checkKey) => {
   const stop = Date.now()
   const rows = snapshot(cache)
   appendFileSync('package-cache.jsonl', JSON.stringify({ original, index, start, stop, rows }) + '\n')
@@ -24,7 +24,7 @@ const cacheFiles = (cache, original, index, start) => {
         assert.equal(createHash('sha1').update(raw).digest('hex'), checksum)
         const item = JSON.parse(raw)
         assert.equal(raw, JSON.stringify(item))
-        assert(item.key.startsWith('pacote:tarball:'))
+        checkKey(item.key)
         assert(Number.isSafeInteger(item.time) && item.time >= start && item.time <= stop)
         item.time = 0
         return JSON.stringify(item)
@@ -34,4 +34,10 @@ const cacheFiles = (cache, original, index, start) => {
   return rows
 }
 
-module.exports = { snapshot, cacheFiles }
+const cacheFiles = (cache, original, index, start) =>
+  checkedFiles(cache, original, index, start, key => assert(key.startsWith('pacote:tarball:')))
+
+const reportFiles = (cache, original, index, start, expected) =>
+  checkedFiles(cache, original, index, start, key => assert.equal(key, expected))
+
+module.exports = { snapshot, cacheFiles, reportFiles }

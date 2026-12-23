@@ -21,13 +21,13 @@ const metadata = async res => {
   return doc
 }
 
-const request = (entry, opts, signing) => {
+const parameters = (entry, opts, signing) => {
   cutoff(opts)
   const input = hints('', opts, config(opts))
-  return call('pack.document', [
-    entry.name, entry.rawSpec, input, !!opts.before, !!opts.fullMetadata, signing,
-  ])
+  return [entry.name, entry.rawSpec, input, !!opts.before, !!opts.fullMetadata, signing]
 }
+
+const request = (entry, opts, signing) => call('pack.document', parameters(entry, opts, signing))
 
 // A fallback repeats the cache lookup under the original key. Resolve
 // credentials only on a miss. Never reuse a tarball integrity claim as
@@ -60,4 +60,4 @@ const read = async (ticket, opts) => {
   }
 }
 
-module.exports = { request, read, metadata }
+module.exports = { request, read, metadata, parameters }

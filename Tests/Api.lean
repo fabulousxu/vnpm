@@ -457,6 +457,8 @@ def packument : IO Unit := do
     for full in [true,false] do
       for signing in [true,false] do
         let doc ← request "pack.document" (args "@s/name" "^1" input before full signing)
+        let reportDoc ← request "arb.reportDocument" (args "@s/name" "^1" input before full signing)
+        unless doc == reportDoc do throw (IO.userError "inconsistent report document")
         let key := (if before || full then "full:" else "corgi:") ++ url
         let result := doc.get "plan"
         let compact := !(before || full || signing)
@@ -470,6 +472,8 @@ def packument : IO Unit := do
       ("../a","*"), ("a","latest\x00")] do
     let .error _ ← Runtime.Api.dispatch "pack.document" (args name spec input false false false) |
       throw (IO.userError "invalid name or source")
+    let .error _ ← Runtime.Api.dispatch "arb.reportDocument" (args name spec input false false false) |
+      throw (IO.userError "invalid report document source")
   let .error _ ← Runtime.Api.dispatch "pack.document" .null | throw (IO.userError "metadata envelope")
 
 def packPick : IO Unit := do
@@ -3478,7 +3482,59 @@ def arbReportGraph : IO Unit := do
     | throw (IO.userError "invalid report key accepted")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid report key diagnostic")
 
+def arbReportRange : IO Unit := do
+  let input := Json.obj [("name",.str "demo"),("vulnerable_versions",.str "1.0.0")]
+  let pack := Json.obj [("name",.str "demo"),
+    ("versions",.obj [("2.0.0",.obj []),("1.0.0",.obj [])])]
+  let load := fun doc => Json.arr [.str "load",.str "demo",.str "id",input,doc,.obj [],.null]
+  let .arr [row,feed,_] ← request "arb.reportRange" (load pack)
+    | throw (IO.userError "missing version record")
+  unless row.get "versions" == .arr [.str "1.0.0",.str "2.0.0"] &&
+      row.get "vulnerableVersions" == .arr [.str "1.0.0"] &&
+      feed == .arr [.str "demo",.str "1.0.0",.arr [.str "2.0.0"],.bool true] do
+    throw (IO.userError "direct record and permitted versions")
+  let check := fun s => request "arb.reportRange"
+    (.arr [.str "test",feed,.str "",.str "4.0.0",.null,.str s])
+  unless (← check "^1") == .bool true && (← check "*") == .bool false do
+    throw (IO.userError "dependent versions and fallback specs")
+  let .error err ← Runtime.Api.dispatch "arb.reportRange" (load (.obj [("name",.str "other")]))
+    | throw (IO.userError "accepted mismatched package record")
+  unless err.message == "loading from incorrect packument" && err.details == [("updated",.bool false)] do
+    throw (IO.userError "package mismatch diagnostic")
+
+def arbReportCache : IO Unit := do
+  let key ← request "arb.reportCache" (.arr [.str "@team/demo",.str "a/b=="])
+  unless key == .str (Audit.Advisory.cacheKey "@team/demo" "a/b==") do
+    throw (IO.userError "report key")
+  let data := (Json.obj [("name",.str "demo"),("id",.str "key"),("text",.str "包🍎")]).render
+  let .ok j := Api.ArbReportCache.job "/cache" "demo" "key" (.str data)
+    | throw (IO.userError "refused a valid cache job")
+  unless j.root == "/cache" && j.text == some data && j.key == Audit.Advisory.cacheKey "demo" "key" do
+    throw (IO.userError "cache job kept wrong data")
+  for input in [Json.null,.arr [.str "/",.str "demo",.str "key",.null],
+      .arr [.str "/cache",.str "other",.str "key",.str data]] do
+    let .error err ← Runtime.Api.dispatch "arb.reportFile" input
+      | throw (IO.userError "invalid report cache operation accepted")
+    unless err.code == "EAPIPROTOCOL" do throw (IO.userError "cache diagnostic")
+
+def arbReportCalculator : IO Unit := do
+  let call := fun args => request "arb.reportCalculator" (.arr args)
+  let times ← call [.str "times",.str "demo",.str "42",.str "entry"]
+  unless (← call [.str "start",.bool true]) == .arr [.str "memo"] &&
+      (← call [.str "start",.bool false]) == .arr [.str "cache:get",.str "packument",.str "load"] &&
+      (← call [.str "finish",.bool false]) == .arr [.str "finish"] &&
+      (← call [.str "finish",.bool true]) == .arr [.str "cache:put",.str "finish"] &&
+      times.get "load" == .str ("metavuln:load:" ++ Audit.Advisory.cacheKey "demo" "42") &&
+      times.get "write" == .str ("metavuln:cache:put:" ++ Audit.Advisory.cacheKey "demo" "entry") do
+    throw (IO.userError "memoized report calculation")
+  let .error err ← Runtime.Api.dispatch "arb.reportCalculator" (.arr [.str "finish",.str "true"])
+    | throw (IO.userError "accepted invalid cache signal")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "invalid cache signal diagnostic")
+
 def run : IO Unit := do
+  arbReportCalculator
+  arbReportCache
+  arbReportRange
   arbReportGraph
   arbReportChoice
   arbReportItem

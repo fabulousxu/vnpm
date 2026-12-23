@@ -660,3 +660,19 @@ def check_arb_report_choice_api(npm):
 
 def check_arb_report_graph_api(npm):
     private_api_check(npm, "arb-report-graph", "arb-report-graph.jsonl", {"direct": 390, "protection": 7})
+
+
+def check_arb_report_range_api(npm):
+    private_api_check(npm, "arb-report-range", "arb-report-range.jsonl", {"direct": 522, "protection": 8})
+
+
+def check_arb_report_cache_api(npm):
+    private_api_check(npm, "arb-report-cache", "arb-report-cache.jsonl", {"direct": 48, "protection": 12})
+
+
+def check_arb_report_calculator_api(npm):
+    private_api_check(npm, "arb-report-calculator", "arb-report-calculator.jsonl", {"direct": 524, "protection": 7})
+
+
+def check_arb_report_load_api(npm):
+    private_api_check(npm, "arb-report-load", "arb-report-load.jsonl", {"direct": 320, "protection": 0})

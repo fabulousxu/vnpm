@@ -1,4 +1,5 @@
 import Vnpm.Audit.Survey
+import Vnpm.Cache.Index
 import Vnpm.Audit.Report
 import Vnpm.Package.Update
 import Vnpm.Data.Object
@@ -91,6 +92,9 @@ def identity (name : String) (source : Json) :=
 
 def cacheKey (name id : String) := "security-advisory:" ++ name ++ ":" ++ id
 
+def entry (key text integrity : String) (time : Int) : Cache.Entry :=
+  {key,integrity,time,size := some (Utf16.length text)}
+
 def indirect (a : Advisory) := a.dependency != a.name
 
 def range (a : Advisory) := a.range?.getD ""
@@ -138,12 +142,19 @@ def accept (name id : String) (pack cache : Json) : Except String Unit :=
   else if pack.text "name" != name then .error "loading from incorrect packument"
   else .ok ()
 
-def load (name id : String) (source pack : Json) (child : Option Advisory := none)
-    (cached : Json := .obj []) : Except String Advisory := do
-  accept name id pack cached
+structure CalculationError where
+  message : String
+  updated : Bool := false
+
+/-- Dependent calculations consume the releases allowed by the previous
+    policy and whether the previous row changed. The live API can pass
+    these facts without serializing an entire chain of source documents. -/
+def compute (name id : String) (source pack : Json) (child : Option (Exposure × Bool))
+    (cached : Json := .obj []) : Except CalculationError Advisory := do
+  (accept name id pack cached).mapError (fun message => {message})
   let dep := nonempty (source.text "name") name
   let direct := name == dep
-  if !direct && child.isNone then throw "Missing source advisory"
+  if !direct && child.isNone then throw {message := "Missing source advisory"}
   let declared := if direct then some (nonempty (source.text "vulnerable_versions") "*") else none
   let head := heading name dep source
   let details := field source "cwe" ++ field source "cvss"
@@ -158,21 +169,27 @@ def load (name id : String) (source pack : Json) (child : Option Advisory := non
   let added := origin.filter (!known.contains ·)
   let removed := old.any (!kept.contains ·)
   let versions := Ranges.order ((old.filter kept.contains) ++ added)
-  let unchanged := if direct then reusable else !child.any (·.updated)
+  let unchanged := if direct then reusable else !child.any Prod.snd
   let updated := !unchanged || !added.isEmpty || removed
   let previousHits := if unchanged then (keys previous "vulnerableVersions").filter
     (fun v => !known.contains v || kept.contains v) else []
   let policy := Policy.compile (declared.bind Ranges.parse)
-    (if direct then none else child.map exposure) pack
+    (if direct then none else child.map Prod.fst) pack
   if versions.length > 1 then
     if let some invalid := versions.find? (fun v => (SemVer.parse v true).isNone) then
-      throw ("Invalid Version: " ++ invalid)
-  let marks ← Survey.run (policy.check none) (if unchanged then added else versions) previousHits
+      throw {message := "Invalid Version: " ++ invalid}
+  let marks ← (Survey.run (policy.check none) (if unchanged then added else versions) previousHits).mapError
+    (fun message => {message,updated})
   let vulnerable := Ranges.order marks.affected.toList
   let range? := if direct then declared else if updated then some (Ranges.calculate versions vulnerable)
     else (previous.get "range").string?
   return {id,name,dependency := dep,header := head,details,range?,versions,vulnerable,
           updated,policy,marks}
+
+def load (name id : String) (source pack : Json) (child : Option Advisory := none)
+    (cached : Json := .obj []) : Except String Advisory :=
+  (compute name id source pack (child.map (fun a => (a.exposure,a.updated))) cached).mapError
+    CalculationError.message
 
 def derive (name id : String) (child : Advisory) (pack : Json)
     (cached : Json := .obj []) : Except String Advisory :=

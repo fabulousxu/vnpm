@@ -1,4 +1,8 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbReportCalculator
+import Vnpm.Api.Packument
+import Vnpm.Api.ArbReportCache
+import Vnpm.Api.ArbReportRange
 import Vnpm.Api.ArbReportGraph
 import Vnpm.Api.ArbReportChoice
 import Vnpm.Api.ArbReportItem
@@ -149,6 +153,10 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.reportCalculator",ArbReportCalculator.plan),
+  ("arb.reportDocument",Packument.plan),
+  ("arb.reportCache",ArbReportCache.plan),
+  ("arb.reportRange",ArbReportRange.plan),
   ("arb.reportGraph",ArbReportGraph.plan),
   ("arb.reportChoice",ArbReportChoice.plan),
   ("arb.reportItem",ArbReportItem.plan),

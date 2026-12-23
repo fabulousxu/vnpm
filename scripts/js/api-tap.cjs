@@ -162,12 +162,16 @@ const load = Module._load
 Module._load = function (request, parent, isMain) {
   // The mock registry takes the package constructor as a tarball option.
   // Route that one fixture import too and attest to the export identity.
-  if (config.publicTests?.includes(publicTest) && request === '@npmcli/arborist' &&
+  const registryTest = config.registryTests?.includes(publicTest)
+  if ((registryTest || config.publicTests?.includes(publicTest)) && request === '@npmcli/arborist' &&
       parent?.filename === resolve(workspace, '../../mock-registry/lib/index.js')) {
     const adapter = entries['../lib/index.js']
     const exported = load.call(this, adapter, parent, isMain)
     if (Module._cache[adapter]?.exports !== exported) {
       throw new Error('Unexpected mock registry constructor')
+    }
+    if (registryTest) {
+      appendFileSync(config.registryLog, JSON.stringify([publicTest, adapter]) + '\n')
     }
     appendFileSync(evidence, JSON.stringify({
       test: relative(workspace, parent.filename), request, adapter,

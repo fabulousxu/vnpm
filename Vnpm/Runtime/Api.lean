@@ -1,4 +1,5 @@
 import Vnpm.Runtime.ApiWire
+import Vnpm.Runtime.ApiReportCache
 import Vnpm.Runtime.ApiTrust
 import Vnpm.Api.PackSteps
 import Vnpm.Api.PackInput
@@ -68,6 +69,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.permission" => pure (Version.permission data)
   | "config.discover" => ApiConfigRoot.discover data
   | "config.save" => pure (ConfigSave.plan data)
+  | "arb.reportFile" => ApiReportCache.run data
   | "arb.retire" => do
     let .arr [.str dir,.str base,.str path] := data | return .error invalid
     let hash ← measure .sha1 path.toUTF8

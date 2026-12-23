@@ -14,7 +14,11 @@ module.exports = transport => {
   const saved = require.cache[module]
   try {
     delete require.cache[module]
-    require.cache[path].exports = transport
+    // Override calls only. Package document consumers still use the
+    // reference transport's helper properties, including pickRegistry.
+    require.cache[path].exports = new Proxy(prior, {
+      apply: (fn, self, args) => Reflect.apply(transport, self, args),
+    })
     return require(module)
   } finally {
     require.cache[path].exports = prior

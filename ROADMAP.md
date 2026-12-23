@@ -3012,3 +3012,23 @@
 
 - [报告组装](workspaces/arb-report-graph.cjs)按输入次序建立集合，按异步返回顺序追加间接项。同一名称和范围只展开一次，过滤后统一建立双向关系。[11 条定理](Vnpm/Proofs/ApiArbReportGraph.lean)证明过滤短路、同一位置只展开一次、与 CLI 顶层判断和保留条件一致。
 - [390 对、7 组拒绝](scripts/js/arb-report-graph.cjs)覆盖循环、重名包、遗漏、重复范围和两阶段失败，复测前述条目、请求、版本建议和理想树的报告入口。TAP 通过 47 个上游文件、152 个补充文件及 4 个树消费复测文件。见[分支记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31z 版本范围、数据更新与重复查询
+
+- [版本计算](Vnpm/Api/ArbReportRange.lean)与 [CLI](Vnpm/Audit/Advisory.lean)共同使用计算函数，跨进程仅发送可用版本和更新状态等下层信息。[9 条定理](Vnpm/Proofs/ApiArbReportRange.lean)覆盖上下文往返、成功和失败、版本记录与间接判断。
+- [522 对、8 组拒绝](scripts/js/arb-report-range.cjs)覆盖新增、移除、缓存复用、重复计算和失败后的字段。另测组装 390 对、CLI 缓存 8 组精确比较、24 步交叉读取与 74 组含交错分类的用例。TAP 通过 47 个上游文件、153 个补充文件及 4 个树消费复测文件。见[差异记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31aa 报告缓存与 CLI 交叉读取
+
+- [缓存入口](Vnpm/Runtime/ApiReportCache.lean)共用 CLI 的内容存储和索引更新。按 UTF-16 记录文本长度，按原 UTF-8 字节保存数据。[8 条定理](Vnpm/Proofs/ApiArbReportCache.lean)覆盖目录、键、记录、无效请求拒绝及读写互斥。
+- [48 对、12 组拒绝](scripts/js/arb-report-cache.cjs)覆盖双向读取、中文、表情符号、覆盖与重写。复测解包、单节点安装及 CLI 缓存，原始时间与索引的核对见[上游地图](docs/UPSTREAM.md)。TAP 通过 47 个上游文件、154 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31ab 计算请求合并及缓存更新
+
+- [计算器](workspaces/arb-report-calculator.cjs)按名称与来源合并计算，分别复用包数据和磁盘读取。先按顺序启动两次读取，均返回后才载入，状态改变时写回。[9 条定理](Vnpm/Proofs/ApiArbReportCalculator.lean)核对步骤、顺序、次数及计时标签。
+- [524 对、7 组拒绝](scripts/js/arb-report-calculator.cjs)核对并发、重复读取、错误身份、元数据缺失及写入失败，另复测版本范围、磁盘缓存、依赖图、版本选择与请求。见[缓存差异记录](docs/UPSTREAM.md)。TAP 通过 47 个上游文件、155 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31ac 公开报告入口与预载包数据
+
+- [公开入口](workspaces/arborist/lib/audit-report.js)连接清单、请求、版本计算和图组装。包数据与打包共用 Lean 请求计划，命中内存数据时保留原来与磁盘读取的先后次序。[单测](Tests/Api.lean)核对两处计划的完整结果与无效来源。
+- [320 对](scripts/js/arb-report-load.cjs)核对公开入口、二次计算、原对象关联、缓存和日志。复测请求 576 对、计算器 524 对和打包元数据 347 对直接比较等。TAP 通过 48 个上游文件、156 个补充文件及 4 个树消费复测文件。独立核对 mock-registry 构造器导入和快照，见[上游地图](docs/UPSTREAM.md)。
