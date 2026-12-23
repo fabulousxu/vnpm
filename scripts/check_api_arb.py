@@ -505,3 +505,7 @@ def check_arb_ideal_fetch_api(npm):
 
 def check_arb_ideal_extract_api(npm):
     private_api_check(npm, "arb-ideal-extract", "arb-ideal-extract.jsonl", {"direct": 83, "protection": 16})
+
+
+def check_arb_ideal_entry_api(npm):
+    private_api_check(npm, "arb-ideal-entry", "arb-ideal-entry.jsonl", {"direct": 288, "protection": 6})

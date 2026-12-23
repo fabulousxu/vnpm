@@ -2857,7 +2857,19 @@ def arbIdealExtract : IO Unit := do
     | throw (IO.userError "unexpected bundle approval")
   unless bad.code == "EINTEGRITY" do throw (IO.userError "bundle mismatch")
 
+def arbIdealEntry : IO Unit := do
+  unless (← request "arb.idealEntry" (.bool true)) == .null do
+    throw (IO.userError "cached builder options")
+  let job ← request "arb.idealEntry" (.bool false)
+  unless job.text "tracker" == "idealTree" && job.get "commands" ==
+      .arr [.str "init",.str "extensions",.str "inflate",.str "requests",.str "build",.str "flags",
+        .str "failures",.str "finish"] do throw (IO.userError "public ideal tree schedule")
+  let .error err ← Runtime.Api.dispatch "arb.idealEntry" (.arr [.bool false])
+    | throw (IO.userError "unexpected ideal tree input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "ideal tree input diagnostics")
+
 def run : IO Unit := do
+  arbIdealEntry
   arbIdealExtract
   arbIdealFetch
   arbIdealBuild

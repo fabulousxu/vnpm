@@ -2,5 +2,6 @@
   "name": "@npmcli/arborist",
   "version": "0.1.0",
   "private": true,
+  "main": "lib/index.js",
   "description": "Development submodules for the vnpm implementation of @npmcli/arborist"
 }

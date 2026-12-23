@@ -393,6 +393,7 @@ import Vnpm.Proofs.ApiArbIdealLinks
 import Vnpm.Proofs.ApiArbIdealBuild
 import Vnpm.Proofs.ApiArbIdealFetch
 import Vnpm.Proofs.ApiArbIdealExtract
+import Vnpm.Proofs.ApiArbIdealEntry
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

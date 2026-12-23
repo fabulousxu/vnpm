@@ -1,4 +1,5 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbIdealEntry
 import Vnpm.Api.ArbIdealExtract
 import Vnpm.Api.ArbIdealFetch
 import Vnpm.Api.ArbIdealBuild
@@ -112,6 +113,7 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.idealEntry",ArbIdealEntry.plan),
   ("arb.idealExtract",ArbIdealExtract.plan),
   ("arb.idealFetch",ArbIdealFetch.plan),
   ("arb.idealBuild",ArbIdealBuild.plan),

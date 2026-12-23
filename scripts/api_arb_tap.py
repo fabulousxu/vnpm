@@ -26,6 +26,9 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "arborist/package-extensions": ["index", "package-extensions"],
+    "patched-dependencies-resolve": ["arborist/index"],
+    "get-workspace-nodes": ["arborist/index"],
     "arborist/load-actual": ["arborist/index", "node", "shrinkwrap", "arborist/index"],
     "arborist/load-virtual": ["arborist/index", "shrinkwrap", "node"],
     "index": ["index", "arborist/index", "node", "link", "edge", "shrinkwrap"],
@@ -72,7 +75,7 @@ IMPORTS = {
 }
 MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts", "index"}
 ADDED = ["bridge", "registry", "stream", "document", "child", "pack-wire", "pack-local", "pack-git",
-         "pack-registry", "pack-trust", "libnpmpack", "arb-packages", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual", "arb-actual-paths", "arb-actual", "arb-install-checks", "arb-ideal-settings", "arb-ideal-checks", "arb-ideal-finish", "arb-ideal-extensions", "arb-ideal-queue", "arb-ideal-init", "arb-ideal-flags", "arb-ideal-problems", "arb-ideal-updates", "arb-ideal-add", "arb-ideal-report", "arb-ideal-requests", "arb-ideal-tasks", "arb-ideal-inflate", "arb-ideal-manifest", "arb-ideal-candidate", "arb-ideal-edge", "arb-ideal-peers", "arb-ideal-placement", "arb-ideal-links", "arb-ideal-build", "arb-ideal-fetch", "arb-ideal-extract"]
+         "pack-registry", "pack-trust", "libnpmpack", "arb-packages", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual", "arb-actual-paths", "arb-actual", "arb-install-checks", "arb-ideal-settings", "arb-ideal-checks", "arb-ideal-finish", "arb-ideal-extensions", "arb-ideal-queue", "arb-ideal-init", "arb-ideal-flags", "arb-ideal-problems", "arb-ideal-updates", "arb-ideal-add", "arb-ideal-report", "arb-ideal-requests", "arb-ideal-tasks", "arb-ideal-inflate", "arb-ideal-manifest", "arb-ideal-candidate", "arb-ideal-edge", "arb-ideal-peers", "arb-ideal-placement", "arb-ideal-links", "arb-ideal-build", "arb-ideal-fetch", "arb-ideal-extract", "arb-ideal-entry"]
 
 
 def raw_coverage(workspace):
@@ -119,6 +122,44 @@ def check_adapter_coverage(workspace, staging, previous, required):
     if missing or uncovered or not counts:
         raise AssertionError(("incomplete independent adapter coverage", missing, uncovered))
     print(f"Arborist adapter-only coverage: {len(found)} files, {len(counts)} counters.")
+
+
+# Track calls in the original test processes, independently of coverage
+# from the baseline and the additional tests.
+PUBLIC = {
+    "test/get-workspace-nodes.js": ("return workspaces.nodes(tree, names)", 4),
+    "test/patched-dependencies-resolve.js": ("return ideal.run(this, this.#ideal, options)", 14),
+    "test/arborist/package-extensions.js": ("return ideal.run(this, this.#ideal, options)", 10),
+}
+
+
+def public_calls(workspace, module, before, log):
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    owners = dict(rows)
+    if len(owners) != len(rows) or sorted(owners.values()) != sorted(PUBLIC):
+        raise AssertionError(("unexpected public API processes", rows))
+    reports = workspace / ".nyc_output"
+    source = module / "arborist/index.js"
+    lines = source.read_text().splitlines()
+    hits = {}
+    for name in raw_coverage(workspace).keys() - before.keys():
+        meta = json.loads((reports / "processinfo" / name).read_bytes())
+        test = owners.get(meta["pid"])
+        if not test:
+            continue
+        statement, required = PUBLIC[test]
+        where = [i for i, text in enumerate(lines, 1) if text.strip() == statement]
+        if len(where) != 1:
+            raise AssertionError(("missing public method", test, statement))
+        record = json.loads((reports / name).read_bytes())[str(source)]
+        count = sum(record["s"][key] for key, point in record["statementMap"].items()
+                    if point["start"]["line"] == where[0])
+        if test in hits or count != required:
+            raise AssertionError(("public method execution", test, count, required))
+        hits[test] = count
+    if set(hits) != set(PUBLIC):
+        raise AssertionError(("missing public API reports", hits))
+    print(f"Arborist public calls: {dict(sorted(hits.items()))}.")
 
 
 def run(target, node, env):
@@ -189,6 +230,8 @@ def run(target, node, env):
                for requests in original.values() for name in requests}
     expected = [{"test": file, "request": f"../lib/{name}.js", "adapter": str(module / (name + ".js"))}
                 for file, requests in original.items() for name in requests]
+    expected.append({"test": "../../mock-registry/lib/index.js", "request": "@npmcli/arborist",
+                     "adapter": str(module / "index.js")})
     if str(module.parent / "test/signals.js") not in snapshots:
         raise AssertionError("missing signals snapshots")
     if str(module.parent / "test/node.js") not in snapshots:
@@ -218,7 +261,11 @@ def run(target, node, env):
     fixture_log = target.parent / "arborist-fixtures.jsonl"
     direct_mock_log = target.parent / "arborist-direct-mocks.jsonl"
     direct_mocks = {str(workspace / "test/arborist/load-actual.js"): [str(module / "tree-check.js")]}
-    route = {"attest": str(fixture_data), "workspace": str(workspace), "entries": entries, "evidence": str(evidence),
+    public_log = target.parent / "arborist-public.jsonl"
+    if not PUBLIC.keys() <= original.keys():
+        raise AssertionError("missing public API test")
+    route = {"publicTests": list(PUBLIC), "publicLog": str(public_log),
+             "attest": str(fixture_data), "workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "treeLoads": tree_loads, "fixtureLog": str(fixture_log),
              "tests": list(original), "mocks": {},
              "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs"),
@@ -346,7 +393,9 @@ def run(target, node, env):
                             staging / "workspaces/arb-ideal-links.cjs",
                             staging / "workspaces/arb-ideal-build.cjs",
                             staging / "workspaces/arb-ideal-fetch.cjs",
-                            staging / "workspaces/arb-ideal-extract.cjs"])
+                            staging / "workspaces/arb-ideal-extract.cjs",
+                            staging / "workspaces/arb-ideal-entry.cjs"])
+    public_calls(workspace, module, previous, public_log)
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)

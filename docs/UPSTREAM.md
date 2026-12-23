@@ -729,3 +729,14 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbLockDocumentEarlyB 的 pack-entry-pyu39zqy 在 direct=195、原版读取 @s/demo 时收到 ECONNRESET，回环服务没有请求，仍有两份计划响应。上一条原版 HTTP 调用结束距本次开始 5,998 ms；先前 pack-entry-7p0621j5 的间隔为 5,997 ms。同树 packEntry188EarlyA 完整复验 246 对（含 37 失败、33 写出）及 6 组拒绝通过，仍须完整差分。
 - 夹具按组选项记录连接与请求，在下一组 HTTP 调用前等待上一组所有连接自然关闭，保留每组内部的连续请求，未改服务超时、客户端重试次数、180 秒总限时、原始行与原断言。新增 entry-connections.jsonl，逐组检查关闭、错误、方法和请求路径计数。packWindowsA 首次给新断言计算数量时漏计一个注册表对象形式。逐项核对已有六个注册表形式和四个直接地址形式，每种两端各两次请求，前六组每组 40 次，最后一组只有注册表形式共 24 次。
 - packWindowsB 连续两轮均通过 246 对与 6 组拒绝。每轮 498 行原始数据、264 次 GET、14 条连接，末次请求到关闭间隔分别为 6,000–6,010 ms、6,000–6,016 ms。另核对前组最后一次关闭不晚于后组首次建立。未把原始失败改为成功。
+
+### Arborist 公开建树入口和计时复验
+
+- [公开建树差分](../scripts/js/arb-ideal-entry.cjs)首轮在第 42 对看到两个真实包的读取先后不同。两份图中的 children、inventory 和边序号相应不同。单 libuv 工作线程的 239 对对照通过；保留每对字段和引用顺序，正式套件在普通线程池中为会读取这两个包的 47 组输入各做两次。让两个读取实际发出，只暂缓指定后到者的 Promise 交付到先到者交付后的下一轮，检查实际文件名和次序。加测从进程当前目录添加本地包的成功和失败。首批 TAP 暴露开发包缺 main 和夹具误以为相对路径以 Arborist.path 为基准，补 main 并分别验证 cwd 相同与不同时的行为。
+- p11apiArbIdealReport 的完整差分在原版计时关系处失败，registry-177 的 audit 与 reify 耗时之和比外层多 1,255,664 ns；同树 fix256A 的 registry-24 多 459,958 ns，fix256B 的 default-engine/registry-2 多 166,827 ns。fix256C 复跑保留全部计时断言，82 并行、222 直接、20 禁用、10 离线及附加 7、21、12 组均通过。
+- p11apiArbNodeOverridesEarly 的原版 default-engine/registry-2 同一比较多 302,296 ns，同树 fix203A 的 registry-22 多 12,271 ns。fix203B 的 85 并行、219 直接、20 禁用、10 离线和 7、21、12 组附加检查通过。局部通过不替代两个原始快照的全量复验。
+
+### Arborist 的包扩展、补丁和工作区原测
+
+- tapIdealRouteA 被引用检查拒绝。mock-registry/lib/index.js 第 1 行需要 @npmcli/arborist，给后续 tarball 读取提供构造器。仅对这三份原测进程的这一实际请求增加导入映射和身份检查。tapIdealRouteB 用原始测试、夹具与快照通过，逐进程调用数见 [进度](../ROADMAP.md)。
+- p11apiArbQueryEarly 的完整差分中，上游原版 test/arborist/load-actual.js 的 selflink 在第 53 行与快照不符，glob 链接目标缺少 graceful-fs 等子项，尚未进入 vnpm 重放。相同源码和断言的 baseline215A 复验 60 份上游原测、30 份接入 vnpm 的原测、56 份补充、66 次导入与 88 文件 8,197 个覆盖计数点通过。首次差异保留，尚需复跑整个快照。

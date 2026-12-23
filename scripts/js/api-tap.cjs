@@ -19,7 +19,20 @@ for (const [request, adapter] of Object.entries(entries)) {
 // libtap creates its own Module subclass for each t.mock() call. Keep
 // the real mock resolver and serve the same mapped paths to its cache.
 const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.argv[1]) === resolve(workspace, t))
-if (mirror) {
+const publicTest = config.publicTests && process.argv[1] && relative(workspace, resolve(process.argv[1]))
+if (config.publicTests?.includes(publicTest)) {
+  const entry = resolve(process.argv[1])
+  const open = Module.prototype.load
+  Module.prototype.load = function (file) {
+    if (file.startsWith(resolve(workspace, 'lib') + sep)) {
+      throw new Error('Unexpected reference Arborist import: ' + file)
+    }
+    if (file === entry) {
+      appendFileSync(config.publicLog, JSON.stringify([process.pid, publicTest]) + '\n')
+    }
+    return open.call(this, file)
+  }
+} else if (mirror) {
   const entry = resolve(process.argv[1])
   const snapshot = config.snapshots[entry]
   // libtap records mocks by resolved filename. Map the upstream fixture
@@ -147,6 +160,20 @@ if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
+  // The mock registry takes the package constructor as a tarball option.
+  // Route that one fixture import too and attest to the export identity.
+  if (config.publicTests?.includes(publicTest) && request === '@npmcli/arborist' &&
+      parent?.filename === resolve(workspace, '../../mock-registry/lib/index.js')) {
+    const adapter = entries['../lib/index.js']
+    const exported = load.call(this, adapter, parent, isMain)
+    if (Module._cache[adapter]?.exports !== exported) {
+      throw new Error('Unexpected mock registry constructor')
+    }
+    appendFileSync(evidence, JSON.stringify({
+      test: relative(workspace, parent.filename), request, adapter,
+    }) + '\n')
+    return exported
+  }
   // Direct requires in a mirrored test can hit a transitive dependency
   // already loaded by an earlier import. Module.prototype.load observes
   // cold loads and t.mock, so separately verify the warm export identity.

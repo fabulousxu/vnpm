@@ -6,6 +6,7 @@ const { homedir } = require('node:os')
 const { call } = require('../../../arb-client.cjs')
 const choose = require('../../../arb-decision.cjs')
 const Tracker = require('../tracker.js')
+const ideal = require('../../../arb-ideal-entry.cjs')
 const VirtualLoader = require('./load-virtual.js')
 const ActualLoader = require('./load-actual.js')
 const workspaces = require('../../../arb-workspace-set.cjs')
@@ -72,8 +73,8 @@ class Arborist extends VirtualLoader(ActualLoader(Tracker(EventEmitter))) {
     process.emit('time', 'start', rules.timer)
     super(options)
     const { follow = false, installStrategy = rules.default, strictPeerDeps = false, global } = options
-    this.#ideal = { requests: new Set(), follow: !!follow, strictPeerDeps: !!strictPeerDeps,
-      strategy: global ? rules.globalStrategy : installStrategy }
+    this.#ideal = ideal.create({ follow: !!follow, strictPeerDeps: !!strictPeerDeps,
+      strategy: global ? rules.globalStrategy : installStrategy })
     this[Symbol.for('updateAll')] = false
     this[Symbol.for('updateNames')] = []
     this[Symbol.for('resolvedAdd')] = []
@@ -130,6 +131,10 @@ class Arborist extends VirtualLoader(ActualLoader(Tracker(EventEmitter))) {
 
   excludeWorkspacesDependencySet (tree) {
     return workspaces.exclude(tree)
+  }
+
+  async buildIdealTree (options = {}) {
+    return ideal.run(this, this.#ideal, options)
   }
 
   get explicitRequests () {

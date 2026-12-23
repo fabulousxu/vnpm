@@ -2811,3 +2811,14 @@
 
 - [Lean 入口](Vnpm/Api/ArbIdealExtract.lean)校验缓存路径、临时前缀和掩码，重新测量进程收到的归档。[运行时](Vnpm/Runtime/ApiIdealExtract.lean)在对应的空私有目录使用既有解包器，复用上一阶段的清单和 bin 发现。[回调](workspaces/arb-ideal-extract.cjs)按目录身份检查一次性访问和清理，不调度包脚本。[六条定理](Vnpm/Proofs/ApiArbIdealExtract.lean)覆盖前缀、路径后缀、权限上界、原始字节与给定声明的匹配，另检查共享的清单内容定理。信任文件系统检查与操作间无并发替换、系统权限和摘要接口。
 - [83 对差分与 16 组边界检查](scripts/js/arb-ideal-extract.cjs)比较 tar/tgz、字节、权限、忽略文件、清理和回调失败。原始临时路径写入单独日志，只对随机六位验证格式，比较父路径及前缀。首轮第 4 对发现子目录忽略指定 umask，新增第 83 对发现 directories.bin 缺可执行位，均修复并重跑；补测加入五种来源和目录身份变化。43 原测、114 补测、167 文件 15,071 计数点通过。这里只为建树检查依赖，完整 reify 生命周期待接。
+
+### P11.12d.9d.28x 公开 buildIdealTree
+
+- [开发包](workspaces/arborist/package.json)支持目录入口，[构造器](workspaces/arborist/lib/arborist/index.js)保存各实例独立的建树状态。[Lean 调度](Vnpm/Api/ArbIdealEntry.lean)在有缓存时跳过设置；新树执行初始化、扩展、旧锁补全、用户请求、建树、标志、可选失败和收尾。[八条定理](Vnpm/Proofs/ApiArbIdealEntry.lean)约束各命令实际编码、作用域、唯一性与前序依赖。[宿主](workspaces/arb-ideal-entry.cjs)依次等待结果，在 finally 中结束计时和跟踪器。
+- [公开入口差分](scripts/js/arb-ideal-entry.cjs)288 对、6 组拒绝，检查返回的图、显式请求、缓存身份、计时和进度事件、日志、文件和错误。覆盖两种真实同级读取次序。[TAP](scripts/js/tap-arb-ideal-entry.cjs)包含模拟 registry 的 complete 构建，检查内嵌依赖和临时目录。43 份路由原测、115 补测、168 个适配器文件 15,140 计数点通过。读取次序、首轮夹具与并行阶段复验见[记录](docs/UPSTREAM.md)。
+- 公开 prune 需要 reify；原 test/arborist/build-ideal-tree.js 也有 5 处 reify，待该方法实装后整体路由。
+
+### P11.12d.9d.28y 原测实调建树
+
+- [路由](scripts/js/api-tap.cjs)增加 get-workspace-nodes、patched-dependencies-resolve 和 arborist/package-extensions 原文件。包扩展测试使用的模拟注册表也导入同一构造器。拒绝从参考仓库的 lib 回退，并核对导出身份。
+- [逐进程检查](scripts/api_arb_tap.py)核实 get-workspace-nodes 的 4 次工作区调用、补丁和扩展两份原测的 14、10 次建树。累计 46 份原测、115 份补充、136 次导入、4,837 份摘要、168 个文件的 15,140 个计数点和 4 份使用 vnpm 树的重复原测通过。参考实现的 60 份文件单独计。
