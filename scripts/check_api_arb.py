@@ -237,3 +237,7 @@ def check_arb_lock_save_api(npm):
                           {"direct": 187, "protection": 9}, fixture=cases)
         if snapshot(root) != before:
             raise AssertionError("Shrinkwrap altered the immutable save inputs")
+
+
+def check_arb_dependencies_api(npm):
+    private_api_check(npm, "arb-dependencies", "arb-dependencies.jsonl", {"direct": 2698, "protection": 6})

@@ -2009,6 +2009,19 @@ def arbLockSave : IO Unit := do
     throw (IO.userError "Accepted hidden lock with non-directory parent")
   unless e.code == "EUNSAFEFILE" do throw (IO.userError "Lock save directory guard")
 
+def arbDependencies : IO Unit := do
+  let rules ← request "arb.dependencies" .null
+  unless ArbDecision.follow (· == "peerOptional") (rules.get "infer") == .bool true &&
+      ArbDecision.follow (fun _ => true) (rules.get "assign") == .bool false do
+    throw (IO.userError "Dependency inference and wildcard rules")
+  let warning ← request "arb.dependencies"
+    (.arr [.str "warning",.str "devDependencies",.str "dependencies",.str "a"])
+  unless warning == .str "Removing devDependencies.a in favor of dependencies.a" do
+    throw (IO.userError "Dependency replacement warning")
+  let .error e := ArbDependencies.plan (.arr [.str "warning",.str "dependencies"]) |
+    throw (IO.userError "Missing dependency fields")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Dependency edit protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2026,6 +2039,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbDependencies
   arbLockSave
   arbLockCommit
   arbLegacyWrite

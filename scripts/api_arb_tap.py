@@ -21,6 +21,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "add-rm-pkg-deps": ["add-rm-pkg-deps"],
     "shrinkwrap": ["shrinkwrap", "calc-dep-flags", "yarn-lock"],
     "yarn-lock": ["yarn-lock"],
     "printable": ["edge", "printable"],
@@ -49,7 +50,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save"]
+ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies"]
 
 
 def raw_coverage(workspace):

@@ -89,13 +89,16 @@ def bundle (pkg : Json) (name : String) : Json :=
   let names := ((pkg.get "bundleDependencies").items.filterMap Json.string? ++ [name]).eraseDups
   pkg.set "bundleDependencies" (.arr ((Collate.sortBy names id).map Json.str))
 
+def replacement (old next name : String) :=
+  "Removing " ++ old ++ "." ++ name ++ " in favor of " ++ next ++ "." ++ name
+
 def addOne (state : Change) (kind : Option SaveType) (saveBundle : Bool)
     (name raw : String) : Change := Id.run do
   let k := kind.getD (infer state.pkg name)
   let mut out := state
   for old in incompatible k do
     if present out.pkg old name then
-      let warning := "Removing " ++ old.field ++ "." ++ name ++ " in favor of " ++ k.field ++ "." ++ name
+      let warning := replacement old.field k.field name
       out := ⟨delete out.pkg old name, out.warnings ++ [warning]⟩
   let value := specFor out.pkg k name raw
   let mut pkg := set out.pkg k name value

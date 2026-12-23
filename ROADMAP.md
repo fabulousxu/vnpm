@@ -2429,6 +2429,11 @@
 - [Lean 判定](Vnpm/Api/ArbLockSave.lean)覆盖序列化后的转换提示、Yarn 缺失和空值的区别、写入目标、隐藏目录和缺失错误。[宿主](workspaces/arb-lock-save.cjs)复用文档描述符检查，保留已有普通文件的权限。明确差异是拒绝非常规文件、多重硬链接和非目录的隐藏父项。隐藏目标仅容忍路径不存在，其他错误向调用者传播，不递归删除已有内容。信任调用者指定的项目路径和父目录在操作期间稳定。
 - [10 条定理](Vnpm/Proofs/ApiArbLockSave.lean)、[187 组比较和 9 组保护](scripts/js/arb-lock-save.cjs)通过。包括 181 组逐次保存的返回值、警告、文件字节、模式和状态，另过原生 181 组保存和 1,110 组树转锁文件。接入整份上游 test/shrinkwrap.js，仍由原版提供输入 Node、Link 和 Arborist。累计 26 份原测、36 份补充、42 次导入、4,757 份摘要和 59 份适配文件的 4,923 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.12 增删依赖声明
+
+- [Lean 操作表](Vnpm/Api/ArbDependencies.lean)与[原生声明编辑](Vnpm/Package/Dependencies.lean)复用类型映射、冲突清单和警告。[可变接口](workspaces/arborist/lib/add-rm-pkg-deps.js)保留导出 Map 的实时顺序、通配符更新、peer 元数据引用、dev 同步和 bundle 去重及 ICU 排序。新增键为自有数据属性，不修改继承来的元数据。
+- [10 条定理](Vnpm/Proofs/ApiArbDependencies.lean)覆盖类型往返、默认表和原生字段对应、冲突排除、通配符、peer 和错误。[2,698 组对照和 6 组保护](scripts/js/arb-dependencies.cjs)、960 组原生声明、360 组范围通过。累计 27 份原测、37 份补充、43 次导入、4,758 份摘要和 60 份适配文件的 5,079 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。
