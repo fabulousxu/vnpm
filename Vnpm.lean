@@ -283,6 +283,7 @@ import Vnpm.Proofs.ApiConfigProjection
 import Vnpm.Proofs.ApiConfigSelection
 import Vnpm.Proofs.ApiConfigAgent
 import Vnpm.Proofs.ApiConfigAuthError
+import Vnpm.Proofs.ApiConfigPure
 import Vnpm.Proofs.ApiArbCanonical
 import Vnpm.Proofs.ApiArbSelectors
 import Vnpm.Proofs.ApiArbMatch

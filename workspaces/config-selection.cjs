@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const { save, triggers, filters, strategy } = callSync('config.selection', null)
 
 const apply = (flat, [tests, fallback]) => {

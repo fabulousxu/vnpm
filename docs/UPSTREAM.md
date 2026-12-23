@@ -550,3 +550,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - arbOptA 在 6,754 组比较后发现缺少 edgesIn 时原版错误指向 node，适配层指向 parent。保留完整 TypeError 断言，统一迭代器参数名后 arbOptB 的 6,757 组比较和 4 组协议拒绝通过，重新运行 arbOptTapB 的两轮覆盖均通过。
 
 - p11apiArbSelectorsB 的原版 audit-fix 第 162 组（registry-162/js/stderr）中，audit 和 reify 计时合计超过外层 65,401 ns。原始观测和严格断言均保留，仍需从同一 Git 树复验。
+
+- p11apiConfigTapBBBB 的原树复跑 picker142B 完成 483 组选择、72 组数组与标签及 6 组输出检查。首次的 reify:save 并行次序差异仍记录在上。
+- p11apiArbSelectorsBB 的原版 labels-7z72gz_o/preview/default-engine/registry-2 计时中 audit 88,193,615 ns 加 reify 23,524,722 ns 比 bin:audit:script 110,436,504 ns 多出 1,281,833 ns。原树复跑 labels144A，通过 144 直接、48 并发、48 预览保存、6 默认运行时和 18 组拒绝，保留原有断言。
+- 为处理配置文件测试的 30 秒时限，cfgChanTapA 先复用 15 个纯调用。index.js 缩短至 5,665.02 ms，但 definitions.js 重载模块后各自启动线程，出现监听器数量警告，文件用时 31,012.516 ms 触发超时。改为同一路径和 JS 环境复用一条 20 个入口的会话。cfgChanTapB 和后续两轮完整配置 TAP 均通过 19 份，未再观察到该监听器警告。index.js 分别为 5,932.187、6,671.11、6,526.186 ms，definitions.js 分别为 6,752.469、8,323.844、7,811.964 ms。
+- cfgChanTapC 的随后一轮 libnpmexec 在 test/registry.js 第 26 项达到 30,298.459 ms，覆盖率已满，套件仍按失败处理。cfgChanExecD 复跑整套 26 份通过，同一文件 27,867.163 ms。所有测量保留原 30 秒限时。

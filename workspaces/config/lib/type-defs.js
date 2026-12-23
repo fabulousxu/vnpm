@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../config-client.cjs')
 const { nopt } = require('../../config-io.cjs')
 const { validate } = require('./umask.js')
 const descriptions = callSync('config.descriptions', null)

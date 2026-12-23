@@ -217,7 +217,7 @@ def run(target, node, env, name, reference):
     if name == "libnpmexec":
         shared_tests += ("exec-source", "exec-lease", "exec-channel", "exec-cache", "arb-client")
     if name == "config":
-        shared_tests += ("config-storage", "config-fields")
+        shared_tests += ("config-storage", "config-fields", "arb-client", "config-channel")
     if name in (*ARCHIVE, "libnpmpublish", "config"):
         source = ROOT / "scripts/js/tap-inject.cjs"
         fixture = workspace / "test/fixtures/vnpm-inject.cjs"

@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const { events: { log, time } } = require('./config-io.cjs')
 const policy = callSync('config.store', null)
 const rules = new Map(policy.levels.map(([name, mode, validate]) => [name, { mode, validate }]))

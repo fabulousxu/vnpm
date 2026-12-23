@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const ci = require('./config-ci.cjs')
 const text = value => typeof value === 'string' ? value : null
 

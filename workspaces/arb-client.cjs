@@ -85,4 +85,4 @@ const session = (mode = true) => {
   return { call, close }
 }
 
-module.exports = { ...session(), exec: session('exec') }
+module.exports = { ...session(), exec: session('exec'), config: session('config') }

@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../config-client.cjs')
 
 const equal = (a, b) => {
   if (!Array.isArray(a) || !Array.isArray(b)) {

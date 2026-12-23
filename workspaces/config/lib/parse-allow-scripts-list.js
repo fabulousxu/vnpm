@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../config-client.cjs')
 
 const parseAllowScriptsList = raw => {
   const inputs = Array.isArray(raw) ? raw : [raw]

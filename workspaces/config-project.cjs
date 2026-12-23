@@ -2,7 +2,8 @@
 
 const { resolve } = require('node:path')
 const { stat } = require('node:fs/promises')
-const { call, callSync, unpack, problem } = require('./bridge.cjs')
+const { call, unpack, problem } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const { read } = require('./config-store.cjs')
 const { loadFile } = require('./config-load.cjs')
 const { events: { log } } = require('./config-io.cjs')

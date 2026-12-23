@@ -1,7 +1,7 @@
 'use strict'
 
 const { join, resolve } = require('node:path')
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../config-client.cjs')
 const { events: { log } } = require('../../config-io.cjs')
 const describe = require('./type-description.js')
 const warningSources = new Set(callSync('config.flags', null))

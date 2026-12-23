@@ -7,8 +7,10 @@ const { reader, sendFrame } = require('./channel.cjs')
 const invalid = () => problem('EAPIPROTOCOL', 'Invalid vnpm call sequence')
 const failure = () => problem('EAPIPROCESS', 'vnpm call session failed')
 
+const modes = new Map([[false, '--calls'], [true, '--arb-calls'], ['exec', '--exec-calls'], ['config', '--config-calls']])
+
 const open = (pure = false) => {
-  const proc = spawn(binary, [pure === 'exec' ? '--exec-calls' : pure ? '--arb-calls' : '--calls'], { ...options(), stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+  const proc = spawn(binary, [modes.get(pure)], { ...options(), stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
   const socket = proc.stdio[3]
   const input = reader(socket)
   let seq = 0n

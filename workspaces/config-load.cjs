@@ -2,7 +2,7 @@
 
 const { dirname, join, resolve } = require('node:path')
 const { homedir } = require('node:os')
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const { batch } = require('./config-field.cjs')
 const { nopt, ini, events: { log } } = require('./config-io.cjs')
 const { readFile } = require('node:fs/promises')

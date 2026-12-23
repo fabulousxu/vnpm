@@ -3,7 +3,7 @@
 const { join } = require('node:path')
 const { readFileSync } = require('node:fs')
 const { parse } = require('node:querystring')
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const scripts = require('./config/lib/parse-allow-scripts-list.js')
 
 const request = (kind, data) => callSync('config.projection', [kind, data])

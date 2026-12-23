@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const types = require('./config/lib/type-defs.js')
 const constructors = new Map([
   [Array, 'array'], [Boolean, 'boolean'], [Number, 'number'], [String, 'string'],

@@ -1,6 +1,6 @@
 'use strict'
 
-const { callSync } = require('../../bridge.cjs')
+const { call: callSync } = require('../../config-client.cjs')
 const { expand } = require('../../config-text.cjs')
 
 module.exports = (f, env) => {

@@ -1851,7 +1851,23 @@ def arbTreeCheck : IO Unit := do
   let .error er := ArbTreeCheck.plan (.arr []) | throw (IO.userError "Tree check protocol accepted array")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Tree check rejection")
 
+def configPure : IO Unit := do
+  unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
+  for (key,_) in ConfigPure.handlers do
+    for data in [Json.null,.str "",.arr [],.arr [.bool true,.bool false]] do
+      let direct ← Runtime.Api.dispatch key data
+      unless encode direct == encode (ConfigPure.dispatch key data) do
+        throw (IO.userError s!"Config dispatch differs for {key}")
+  let .ok rows := ConfigPure.dispatch "config.environment"
+      (.arr [.arr [.str "npm_config_abc",.bool false],.arr [.str "unknown",.bool false]]) |
+    throw (IO.userError "Config environment session")
+  unless rows == .arr [.str "abc",.null] do throw (IO.userError "Config environment session result")
+  for key in ["config.discover","config.save","unknown","arb.paths","exec.plan"] do
+    let .error err := ConfigPure.dispatch key .null | throw (IO.userError "Config accepted other operation")
+    unless err.code == "EAPIMETHOD" do throw (IO.userError "Config method refusal")
+
 def run : IO Unit := do
+  configPure
   arbTreeCheck
   arbPrintable
   arbEdge

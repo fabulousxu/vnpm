@@ -1,7 +1,7 @@
 'use strict'
 
 const { resolve } = require('node:path')
-const { callSync } = require('./bridge.cjs')
+const { call: callSync } = require('./config-client.cjs')
 const { expand } = require('./config-text.cjs')
 const types = require('./config/lib/type-defs.js')
 const umask = require('./config/lib/umask.js')

@@ -31,6 +31,7 @@ import Vnpm.Api.ConfigExport
 import Vnpm.Api.ConfigSave
 import Vnpm.Api.ConfigAuthError
 import Vnpm.Api.ArbPure
+import Vnpm.Api.ConfigPure
 import Vnpm.Runtime.Digest
 import Vnpm.Api.ConfigAgent
 import Vnpm.Api.ConfigSelection
@@ -66,7 +67,6 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "version.coerce" => pure (Version.coerce data)
   | "version.permission" => pure (Version.permission data)
   | "config.discover" => ApiConfigRoot.discover data
-  | "config.project" => pure (ConfigRoot.project data)
   | "config.save" => pure (ConfigSave.plan data)
   | "arb.retire" => do
     let .arr [.str dir,.str base,.str path] := data | return .error invalid
@@ -77,29 +77,10 @@ def dispatch (method : String) (data : Json) : IO Result :=
     | .ok (.str text) => return .ok (.str (← measure .sha512 text.toUTF8).render)
     | other => return other
   | "config.authError" => pure (ConfigAuthError.plan data)
-  | "config.agent" => pure (ConfigAgent.plan data)
-  | "config.selection" => pure (ConfigSelection.plan data)
-  | "config.projection" => pure (ConfigProjection.plan data)
-  | "config.catalog" => pure (ConfigCatalog.plan data)
-  | "config.help" => pure (ConfigHelp.plan data)
-  | "config.definition" => pure (ConfigDefinition.plan data)
   | "config.auth" => pure (ConfigAuth.check data)
   | "config.moves" => pure (ConfigAuth.moves data)
   | "config.credential" => pure (ConfigCredential.plan data)
-  | "config.export" => pure (ConfigExport.plan data)
-  | "config.environment" => pure (ConfigLoad.environment data)
-  | "config.exclusive" => pure (ConfigLoad.exclusive data)
-  | "config.register" => pure (ConfigLoad.register data)
-  | "config.global" => pure (ConfigLoad.global data)
-  | "config.flags" => pure (ConfigNotice.flags data)
-  | "config.unknown" => pure (ConfigNotice.unknown data)
-  | "config.store" => pure (ConfigStore.plan data)
-  | "config.fields" => pure (ConfigField.plan data)
   | "config.mask" => pure (ConfigType.mask data)
-  | "config.semver" => pure (ConfigType.version data)
-  | "config.descriptions" => pure (ConfigType.descriptions data)
-  | "config.replace" => pure (ConfigText.replacements data)
-  | "config.list" => pure (ConfigText.scripts data)
   | "exec.prepare" => ApiExecCache.prepare data
   | "exec.record" => pure (ExecCache.record data)
   | "exec.confirm" => pure (ExecCache.confirm data)
@@ -161,7 +142,9 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "fund.isValidFunding" => pure (Funding.validate data)
   | _ => pure (match ExecPure.select method with
     | some run => run data
-    | none => ArbPure.dispatch method data)
+    | none => match ConfigPure.handlers.lookup method with
+      | some run => run data
+      | none => ArbPure.dispatch method data)
 
 def receive (stdin : IO.FS.Stream) : IO (Except Error (String × Json)) := do
   let mut raw := ByteArray.empty
