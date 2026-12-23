@@ -2614,6 +2614,11 @@
 - [Lean](Vnpm/Api/ArbScriptPolicy.lean)复用 CLI 的包版本、仓库范围和可记录来源判断，合并允许、拒绝和待审三种结果。[JS](workspaces/arborist/lib/script-allowed.js)传递调用者的未指定版本回退值，保留路径语义和原对象读取顺序。[17 条定理](Vnpm/Proofs/ApiArbScriptPolicy.lean)覆盖未知版本、精确列表、拒绝优先、置换不变及在相同命中项下与 CLI 判定的一致性。仓库范围沿用既有更严格的 CLI 规则，未声明任意输入都与上游等价。
 - [5,724 组直接比较和 10 组非法输入](scripts/js/arb-script-policy.cjs)覆盖直接依赖、别名、本地目录、远程归档的静态元数据与规则冲突。上游 `script-allowed.js` 保留原始模拟与断言。累计 39 份原测、72 份补充、116 次导入、4,793 份摘要和 109 个适配区文件的 10,193 个计数点通过，JS 四项 100%。未运行包内脚本。
 
+### P11.12d.9d.24 待审列表与严格模式报告
+
+- [Lean](Vnpm/Api/ArbReview.lean)判定是否遍历库存、是否跳过节点，复用 CLI 的事件与严格模式报告格式。宿主[逐项迭代](workspaces/arborist/lib/unreviewed-scripts.js)保留节点引用和读取顺序，分别处理未审核、明确允许、明确拒绝及无事件的包。[12 条定理](Vnpm/Proofs/ApiArbReview.lean)覆盖与 `Review.pending` 的对应、短路、错误文本及非法事件。只列出元数据。
+- [6,410 组对照和 8 组协议拒绝](scripts/js/arb-review.cjs)含重复节点、缺失 linksIn、不同忽略选项、稀疏数组、属性读取和异常。累计 40 份原测、73 份补充、118 次导入、4,794 份摘要和 110 个适配区文件的 10,271 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

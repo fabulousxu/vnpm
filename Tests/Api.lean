@@ -2393,7 +2393,21 @@ def arbScriptPolicy : IO Unit := do
       denied == .bool false && unreviewed == .null do
     throw (IO.userError "arborist script policy decision")
 
+def arbReview : IO Unit := do
+  let rules ← request "arb.review" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  let row := Json.arr [.str "dep",.str "@2.0.0",.arr [.arr [.str "preinstall", .str "a"],
+    .arr [.str "install", .str "b"]]]
+  let text ← request "arb.review" (.arr [.str "1", .arr [row], .str "guide"])
+  unless choose ["ignored"] "stop" == .bool false &&
+      choose ["ignored","omit"] "stop" == .bool true &&
+      choose ["skip","extraneous","parentless"] "exclude" == .bool false &&
+      choose ["skip","extraneous","parentless","unlinked"] "exclude" == .bool true &&
+      text == .str (CLI.BuildLog.strictText ["  dep@2.0.0 (preinstall: a; install: b)"] "guide") do
+    throw (IO.userError "arborist review selection and message")
+
 def run : IO Unit := do
+  arbReview
   arbScriptPolicy
   arbScriptIdentity
   arbInstallScripts

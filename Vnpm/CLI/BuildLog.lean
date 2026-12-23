@@ -9,10 +9,13 @@ def suggest (xs : List Entry) :=
   let names := xs.map (fun e => e.display.1)
   "npm config set allow-scripts=" ++ String.intercalate "," names ++ " --location=user"
 
-def strictText (rows : List String) (help : String) :=
-  let heading := "--strict-allow-scripts: " ++ toString rows.length ++
+def strictTextWithCount (count : String) (rows : List String) (help : String) :=
+  let heading := "--strict-allow-scripts: " ++ count ++
     " package(s) have install scripts not covered by allowScripts:"
   String.intercalate "\n" (heading :: rows ++ [help])
+
+def strictText (rows : List String) (help : String) :=
+  strictTextWithCount (toString rows.length) rows help
 
 def strictError (cfg : Layers) (rows : List String) (help : String) :=
   commandError cfg "ESTRICTALLOWSCRIPTS" (strictText rows help)

@@ -369,3 +369,7 @@ def check_arb_script_identity_api(npm):
 
 def check_arb_script_policy_api(npm):
     private_api_check(npm, "arb-script-policy", "arb-script-policy.jsonl", {"direct": 5724, "protection": 10})
+
+
+def check_arb_review_api(npm):
+    private_api_check(npm, "arb-review", "arb-review.jsonl", {"direct": 6410, "protection": 8})
