@@ -2109,7 +2109,22 @@ def arbNodeOverrides : IO Unit := do
   unless e.code == "EOVERRIDE" && e.message == "Override for x@1 conflicts with direct dependency" do
     throw (IO.userError "Root override diagnostic")
 
+def arbNodeDeps : IO Unit := do
+  let rules ← request "arb.nodeDeps" .null
+  unless ArbDecision.follow (fun _ => false) (rules.get "register") == .bool false &&
+      ArbDecision.follow (· == "absent") (rules.get "register") == .bool true &&
+      ArbDecision.follow (· == "optional") (rules.get "peerKind") == .str "peerOptional" &&
+      rules.get "ordinary" == .arr [.arr [.str "dependencies",.str "prod"],
+        .arr [.str "optionalDependencies",.str "optional"]] &&
+      ArbDecision.follow (fun k => !["original","sourcePath"].contains k)
+        (rules.get "dev") == .bool false &&
+      ArbDecision.follow (· != "sourceTop") (rules.get "dev") == .bool true do
+    throw (IO.userError "Dependency priority and development scope")
+  if let .ok _ := ArbNodeDeps.plan (.arr []) then
+    throw (IO.userError "Invalid dependency loader protocol")
+
 def run : IO Unit := do
+  arbNodeDeps
   arbNodeOverrides
   arbNodeBins
   configPure

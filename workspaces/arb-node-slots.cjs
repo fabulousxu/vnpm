@@ -4,6 +4,8 @@
 // other consumers use the corresponding global symbols where required.
 module.exports = {
   parent: Symbol('_parent'),
+  pkg: Symbol('_package'),
+  load: Symbol.for('Arborist.Node._loadDeps'),
   explain: Symbol('_explain'),
   cached: Symbol('_explanation'),
   reload: Symbol('_reloadNamedEdges'),
