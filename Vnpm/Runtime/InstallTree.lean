@@ -77,7 +77,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
       reportDeprecated s node
       state := {state with notes := state.notes ++ warning}
     | .error e =>
-      let failed := if e.code.isEmpty || e.code.startsWith "EPATCH" then none
+      let failed := if e.code.isEmpty || e.code.startsWith Install.Retention.patchPrefix then none
         else Install.Retention.dropOnError s.tree state.failed node.location
       let some failed := failed | do
         s.ctx.observer.unpackFailure e

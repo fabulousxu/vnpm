@@ -2953,7 +2953,40 @@ def arbBinLinks : IO Unit := do
     | throw (IO.userError "unexpected bin links input")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bin link input diagnostics")
 
+def arbReifyFailure : IO Unit := do
+  let rules ← request "arb.reifyFailure" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "optional") (rules.get "observe") == .bool true &&
+      follow (· == "string") (rules.get "rejection") == .bool false &&
+      follow (fun _ => true) (rules.get "rejection") == .bool true &&
+      rules.text "patch" == "EPATCH" &&
+      (rules.get "retire").get "move" == .bool true &&
+      (rules.get "delete").text "label" == "deleted" do
+    throw (IO.userError "optional failure or path retirement")
+  let .error err ← Runtime.Api.dispatch "arb.reifyFailure" (.arr [])
+    | throw (IO.userError "unexpected failure request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "failure input diagnostics")
+
+def arbRebuildScript : IO Unit := do
+  let rules ← request "arb.rebuildScript" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "stored") (rules.get "skip") == .bool false &&
+      follow (· != "removed") (rules.get "skip") == .bool true &&
+      follow (fun _ => false) (rules.get "stdio") == .str "pipe" &&
+      follow (· == "foreground") (rules.get "workers") == .num 1 do
+    throw (IO.userError "lifecycle skip or foreground mode")
+  for dev in [true,false] do
+    let data ← request "arb.rebuildScript" (.arr [.bool false,.bool dev,.bool true,.bool true])
+    unless data.text "npm_package_peer" == "1" &&
+        data.text "npm_package_dev_optional" == (if dev then "" else "1") do
+      throw (IO.userError "lifecycle environment flags")
+  let .error err ← Runtime.Api.dispatch "arb.rebuildScript" (.arr [.bool false])
+    | throw (IO.userError "unexpected script request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "script input diagnostics")
+
 def run : IO Unit := do
+  arbRebuildScript
+  arbReifyFailure
   arbBinLinks
   arbBinFile
   arbBinCheck

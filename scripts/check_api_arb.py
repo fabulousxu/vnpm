@@ -533,3 +533,15 @@ def check_arb_bin_file_api(npm):
 
 def check_arb_bin_links_api(npm):
     private_api_check(npm, "arb-bin-links", "arb-bin-links.jsonl", {"direct": 984, "protection": 5})
+
+
+def check_arb_reify_failure_api(npm):
+    private_api_check(npm, "arb-reify-failure", "arb-reify-failure.jsonl", {"direct": 2608, "protection": 6})
+
+
+def check_arb_rebuild_script_api(npm):
+    private_api_check(npm, "arb-rebuild-script", "arb-rebuild-script.jsonl", {"direct": 208, "protection": 6})
+
+
+def check_arb_rebuild_entry_api(npm):
+    private_api_check(npm, "arb-rebuild-entry", "arb-rebuild-entry.jsonl", {"direct": 224, "protection": 0})

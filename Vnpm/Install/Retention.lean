@@ -4,6 +4,10 @@ namespace Vnpm.Install.Retention
 
 open Graph Resolver
 
+/-- A declared patch that cannot be applied remains an error even
+    when installation of the affected dependency is optional. -/
+def patchPrefix := "EPATCH"
+
 /-- Only transfer a direct child that is unchanged in the diff. A nested
     unchanged subtree moves with its first retained ancestor. -/
 def keep (t : Tree) (parent : String) (unchanged failed : Locations) (n : Node) : Bool :=

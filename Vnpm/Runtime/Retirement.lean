@@ -16,9 +16,10 @@ def shallow (change : Diff.Change) : Option Node :=
 def slots (tree : Tree) (n : Node) : List String :=
   n.path :: (Command.binFiles tree n).map Prod.fst
 
+def verb (retired : Bool) := if retired then "retired" else "deleted"
+
 def mark (retired : Bool) (paths : List String) (color : Bool) :=
-  let verb := if retired then "retired" else "deleted"
-  "reify mark " ++ verb ++ " " ++ Inspect.value (some (.arr (paths.map Json.str))) color
+  "reify mark " ++ verb retired ++ " " ++ Inspect.value (some (.arr (paths.map Json.str))) color
 
 /-- Upstream logical retirement labels. Only the final component is a
     hint for the transaction. A predictable name is never a destination. -/

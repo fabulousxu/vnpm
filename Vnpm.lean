@@ -400,6 +400,8 @@ import Vnpm.Proofs.ApiArbRebuildQueue
 import Vnpm.Proofs.ApiArbBinCheck
 import Vnpm.Proofs.ApiArbBinFile
 import Vnpm.Proofs.ApiArbBinLinks
+import Vnpm.Proofs.ApiArbReifyFailure
+import Vnpm.Proofs.ApiArbRebuildScript
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

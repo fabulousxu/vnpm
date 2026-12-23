@@ -753,3 +753,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 ### 配置会话优化之前的 Edge 快照
 
 - p11apiArbEdgeWithScheduleB 的配置原测 test/index.js 在 35 个子测试后达到 30,257.610 ms，config179ScheduleD 的 index.js 和 definitions/definitions.js 均超过原限时。未修改超时、作业数或覆盖率设置。config179ScheduleE 单独在当时有余量的 CPU 24–47、50、58、85–94 运行，同树 17 份、195 次导入、22 份摘要与四项覆盖检查通过，index.js 为 24,359.861 ms。仍需完整复验。
+
+### tar 写入器的原实现耗时
+
+- p11apiArbLockFormatEarlyB 快照运行全量差分时，scripts/check_writer.py 的原版 Node tar 对照进程达到 40 秒限时。保留测试、输入和原超时。writer192A 在同一快照、相同隔离条件下单独执行 check_writer，深层目录 1 例和普通输入 65 例均一致，源目录检查通过。此单项结果不计作全量通过。

@@ -2852,3 +2852,18 @@
 
 - [决策](Vnpm/Api/ArbBinLinks.lean)与[文件操作](workspaces/arb-bin-links.cjs)处理顶层、本地和全局安装、先占用再检查源、目标相同时保持原状、按深度与 ICU 顺序处理冲突。工作区用逻辑路径创建相对链接，源文件须与实目标一致；断链视为缺失。替换仅限普通文件和链接，拒绝移除目录、改变的工作区链接和未获准的源文件。Windows shim、瞬时锁重试和特殊权限环境未验证。
 - [9 条定理](Vnpm/Proofs/ApiArbBinLinks.lean)涵盖首个候选与 CLI 的对应、先占后排除、原链接和冲突。[984 对差分及 5 组拒绝](scripts/js/arb-bin-links.cjs)核对原版 rebuild 或 bin-links 的文件模式、内容、相对链接、时序和竞争返回值。[补测](scripts/js/tap-arb-bin-links.cjs)含失败清理。累计 46 份原测、121 份补充、174 文件 15,931 个计数点和 4 份重复原测通过。
+
+### P11.12d.9d.29e 可选失败与路径登记
+
+- [Reifier](workspaces/arborist/lib/arborist/reify.js)接入两个符号方法与独立状态。[失败路径](workspaces/arb-reify-failure.cjs)先求可选闭包再停用节点并按次序登记包与命令路径，保留必需依赖和补丁错误的对象。这里只登记，不执行移动或清理。[Lean 规则](Vnpm/Api/ArbReifyFailure.lean)与 CLI 共用补丁错误前缀及退役动作文字。
+- [8 条定理](Vnpm/Proofs/ApiArbReifyFailure.lean)涵盖短路、可选失败分流、任意补丁错误后缀、退役和记录。[2,608 对差分与 6 组拒绝](scripts/js/arb-reify-failure.cjs)覆盖环、共享依赖、访问顺序、失败身份、标记和活动集合。[补测](scripts/js/tap-arb-reify-failure.cjs)核实路径映射和跨实例隔离。累计 46 份原测、122 份补充、176 文件 15,992 个计数点及 4 份重复原测通过。公开 reify 待后续阶段。
+
+### P11.12d.9d.29f 重建脚本与结果
+
+- [运行器](workspaces/arb-rebuild-script.cjs)使用[Lean 判定](Vnpm/Api/ArbRebuildScript.lean)、现有受限并发队列及进程接口，保留目标包引用、事件、环境、命令和输出。链接到存储区的节点只在物理目标执行。CLI 和 API 共用[四个环境字段](Vnpm/Lifecycle/Build.lean)。
+- [8 条定理](Vnpm/Proofs/ApiArbRebuildScript.lean)覆盖跳过短路、前台单槽、环境后缀与 devOptional 条件。[208 对差分与 6 组拒绝](scripts/js/arb-rebuild-script.cjs)使用隔离目录中的自写脚本，比较输入事件、计时、日志、结果、错误与文件。[补测](scripts/js/tap-arb-rebuild-script.cjs)检查前台顺序、可选失败及无参数结果。46 份上游文件、123 份补测与 4 份树消费复跑通过。进程调度与文件写入仍属宿主假设。
+
+### P11.12d.9d.29g 公开重建入口
+
+- [Builder](workspaces/arborist/lib/arborist/rebuild.js)把默认实际树加载、工作区筛选、显式节点、许可审阅、脚本和命令链接接到同一个 Arborist 实例。复用队列与旧锁判定，独立实例不共享这两项。没有替换上游包或调用其实现。
+- [224 组项目差分](scripts/js/arb-rebuild-entry.cjs)逐项核对真实文件内容、权限、链接文本、树和包引用、重复调用、失败与计时。目录分别创建，排除 inode 编号与修改时刻。[补测](scripts/js/tap-arb-rebuild-entry.cjs)错误码草稿经上游 test/arborist/rebuild.js:644 和原版执行核实为 ESTRICTALLOWSCRIPTS，补入整段消息。46 份上游文件、124 份补测、178 个适配文件四项全覆盖及 4 份树消费复跑通过。依赖 reify 的上游重建测试文件尚未计入。
