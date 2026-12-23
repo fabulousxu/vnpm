@@ -565,3 +565,11 @@ def check_arb_reify_trees_api(npm):
 
 def check_arb_reify_linked_api(npm):
     private_api_check(npm, "arb-reify-linked", "arb-reify-linked.jsonl", {"direct": 384, "protection": 5})
+
+
+def check_arb_reify_finish_api(npm):
+    private_api_check(npm, "arb-reify-finish", "arb-reify-finish.jsonl", {"direct": 600, "protection": 6})
+
+
+def check_arb_reify_save_api(npm):
+    private_api_check(npm, "arb-reify-save", "arb-reify-save.jsonl", {"direct": 488, "protection": 10})

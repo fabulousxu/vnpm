@@ -407,6 +407,8 @@ import Vnpm.Proofs.ApiArbIsolatedKey
 import Vnpm.Proofs.ApiArbIsolatedTree
 import Vnpm.Proofs.ApiArbReifyTrees
 import Vnpm.Proofs.ApiArbReifyLinked
+import Vnpm.Proofs.ApiArbReifyFinish
+import Vnpm.Proofs.ApiArbReifySave
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

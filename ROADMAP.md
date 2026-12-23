@@ -2892,3 +2892,13 @@
 
 - [视图](workspaces/arb-reify-linked.cjs)按路径核对现存项与链接实际目标，兼容原树名称查找。隐藏锁只登记物理条目、工作区及存储目录。[解析](Vnpm/Lockfile/Hidden.lean)在读写两侧选最后一个有完整匹配的 .store，取其首个有效 /node_modules/ 边界，兼顾空片段和行终止符。
 - [12 条定理](Vnpm/Proofs/ApiArbReifyLinked.lean)覆盖访问短路、实际条目、匹配保留与分隔符。[384 对和 5 组拒绝](scripts/js/arb-reify-linked.cjs)从原版 diff 入参和写出的文件验证视图及嵌套路径。首轮发现两侧构造器日志缺一项，改为各自实际构造 Arborist 后逐项一致。重建 dataProbe 后原有隐藏锁 168 对、6 组拒绝和 73 组数据也通过。46 份上游文件、129 份补测、184 个适配文件四项全覆盖与 4 份树消费复跑通过。
+
+### P11.12d.9d.31c 发布实际树与依赖变更脚本
+
+- [收尾](workspaces/arb-reify-finish.cjs)恢复筛选之外已安装的节点和链接，移除未安装、失活和本树中待清理的节点，按布局保存隐藏锁。仅在变更、允许脚本且保存成功时按顺序执行根包自身声明的依赖钩子，最后等待报告并关闭进度。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyFinish.lean)涉及选择短路、分离条件、链接目标以及与 CLI 的事件顺序和禁用语义。[600 对和 6 组拒绝](scripts/js/arb-reify-finish.cjs)对比固定上游进入收尾后的树、异常、文件与事件。tapReifyFinishB 的 46 个原测文件与 130 个补充文件通过，185 个适配文件的 16,961 个计数点全覆盖，4 个树消费文件另测通过。公开 reify 入口仍待接入。
+
+### P11.12d.9d.31d 保存顶层依赖声明与理想锁
+
+- [saveIdealTree](workspaces/arb-reify-save.cjs)按直接入边、显式请求和工作区选择重建声明。[CLI 与 API](Vnpm/Install/Save.lean)共享固定版本判断、别名范围与清单更新。保留未变字节、原缩进和换行，更新时即使 save=false 也可保存锁。JS 负责活对象与文件描述符操作，文件仅接受缺失或单链接普通文件，父目录稳定是当前前提。
+- [13 条定理](Vnpm/Proofs/ApiArbReifySave.lean)验证字段同步、版本范围不扩宽条件、更新与锁选项。[488 对和 10 组拒绝](scripts/js/arb-reify-save.cjs)检查保存次序、真实树、文件和异常，另有 253 个预览和 286 个可写 CLI 案例通过。tapReifySaveB 的 46 个原测、131 个补充与 4 个重复树消费文件通过，186 个适配文件共 17,231 个计数点全覆盖。

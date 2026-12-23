@@ -1,0 +1,175 @@
+'use strict'
+
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const { resolve } = require('node:path')
+const { old, run } = require('./arb-live.cjs')
+const { files, write, graph } = require('./arb-tree.cjs')
+const { call } = require('../../workspaces/arb-client.cjs')
+const original = old('@npmcli/arborist')
+const current = require('../../workspaces/arborist')
+const save = Symbol.for('saveIdealTree')
+const names = Symbol.for('updateNames')
+const all = Symbol.for('updateAll')
+const added = Symbol.for('resolvedAdd')
+const indent = Symbol.for('indent')
+
+const record = path => files(path).map(([file, mode, count, , , bytes]) => [file, mode, count, bytes])
+
+const trial = (id, options) => async (Api, trace) => {
+  const path = resolve('save-' + id)
+  const file = resolve(path, 'package.json')
+  const { mask = 0, spec = '1', mode, version = '1.2.3', savePrefix = '^' } = options
+  const initial = { name: 'app', description: 'extra', dependencies: { z: '2', old: '1' },
+    peerDependencies: { old: '1' }, patchedDependencies: { old: 'patches/old.patch' }, scripts: { test: 'old' } }
+  const data = JSON.stringify(initial, null, mask & 1 ? '\t' : 2) + '\n'
+  const raw = mask & 2 ? data.replace(/\n/g, '\r\n') : data
+  write(path, { ...(!options.create && { 'package.json': options.raw ?? raw }), ws: {} })
+  const abs = spec.replace('<here>', path)
+  const pkg = { name: 'app', version: '1.0.0', dependencies: { z: '2', a: abs } }
+  if (options.dev) {
+    pkg.devDependencies = { a: abs }
+  }
+  if (options.peer) {
+    pkg.peerDependencies = { a: options.peer }
+  }
+  if (options.optional) {
+    pkg.optionalDependencies = { a: options.optional }
+  }
+  if (options.bundle) {
+    pkg.bundleDependencies = ['a']
+  }
+  const tree = new Api.Node({ path, pkg })
+  const meta = new Api.Shrinkwrap({ path })
+  meta.reset()
+  if (!options.unset) {
+    meta.filename = resolve(path, 'package-lock.json')
+  }
+  tree.meta = meta
+  const arb = new Api({ path, offline: true, idealTree: tree, savePrefix,
+    packageLock: !options.noLock, formatPackageLock: !(mask & 4), global: options.global, dryRun: options.dry })
+  const member = new Api.Node({ root: tree, path: resolve(path, 'ws'), pkg: {
+    name: 'member', version: '2.0.0', dependencies: { a: '*', z: '2' },
+  } })
+  const z = new Api.Node({ parent: tree, name: 'z', pkg: { name: 'z', version: '2.3.4' } })
+  new Api.Node({ parent: z, name: 'nested', pkg: { name: 'nested', version: '1.2.3' } })
+  if (!options.absent) {
+    new Api.Node({ parent: tree, name: 'a', pkg: { name: options.pname || 'a', version } })
+  }
+  if (mask & 8) {
+    tree.package[indent] = mask & 1 ? '\t' : ''
+  }
+  const previous = tree.edgesOut.get('a')
+  if (mode === 'all') {
+    arb[all] = true
+  } else if (mode === 'named') {
+    arb[names] = ['a', 'nonexistent']
+  } else if (mode !== 'remove') {
+    arb[added] = [{ name: 'a', tree }]
+    if (options.member) {
+      arb[added].push({ name: 'a', tree: member })
+    }
+  }
+  if (mode === 'remove' || options.member) {
+    Object.defineProperty(arb, 'explicitRequests', { value: [{ from: member }, { from: tree }, { from: member }] })
+  }
+  if (!options.real) {
+    meta.save = async opts => {
+      trace.push(['lock', opts, record(path)])
+      if (options.failure) {
+        throw new Error('metadata not saved')
+      }
+    }
+  }
+  const time = (phase, name) => {
+    if (name === 'reify:save') {
+      trace.push([phase, name])
+    }
+  }
+  const before = fs.existsSync(file) && fs.statSync(file).ino
+  process.on('time', time)
+  try {
+    return await arb[save]({ save: options.save, saveType: options.saveType })
+  } finally {
+    process.off('time', time)
+    trace.push([tree.edgesOut.get('a') === previous, graph(tree, Api), record(path),
+      before && fs.statSync(file).ino === before])
+    fs.rmSync(path, { recursive: true })
+  }
+}
+
+const tests = async (compare, protect) => {
+  let index = 0
+  const test = async (options, problem = false) => {
+    const { state } = await compare(trial(index++, options))
+    assert.equal(!!state.error, problem, JSON.stringify(options) + ': ' + state.error?.message)
+  }
+  for (const spec of ['*', '1.2.x', '>=1 <1.3', '>=1 <4', '=1.2.3', '1.2.3', 'latest',
+    'npm:b@1', 'npm:b@1.2.x', 'file:../folder', 'file:<here>/dep.tgz', 'github:org/lib#v1',
+    'git+https://github.com/org/lib.git#v2', 'git+ssh://git@example.test/org/lib.git#v3',
+    'https://example.test/lib.tgz']) {
+    for (const savePrefix of ['', '^', '~']) {
+      for (const mode of ['add', 'named', 'all']) {
+        await test({ spec, mode, savePrefix, pname: spec.startsWith('npm:') ? 'b' : 'a',
+          mask: index % 16, member: mode === 'add', bundle: !!(index & 1) })
+      }
+    }
+  }
+  for (const mode of ['add', 'named', 'all', 'remove']) {
+    for (let mask = 0; mask < 64; ++mask) {
+      await test({ mode, mask, save: !!(mask & 1), dry: !!(mask & 2), global: !!(mask & 4),
+        create: !!(mask & 8), absent: !!(mask & 16), noLock: !!(mask & 32) })
+    }
+  }
+  for (const dev of [true, false]) {
+    for (const peer of ['1', '2', undefined]) {
+      for (const optional of ['1', '2', undefined]) {
+        for (const spec of ['1', 'file:../dir']) {
+          await test({ dev, peer, optional, spec, mask: index % 16, saveType: dev ? 'dev' : undefined })
+          await test({ dev, peer, optional, spec, mask: index % 16 })
+        }
+      }
+    }
+  }
+  for (const saveType of ['prod', 'optional', 'peer', 'peerOptional']) {
+    await test({ saveType, peer: '*', optional: '*', dev: true })
+  }
+  for (const raw of ['null', 'bad json', '{ "name": "broken"']) {
+    await test({ raw }, true)
+  }
+  await test({ failure: true }, true)
+  await test({ real: true, unset: true }, true)
+  for (let mask = 0; mask < 16; mask++) {
+    await test({ mask, real: true, mode: mask & 2 ? 'remove' : 'add', member: !!(mask & 1) })
+  }
+  for (const kind of ['symlink', 'hardlink', 'directory']) {
+    const { state } = await protect(async Api => {
+      const path = resolve('unsupported-' + kind)
+      const file = resolve(path, 'package.json')
+      const target = resolve(path, 'original')
+      write(path, { original: '{"name":"keep"}' })
+      if (kind === 'symlink') {
+        fs.symlinkSync('original', file)
+      } else if (kind === 'hardlink') {
+        fs.linkSync(target, file)
+      } else {
+        fs.mkdirSync(file)
+      }
+      const before = files(path)
+      const tree = new Api.Node({ path, pkg: { name: 'app' } })
+      const arb = new Api({ path, idealTree: tree, offline: true, packageLock: false })
+      Object.defineProperty(arb, 'explicitRequests', { value: [{ from: tree }] })
+      await assert.rejects(arb[save]({}), { code: 'EUNSAFEFILE' })
+      assert.deepEqual(files(path), before)
+      fs.rmSync(path, { recursive: true })
+    })
+    assert(!state.error)
+  }
+  for (const bad of [true, 'plan', [], {}, ['preferred', 1, ''], ['manifest', {}, []], ['exact', false, '*']]) {
+    const { state } = await protect(() => call('arb.reifySave', bad))
+    assert.equal(state.error.properties[1][0][3][1], 'EAPIPROTOCOL')
+  }
+}
+
+run('arb-reify-save', 'arborist/reify', current, tests, original)
+  .catch(error => { console.error(error); process.exitCode = 1 })

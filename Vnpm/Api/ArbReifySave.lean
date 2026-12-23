@@ -1,0 +1,45 @@
+import Vnpm.Api.ArbDecision
+import Vnpm.Api.ArbOverrides
+import Vnpm.Api.ArbLockSave
+import Vnpm.Install.Save
+
+namespace Vnpm.Api.ArbReifySave
+open ArbDecision Install Package
+
+def proceed := anyOf [["requested","local","write"]]
+def direct := anyOf [["notRoot","parent","atRoot","named","mutable"]]
+def edit := anyOf [["present","top"]]
+def mirror : Tree String Bool :=
+  .ask "declared" (anyOf [["primary"],["local"],["disjoint"]]) (.leaf false)
+def source : Tree String String :=
+  .ask "registry" (.leaf "registry")
+    (.ask "hosted" (.ask "https" (.leaf "https") (.leaf "shortcut"))
+      (.ask "local" (.ask "workspace" (.leaf "version") (.leaf "file")) (.leaf "original")))
+def drop := anyOf [["prod","optional"]]
+def formatting := anyOf [["enabled","indent"]]
+def extras := ["bundleDependencies", "patchedDependencies"]
+
+def rules : Json := .obj [
+  ("proceed",proceed.encode id Json.bool), ("direct",direct.encode id Json.bool),
+  ("edit",edit.encode id Json.bool), ("mirror",mirror.encode id Json.bool),
+  ("source",source.encode id Json.str), ("drop",drop.encode id Json.bool),
+  ("formatting",formatting.encode id Json.bool),
+  ("groups",.arr (Update.depTypes.map Json.str)), ("extras",.arr (extras.map Json.str)),
+  ("secondary",.arr [.str Dependencies.SaveType.peer.field,.str Dependencies.SaveType.optional.field]),
+  ("timer",.str "reify:save"), ("indent",.str "  ")]
+
+def exact (spec ver : String) : Bool :=
+  (SemVer.Range.parse ver).any (Save.pinnedBy spec)
+
+def plan : Json → Result
+  | .null => .ok rules
+  | .arr [.str "exact",.str spec,.str ver] => .ok (.bool (exact spec ver))
+  | .arr [.str "registry",.str pre,.str ver,.str raw,.str name,.str pkg,.bool range] =>
+    .ok (.str (Save.registrySpec pre ver raw name pkg range))
+  | .arr [.str "preferred",.str pre,.str ver] => .ok (.str (Dependencies.preferred pre ver))
+  | .arr [.str "intersects",.str spec,.str old] => ArbOverrides.intersection spec old
+  | .arr [.str "manifest",.obj original,.obj pkg] =>
+    .ok (Save.manifest (.obj original) (.obj pkg))
+  | _ => .error invalid
+
+end Vnpm.Api.ArbReifySave

@@ -3067,7 +3067,43 @@ def arbReifyLinked : IO Unit := do
     | throw (IO.userError "unexpected linked metadata request")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "linked metadata diagnostics")
 
+def arbReifyFinish : IO Unit := do
+  let rules ← request "arb.reifyFinish" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "selected") (rules.get "action") == .str "keep" &&
+      follow (fun _ => false) (rules.get "action") == .str "detach" &&
+      follow (· == "present") (rules.get "action") == .str "restore" &&
+      follow (· != "selected") (rules.get "action") == .str "target" &&
+      follow (· != "enabled") (rules.get "hooks") == .bool false &&
+      follow (fun _ => true) (rules.get "hooks") == .bool true &&
+      follow (· == "write") (rules.get "cache") == .bool false do
+    throw (IO.userError "reify publication and lifecycle event selection")
+  let .error err ← Runtime.Api.dispatch "arb.reifyFinish" (.arr [])
+    | throw (IO.userError "unexpected publication input")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "publication diagnostics")
+
+def arbReifySave : IO Unit := do
+  let rules ← request "arb.reifySave" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "mutable") (rules.get "direct") == .bool false &&
+      follow (· == "declared") (rules.get "mirror") == .bool false &&
+      follow (fun k => k == "declared" || k == "local") (rules.get "mirror") == .bool true &&
+      follow (· != "write") (rules.get "proceed") == .bool false do
+    throw (IO.userError "reify save selection and field synchronization")
+  let pinned ← request "arb.reifySave" (.arr [.str "exact",.str "=1.2.3",.str "1.2.3"])
+  let keep ← request "arb.reifySave" (.arr [.str "registry",.str "^",.str "1.2.3",.str "1.2.x",
+    .str "a",.str "b",.bool true])
+  unless pinned == .bool true && keep == .str "npm:b@1.2.x" do
+    throw (IO.userError "reify save exact version and bounded alias")
+  let .error err ← Runtime.Api.dispatch "arb.reifySave"
+      (.arr [.str "intersects",.str "1",.str "invalid"])
+    | throw (IO.userError "invalid peer range accepted when saving")
+  unless err.name == "TypeError" && err.message == "Invalid comparator: invalid" do
+    throw (IO.userError "save peer range error")
+
 def run : IO Unit := do
+  arbReifySave
+  arbReifyFinish
   arbReifyLinked
   arbReifyTrees
   arbIsolatedTree

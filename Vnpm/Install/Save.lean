@@ -33,10 +33,13 @@ def Policy.permits (p : Policy) (rel : String) :=
 def savePrefix (cfg : Layers) :=
   if cfg.flag "save-exact" then "" else cfg.string "save-prefix" "^"
 
+def registrySpec (pre version raw name packageName : String) (isRange : Bool) :=
+  let requested := Dependencies.savedRange pre version raw isRange
+  if name == packageName then requested else "npm:" ++ packageName ++ "@" ++ requested
+
 def specification (pre : String) (parent child : Node) (e : Edge) (req : Spec.Result) : String := Id.run do
   if let some (target, kind) := req.registryTarget? then
-    let requested := Dependencies.savedRange pre child.version target.rawSpec (kind.type == "range")
-    return if e.name == child.packageName then requested else "npm:" ++ child.packageName ++ "@" ++ requested
+    return registrySpec pre child.version target.rawSpec e.name child.packageName (kind.type == "range")
   match req.source with
   | .git g =>
     let some repo := g.hosted | return g.save
@@ -70,10 +73,13 @@ def replace (pkg : Json) (name spec : String) (kind : Option Dependencies.SaveTy
       next := Dependencies.set next k name value
   return next
 
+def pinnedBy (spec : String) (exact : SemVer.Range) :=
+  (SemVer.Range.parse spec).any (·.subset exact)
+
 def pinned (t : Tree) (n : Node) : Bool := Id.run do
   let some exact := SemVer.Range.parse n.version | return false
   return (t.edgesIn n.location).any fun e =>
-    (SemVer.Range.parse e.spec).any (·.subset exact)
+    pinnedBy e.spec exact
 
 def updated (t : Tree) (change : Requests.Change) : List EdgeId := Id.run do
   if !change.updateAll && change.update.isEmpty then return []

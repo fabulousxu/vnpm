@@ -767,3 +767,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbNodeRootEarly 的 labels-cum10f78/names/registry-12 原版记录 audit 62,572,658 ns、reify 20,906,190 ns，合计超过 bin:audit:script 83,434,439 ns 共 44,409 ns。同树 labels208A 原断言复测通过 143 直接、49 并发、48 预览保存、6 默认 VM 和 18 拒绝替换。保留原始输出与全量重跑要求。
 
 - p11apiArbTreeCheckWithScheduleB 的 labels-8x3tqdfm/registry-149 原版记录 44,668,658 + 30,548,740 超过 73,373,242 ns 共 1,844,156 ns。同树 labels181ScheduleA 通过 140 直接、52 并发、48 预览、6 默认 VM 和 18 拒绝替换，计时约束未变。
+
+- p11apiArbLockDocumentEarlyBB 的 labels-ksish__d/preview/registry-4 原版记录 73,738,872 + 18,695,552 超过 90,486,146 ns 共 1,948,278 ns。labels188ScheduleA 在同树 CPU 76–91 完整复测该入口，143 直接、49 并发、48 预览、6 默认 VM 和 18 拒绝替换通过。后续临时全套验证按可用处理器分配运行，不改测试内容或超时。
