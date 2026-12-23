@@ -769,3 +769,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbTreeCheckWithScheduleB 的 labels-8x3tqdfm/registry-149 原版记录 44,668,658 + 30,548,740 超过 73,373,242 ns 共 1,844,156 ns。同树 labels181ScheduleA 通过 140 直接、52 并发、48 预览、6 默认 VM 和 18 拒绝替换，计时约束未变。
 
 - p11apiArbLockDocumentEarlyBB 的 labels-ksish__d/preview/registry-4 原版记录 73,738,872 + 18,695,552 超过 90,486,146 ns 共 1,948,278 ns。labels188ScheduleA 在同树 CPU 76–91 完整复测该入口，143 直接、49 并发、48 预览、6 默认 VM 和 18 拒绝替换通过。后续临时全套验证按可用处理器分配运行，不改测试内容或超时。
+
+### 稀疏目录与原版计时复测
+
+- 在临时项目中令 `renamePath` 回调在移动前失败，随后执行 `rollbackCreateSparseTree`。上游在重命名前把已有文件加入恢复表，清理时原目录项消失。vnpm 仅在移走成功后登记，保留未移动的原件。[对照](../scripts/js/arb-reify-sparse.cjs)记录两份原始文件状态及调用顺序，这一组单列差异。对同级目录共用准备任务，检查父目录后再进入子目录。
+- p11apiArbPrintableWithScheduleBB 的 labels-f0bqm68o/preview/registry-13/js 中原版 audit 49,521,224 ns 加 reify 19,699,922 ns 超过总时间 68,309,433 ns 共 911,713 ns。同树 labels180ScheduleB 的 labels-lul9zsdq/preview/registry-5/js 复现 44,297,630 + 25,663,495 超过 69,554,825 ns 共 406,300 ns。labels180ScheduleC 在 CPU 60–67 复测通过 144 直接、48 并发、48 保存预览、6 默认 VM 和 18 拒绝替换，未调整断言。
+- p11apiArbNodeExplainEarlyB 的 audit-fix-dn1_dw8c/registry-219/js 原版 40,017,688 + 46,899,252 超过总时间 86,518,069 ns 共 398,871 ns。两份完整差分的失败结果均保留，仍需整套复跑。
+- 同树 fix200ScheduleA 在 CPU 60–67 单项复测为 85 并发、219 直接、20 关闭、10 离线，另有 7 默认 VM、21 受限开关和 12 并发编辑通过。计时断言未改。

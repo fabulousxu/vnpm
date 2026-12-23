@@ -409,6 +409,10 @@ import Vnpm.Proofs.ApiArbReifyTrees
 import Vnpm.Proofs.ApiArbReifyLinked
 import Vnpm.Proofs.ApiArbReifyFinish
 import Vnpm.Proofs.ApiArbReifySave
+import Vnpm.Proofs.ApiArbReifyRetire
+import Vnpm.Proofs.ApiArbReifyPath
+import Vnpm.Proofs.ApiArbReifySparse
+import Vnpm.Proofs.ApiArbReifyLink
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

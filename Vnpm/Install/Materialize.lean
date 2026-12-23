@@ -32,12 +32,15 @@ def tasks (plan : Diff.Plan) : Except Graph.Error (List Task) := do
     else throw ⟨"EINSTALL", "Unsafe dependency destination: " ++ e.node.location⟩
   return out.toList
 
+def relativeOverride (parent root raw : String) :=
+  Path.relative parent (Path.absolute root raw)
+
 def linkTarget (t : Tree) (n : Node) : String := Id.run do
   let parent := Path.parent n.path
   let some pkg := t.node? "" | return Path.relative parent n.realpath
   let overrides := pkg.pkg.get "overrides"
   if let some raw := (overrides.text n.name).dropPrefix? "file:" then
-    return Path.relative parent (Path.absolute t.opts.root raw.toString)
+    return relativeOverride parent t.opts.root raw.toString
   return Path.relative parent n.realpath
 
 def createsModules (todo : List Task) :=

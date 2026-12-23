@@ -3101,7 +3101,82 @@ def arbReifySave : IO Unit := do
   unless err.name == "TypeError" && err.message == "Invalid comparator: invalid" do
     throw (IO.userError "save peer range error")
 
+def arbReifyRetire : IO Unit := do
+  let rules ← request "arb.reifyRetire" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "change") (rules.get "retire") == .bool true &&
+      follow (· == "remove") (rules.get "retire") == .bool true &&
+      follow (· == "add") (rules.get "retire") == .bool false &&
+      follow (fun _ => false) (rules.get "outcome") == .str "original" do
+    throw (IO.userError "shallow retirement scope")
+  let msg ← request "arb.reifyRetire" (.arr [.arr [.str "first",.str "busy"],
+    .arr [.str "second",.str "missing"]])
+  unless msg == .str ("Failed to restore the previous installation:\n  first: busy\n" ++
+      "  second: missing\nFix these errors, then run the install again to repair node_modules.") do
+    throw (IO.userError "rollback error order")
+  let .error err ← Runtime.Api.dispatch "arb.reifyRetire" (.arr [.arr [.str "partial"]])
+    | throw (IO.userError "malformed rollback message accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "rollback diagnostics")
+
+def arbReifyPath : IO Unit := do
+  let rules ← request "arb.reifyPath" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· == "missing") (rules.get "retry") == .str "again" &&
+      follow (fun _ => true) (rules.get "retry") == .str "ignore" &&
+      follow (· == "nonempty") (rules.get "retry") == .str "replace" &&
+      follow (fun _ => false) (rules.get "retry") == .str "throw" do
+    throw (IO.userError "rename failure decisions")
+  let src := "ws/node_modules/@org/pkg"
+  let move := fun dst => Json.arr [.str "pair",.str src,.str dst]
+  let ok ← request "arb.reifyPath" (move "ws/node_modules/@org/pkg-old")
+  unless ok == .null do throw (IO.userError "scoped rename")
+  for dst in [src,"ws/node_modules/@org",src ++ "/lib","other","../node_modules/test"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyPath" (move dst)
+      | throw (IO.userError "overlapping or out-of-scope rename accepted")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "rename path diagnostics")
+
+def arbReifySparse : IO Unit := do
+  let rules ← request "arb.reifySparse" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "new") (rules.get "leaf") == .bool false &&
+      follow (· != "add") (rules.get "leaf") == .bool true &&
+      follow (· != "ordinary") (rules.get "leaf") == .bool false &&
+      follow (· == "failed") (rules.get "cleanup") == .bool false do
+    throw (IO.userError "sparse leaf and recovery selection")
+  let order ← request "arb.reifySparse"
+    (.arr [.str "links",.arr [.str "a",.str "😀",.str "ab",.str "deep"]])
+  let parts ← request "arb.reifySparse" (.arr [.str "path",.str "node_modules/@scope/name"])
+  unless order == .arr [.str "deep",.str "😀",.str "ab",.str "a"] &&
+      parts == .arr [.str "node_modules",.str "@scope",.str "name"] do
+    throw (IO.userError "sparse directory components and UTF-16 ordering")
+  let .error err ← Runtime.Api.dispatch "arb.reifySparse" (.arr [.str "path",.str "node_modules/../pkg"])
+    | throw (IO.userError "invalid sparse directory accepted")
+  unless err.code == "EUNSAFEPATH" do throw (IO.userError "sparse directory diagnostics")
+
+def arbReifyLink : IO Unit := do
+  let rules ← request "arb.reifyLink" .null
+  let follow := Api.ArbDecision.follow
+  unless follow (· != "local") (rules.get "route") == .str "relative" &&
+      follow (· != "file") (rules.get "route") == .str "stored" &&
+      follow (fun _ => true) (rules.get "route") == .str "override" &&
+      follow (· != "fresh") (rules.get "save") == .bool false do
+    throw (IO.userError "link target and prior retirement policy")
+  let path ← request "arb.reifyLink"
+    (.arr [.str "override",.str "/app/node_modules/@s",.str "/app",.str "packages/a"])
+  unless path == .str "../../packages/a" do throw (IO.userError "scoped override target")
+  let slot ← request "arb.reifyLink"
+    (.arr [.str "slot",.str "node_modules/.store/pkg/node_modules/@s/dep"])
+  unless slot == .null do throw (IO.userError "store link destination")
+  for bad in ["node_modules/deep/path","ws/node_modules/.cache","node_modules/@scope"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyLink" (.arr [.str "slot",.str bad])
+      | throw (IO.userError "non-package link accepted")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "link path diagnostics")
+
 def run : IO Unit := do
+  arbReifyLink
+  arbReifySparse
+  arbReifyPath
+  arbReifyRetire
   arbReifySave
   arbReifyFinish
   arbReifyLinked

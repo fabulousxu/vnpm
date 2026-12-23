@@ -2902,3 +2902,23 @@
 
 - [saveIdealTree](workspaces/arb-reify-save.cjs)按直接入边、显式请求和工作区选择重建声明。[CLI 与 API](Vnpm/Install/Save.lean)共享固定版本判断、别名范围与清单更新。保留未变字节、原缩进和换行，更新时即使 save=false 也可保存锁。JS 负责活对象与文件描述符操作，文件仅接受缺失或单链接普通文件，父目录稳定是当前前提。
 - [13 条定理](Vnpm/Proofs/ApiArbReifySave.lean)验证字段同步、版本范围不扩宽条件、更新与锁选项。[488 对和 10 组拒绝](scripts/js/arb-reify-save.cjs)检查保存次序、真实树、文件和异常，另有 253 个预览和 286 个可写 CLI 案例通过。tapReifySaveB 的 46 个原测、131 个补充与 4 个重复树消费文件通过，186 个适配文件共 17,231 个计数点全覆盖。
+
+### P11.12d.9d.31e 浅层包移位与恢复调度
+
+- [调度器](workspaces/arb-reify-retire.cjs)只登记第一层 CHANGE、REMOVE 和相应命令路径，去重后等待全部移动结束，按输入次序报告首错。恢复时保留原错误，严格模式合并已有清理失败和逐条恢复失败，保留原因对象。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyRetire.lean)核对 CLI 选择、严格拒绝、原错和聚合明细。[384 对和 8 组拒绝](scripts/js/arb-reify-retire.cjs)比较受控移动回调的顺序、同步异常、逆序完成和重复使用。tapReifyRetireA 通过 46 个原测、132 个补充及 4 个树消费文件，187 个适配文件 17,304 个计数点全覆盖。实际 renamePath 操作单列。
+
+### P11.12d.9d.31f 安装路径移动与重试
+
+- [renamePath](workspaces/arb-reify-path.cjs)使用 Linux 目录描述符逐级打开父目录，操作相对项目根的 node_modules 下两个不重叠的位置。缺失时最多再试一次，目录冲突时清理旧位置后直接重试，保留错误中的原路径。当前要求同一文件系统与稳定项目根，不支持跨设备拷贝和项目外全局 bin 移动。
+- [10 条定理](Vnpm/Proofs/ApiArbReifyPath.lean)验证实际路径检查、拒绝同址或祖先覆盖以及重试分支。[219 对和 15 组拒绝](scripts/js/arb-reify-path.cjs)核对目录、常规文件、符号链接、权限、inode 延续、恢复与边界行为。tapReifyPathA 验证 46 个原测、133 个补充和 4 个树消费文件，188 个适配文件的 17,412 个计数点全覆盖。
+
+### P11.12d.9d.31g 创建及恢复稀疏安装目录
+
+- [目录准备](workspaces/arb-reify-sparse.cjs)选择需要写入的非链接叶节点，兄弟节点等待同一父目录的移动完成。只登记实际新建目录和成功移走的障碍物，严格恢复按 UTF-16 长度降序清理新建链接并保留清理错误。
+- [10 条定理](Vnpm/Proofs/ApiArbReifySparse.lean)覆盖选择短路、目录分量和链接清理顺序。[256 对、7 组拒绝与 1 组明确差异](scripts/js/arb-reify-sparse.cjs)检查目录、文件和恢复。移动失败时保护未移动原件，详见[复现](docs/UPSTREAM.md#稀疏目录与原版计时复测)。tapReifySparseA 通过 46 个原测、134 个补充和 4 个树消费文件，189 个适配文件共 17,537 个计数点全覆盖。
+
+### P11.12d.9d.31h 本地链接与工作区覆盖
+
+- [链接实现](workspaces/arb-reify-link.cjs)检查 node_modules、保留未声明工作区的纯树链接、选择根覆盖路径或原始记录并追踪新链接，严格模式下先保存原件。显式文件覆盖与 [CLI](Vnpm/Install/Materialize.lean)共享相对路径计算。当前文件操作限 Linux 项目内安装位置，链接目标允许指向外部本地包。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyLink.lean)涉及覆盖选择短路、保存策略、路径和 CLI 一致性。[640 对、13 组拒绝](scripts/js/arb-reify-link.cjs)比较原版 reifyNode 的链接分支和随后的清理、旧目录与链接恢复。tapReifyLinkA 通过 46 个原测、135 个补充和 4 个树消费文件，190 个适配文件共 17,653 个计数点全覆盖。

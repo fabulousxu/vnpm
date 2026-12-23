@@ -573,3 +573,19 @@ def check_arb_reify_finish_api(npm):
 
 def check_arb_reify_save_api(npm):
     private_api_check(npm, "arb-reify-save", "arb-reify-save.jsonl", {"direct": 488, "protection": 10})
+
+
+def check_arb_reify_retire_api(npm):
+    private_api_check(npm, "arb-reify-retire", "arb-reify-retire.jsonl", {"direct": 384, "protection": 8})
+
+
+def check_arb_reify_path_api(npm):
+    private_api_check(npm, "arb-reify-path", "arb-reify-path.jsonl", {"direct": 219, "protection": 15})
+
+
+def check_arb_reify_sparse_api(npm):
+    private_api_check(npm, "arb-reify-sparse", "arb-reify-sparse.jsonl", {"direct": 256, "protection": 7, "contrasts": 1})
+
+
+def check_arb_reify_link_api(npm):
+    private_api_check(npm, "arb-reify-link", "arb-reify-link.jsonl", {"direct": 640, "protection": 13})
