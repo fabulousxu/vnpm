@@ -19,7 +19,7 @@ theorem no_address (ctx : Package.Spec.Context) (t : Table) (s : Package.Spec.Re
 
 theorem non_registry (s : Package.Spec.Result) (version url : String) (externalSpec : s.registry = false) :
     effective s version url = url := by
-  simp [effective, externalSpec]
+  simp [effective, registrySource, externalSpec]
 
 end Vnpm.Lockfile.Yarn
 

@@ -136,3 +136,7 @@ def check_arb_tree_check_api(npm):
 
 def check_arb_yarn_api(npm):
     private_api_check(npm, "arb-yarn", "arb-yarn.jsonl", {"direct": 5645, "protection": 8})
+
+
+def check_arb_lock_meta_api(npm):
+    private_api_check(npm, "arb-lock-meta", "arb-lock-meta.jsonl", {"direct": 5076, "protection": 6})

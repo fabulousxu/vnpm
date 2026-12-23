@@ -317,6 +317,7 @@ import Vnpm.Proofs.ApiArbEdge
 import Vnpm.Proofs.ApiArbPrintable
 import Vnpm.Proofs.ApiArbTreeCheck
 import Vnpm.Proofs.ApiArbYarn
+import Vnpm.Proofs.ApiArbLockMeta
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

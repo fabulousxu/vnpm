@@ -2379,6 +2379,11 @@
 - [库协议](Vnpm/Api/ArbYarn.lean)复用原生行扫描、引号处理、条目与文件格式和[合并策略](Vnpm/Lockfile/YarnTree.lean)。优先用双方都有的 integrity、resolved、version 判定相容性。匹配前收集的新键登记到 Map，匹配后的新键只增加同一条目的规格。[宿主](workspaces/arborist/lib/yarn-lock.js)保留别名对象、失败现场、自定义分词、英文排序和按层遍历。遍历按同步回调实现，暂未覆盖用户把 addEntryFromNode 改为异步行为的情况。
 - [12 条定理](Vnpm/Proofs/ApiArbYarn.lean)包括协议映射、语法错误现场、元数据和子节、别名索引、冲突、版本回退及错误输入。[5,645 组比较](scripts/js/arb-yarn.cjs)含 4,096 组共享和循环图组合，另有 8 组协议拒绝。累计 25 份原测、25 份补充、39 次导入、4,746 份摘要和 46 份适配文件的 3,448 个计数点通过，JS 四项 100%。重建后另跑 1,356 组 Yarn 和 1,110 组锁文件树，全部通过。
 
+### P11.12d.9d.11a Shrinkwrap 节点元数据与 Yarn 提示
+
+- [Lean 协议](Vnpm/Api/ArbLockMeta.lean)与 CLI 共享包字段、标志裁剪、默认源判断和归档别名规则。[对象适配](workspaces/arb-lock-meta.cjs)保留 getter 顺序、浅拷贝、空对象、链接、顶层开发依赖和显式 undefined。已读取 npm 锁文件时不查 Yarn 索引。这里只迁移 metaFromNode、checkYarnLock 和 overrideResolves，尚未接入 Shrinkwrap 类原测。
+- [14 条定理](Vnpm/Proofs/ApiArbLockMeta.lean)覆盖字段唯一性、允许覆盖的字段、名称与源选择、短路、互斥标志、归档版本和协议错误。[5,076 组比较](scripts/js/arb-lock-meta.cjs)和 6 组拒绝通过，另有 1,356 组 Yarn 和 1,110 组树转锁文件通过。累计 25 份原测、26 份补充、39 次导入、4,747 份摘要及 48 份适配文件的 3,608 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

@@ -210,12 +210,20 @@ structure Hint where
   integrity : Option String
   deriving Repr
 
-def effective (spec : Spec.Result) (version url : String) : String := Id.run do
-  if !spec.registry || (registryPath (normalize url) "registry.npmjs.org").isNone then return url
-  let name := spec.request.name.getD ""
-  let some (found, v) := Legacy.fromTgz name url | return url
-  if name == found && version == v then return v
-  return "npm:" ++ found ++ "@" ++ v
+def registrySource (registry : Bool) (url : String) : Bool :=
+  registry && (registryPath (normalize url) "registry.npmjs.org").isSome
+
+def pin (name version url : String) (tarball : Option (String × String)) : String :=
+  match tarball with
+  | none => url
+  | some (found, v) =>
+    if name == found && version == v then v else "npm:" ++ found ++ "@" ++ v
+
+def effective (spec : Spec.Result) (version url : String) : String :=
+  if registrySource spec.registry url then
+    let name := spec.request.name.getD ""
+    pin name version url (Legacy.fromTgz name url)
+  else url
 
 def check (ctx : Spec.Context) (t : Table) (locked : Bool) (spec : Spec.Result) :
     Except Spec.Error (Option Hint) := do

@@ -1867,6 +1867,24 @@ def arbYarn : IO Unit := do
     throw (IO.userError "Malformed Yarn file")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Yarn protocol error")
 
+def arbLockMeta : IO Unit := do
+  let rules ← request "arb.lockMeta" .null
+  unless rules.get "keep" == .arr [.bool true,.bool false] &&
+      (rules.get "package").items.contains (.arr [.str "_integrity",.str "integrity"]) &&
+      rules.get "extra" == .arr [.str "extraneous"] do
+    throw (IO.userError "Lock metadata fields")
+  let scopedFolder ← request "arb.lockMeta" (.arr [.str "folder",.str "@lib",.str "n"])
+  unless scopedFolder == .str "@lib/n" do throw (IO.userError "Lock scoped name")
+  let source ← request "arb.lockMeta" (.arr [.str "source",.bool true,.str "http://registry.yarnpkg.com/a"])
+  unless source == .arr [.bool true,.str "https://registry.npmjs.org/a"] do
+    throw (IO.userError "Yarn source normalization")
+  let pin ← request "arb.lockMeta" (.arr [.str "pin",.str "n",.str "2.0.0",.str "url",
+    .arr [.str "n",.str "1.0.0"]])
+  unless pin == .str "npm:n@1.0.0" do throw (IO.userError "Alias for mismatched version")
+  let .error e := ArbLockMeta.plan (.arr [.str "pin",.str "n",.str "2.0.0",.str "url",.arr []]) |
+    throw (IO.userError "Malformed tarball descriptor")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock metadata protocol error")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1884,6 +1902,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockMeta
   arbYarn
   arbTreeCheck
   arbPrintable

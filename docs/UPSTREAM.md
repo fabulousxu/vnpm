@@ -554,6 +554,11 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbDiscovery 的 check_writer 中原版 Node 归档超过每进程 40 秒限制。同一快照独立三轮，每轮深目录 1 例和普通 65 例通过，共 198 个输入。保留首次超时和原限制，独立通过不等同于整套通过。
 - yarnDirectA 首次把两端 YarnLockEntry 对象直接存入事件数组，deepStrictEqual 要求两个独立模块的构造器原型是同一个引用。yarnDirectB 先逐个断言各端条目原型严格等于本端公开 Entry.prototype，再用与返回值相同的结构观测记录类名、属性、描述符、别名索引和序列化结果。5,645 组完整对照及 8 组输入拒绝通过。
 
+- 按批次运行时，宿主会话 52801 收到父进程发送的 SIGTERM，记录为退出 143。p11apiConfigFieldBBBB、p11apiConfigStoreBBBB、p11apiConfigEnvBBBBB、p11apiConfigCredentialBBBB、p11apiConfigAuthBBB、p11apiConfigIntegratedB、p11apiConfigTapBBB、p11apiArbMatchB 未完成。已核对进程结束，留存对应脚本、日志与原始观测，对未完成树按较小批次重新运行全部检查。
+
+- p11apiArbExtensionTap 和 p11apiArbTransform 在相同的原版深目录 tarWriter 测试中超过进程时限。对两个冻结目录分别运行三轮完整的 check_writer，每轮各 1 个深目录和 65 个常规归档输入均通过。保留原 40 秒限时和两次首次超时记录，整套结果按后续原树复验单列。
+- lockMetaTapA 的 51 份断言通过，但适配层漏测无包名的规格分支。加入裸范围 ^2.0.0，经 lockMetaTapB 再运行，原断言和独立的语句、分支、函数、行检查通过。
+
 - p11apiConfigTapBBBB 的原树复跑 picker142B 完成 483 组选择、72 组数组与标签及 6 组输出检查。首次的 reify:save 并行次序差异仍记录在上。
 - p11apiArbSelectorsBB 的原版 labels-7z72gz_o/preview/default-engine/registry-2 计时中 audit 88,193,615 ns 加 reify 23,524,722 ns 比 bin:audit:script 110,436,504 ns 多出 1,281,833 ns。原树复跑 labels144A，通过 144 直接、48 并发、48 预览保存、6 默认运行时和 18 组拒绝，保留原有断言。
 - 为处理配置文件测试的 30 秒时限，cfgChanTapA 先复用 15 个纯调用。index.js 缩短至 5,665.02 ms，但 definitions.js 重载模块后各自启动线程，出现监听器数量警告，文件用时 31,012.516 ms 触发超时。改为同一路径和 JS 环境复用一条 20 个入口的会话。cfgChanTapB 和后续两轮完整配置 TAP 均通过 19 份，未再观察到该监听器警告。index.js 分别为 5,932.187、6,671.11、6,526.186 ms，definitions.js 分别为 6,752.469、8,323.844、7,811.964 ms。
