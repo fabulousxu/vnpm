@@ -424,6 +424,8 @@ import Vnpm.Proofs.ApiArbReifyBuild
 import Vnpm.Proofs.ApiArbReifyTrash
 import Vnpm.Proofs.ApiArbReifySweep
 import Vnpm.Proofs.ApiArbReifyPackages
+import Vnpm.Proofs.ApiArbReportInventory
+import Vnpm.Proofs.ApiArbReifyEntry
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

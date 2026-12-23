@@ -3370,7 +3370,46 @@ def arbReifyPackages : IO Unit := do
     | throw (IO.userError "unexpected reification request")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "reification diagnostic")
 
+def arbReportInventory : IO Unit := do
+  let rules ← request "arb.reportInventory" .null
+  let takeNode := fun read => Api.ArbDecision.follow read (rules.get "take")
+  unless takeNode (· != "member") == .bool false &&
+      takeNode (fun k => !["filter","member","kept"].contains k) == .bool true &&
+      takeNode (· != "ordinary") == .bool false &&
+      Api.ArbDecision.follow (· == "offline") (rules.get "skip") == .bool true do
+    throw (IO.userError "dependency inventory scope")
+  let versions ← request "arb.reportInventory"
+    (.arr [.str "versions",.arr [.str "2",.str "1",.str "2",.str "3",.str "1"]])
+  unless versions == .arr [.str "2",.str "1",.str "3"] do
+    throw (IO.userError "distinct versions preserve order")
+  let counts ← request "arb.reportInventory" (.arr [.str "counts",.num 2,
+    .arr [.arr [.bool false,.bool false,.bool false,.bool false],
+      .arr [.bool true,.bool true,.bool true,.bool false]]])
+  unless counts == Audit.dependencies [{},{dev := true,optional := true,peer := true}] do
+    throw (IO.userError "overlapping inventory flags")
+  let .error err ← Runtime.Api.dispatch "arb.reportInventory" (.arr [.str "versions",.arr [.num 1]])
+    | throw (IO.userError "invalid version list accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "inventory diagnostic")
+
+def arbReifyEntry : IO Unit := do
+  let rules ← request "arb.reifyEntry" .null
+  let choose := fun (keys : List String) field => Api.ArbDecision.follow keys.contains (rules.get field)
+  unless choose ["linked"] "linked" == .bool false &&
+      choose ["local","linked"] "linked" == .bool true &&
+      choose ["global","only"] "conflict" == .bool true &&
+      choose ["write"] "prepare" == .bool false &&
+      choose ["stashed"] "original" == .bool true do
+    throw (IO.userError "isolated installation and logical inventory selection")
+  unless rules.get "code" == .str "ESHRINKWRAPGLOBAL" &&
+      rules.get "message" == .str Install.Command.globalLock.message do
+    throw (IO.userError "shared lock-only conflict")
+  let .error err ← Runtime.Api.dispatch "arb.reifyEntry" (.arr [])
+    | throw (IO.userError "invalid reify options accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "reify options diagnostic")
+
 def run : IO Unit := do
+  arbReifyEntry
+  arbReportInventory
   arbReifyPackages
   arbReifySweep
   arbReifyTrash

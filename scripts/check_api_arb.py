@@ -636,3 +636,11 @@ def check_arb_reify_sweep_api(npm):
 
 def check_arb_reify_packages_api(npm):
     private_api_check(npm, "arb-reify-packages", "arb-reify-packages.jsonl", {"direct": 520, "protection": 6})
+
+
+def check_arb_report_inventory_api(npm):
+    private_api_check(npm, "arb-report-inventory", "arb-report-inventory.jsonl", {"direct": 385, "protection": 8})
+
+
+def check_arb_reify_entry_api(npm):
+    private_api_check(npm, "arb-reify-entry", "arb-reify-entry.jsonl", {"direct": 288, "protection": 6})

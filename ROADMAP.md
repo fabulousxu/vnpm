@@ -2982,3 +2982,13 @@
 
 - [安装调度](workspaces/arb-reify-packages.cjs)先清空本次链接和内嵌记录，区分预演、仅更新锁文件和普通安装。逐步等待执行和检查中断，按阶段选择恢复入口。完成文件清理后不再尝试回滚。报告步骤通过回调接入，公开 reify 入口另测。
 - [12 条定理](Vnpm/Proofs/ApiArbReifyPackages.lean)覆盖顺序表中动作无重复、撤销方法、清理为终点以及预演优先。[520 对、6 组拒绝](scripts/js/arb-reify-packages.cjs)含 448 组调度与 72 组实际目录的三层回滚。中断使用独立事件对象，核对原始错误与监听器。另复测 reify-restore、reify-trash、reify-build、signals。适配器 TAP 通过 46 个上游文件、146 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31t 安装清单与依赖统计
+
+- [清单](workspaces/arb-report-inventory.cjs)按节点当前状态、工作区和 omit 集合筛选，沿用 CLI 版本去重。按独立标志统计交叠关系，保留根计数、条目顺序和对象身份。[报告类](workspaces/arborist/lib/audit-report.js)先实现本地清单与序列化，装载另测。
+- [10 条定理](Vnpm/Proofs/ApiArbReportInventory.lean)涵盖普通图与 CLI 的一致性、离线短路和版本集合。[385 对、8 组拒绝](scripts/js/arb-report-inventory.cjs)核对可变集合、属性读取、数值与字符串版本差别、排序和连续序列化。适配器 TAP 通过 46 个上游文件、147 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31u 组合安装入口与逻辑树切换
+
+- [入口](workspaces/arb-reify-entry.cjs)贯通加载、差分、安装、清理、保存和收尾。linked 布局暂存逻辑树，差分、落盘或清理失败仍切回逻辑树。全局仅写锁文件的错误由[命令](Vnpm/Install/Command.lean)、独立驱动与库共用。通过参数传入报告装载接口，公开方法与真实项目另测。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyEntry.lean)覆盖策略、冲突与只读模式。[288 对、6 组拒绝](scripts/js/arb-reify-entry.cjs)逐阶段核对时间事件、跟踪器、报告与操作顺序，见[初始化记录](docs/UPSTREAM.md)。另测独立 reify/prune 1094 组一致、64 组缺少差分与 16 组文件保护。TAP 通过 46 个上游文件、148 个补充文件及 4 个树消费复测文件。

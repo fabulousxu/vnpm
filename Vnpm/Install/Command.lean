@@ -12,6 +12,11 @@ def dry (cfg : Layers) (cmd : String) :=
 
 def dedupe (cmd : String) := cmd == "dedupe" || cmd == "find-dupes"
 
+def lockConflict (globalMode only : Bool) := globalMode && only
+
+def globalLock : Graph.Error :=
+  ⟨"ESHRINKWRAPGLOBAL","cannot generate lockfile for global packages"⟩
+
 def validate (cfg : Layers) (doc : CommandDoc) (args : List String) : Option CLI.Result := Id.run do
   let cmd := doc.path
   if cmd == "ci" then
@@ -26,8 +31,8 @@ def validate (cfg : Layers) (doc : CommandDoc) (args : List String) : Option CLI
     return some (commandError cfg "" "Must provide a package name to remove")
   if cmd != "patch" && Lifecycle.Policy.projectConflict cfg then
     return some (commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage)
-  if cfg.isGlobal && cfg.flag "package-lock-only" then
-    return some (commandError cfg "ESHRINKWRAPGLOBAL" "cannot generate lockfile for global packages")
+  if lockConflict cfg.isGlobal (cfg.flag "package-lock-only") then
+    return some (commandError cfg globalLock.code globalLock.message)
   return none
 
 def duplicates (t : Tree) : List String := Id.run do

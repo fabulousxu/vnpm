@@ -158,8 +158,8 @@ def run (l : TreeLog.Listener) (ctx : Config.Context) (cmd : Command) (lock : Lo
   let job ← match ← TreeResolve.prepare l ctx cmd lock with
     | .error e => return ← l.fail init e
     | .ok job => pure job
-  if job.cfg.isGlobal && job.cfg.flag "package-lock-only" then
-    return ← l.fail init ⟨"ESHRINKWRAPGLOBAL", "cannot generate lockfile for global packages"⟩
+  if Install.Command.lockConflict job.cfg.isGlobal (job.cfg.flag "package-lock-only") then
+    return ← l.fail init Install.Command.globalLock
   let prior ← snapshot l.opts job.config.graph.root
   let t ← trace (← TreeLog.monitor l)
   let job := {job with observer := t.observer (cmd == .prune)}
