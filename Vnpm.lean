@@ -373,6 +373,9 @@ import Vnpm.Proofs.ApiArbInstallChecks
 import Vnpm.Proofs.ApiArbIdealSettings
 import Vnpm.Proofs.ApiArbIdealChecks
 import Vnpm.Proofs.ApiArbIdealFinish
+import Vnpm.Proofs.ApiArbIdealExtensions
+import Vnpm.Proofs.ApiArbIdealQueue
+import Vnpm.Proofs.ApiArbIdealInit
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

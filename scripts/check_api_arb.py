@@ -425,3 +425,15 @@ def check_arb_ideal_checks_api(npm):
 
 def check_arb_ideal_finish_api(npm):
     private_api_check(npm, "arb-ideal-finish", "arb-ideal-finish.jsonl", {"direct": 117, "protection": 9})
+
+
+def check_arb_ideal_extensions_api(npm):
+    private_api_check(npm, "arb-ideal-extensions", "arb-ideal-extensions.jsonl", {"direct": 128, "protection": 6})
+
+
+def check_arb_ideal_queue_api(npm):
+    private_api_check(npm, "arb-ideal-queue", "arb-ideal-queue.jsonl", {"direct": 1024, "protection": 6})
+
+
+def check_arb_ideal_init_api(npm):
+    private_api_check(npm, "arb-ideal-init", "arb-ideal-init.jsonl", {"direct": 164, "protection": 6})

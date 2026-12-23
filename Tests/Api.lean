@@ -2558,7 +2558,45 @@ def arbIdealFinish : IO Unit := do
         .str "selector matches workspace package x@2.0.0; edit its package.json directly instead of using packageExtensions"] do
     throw (IO.userError "arborist ideal tree finish")
 
+def arbIdealExtensions : IO Unit := do
+  let rules ← request "arb.idealExtensions" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless rules.get "layers" == .arr [.str "npm", .str "package"] && rules.get "memoize" == .bool false &&
+      test ["disk"] "refresh" == .bool false && test ["changed","disk"] "refresh" == .bool true &&
+      test ["module","link"] "skip" == .bool true && test ["link"] "skip" == .bool false &&
+      test ["project"] "skip" == .bool true && test ["workspace"] "skip" == .bool true &&
+      test ["prior"] "affected" == .bool true && test ["matches"] "affected" == .bool true &&
+      test [] "affected" == .bool false do
+    throw (IO.userError "arborist ideal tree extension refresh")
+
+def arbIdealQueue : IO Unit := do
+  let rules ← request "arb.idealQueue" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["peerOptional","readOnly","unchanged","missing"] "problem" == .bool false &&
+      test ["peerOptional","readOnly","invalid"] "problem" == .bool true &&
+      test ["missing"] "problem" == .bool true && test [] "problem" == .bool false &&
+      test ["present"] "insert" == .str "skip" && test [] "insert" == .str "append" &&
+      test ["sorted"] "take" == .str "shift" && test [] "take" == .str "sort" &&
+      test ["shallower"] "priority" == .str "first" && test ["deeper"] "priority" == .str "last" &&
+      test [] "priority" == .str "path" do
+    throw (IO.userError "arborist ideal tree queue")
+
+def arbIdealInit : IO Unit := do
+  let rules ← request "arb.idealInit" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["global","all"] "source" == .str "global" &&
+      test ["disabled"] "source" == .str "reset" && test [] "source" == .str "virtual" &&
+      test ["partial","local","absent"] "actual" == .bool true &&
+      test ["global","named"] "actual" == .bool true && test ["global"] "actual" == .bool false &&
+      test ["same"] "rootKind" == .str "node" && test [] "rootKind" == .str "link" &&
+      test ["json"] "fatal" == .bool true && test ["internal"] "fatal" == .bool true &&
+      test [] "fatal" == .bool false do
+    throw (IO.userError "arborist ideal tree initialization")
+
 def run : IO Unit := do
+  arbIdealInit
+  arbIdealQueue
+  arbIdealExtensions
   arbIdealFinish
   arbIdealChecks
   arbIdealSettings
