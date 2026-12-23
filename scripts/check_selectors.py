@@ -14,7 +14,10 @@ def selectors(npm):
     local = [q for q in upstream if ":outdated" not in q and ":vuln" not in q]
     if len(upstream) != 181 or len(local) != 158:
         raise ValueError("review selector inventory at the pinned revision")
-    return local + ["", " ", ":scope ~ *", ":scope #a", ":root > *:not(#a, #foo)", ":has(:scope > #a)",
+    grouping = [":is", ":is()", ":has", ":has()", ":not", ":not()", ":has(:scope)",
+                ":has(#none, > #foo)", "#none, ", "#none,", ",#none", "#none, > #foo",
+                "#none,#foo", ":root, > *", ":root, :scope", ":not(:is())", "> #foo"]
+    return local + grouping + ["", " ", ":scope ~ *", ":scope #a", ":root > *:not(#a, #foo)", ":has(:scope > #a)",
         ":is(:root)", ":not(:root)", ":is(:scope)", ".dev.optional", ".prod.dev", "#alias", "#bee",
         "#@org/c", "#foo@2", "#foo@2.2.2", "#a + #b", "#a ~ #b", ":attr(engines,[node])",
         ":semver([version],1.2.3,lt)", ":semver(>=2,[version],intersects)",

@@ -36,4 +36,23 @@ theorem direct_children_empty (ctx : Context) (prior : List String) :
   simp [combine]
   rfl
 
+theorem later_group_empty {α : Type} (initial inventory current : List α) :
+    (groupStart false).items initial inventory current = [] := rfl
+
+theorem explicit_relation {α : Type} (initial inventory current : List α)
+    (op : String) (kind : op ≠ "") (first : Bool) :
+    (candidatesFor first op).items initial inventory current = inventory := by
+  simp [candidatesFor,kind,Input.items]
+
+theorem simple_items {α : Type} (initial inventory current : List α) (first : Bool) :
+    (candidatesFor first "").items initial inventory current =
+      if first then initial else current := by cases first <;> rfl
+
+theorem leading_child_empty (ctx : Context) (initial candidates : List String) :
+    combine ctx ">" ((groupStart false).items initial ctx.tree.order []) candidates = .ok [] := by
+  simp [groupStart,Input.items,combine,pure,Except.pure]
+  intro loc _
+  rw [← Bool.not_eq_true]
+  simp [parent_iff]
+
 end Vnpm.Graph.Query

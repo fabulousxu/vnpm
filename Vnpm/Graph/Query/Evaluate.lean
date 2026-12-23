@@ -235,6 +235,24 @@ def evaluateOne (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories 
       let excluded := Std.HashSet.ofList inner
       return items.filter (!excluded.contains ·)
 
+/-- The first group starts with the caller's items. A later group starts
+    empty, but its first simple selector can still read the caller's items.
+    An explicit combinator always takes candidates from the inventory. -/
+inductive Input where
+  | empty | initial | inventory | current
+  deriving DecidableEq, Repr
+
+def groupStart (first : Bool) : Input := if first then .initial else .empty
+
+def candidatesFor (first : Bool) (relation : String) : Input :=
+  if !relation.isEmpty then .inventory else if first then .initial else .current
+
+def Input.items {α : Type} (initial inventory current : List α) : Input → List α
+  | .empty => []
+  | .initial => initial
+  | .inventory => inventory
+  | .current => current
+
 def evaluate (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories m)) : Nat → Eval m
   | 0 => fun _ _ _ => throw ⟨"", "selector evaluation depth exceeded"⟩
   | fuel + 1 => fun scope initial groups => do
@@ -243,10 +261,10 @@ def evaluate (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories m))
     modify fun s => {s with cache := {}}
     let mut results := #[]
     let mut seen : Locations := {}
-    for group in groups do
-      let mut current := initial
-      for (op, atom) in group do
-        let candidates := if op.isEmpty then current else ctx.tree.order
+    for (group, gi) in groups.zipIdx do
+      let mut current := (groupStart (gi == 0)).items initial ctx.tree.order []
+      for ((op, atom), i) in group.zipIdx do
+        let candidates := (candidatesFor (i == 0) op).items initial ctx.tree.order current
         let next ← evaluateOne ctx fetch lookup scope candidates atom (evaluate ctx fetch lookup fuel)
         current ← checked (combine ctx op current next)
       for loc in current do

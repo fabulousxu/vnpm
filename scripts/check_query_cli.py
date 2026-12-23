@@ -9,6 +9,10 @@ from check_ls import files, installed, more
 
 def cases():
     ordered = {"UV_THREADPOOL_SIZE": "1"}
+    for q in [":is", ":is()", ":has", ":has()", ":not", ":not()", ":has(:scope)",
+              ":has(#none, > #foo)", "#none, ", "#none,", ",#none", "#none, > #foo",
+              "#none,#foo", ":root, > *", ":root, :scope", ":not(:is())", " ", "> #foo"]:
+        yield Case(["query", q], files=files(example()), env=ordered)
     for q in [None, "", "*", ":root", ":scope", ":root > *", ":root *", "#bar", ".dev", ":link",
               "#foo", ":empty", ":not(#foo)", ":missing", ":semver(^1)", ":semver()", ":semver",
               ":semver(),:semver()", ":has(:semver())", ":is(:semver())", '[name=":semver()"]',

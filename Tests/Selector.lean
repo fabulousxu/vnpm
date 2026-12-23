@@ -18,6 +18,13 @@ def run : IO Unit := do
             ":attr(authors,:attr([name=\"a, b\" i]))", ":semver(19.0.0,:attr(engines,[node]))"] do
     let .ok [loc] := select ctx "" q | throw (IO.userError ("no unique match for " ++ q))
     unless loc == a do throw (IO.userError ("unexpected result for " ++ q))
+  for q in [":is()",":has()",":not",",#none",":has(:scope)"] do
+    let .ok result := select ctx "" q | throw (IO.userError ("unexpected rejection of " ++ q))
+    unless result == ["", a] do throw (IO.userError ("lost initial items for " ++ q))
+  for q in [":not()",":is",":has","#none, ","#none, > #a",":has(#none, > #a)"] do
+    let .ok [] := select ctx "" q | throw (IO.userError ("unexpected items for " ++ q))
+  let .ok [later] := select ctx "" "#none, #a" | throw (IO.userError "new simple selector")
+  unless later == a do throw (IO.userError "later group simple selector")
   let .ok [loc] := select ctx "" ":missing" | throw (IO.userError "missing selector")
   unless synthetic loc && !tree.nodes.contains loc do throw (IO.userError "missing node identity")
   let .error err := select ctx "" ".no-such-kind" | throw (IO.userError "unknown dependency type")

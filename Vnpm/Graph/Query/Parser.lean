@@ -179,7 +179,11 @@ def atom (token : String) (nested : String → Except Error Groups) : Except Err
   match name with
   | "attr" => return .attribute (← nestedAttr value (token.length + 1))
   | "semver" => return .version (← versionTest value)
-  | "has" | "not" | "is" => return .nested name (← nested value)
+  | "has" | "not" | "is" =>
+    -- An explicit empty pair of parentheses creates one empty selector.
+    -- Without parentheses these pseudo-classes have no selectors at all.
+    if token.contains '(' && value.isEmpty then return .nested name [[]]
+    return .nested name (← nested value)
   | "vuln" => return .vuln (← (← pieces value true).mapM condition)
   | "outdated" =>
     if !token.contains '(' then return .pseudo name "any"
