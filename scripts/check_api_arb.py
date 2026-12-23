@@ -607,3 +607,16 @@ def check_arb_reify_extract_api(npm):
 
 def check_arb_reify_node_api(npm):
     private_api_check(npm, "arb-reify-node", "arb-reify-node.jsonl", {"direct": 768, "protection": 7})
+
+
+def check_arb_reify_unpack_api(npm):
+    private_api_check(npm, "arb-reify-unpack", "arb-reify-unpack.jsonl", {"direct": 768, "protection": 6})
+
+
+def check_arb_reify_bundles_api(npm):
+    private_api_check(npm, "arb-reify-bundles", "arb-reify-bundles.jsonl",
+                      {"direct": 1812, "protection": 6}, synchronize_io=True)
+
+
+def check_arb_reify_restore_api(npm):
+    private_api_check(npm, "arb-reify-restore", "arb-reify-restore.jsonl", {"direct": 448, "protection": 14})

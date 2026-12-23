@@ -269,7 +269,8 @@ from check_api_arb import check_arb_isolated_key_api, check_arb_isolated_tree_ap
 from check_api_arb import check_arb_reify_linked_api, check_arb_reify_finish_api, check_arb_reify_save_api
 from check_api_arb import check_arb_reify_retire_api, check_arb_reify_path_api, check_arb_reify_sparse_api
 from check_api_arb import check_arb_reify_link_api, check_arb_reify_patch_api, check_arb_reify_contents_api
-from check_api_arb import check_arb_reify_extract_api, check_arb_reify_node_api
+from check_api_arb import check_arb_reify_extract_api, check_arb_reify_node_api, check_arb_reify_unpack_api
+from check_api_arb import check_arb_reify_bundles_api, check_arb_reify_restore_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -594,6 +595,9 @@ def main():
         check_arb_reify_contents_api(npm)
         check_arb_reify_extract_api(npm)
         check_arb_reify_node_api(npm)
+        check_arb_reify_unpack_api(npm)
+        check_arb_reify_bundles_api(npm)
+        check_arb_reify_restore_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

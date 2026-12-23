@@ -3240,7 +3240,56 @@ def arbReifyNode : IO Unit := do
   let spec ← request "arb.reifyNode" (.arr [.str "spec",.str "@s/alias",.str "file:/tmp/f.tgz"])
   unless spec == .str "@s/alias@file:/tmp/f.tgz" do throw (IO.userError "resolved reify name")
 
+def arbReifyUnpack : IO Unit := do
+  let rules ← request "arb.reifyUnpack" .null
+  let needed := fun read => Api.ArbDecision.follow read (rules.get "needed")
+  unless needed (· != "ordinary") == .bool true &&
+      needed (· != "missing") == .bool true &&
+      needed (· != "fresh") == .bool false &&
+      needed (· != "child") == .bool false &&
+      needed (fun key => !["missing","ordinary"].contains key) == .bool false do
+    throw (IO.userError "bundle delivery selection")
+  unless Api.ArbDecision.follow (· == "add") (rules.get "write") == .bool true &&
+      Api.ArbDecision.follow (· == "remove") (rules.get "write") == .bool false do
+    throw (IO.userError "unchanged and removed nodes")
+
+def arbReifyBundles : IO Unit := do
+  let rules ← request "arb.reifyBundles" .null
+  let action := fun read => Api.ArbDecision.follow read (rules.get "phase")
+  unless action (· == "past") == .str "prune" &&
+      action (fun _ => true) == .str "finish" &&
+      action (· == "work") == .str "load" &&
+      action (fun _ => false) == .str "advance" do
+    throw (IO.userError "bundle descent, empty level and pruning")
+  for key in ["attached","nonRoot","keep"] do
+    unless Api.ArbDecision.follow (· != key) (rules.get "active") == .bool false do
+      throw (IO.userError "inactive bundle")
+  let .ok kept := Api.ArbGather.plan (.arr [.str "prune",.arr [.num 1,.num 2,.num 3],
+    .arr [.arr [.num 1,.num 0],.arr [.num 3,.num 1]]]) | throw (IO.userError "outside user")
+  unless kept == .arr [.bool true,.arr [.num 2]] do throw (IO.userError "shadowed dependency")
+
+def arbReifyRestore : IO Unit := do
+  let rules ← request "arb.reifyRestore" .null
+  let mode := fun read => Api.ArbDecision.follow read (rules.get "mode")
+  unless mode (fun _ => true) == .str "link" &&
+      mode (· != "link") == .str "skip" &&
+      mode (· == "bundled") == .str "move" &&
+      mode (fun _ => false) == .str "move" do
+    throw (IO.userError "unchanged child selection")
+  let args := fun suffix => Json.arr [.str "child",.str "node_modules/a",
+    .str "node_modules/.a-old",.str suffix]
+  unless (← request "arb.reifyRestore" (args "node_modules/@s/x")) ==
+      .str "node_modules/.a-old/node_modules/@s/x" do
+    throw (IO.userError "unchanged scoped child")
+  for path in ["", "../x","node_modules/@s","node_modules/dep/../other","lib","node_modules/.bin"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyRestore" (args path)
+      | throw (IO.userError "unsafe unchanged child")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "unchanged child diagnostics")
+
 def run : IO Unit := do
+  arbReifyRestore
+  arbReifyBundles
+  arbReifyUnpack
   arbReifyNode
   arbReifyExtract
   arbReifyContents

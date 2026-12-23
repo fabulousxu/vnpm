@@ -2942,3 +2942,18 @@
 
 - [reifyNode](workspaces/arb-reify-node.cjs)串联命令检查、目录验证、链接或包来源选择、实际交付、存储节点脚本刷新、补丁与弃用消息。损坏的锁记录会解除父子关系并登记清理。复用隔离图的直接依赖判定，以及理想树的注册表选项与可选依赖失败处理。
 - [12 条定理](Vnpm/Proofs/ApiArbReifyNode.lean)覆盖缺失与不可用来源、包名版本回退、有效入边、注册表选项与目录检查。[768 对、7 组拒绝](scripts/js/arb-reify-node.cjs)包括 160 组使用本地归档的调用，其余核对受控交付、错误、事件顺序和对象变化。适配器 TAP 通过 46 个上游文件、139 个补充文件和 4 个树消费复测文件。
+
+### P11.12d.9d.31m 批量解包
+
+- [unpackNewModules](workspaces/arb-reify-unpack.cjs)按差分对象去重，逆兄弟顺序深度优先遍历。只调度 ADD 和 CHANGE 中仍需交付的非根节点，缺失的内嵌包可以补装。等待全部任务结束后按提交顺序传播首错。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyUnpack.lean)覆盖目标存在性、短路读取、已解包和缺少成员的判断，并在 CLI 的已交付清单视图下证明过滤次序与 [BundlePayload.actions](Vnpm/Install/BundlePayload.lean) 一致。[768 对和 6 组拒绝](scripts/js/arb-reify-unpack.cjs)包括回边、遍历中插入与逆序失败。适配器 TAP 通过 46 个上游文件、140 个补充文件及 4 个树消费复测文件，含 15001 层显式栈用例。
+
+### P11.12d.9d.31n 按深度加载内嵌包
+
+- [loadBundlesAndUpdateTrees](workspaces/arb-reify-bundles.cjs)按层重查仍在树中的节点，调用 loadActual 转接有效载荷并登记缺少的成员。限并发队列新增延迟拒绝，理想树保留立即拒绝。复用[依赖闭包](workspaces/arb-walk.cjs)中经 Lean 重放的外部入边过滤，保留仍有外部使用者的包，只对剩余节点标记清理并重算差分。
+- [12 条定理](Vnpm/Proofs/ApiArbReifyBundles.lean)涉及选择、层间切换、CLI 包声明、扫描收敛、已保留对象与延迟拒绝。[1812 对、6 组拒绝](scripts/js/arb-reify-bundles.cjs)含 32 次实际目录转接、1024 组受控图与 756 组队列测试。文件系统次序见[记录](docs/UPSTREAM.md)。另复测 gather、optional、place-prune、ideal-tasks、ideal-build、reify-unpack。适配器 TAP 通过 46 个上游文件、141 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31o 恢复未变更子包与失败回滚
+
+- [moveBackRetiredUnchanged](workspaces/arb-reify-restore.cjs)按清单移动子包内容和命令入口，重建链接，跳过已由内嵌包提供的成员。只接受两端项目内的包位置，保留目录层级和移动记录。严格模式下回滚汇总恢复错误及原始原因，正常回滚后恢复原父目录。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyRestore.lean)涵盖选择顺序、CLI 保留条件、路径后缀唯一性与反向映射。[448 对、14 组拒绝](scripts/js/arb-reify-restore.cjs)核对实际目录、文件内容、权限、inode 延续、计时和错误。另复测 rebuild-set、reify-retire、reify-sparse、reify-unpack、reify-bundles。适配器 TAP 通过 46 个上游文件、142 个补充文件及 4 个树消费复测文件。

@@ -1,5 +1,8 @@
 'use strict'
 
+const restore = require('../../../arb-reify-restore.cjs')
+const loadBundles = require('../../../arb-reify-bundles.cjs')
+const { unpack } = require('../../../arb-reify-unpack.cjs')
 const reifyNode = require('../../../arb-reify-node.cjs')
 const sparse = require('../../../arb-reify-sparse.cjs')
 const paths = require('../../../arb-reify-path.cjs')
@@ -10,7 +13,8 @@ const trees = require('../../../arb-reify-trees.cjs')
 
 module.exports = Base => class Reifier extends Base {
   #state = {
-    retiredPaths: {}, linkedActual: null,
+    retiredPaths: {}, retiredUnchanged: {}, linkedActual: null,
+    bundleUnpacked: new Set(), bundleMissing: new Set(),
     validated: new Set(), sparseDirs: new Set(), sparseRoots: new Set(), createdLinks: new Set(),
   };
 
@@ -20,6 +24,26 @@ module.exports = Base => class Reifier extends Base {
 
   [Symbol.for('diffTrees')] () {
     return trees.diff(this, this.#state)
+  }
+
+  [Symbol.for('loadBundlesAndUpdateTrees')] (depth = 0, groups) {
+    return loadBundles(this, this.#state, depth, groups)
+  }
+
+  [Symbol.for('moveContents')] (node, fromPath) {
+    return restore.contents(this, node, fromPath)
+  }
+
+  [Symbol.for('moveBackRetiredUnchanged')] () {
+    return restore.start(this, this.#state)
+  }
+
+  [Symbol.for('rollbackMoveBackRetiredUnchanged')] (error) {
+    return restore.rollback(this, this.#state, error)
+  }
+
+  [Symbol.for('unpackNewModules')] () {
+    return unpack(this, this.#state)
   }
 
   [Symbol.for('reifyNode')] (node) {

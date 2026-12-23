@@ -40,6 +40,12 @@ const gather = (set, edgeFilter) => {
       }
     }
   })
+  return prune({ order, ids, nodes }, edgeFilter)
+}
+
+// Bundle loading marks shadowed entries during discovery. It must clear
+// the flag at the exact point an outside user is observed.
+const prune = ({ order, ids, nodes }, edgeFilter, retained) => {
   let scan = order
   for (;;) {
     // Mirror removals immediately so later getters/filters see exactly
@@ -51,6 +57,7 @@ const gather = (set, edgeFilter) => {
       for (const edge of dep.edgesIn) {
         const from = ids.get(edge.from) ?? 0
         if (!live.has(from) && edgeFilter(edge)) {
+          retained?.(dep)
           witnesses.push([id, from])
           live.delete(id)
           break
@@ -65,4 +72,4 @@ const gather = (set, edgeFilter) => {
   }
 }
 
-module.exports = { gather, reach }
+module.exports = { gather, reach, prune }

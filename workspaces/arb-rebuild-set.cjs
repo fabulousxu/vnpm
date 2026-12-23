@@ -11,11 +11,14 @@ const checkBins = Symbol.for('checkBins')
 
 // Wait for every started operation, then propagate the first failure
 // in input order even if another operation failed sooner.
-const settle = tasks => Promise.allSettled(tasks).then(rows => {
+const settle = (tasks, values = false) => Promise.allSettled(tasks).then(rows => {
   for (const row of rows) {
     if (row.status === 'rejected') {
       throw row.reason
     }
+  }
+  if (values) {
+    return rows.map(row => row.value)
   }
 })
 

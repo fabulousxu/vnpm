@@ -6,15 +6,16 @@ const choose = require('./arb-decision.cjs')
 const rules = call('arb.idealTasks', null)
 const workers = availableParallelism()
 
-// The two host queues contain Promise-returning jobs. Reject the caller
-// immediately on the first error (including a falsy one), but allow work
-// already in flight to release its slots in the original microtask order.
-module.exports = (queue, parallelism = workers) => new Promise((resolve, reject) => {
+// The ideal tree rejects on the first failure. Bundle loading waits
+// until the last active job settles. Keep a separate flag for falsy
+// rejections and use the same microtask order for both queues.
+module.exports = (queue, parallelism = workers, late = false) => new Promise((resolve, reject) => {
   const width = call('arb.idealTasks', [parallelism, queue.length])
   const results = []
   let cursor = 0
   let active = 0
   let failed = false
+  let first
   const launch = () => {
     const index = cursor++
     active++
@@ -26,7 +27,10 @@ module.exports = (queue, parallelism = workers) => new Promise((resolve, reject)
       active--
       if (!failed) {
         failed = true
-        reject(error)
+        first = error
+        if (!late) {
+          reject(first)
+        }
       }
     }).then(() => {
       const action = choose(rules.refill, {
@@ -34,6 +38,8 @@ module.exports = (queue, parallelism = workers) => new Promise((resolve, reject)
       })
       if (action === 'run') {
         launch()
+      } else if (action === 'stop' && late) {
+        reject(first)
       } else if (action === 'resolve') {
         resolve(results)
       }
