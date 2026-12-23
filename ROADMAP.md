@@ -2414,6 +2414,11 @@
 - [Lean 排序](Vnpm/Api/ArbLockFormat.lean)采用值类型、首选键下标和英文排序位置。[宿主](workspaces/arb-lock-format.cjs)以现有 ICU 排序提供同优先级键的次序，保留共享引用、循环异常、toJSON、数字键、格式参数和换行替换。直接在代入相同 toJSON 的两端比较，后续接入 commit。
 - [10 条定理](Vnpm/Proofs/ApiArbLockFormat.lean)覆盖解码位置、排序、下标排列及唯一性、对象优先级、同序键和协议错误。[1,340 组对照和 5 组拒绝](scripts/js/arb-lock-format.cjs)通过。累计 25 份原测、32 份补充、39 次导入、4,753 份摘要及 55 份适配文件的 4,419 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11h Shrinkwrap 旧版依赖树写出
+
+- [库协议](Vnpm/Api/ArbLegacyWrite.lean)与[原生构建器](Vnpm/Lockfile/Rebuild.lean)共享有效入边的层次和末段、归档与 Git 判定、地址保留和文件要求的相对路径算法。[宿主](workspaces/arb-legacy-write.cjs)按有效边排序，处理对象与链接、按当前分支的 realpath 去环、排除 peer 要求、保留兄弟分支的共享目标。这里只比较 commit 返回值中的旧表和根级字段，现代 packages 表另测。
+- [11 条定理](Vnpm/Proofs/ApiArbLegacyWrite.lean)覆盖优先级、来源互斥、根与链接、标志、要求和错误。[1,360 组对照及 5 组拒绝](scripts/js/arb-legacy-write.cjs)通过，另过 477 组锁文件和 1,110 组树转锁文件。累计 25 份原测、33 份补充、39 次导入、4,754 份摘要及 56 份适配文件的 4,602 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

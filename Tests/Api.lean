@@ -1970,6 +1970,17 @@ def arbLockFormat : IO Unit := do
     throw (IO.userError "Invalid formatting position")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock format protocol")
 
+def arbLegacyWrite : IO Unit := do
+  let rank ← request "arb.legacyWrite" (.arr [.str "rank",.str "node_modules/x/node_modules/@s/y"])
+  unless rank == .arr [.num 3,.str "/@s/y"] do throw (IO.userError "Legacy edge ranking")
+  let req ← request "arb.legacyWrite" (.arr [.str "requires",.str "/project/p",.str "file:./a/../b"])
+  unless req == .str "file:b" do throw (IO.userError "Legacy file requirements")
+  let source ← request "arb.legacyWrite" (.arr [.str "source",.str "remote",.str "git"])
+  unless source == .arr [.bool true,.bool true,.bool false] do throw (IO.userError "Legacy source")
+  let .error e := ArbLegacyWrite.plan (.arr [.str "rank",.bool false]) |
+    throw (IO.userError "Legacy ranking requires location")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Legacy write protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1987,6 +1998,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLegacyWrite
   arbLockFormat
   arbLockEdge
   arbLockLoad

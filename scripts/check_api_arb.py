@@ -193,3 +193,7 @@ def check_arb_lock_edge_api(npm):
 
 def check_arb_lock_format_api(npm):
     private_api_check(npm, "arb-lock-format", "arb-lock-format.jsonl", {"direct": 1340, "protection": 5})
+
+
+def check_arb_legacy_write_api(npm):
+    private_api_check(npm, "arb-legacy-write", "arb-legacy-write.jsonl", {"direct": 1360, "protection": 5})

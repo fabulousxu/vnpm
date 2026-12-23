@@ -87,20 +87,32 @@ def packages (input : Input) : Json :=
     guard (!n.isRoot || !pair.2.fields.isEmpty)
     return pair)
 
+def incomingRank (src : String) : Nat × String :=
+  let parts := src.splitOn "node_modules"
+  (parts.length,parts.getLast?.getD "")
+
 def bestEdge (t : Tree) (n : Node) : Option Edge :=
   let list := (t.edgesIn n.location).filter (·.problem.isNone)
-  let parts := fun (e : Edge) => e.src.splitOn "node_modules"
-  let sorted := Collate.sortBy list fun e => (parts e).getLast?.getD ""
-  (sorted.mergeSort fun a b => (parts a).length <= (parts b).length).head?
+  let sorted := Collate.sortBy list fun e => (incomingRank e.src).2
+  (sorted.mergeSort fun a b => (incomingRank a.src).1 <= (incomingRank b.src).1).head?
 
 def legacyEdges (edges : List Edge) := edges.filter (fun edge => !edge.kind.isPeer)
 
+def legacySpec (base spec : String) :=
+  match spec.dropPrefix? "file:" with
+  | some path => "file:" ++ Path.relative base (Path.absolute base path.toString)
+  | none => spec
+
 def requires (edges : List Edge) (base : String) : Json :=
   Json.object <| (legacyEdges edges).map fun edge =>
-    let value := match edge.spec.dropPrefix? "file:" with
-      | some path => "file:" ++ Path.relative base (Path.absolute base path.toString)
-      | none => edge.spec
-    (edge.name, .str value)
+    (edge.name, .str (legacySpec base edge.spec))
+
+def savedVersion (kind : String) := kind == "file" || kind == "remote"
+
+def gitVersion (kind fromKind : String) := kind == "git" || fromKind == "git"
+
+def keepLegacyAddress (kind fromKind : String) :=
+  !["git","file","directory"].contains fromKind && !["directory","git","file","remote"].contains kind
 
 def legacy (input : Input) (n : Node) (out : Json) : Json := Id.run do
   let t := input.tree
@@ -117,16 +129,15 @@ def legacy (input : Input) (n : Node) (out : Json) : Json := Id.run do
   if n.isRoot then out := out.set "name" (.str (if n.packageName.isEmpty then n.name else n.packageName))
   if n.isLink || (n.isRoot && input.base != root) then
     out := out.set "version" (.str ("file:" ++ Path.relative input.base n.realpath))
-  else if kind == "file" || kind == "remote" then
+  else if savedVersion kind then
     out := out.assign "version" ((req.bind (·.save?)).map Json.str)
-  else if kind == "git" || fromKind == "git" then
+  else if gitVersion kind fromKind then
     out := (out.set "version" (.str n.resolved)).assign "from" (req.map fun s => .str s.request.raw)
   else if !n.isRoot && !n.packageName.isEmpty && n.name != n.packageName then
     out := out.set "version" (.str ("npm:" ++ n.packageName ++ "@" ++ n.version))
   else if !n.version.isEmpty then out := out.set "version" (.str n.version)
   if (Bundle.bundler t n.location).any (!·.isEmpty) then out := out.set "bundled" (.bool true)
-  if !n.resolved.isEmpty && !n.isLink && !["git","file","directory"].contains fromKind &&
-      !["directory","git","file","remote"].contains kind && !input.omitResolved then
+  if !n.resolved.isEmpty && !n.isLink && keepLegacyAddress kind fromKind && !input.omitResolved then
     out := out.set "resolved" (.str n.resolved)
   if !n.integrity.isEmpty then out := out.set "integrity" (.str n.integrity)
   let f := t.flagsAt n.location
