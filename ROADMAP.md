@@ -2623,3 +2623,8 @@
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。
 - [新增断言](scripts/js/tap-exec-lease.cjs)核对登记、检查、触发、取消、重新获取的实际顺序和异常对象。libnpmexec 26 份 TAP、98 次导入和 30 份摘要通过，四项覆盖率 100%。原 28 组直接比较、82 组保护和 6 组差异连续 10 轮通过，保留 130 ms 等待、退出事件和流断言。调度仍由操作系统决定，未证明不同进程退出通知的全局顺序。
+
+### P11.12d.9d.25a 主类入口及选项
+
+- [类导出](workspaces/arborist/lib/index.js)与[构造器](workspaces/arborist/lib/arborist/index.js)保留事件、可变输入、构造顺序、各实例缓存和子类引用。[Lean](Vnpm/Api/ArbConstructor.lean)复用注册表地址处理，确定工作区冲突、安装策略、可选锁版本和错误次序。[11 条定理](Vnpm/Proofs/ApiArbConstructor.lean)涵盖全局策略短路、CLI 可接受的版本和磁盘版本边界。
+- [4,370 组直接比较、6 组协议拒绝](scripts/js/arb-constructor.cjs)含 getter、Proxy、符号键、缓存与输入身份。累计 41 份原测、74 份补充、124 次导入、4,795 份摘要和 112 个适配区文件的 10,400 个计数点通过，JS 四项 100%。入口暂限已有方法，未声明所有树操作已接入。四处原版准备树的调用单独核验，见[回归记录](docs/UPSTREAM.md)。

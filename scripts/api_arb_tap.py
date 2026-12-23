@@ -22,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "index": ["index", "arborist/index", "node", "link", "edge", "shrinkwrap"],
     "unreviewed-scripts": ["unreviewed-scripts", "unreviewed-scripts"],
     "script-allowed": ["script-allowed", "script-allowed", "isolated-classes"],
     "install-scripts": ["install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts"],
@@ -63,8 +64,8 @@ IMPORTS = {
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
-MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review"]
+MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts", "index"}
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor"]
 
 
 def raw_coverage(workspace):
@@ -183,7 +184,16 @@ def run(target, node, env):
             handle.write(source.read_bytes())
         before[test] = hashlib.sha256(source.read_bytes()).hexdigest()
         files.append(test)
+    # Four existing fixtures use the reference loader to supply trees to
+    # the module under test. Verify their identities separately, preserving
+    # every existing adapter import and all original assertions.
+    tree_loads = {f"test/{name}.js": str(workspace / "lib" / filename) for name, filename in (
+        ("diff", "arborist/index.js"), ("query-selector-all", "index.js"),
+        ("yarn-lock", "arborist/index.js"), ("shrinkwrap", "arborist/index.js"),
+    )}
+    fixture_log = target.parent / "arborist-fixtures.jsonl"
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
+             "treeLoads": tree_loads, "fixtureLog": str(fixture_log),
              "tests": list(original), "mocks": {},
              "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs"),
                                "npm-package-arg": str(staging / "workspaces/arb-script-parse.cjs")},
@@ -216,6 +226,9 @@ def run(target, node, env):
     reads = [json.loads(line) for line in snapshot_log.read_text().splitlines()]
     if sorted(reads) != sorted(snapshots.values()):
         raise AssertionError(("unexpected Arborist snapshot loads", reads, snapshots))
+    fixtures = [json.loads(line) for line in fixture_log.read_text().splitlines()]
+    if sorted(fixtures) != sorted([test, path] for test, path in tree_loads.items()):
+        raise AssertionError(("unexpected reference fixture loaders", fixtures))
     calls = [json.loads(line) for line in evidence.read_text().splitlines()]
     if sorted(calls, key=lambda c: c["test"]) != sorted(expected, key=lambda c: c["test"]):
         raise AssertionError((calls, expected))

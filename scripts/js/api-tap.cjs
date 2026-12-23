@@ -132,6 +132,17 @@ Module._load = function (request, parent, isMain) {
       return dependency
     }
     const id = request.startsWith('.') ? Module._resolveFilename(request, parent, isMain) : request
+    if (config.treeLoads) {
+      const test = relative(workspace, parent.filename)
+      if (config.treeLoads[test] === id) {
+        const loader = load.call(this, request, parent, isMain)
+        if (Module._cache[id]?.exports !== loader) {
+          throw new Error('Unexpected tree fixture export for ' + test)
+        }
+        appendFileSync(config.fixtureLog, JSON.stringify([test, id]) + '\n')
+        return loader
+      }
+    }
     const adapter = originals.get(id) || id
     if (imported.has(adapter)) {
       const exported = load.call(this, adapter, parent, isMain)

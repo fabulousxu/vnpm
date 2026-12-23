@@ -632,3 +632,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbLockFormat 全量的 exec-lock-_2c7d0x2 第 26 组中，原版先记录子进程退出，候选先记录下一次进入。保留原顺序、退出码与信号断言。同树 execLock189A 的 28 组直接比较、82 组保护和 6 组差异通过。
 - 修正前 p11apiArbYarn 全量的 arb-patch-file-hd54b53z 第 476 组立即取样仅原版看见父目录 d，最终状态一致。同树 patchFile182A 的 1,684 组直接比较、9 组拒绝与 6 组差异通过。均保留最初全量失败。
 - 修正前 p11apiArbLegacyWrite 全量的 arb-patch-file-gau1wqwy 第 404 组即时取样仅原版看见父目录 d，完成时一致。同树 patchFile190A 在 arb-patch-file-1l8vzefl 第 512 组又出现相同的取样差异。保留两次失败。
+
+### Arborist 入口和基线回归
+
+- p11apiArbLockCommit 的配置测试 definitions/definitions.js 在 30 秒限制失败。同树 config191A 中 index.js 也在原时限失败。p11apiArbLockMeta 和同树 config183A 的 index.js 均超时。保留原超时和每项覆盖率检查，见 P11.12d.8e.4 的配置会话优化。
+- 修正前 p11apiArbLegacyLock 的 arb-patch-file-1llmxyst 第 584 组即时取样仅原版看见父目录 d，最终内容一致。同树 patchFile184A 的 1,684 组直接比较、9 组拒绝和 6 组差异通过。
+- constructorTapA 新登记两个类入口后，旧测试的四处原版树装载也被改向新类。入口当时没有装载方法，差分、查询、Yarn 和 Shrinkwrap 原测失败。constructorTapB 保留这四处准备树的原版调用，单独查验测试路径与真实导出对象，不计入适配导入数。所有原适配调用及新增入口的六次直接导入均另行核对。迁移装载器后须再对照完整的树和调用。
+- ctorA 的 JSONL 写入器无法直接记录 BigInt。ctorB 保留类型和十进制文本，并验证工作区对象与值的同一性，定位到 null 构造参数的属性读取报错差异。为 follow 恢复默认值后，ctorC 全部对照通过。

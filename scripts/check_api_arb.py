@@ -373,3 +373,7 @@ def check_arb_script_policy_api(npm):
 
 def check_arb_review_api(npm):
     private_api_check(npm, "arb-review", "arb-review.jsonl", {"direct": 6410, "protection": 8})
+
+
+def check_arb_constructor_api(npm):
+    private_api_check(npm, "arb-constructor", "arb-constructor.jsonl", {"direct": 4370, "protection": 6})

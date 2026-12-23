@@ -2406,7 +2406,20 @@ def arbReview : IO Unit := do
       text == .str (CLI.BuildLog.strictText ["  dep@2.0.0 (preinstall: a; install: b)"] "guide") do
     throw (IO.userError "arborist review selection and message")
 
+def arbConstructor : IO Unit := do
+  let rules ← request "arb.constructor" .null
+  let address ← request "arb.constructor" (.str "https://example.test/a///")
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless address == .str "https://example.test/a/" &&
+      (rules.get "versions") == .arr [.num 1,.num 2,.num 3] &&
+      choose ["filtered","global"] "conflict" == .bool true &&
+      choose ["global","configured"] "strategy" == .str "shallow" &&
+      choose ["configured"] "strategy" == .str "setting" &&
+      choose [] "strategy" == .str "hoisted" do
+    throw (IO.userError "arborist constructor selection")
+
 def run : IO Unit := do
+  arbConstructor
   arbReview
   arbScriptPolicy
   arbScriptIdentity
