@@ -1,10 +1,12 @@
 """Inventory own exports and prototypes in the pinned workspace packages."""
 
 import argparse
+from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 
 from check_matrix import check_connected
 from reference import REVISION, ROOT, export_reference, isolated_env
@@ -14,8 +16,10 @@ DEST = ROOT / "docs/WORKSPACES.md"
 # Review links point to actual Lean modules and default differential suites.
 # Entries describe semantics to investigate, not automatically proved equivalence.
 PORTS = {
-    "arborist": ("Runtime/Actual Runtime/Virtual Resolver/Ideal Resolver/Place Runtime/Unpack",
-                 "actual ideal solve reify", "实际树、虚拟树、放置、解包。另见下方模型。"),
+    "arborist": ("Runtime/Actual Runtime/Virtual Resolver/Ideal Resolver/Place Runtime/Unpack "
+                 "Api/ArbConstructor Api/ArbActual Api/ArbVirtual Api/ArbIdealEntry Api/ArbReifyEntry "
+                 "Api/ArbDedupe Api/ArbAudit Api/ArbTracker",
+                 "actual ideal solve reify api_arb", "构造器、事件、依赖树、放置、安装、去重和报告。"),
     "config": ("Runtime/Config Config/Layers Config/Auth Commands/Config Api/ConfigStore Api/ConfigLoad "
                "Api/ConfigSave Api/ConfigCredential Api/ConfigCatalog Api/ConfigProjection Api/ConfigSelection",
                "config options api_config", "配置对象、分层加载、校验和凭据、保存、类型与 191 个内置定义。"),
@@ -48,14 +52,18 @@ PORTS = {
                       "版本库入口、清单与锁文件、Git 及生命周期脚本。"),
 }
 MODELS = {
-    "Node": ("Graph/Tree Graph/Validity Graph/Bundle", "graph actual", "节点与路径、有效性、捆绑关系。"),
-    "Link": ("Graph/Tree Runtime/Actual", "graph actual", "链接目标与路径，含继承自 Node 的成员。"),
-    "Edge": ("Graph/Tree Graph/Dependency Graph/Validity", "graph", "边、来源、目标、满足性和问题分类。"),
-    "Shrinkwrap": ("Lockfile/Load Lockfile/Rebuild Runtime/SaveLock", "lock lock_tree lock_save",
+    "Node": ("Graph/Tree Graph/Validity Graph/Bundle Api/ArbNodeRoot Api/ArbNodeRelations Api/ArbQueryPlan",
+             "graph actual api_arb", "节点与路径、有效性、捆绑关系。"),
+    "Link": ("Graph/Tree Runtime/Actual Api/ArbLink", "graph actual api_arb", "链接目标与路径，含继承自 Node 的成员。"),
+    "Edge": ("Graph/Tree Graph/Dependency Graph/Validity Api/ArbEdge", "graph api_arb", "边、来源、目标、满足性和问题分类。"),
+    "Shrinkwrap": ("Lockfile/Load Lockfile/Rebuild Runtime/SaveLock Api/ArbLockLoad Api/ArbLockSave",
+                   "lock lock_tree lock_save api_arb",
                    "锁文件读取、投影和写回。"),
-    "PackageExtensions": ("Package/Extensions Resolver/ExtensionRules", "package_extensions",
+    "PackageExtensions": ("Package/Extensions Resolver/ExtensionRules Api/ArbIdealExtensions",
+                          "package_extensions api_arb",
                           "规则选择和包字段补充。"),
-    "NpmExtension": ("Package/Transform Runtime/ExtensionModule", "module_install module_cycle",
+    "NpmExtension": ("Package/Transform Runtime/ExtensionModule Api/ArbIdealExtensions",
+                     "module_install module_cycle api_arb",
                      "工程扩展经 Node 边界执行，仅用受控测试工程。"),
 }
 
@@ -111,6 +119,104 @@ def inventory(npm, env):
     return json.loads(raw)
 
 
+def surface(root, base):
+    base.mkdir()
+    runner = ROOT / "scripts/js/workspace-exports.cjs"
+    process = subprocess.run(guard([], ["node", "--no-global-search-paths", runner]),
+                             cwd=root, env=isolated_env(base), timeout=60, capture_output=True)
+    (base / "stdout").write_bytes(process.stdout)
+    (base / "stderr").write_bytes(process.stderr)
+    if process.returncode or process.stderr:
+        raise AssertionError(("workspace loading", base, process.returncode, process.stderr))
+    return json.loads(process.stdout)
+
+
+def canonical(value):
+    # JSON booleans must not compare equal to the numbers 0/1. Property
+    # order is tested separately in each layer's explicit order array.
+    return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def compare_surface(reference, candidate, versions, private_version):
+    if reference.keys() != candidate.keys() or reference.keys() != PORTS.keys():
+        raise AssertionError(("workspace coverage", list(reference), list(candidate)))
+    count = 0
+    for key, original in reference.items():
+        local = candidate[key]
+        if original["version"] != versions[key]["version"] or "local" in original:
+            raise AssertionError(("reference package metadata", key))
+        if local.get("version") != private_version or local.get("local") is not True:
+            raise AssertionError(("private workspace metadata", key))
+        expected = {**original, "version": private_version, "local": True}
+        if expected != local or canonical(expected) != canonical(local):
+            changed = sorted(k for k in expected.keys() | local.keys()
+                             if k not in expected or k not in local or canonical(expected[k]) != canonical(local[k]))
+            raise AssertionError(("workspace descriptors", key, changed))
+        for obj in [local, *local["sub"].values()]:
+            for section in ("entries", "prototype"):
+                count += sum(len(layer["members"]) for layer in obj[section]["layers"])
+    return count
+
+
+def check_export_controls(reference, candidate, versions, private_version):
+    # Corrupt copies of the live data, including details that an unordered
+    # name inventory or simple typeof check would not detect.
+    def cases(data):
+        arb = data["arborist"]
+        layers = arb["prototype"]["layers"]
+        reifier = layers[2]["members"]
+        reify = reifier["str:reify"]
+        meta = reify["value"]["callable"]
+        cfg = data["config"]["prototype"]["layers"][0]["members"]
+        return [
+            ("workspace coverage", lambda: data.pop("libnpmsearch")),
+            ("private workspace metadata", lambda: arb.pop("local")),
+            ("private workspace metadata", lambda: arb.update(version="0.0.0")),
+            ("workspace descriptors", lambda: arb["keys"].reverse()),
+            ("workspace descriptors", lambda: layers[0]["order"].reverse()),
+            ("workspace descriptors", lambda: layers.reverse()),
+            ("workspace descriptors", lambda: reifier.pop("sym:loadTrees")),
+            ("workspace descriptors", lambda: reify.update(enumerable=True)),
+            ("workspace descriptors", lambda: meta.update(length=False)),
+            ("workspace descriptors", lambda: meta.update(kind="Function")),
+            ("workspace descriptors", lambda: cfg["str:loaded"].pop("get")),
+            ("workspace descriptors", lambda: arb["entries"]["layers"][0]["members"]
+             ["str:Arborist"]["value"].update(alias=1)),
+        ]
+
+    size = len(cases(candidate))
+    for i in range(size):
+        copy = deepcopy(candidate)
+        reason, change = cases(copy)[i]
+        change()
+        try:
+            compare_surface(reference, copy, versions, private_version)
+        except AssertionError as error:
+            if error.args[0][0] != reason:
+                raise
+        else:
+            raise AssertionError(("undetected workspace change", i))
+    return size
+
+
+def check_exports(npm, versions):
+    folder = ROOT / ".lake/build/differential"
+    folder.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="workspace-exports-", dir=folder))
+    reference = surface(npm, directory / "reference")
+    candidate = surface(ROOT, directory / "candidate")
+    with (ROOT / "lakefile.toml").open("rb") as handle:
+        version = tomllib.load(handle)["version"]
+    try:
+        total = compare_surface(reference, candidate, versions, version)
+        controls = check_export_controls(reference, candidate, versions, version)
+    except AssertionError as error:
+        raise AssertionError(("workspace export comparison", directory, error.args)) from error
+    print(f"Workspace API: {len(reference)} packages and {total} descriptors match. "
+          f"Detected {controls} changes. Raw data at {directory}.")
+    return total
+
+
 def links(mapping):
     modules, tests, summary = mapping
     result = []
@@ -133,7 +239,7 @@ def group(rows):
     return "。".join(kind+" 类型含 "+"、".join(names) for kind,names in sorted(groups.items())) or "无"
 
 
-def render(packages):
+def render(packages, total):
     if set(packages) != set(PORTS) or set(packages["arborist"]["sub"]) != set(MODELS):
         raise AssertionError("unmapped workspace or Arborist model")
     lines = [
@@ -143,9 +249,12 @@ def render(packages):
         "检查在独立导出中加载每个包的 main，枚举字符串命名的自有属性、静态方法、访问器和项目原型成员。"
         "原型链到 Node EventEmitter、Object 或 Function 为止。排除标准函数元数据、构造器、符号键、"
         "运行时实例字段、深层导入和类型声明。Arborist.Arborist 与包入口是同一构造器，另有身份断言。", "",
-        "**验收边界**。下表给出已有 Lean 行为和相关测试的查找入口。导出与列表一致只说明基线稳定。"
-        "独立 JS 包调用、可变对象身份、事件监听、Promise、Stream 背压、错误对象和取消仍需逐接口验证。"
-        "CLI 通过数与 JS 接口兼容数分开记录。", "",
+        f"独立的[入口对照](../scripts/js/workspace-exports.cjs)在两个进程中分别加载原版与 vnpm，"
+        f"核对 {len(packages)} 个工作区及其直接导出函数的 {total} 项属性描述。按导出和原型层分别计数，包含"
+        "标准函数元数据、构造器、全局与内建符号、访问器、成员顺序、函数类型、名称、参数个数和同一包内的引用关系。"
+        "重复加载与直接加载 main 须返回同一对象。两端包名和入口一致，vnpm 的开发包必须为私有包且版本与 lakefile.toml 一致。", "",
+        "非全局的本地符号、闭包内容、实例字段及方法运行结果不能通过导出表判断。"
+        "调用、错误、对象状态、事件及流行为按下列独立套件验证。CLI 通过数与 JS 接口兼容数分开记录。", "",
         "| 工作区包 | 对应行为和源码 | 差分入口 |", "|---|---|---|",
     ]
     for name, ports in PORTS.items():
@@ -171,7 +280,8 @@ def render(packages):
 def check_workspace_api(npm, env, write=False):
     check_connected({suite for _, tests, _ in [*PORTS.values(), *MODELS.values()] for suite in tests.split()})
     data = inventory(npm, env)
-    result = render(data)
+    total = check_exports(npm, data)
+    result = render(data, total)
     if write:
         DEST.write_text(result)
     if DEST.read_text() != result:

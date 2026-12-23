@@ -73,11 +73,12 @@ const normal = (opts, ctor) => ({
   workspacesEnabled: opts.workspacesEnabled !== false,
 })
 
-class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoader(Tracker(EventEmitter)))))) {
+// Keep the ideal-tree state on the same prototype as its readers.
+// Loaders and the reifier can override the methods through super.
+class IdealTreeBuilder extends Tracker(EventEmitter) {
   #ideal
 
-  constructor (options = {}) {
-    process.emit('time', 'start', rules.timer)
+  constructor (options) {
     super(options)
     const { follow = false, installStrategy = rules.default, strictPeerDeps = false, global } = options
     this.#ideal = ideal.create({ follow: !!follow, strictPeerDeps: !!strictPeerDeps,
@@ -89,8 +90,27 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
     this[Symbol.for('realpathCache')] = new Map([[cwd, cwd]])
     this[Symbol.for('statCache')] = new Map()
     this[Symbol.for('flagsSuspect')] = false
-    this[Symbol.for('trashList')] = new Set()
-    this[Symbol.for('bundledPayloadPaths')] = new Set()
+  }
+
+  get explicitRequests () {
+    return new Set(this.#ideal.requests)
+  }
+
+  async buildIdealTree (options = {}) {
+    return ideal.run(this, this.#ideal, options)
+  }
+
+  async prune (options = {}) {
+    return flags.prune(this, options)
+  }
+}
+
+const Base = IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoader(IdealTreeBuilder)))))
+
+class Arborist extends Base {
+  constructor (options = {}) {
+    process.emit('time', 'start', rules.timer)
+    super(options)
 
     options.registry = this.registry = address(options.registry || '')
     const { actualTree, global: globalMode, idealTree = null, installLinks = false,
@@ -140,10 +160,6 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
     return workspaces.exclude(tree)
   }
 
-  async buildIdealTree (options = {}) {
-    return ideal.run(this, this.#ideal, options)
-  }
-
   async audit (options = {}) {
     this.addTracker(phase)
     const problem = auditPlan(['start', !!this.options.global])
@@ -177,6 +193,11 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
     return result
   }
 
+  async lockfileString (options = {}) {
+    await this.buildIdealTree(options)
+    return this.idealTree.meta.toString(options)
+  }
+
   async dedupe (options = {}) {
     const merged = { ...this.options, ...options }
     const tree = await this.loadVirtual().catch(() => this.loadActual())
@@ -189,19 +210,6 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
     const { keep, preferDedupe } = call('arb.dedupe', sizes)
     const names = keys.filter((_, index) => keep[index])
     return this.reify({ ...merged, preferDedupe, update: { names } })
-  }
-
-  prune (options = {}) {
-    return flags.prune(this, options)
-  }
-
-  async lockfileString (options = {}) {
-    await this.buildIdealTree(options)
-    return this.idealTree.meta.toString(options)
-  }
-
-  get explicitRequests () {
-    return new Set(this.#ideal.requests)
   }
 }
 

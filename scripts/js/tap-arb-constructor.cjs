@@ -39,3 +39,32 @@ t.test('constructor defaults, normalized roots, shared inputs and errors', t => 
   t.throws(() => new Arborist({ saveType: 'unknown' }), { message: 'Invalid saveType unknown' })
   t.end()
 })
+
+t.test('subclasses inherit the async installation and ideal tree methods at their declaring layers', async t => {
+  const chain = [Arborist]
+  for (let i = 1; i <= 7; ++i) {
+    chain.push(Object.getPrototypeOf(chain.at(-1)))
+  }
+  t.strictSame(chain.map(ctor => ctor.name), ['Arborist', 'IsolatedReifier', 'Reifier', 'Builder',
+    'VirtualLoader', 'ActualLoader', 'IdealTreeBuilder', 'Tracker'])
+  for (const [level, keys] of [
+    [2, ['reify', Symbol.for('saveIdealTree'), Symbol.for('removeTrash'), Symbol.for('rollbackCreateSparseTree')]],
+    [6, ['prune', 'buildIdealTree']],
+  ]) {
+    for (const key of keys) {
+      const method = Arborist.prototype[key]
+      t.equal(Object.getOwnPropertyDescriptor(chain[level].prototype, key).value, method)
+      t.equal(method.constructor.name, 'AsyncFunction')
+      const promise = method.call(null)
+      t.type(promise, Promise)
+      await t.rejects(promise, TypeError)
+    }
+  }
+  const a = new chain[2]({})
+  const b = new chain[6]({})
+  t.type(a[Symbol.for('trashList')], Set)
+  t.type(a[Symbol.for('bundledPayloadPaths')], Set)
+  t.equal(b[Symbol.for('trashList')], undefined)
+  t.equal(b[Symbol.for('bundledPayloadPaths')], undefined)
+  t.not(a.explicitRequests, b.explicitRequests)
+})

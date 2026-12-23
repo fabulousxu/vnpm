@@ -58,7 +58,58 @@ const construct = (make, derived = false) => (base, effects) => {
     arb.installLinks, arb.legacyPeerDeps, options, arb.scriptsRun.size]
 }
 
+const inheritance = Api => {
+  const chain = []
+  for (let ctor = Api; ctor !== EventEmitter; ctor = Object.getPrototypeOf(ctor)) {
+    const members = []
+    assert.equal(ctor.prototype.constructor, ctor)
+    assert.equal(Object.getPrototypeOf(ctor.prototype), Object.getPrototypeOf(ctor).prototype)
+    for (const key of Reflect.ownKeys(ctor.prototype)) {
+      const visible = typeof key === 'string' ? key : Symbol.keyFor(key)
+      if (visible !== undefined) {
+        const d = Object.getOwnPropertyDescriptor(ctor.prototype, key)
+        members.push([typeof key, visible, d.value?.constructor.name, d.get?.name, d.set?.name])
+      }
+    }
+    chain.push([ctor.name, ctor.length, members])
+  }
+  return chain
+}
+
+// The mixins are visible through Object.getPrototypeOf. A direct
+// construction must initialize only the state this layer actually owns.
+const layer = (depth, global) => Api => {
+  let Ctor = Api
+  for (let n = 0; n < depth; n++) {
+    Ctor = Object.getPrototypeOf(Ctor)
+  }
+  const create = () => new Ctor({ global, installStrategy: 'linked', follow: true, strictPeerDeps: true })
+  const a = create()
+  const b = create()
+  assert(a instanceof EventEmitter)
+  assert.equal(Object.getPrototypeOf(a), Ctor.prototype)
+  a.explicitRequests.add('x')
+  assert.equal(a.explicitRequests.size, 0)
+  const symbols = Object.getOwnPropertySymbols(a).map(key => {
+    const value = a[key]
+    if (value instanceof Set || value instanceof Map || Array.isArray(value)) {
+      assert.notEqual(value, b[key])
+      return [String(key), value.constructor.name, [...value]]
+    }
+    return [String(key), value]
+  })
+  return [Ctor.name, Object.keys(a), symbols]
+}
+
 const tests = async (compare, protect) => {
+  const { state } = await compare(inheritance)
+  assert(!state.error)
+  for (const depth of [1, 2, 3, 4, 5, 6]) {
+    for (const global of [false, true]) {
+      const observed = await compare(layer(depth, global))
+      assert(!observed.state.error)
+    }
+  }
   await compare(impl => {
     assert.equal(impl, impl.Arborist)
     return Object.keys(impl).map(k => [k, impl[k].name, impl[k].length])

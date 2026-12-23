@@ -116,18 +116,18 @@ class Link extends Node {
   // Links derive this value from their target, independent of the manifest.
   set resolved (value) {}
 
-  // Only the target owns dependencies and children.
-  [slot.load] () {}
-  get children () { return new Map() }
-  set children (children) {}
-  get isLink () { return true }
-
   recalculateOutEdgesOverrides () {
     if (choose(rules.forward, { target: () => this.target, rules: () => this.overrides }) &&
         matches(this.overrides, this.target)) {
       this.target.updateOverridesEdgeInAdded(this.overrides)
     }
   }
+
+  // Only the target owns dependencies and children.
+  [slot.load] () {}
+  get children () { return new Map() }
+  set children (children) {}
+  get isLink () { return true }
 }
 
 module.exports = Link

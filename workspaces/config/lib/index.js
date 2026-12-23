@@ -101,22 +101,11 @@ class Config {
     }
   }
 
-  async save (where) { await storage.save(this, where) }
-  clearCredentialsByURI (uri, level = 'user') { credentials.clear(this, uri, level) }
-  setCredentialsByURI (uri, values) { credentials.set(this, uri, values) }
-  getCredentialsByURI (uri) { return credentials.get(this, uri) }
-  setEnvs () { exportEnv(this) }
   loadDefaults () { loader.defaults(this) }
   loadHome () { this.home = loader.home(this) }
   loadGlobalPrefix () { this.globalPrefix = loader.globalPrefix(this) }
   loadEnv () { loader.environment(this) }
   loadCLI () { loader.cli(this) }
-
-  loadBuiltinConfig () { return loader.loadFile(this, resolve(this.npmPath, 'npmrc'), 'builtin') }
-  async loadProjectConfig () { await projects.project(this) }
-  async loadLocalPrefix () { await projects.local(this) }
-  loadUserConfig () { return loader.loadFile(this, read(this, 'userconfig'), 'user') }
-  loadGlobalConfig () { return loader.loadFile(this, read(this, 'globalconfig'), 'global') }
 
   get valid () { return validation.current(this) }
   validate (where) { return validation.validate(this, where) }
@@ -170,6 +159,22 @@ class Config {
     return this.#unknown.filter(row => where ? row.where === where : !warningSources.has(row.where))
   }
 
+  parseField (f, key, listElement = false) {
+    return parseField(f, key, this, listElement)
+  }
+
+  loadBuiltinConfig () { return loader.loadFile(this, resolve(this.npmPath, 'npmrc'), 'builtin') }
+  async loadProjectConfig () { await projects.project(this) }
+  async loadLocalPrefix () { await projects.local(this) }
+  loadUserConfig () { return loader.loadFile(this, read(this, 'userconfig'), 'user') }
+  loadGlobalConfig () { return loader.loadFile(this, read(this, 'globalconfig'), 'global') }
+
+  async save (where) { await storage.save(this, where) }
+  clearCredentialsByURI (uri, level = 'user') { credentials.clear(this, uri, level) }
+  setCredentialsByURI (uri, values) { credentials.set(this, uri, values) }
+  getCredentialsByURI (uri) { return credentials.get(this, uri) }
+  setEnvs () { exportEnv(this) }
+
   removeWarning (key) {
     this.#warnings = this.#warnings.filter(item => item.type !== key)
   }
@@ -196,10 +201,6 @@ class Config {
       log.warn(...item.args)
     }
     this.#warnings = []
-  }
-
-  parseField (f, key, listElement = false) {
-    return parseField(f, key, this, listElement)
   }
 }
 
