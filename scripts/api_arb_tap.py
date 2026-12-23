@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from api_tap import missing_branches, sources
+from api_arb_trees import check_consumers
 import arb_runtime
 import api_runtime
 from reference import BIN, ROOT, export_reference
@@ -306,6 +307,9 @@ def run(target, node, env):
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
+    check_consumers(target, node, env, module, entries, tree_loads, before, tracked, raw_coverage)
+    if digest(registry) != api_runtime.EXPECTED or digest(provider) != arb_runtime.EXPECTED:
+        raise AssertionError("changed runtime files after tree consumer tests")
 
 
 if __name__ == "__main__":

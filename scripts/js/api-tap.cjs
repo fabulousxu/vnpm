@@ -79,6 +79,10 @@ if (mirror) {
     if (file.startsWith(resolve(workspace, 'lib') + sep)) {
       throw new Error('Unexpected reference Arborist import: ' + file)
     }
+    if (file === entry && snapshot[0] !== entry) {
+      appendFileSync(config.consumerPids, JSON.stringify([process.pid, relative(workspace, entry)]) + '\n')
+      process.argv[1] = snapshot[0]
+    }
     const fromMock = this.constructor.name === 'MockedModule'
     if (fromMock && mocked.includes(file)) {
       throw new Error('Unapplied Arborist mock: ' + file)
