@@ -610,3 +610,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - nodeMirrorTapB 的新增样例把 Map 键当作路径。固定原版的 `normalizePaths` 对 Map 保留名字，只转换值。保留与原版的直接对照，分别断言未处理的键和显式调用 `normalizePath` 后的键，同时检查所有嵌套值。原版测试、fixture 和快照未改动。
 
 - trackerA 第 4,168 项发现非字符串键触发的 TypeError 含局部变量名，原版为 `key.match`。保留异常对象、完整消息和事件对照，以相同的键访问重现宿主错误。trackerB 通过全部 4,650 组操作序列与 8 组协议拒绝。
+
+- p11apiArbOptional 的原版 audit-fix-fcz_ye04/registry-320/js 中，audit 12,776,055 ns 与 reify 10,052,757 ns 之和比外层 22,388,671 ns 多 440,141 ns。同一快照 fix174A 保留所有断言，334 个主用例、7 个默认运行时、21 个选项和 12 个编辑竞态用例复跑通过，完整套件排队重跑。

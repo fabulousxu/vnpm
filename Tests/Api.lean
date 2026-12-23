@@ -2254,7 +2254,16 @@ def arbRealpath : IO Unit := do
         .obj [("errno",.num (-62)),("syscall",.str "stat"),("code",.str "ELOOP")]] do
     throw (IO.userError "arborist path cache trace")
 
+def arbIsolated : IO Unit := do
+  let schema ← request "arb.isolated" .null
+  let scripts := ArbDecision.follow (· == "postinstall") (schema.get "scripts")
+  unless (schema.get "initial").items.length == 19 && scripts == .bool true &&
+      (schema.get "direct").items == [.str "location",.str "name",.str "package",.str "path"] &&
+      (schema.get "options").items.length == 10 do
+    throw (IO.userError "isolated node fields")
+
 def run : IO Unit := do
+  arbIsolated
   arbRealpath
   arbTracker
   arbQueryNotices

@@ -317,3 +317,7 @@ def check_arb_tracker_api(npm):
 
 def check_arb_realpath_api(npm):
     private_api_check(npm, "arb-realpath", "arb-realpath.jsonl", {"direct": 1333, "protection": 6})
+
+
+def check_arb_isolated_api(npm):
+    private_api_check(npm, "arb-isolated", "arb-isolated.jsonl", {"direct": 4223, "protection": 5})
