@@ -85,10 +85,10 @@ class NodeData {
   }
 
   get meta () { return metadata.get(this) }
-  set meta (value) {
-    metadata.set(this, value)
-    if (value) {
-      value.add(this)
+  set meta (meta) {
+    metadata.set(this, meta)
+    if (meta) {
+      meta.add(this)
     }
   }
 }

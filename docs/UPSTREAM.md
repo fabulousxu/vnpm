@@ -672,3 +672,13 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 调整前 p11apiConfigChannel 的 repair-errors-j99_wpo5/registry-126/js 在原版计时断言失败，73,163,366 + 67,627,578 ns 超过 140,644,601 ns。同树 repairErrors198A 通过 80 帧、16 摘要、98 并发、30 直接、24 次即时及 24 次常规比较，保留 27 次预期脚本失败和首次完整回归失败记录。
 
 - p11apiArbLockEdgeEarly 中 pack-entry-7p0621j5 第 195 组原版读取本地注册表时出现 ECONNRESET，本次在本地服务没有留下请求，响应计划仍有两项。上一笔原版 HTTP 案例结束距本次调用开始 5,997 ms。同树 packEntry191A 复验 246 对（含 37 失败、33 写出）和 6 保护均通过。另在独立回环环境中使用相同 archive-http.cjs 夹具和 Node v24.21.0，对 3 个仅发一条 GET 的连接观察到 Keep-Alive 声明 5 秒，默认服务超时和缓冲 5,000 + 1,000 ms，读取响应后约 6,004.62、6,004.48、6,004.29 ms 收到连接终止。与空闲关闭竞争相符，未证明单次失败的唯一成因，保留原配置、超时、断言与失败。
+
+### 理想树标记与旧快照复验
+
+- p11apiArbLockDocumentEarly 的 labels-05ngj9xt/registry-87/js 原版两段计时 53,025,841 + 17,514,360 ns 超过 69,633,889 ns。labels188EarlyA 的 labels-5f9244ep/names/registry-9/js 复现 64,209,827 + 45,905,112 ns 超过 109,683,044 ns。labels188EarlyB 固定 CPU 44–51 降低并发，139 直接、53 并发、48 预览、6 默认 VM 与 18 拒绝均通过。两次失败和原断言保留。
+- p11apiArbOverridesBB 的旧补丁实现 arb-patch-file-uwowzenx 第 656 组、同树 patchFile177BB 的 arb-patch-file-9ry5mh14 第 764 组、patchFile177BC 的 arb-patch-file-ukqeaye1 第 512 组均在同步返回时只有原版观察到已创建的父目录，分别是 d、words、d。调整尚未提交的顺序，把已复验的双时序补丁改动提前到覆盖规则之前。每步变更文件和逐行增删内容保持一致，调整后的第七棵树与先前相同，逐一验证受影响的中间树。原版计时失败、已过的旧树按原树单列。
+- idealFlagsA 旧节点 setter 给无 add 方法的元数据报 value.add，原版报 meta.add。修正 setter 后以 4 组异常输入单独断言消息和失败后保持相同元数据对象。标记主测试使用真正的 Shrinkwrap，另验节点构造 11,780 对、5 拒绝。
+
+### 理想树问题边与既有快照复验
+
+- p11apiArbActual 在 labels-4105vo3z/registry-53/js 的原版输出中，两段计时 41,435,382 + 15,587,329 ns 超过脚本计时 55,913,855 ns。保留原断言和原始记录。同树 labels241A 固定 CPU 44–51 复验 143 组直接、49 组并发、48 组预览保存、6 组默认 VM、18 组拒绝通过。局部复验不计入完整差分。

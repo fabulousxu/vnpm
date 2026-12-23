@@ -2593,7 +2593,38 @@ def arbIdealInit : IO Unit := do
       test [] "fatal" == .bool false do
     throw (IO.userError "arborist ideal tree initialization")
 
+def arbIdealFlags : IO Unit := do
+  let rules ← request "arb.idealFlags" .null
+  let fix := fun d c s p => request "arb.idealFlags" (.arr [.bool d,.bool c,.bool s,.bool p])
+  let fresh ← fix false true true true
+  let changed ← fix true true false true
+  let suspect ← fix true false true true
+  let keep ← fix true true false false
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless fresh == .arr [.str "calculate"] && changed == .arr [.str "reset",.str "calculate",.str "prune"] &&
+      suspect == .arr [.str "root",.str "prune"] && keep == .arr [.str "reset",.str "calculate"] &&
+      test ["optional"] "failure" == .str "disable" && test [] "failure" == .str "throw" &&
+      test ["parent","dependency","outside"] "excluded" == .bool false &&
+      test ["parent","dependency","outside","active"] "excluded" == .bool true do
+    throw (IO.userError "arborist ideal tree flags")
+
+def arbIdealProblems : IO Unit := do
+  let rules ← request "arb.idealProblems" .null
+  let test := fun (keys : List String) name =>
+    ArbDecision.follow keys.contains (rules.get name) == .bool true
+  unless test ["project"] "local" && !(test ["bundled","regular","missing"] "issue") &&
+      !(test ["present","failed","invalid","saving"] "issue") &&
+      !(test ["missing","requested"] "issue") && test ["missing","explicit"] "issue" &&
+      test ["present","invalid","requested"] "issue" && !(test ["present","invalid"] "issue") &&
+      !(test ["present","workspace","named"] "issue") && test ["present","report","vulnerable"] "issue" &&
+      test ["present","vulnerable"] "retry" && test ["named"] "retry" &&
+      test ["unresolved","peerOptional","implicit"] "search" &&
+      !(test ["name","satisfies"] "eligible") && test ["name","outside","satisfies"] "eligible" do
+    throw (IO.userError "arborist unresolved edges")
+
 def run : IO Unit := do
+  arbIdealProblems
+  arbIdealFlags
   arbIdealInit
   arbIdealQueue
   arbIdealExtensions
