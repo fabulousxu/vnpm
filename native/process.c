@@ -18,6 +18,15 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "signal forwarding requires lock-free 
 static atomic_flag busy = ATOMIC_FLAG_INIT;
 static atomic_int target = -1, pending_int, pending_term, forwarding;
 
+// A launcher observes execute permission without starting the candidate.
+// No path containing a NUL may designate a shorter file at this boundary.
+LEAN_EXPORT lean_obj_res vnpm_posix_executable(b_lean_obj_arg path) {
+    const char *p = lean_string_cstr(path);
+    int ok = strlen(p) + 1 == lean_string_size(path) &&
+             faccessat(AT_FDCWD, p, X_OK, AT_EACCESS) == 0;
+    return lean_io_result_mk_ok(lean_box(ok));
+}
+
 static void forward(int sig) {
     int saved = errno;
     atomic_fetch_add(&forwarding, 1);

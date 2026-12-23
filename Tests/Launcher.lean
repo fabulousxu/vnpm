@@ -25,6 +25,26 @@ def run : IO Unit := do
       executable home (program "invalid") == "/app/bin/vnpm" &&
       script "/src/.lake/build" ["/src"] == "/src/bin/npm-cli.js" &&
       script home [] == "/app/bin/vnpm" do throw (IO.userError "entry path")
+  for name in ["", "npx", "npm", "Npx", "npx-cli.js", " npx", "npx "] do
+    let cmd := program name
+    let filename := if name == "npx" then "vnpx" else "vnpm"
+    let use := fun path => path ++ "/bin/" ++ filename
+    let valid : Candidate := ⟨unix, true, true, true, true⟩
+    for mask in List.range 16 do
+      let first : Candidate := ⟨direct, mask.testBit 0, mask.testBit 1, mask.testBit 2, mask.testBit 3⟩
+      let ready := mask == 15 || (mask == 13 && name != "npx")
+      let chosen := use (if ready then direct else unix)
+      for order in [[first, valid], [valid, first], [valid, first, valid]] do
+        unless target {} p home cmd order == chosen do
+          throw (IO.userError "prefix layout precedence")
+      let other := {valid with root := "/prefix/node_modules/other"}
+      unless target {} p home cmd [other, first] == use (if ready then direct else home) &&
+          target {} ⟨"/project", "relative"⟩ home cmd [valid, first] == use home do
+        throw (IO.userError "ineligible launcher fallback")
+      for key in ["prefix", "userconfig", "globalconfig"] do
+        let cfg := ({} : Layers).set .project {bindings := [(key,.text "/prefix")]}
+        unless target cfg p home cmd [first, valid] == use home do
+          throw (IO.userError "untrusted configuration selected a launcher")
   IO.println "Installed, standalone and source launcher selection passed."
 
 end Tests.Launcher

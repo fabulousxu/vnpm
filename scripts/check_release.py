@@ -67,7 +67,25 @@ def verify_launchers(reference, root, directory, cwd, env):
     search = call([npm, "help-search", "installation"], cwd, env)
     if search[2] or b"npm help" not in search[1]:
         raise AssertionError(search)
-    return 11
+    # The CLI entry selected after a relocation must belong to the
+    # relocated tree. A version string alone cannot distinguish two copies.
+    node = ["node", "--no-global-search-paths"]
+    checks = [
+        ([root / "bin/npm-prefix.js"], os.fsencode(env["npm_config_prefix"]) + b"\n"),
+        ([root / "bin/npm-shim.js", "npm", "--version"], b"12.2.3\n"),
+        ([root / "bin/npm-shim.js", "npx", "--silent", "--call=echo relocated"], b"relocated\n"),
+        ([*node, ROOT / "scripts/js/launcher-platform.cjs", root],
+         b'{"supervised":84,"synchronous":60,"missing":24,"failed":16}'),
+    ]
+    for name in ("npm", "npx"):
+        selected = str(root / "bin" / ("v" + name))
+        line = json.dumps(selected, ensure_ascii=False) + "\n"
+        checks.append(([root / "bin/vnpm-prefix", "--select", name], line.encode()))
+    for command, want in checks:
+        result = call(command, cwd, env)
+        if result != (0, want, b""):
+            raise AssertionError(("relocated launcher", command, result, want))
+    return 11 + len(checks)
 
 
 def equal(label, left, right):
@@ -158,6 +176,8 @@ def check_release():
         raw = BIN.parent / "release-raw"
         count = exercise(source, first, base, True, raw / "global")
         count += exercise(source, first, base, False, raw / "local")
+        if count != 12 * 17:
+            raise AssertionError(("missing installed launcher checks", count))
         print(f"Distribution: 6 install, reinstall, ci and remove pairs match. {count} installed launcher checks passed.")
 
 

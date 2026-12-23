@@ -67,3 +67,9 @@
 识别同一行上的 `@[simp] theorem` 和 `@[inline] private def` 等带属性的声明。对带选择位置的所有内核 theorem 反向检查。由 Lean 的 `Environment.isProjectionFn` 确认的结构体字段和指向 `deriving` 行的派生实例单列在 `generated_theorems`，其余位置必须找到具名 theorem，否则检查报错。没有选择位置的编译产物仍检查公理依赖。
 
 清单只支持当前项目使用的源码布局，非平凡的嵌套属性或跨行名称可能需要扩展识别规则。检查未涵盖的带位置定理会报错。入口可达性的统计增加了此前漏记的 [二维码掩码判断](../Vnpm/Data/QrMatrix.lean)中的私有 `Vnpm.Qr.pattern` 函数。
+
+## P11.13b 前缀启动选择
+
+[前缀程序](../Prefix.lean)使用 [program 与 target](../Vnpm/CLI/Launcher.lean)。[9 条新增定理](../Vnpm/Proofs/Launcher.lean)中，program_npx_iff、program_npm_iff 核对命令拼写，ready_iff、installed_iff 约束文件观察与候选成员，target_selected 要求离开自带程序时存在合格的受信候选。target_direct、target_unix、target_unavailable 与 project_target 分别约束两种布局的先后顺序、无可选目录及项目配置限制。它们使用外部观察值为输入，不证明磁盘上的文件在启动时仍保持该状态。
+
+此次清点有 1,240 个模块、49,880 个内核声明和 4,122 条源码定理，4,089 条直接引用入口静态可达的函数。6,711 个入口可达函数中有 3,051 个出现在命题里。新增 9 条均包含前缀程序的可达函数，分别检查传递公理，仅依赖 propext、Quot.sound、Classical.choice 的子集。计数不能代替对命题充分性的评审。

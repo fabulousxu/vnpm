@@ -21,3 +21,9 @@ Lean 4.37.1 在生成 IO 调用时擦除了旧版接口中的 world 参数。三
 | [请求体](../Vnpm/Runtime/Payload.lean) | [两个定理](../Vnpm/Proofs/Submit.lean)检查零值失败、成功后的描述符与 procfs 路径。Linux memfd 的密封、跨进程只读访问和关闭依赖内核。测试也验证请求抛错后文件描述符关闭。 |
 | [执行缓存锁](../Vnpm/Runtime/CacheLock.lean) | [已有证明](../Vnpm/Proofs/ExecCache.lean)约束过期与持有者时间戳。设备号和 inode 核对、心跳及进程间竞争由 C 接口和并发测试覆盖。仍有最后检查和移除目录之间被外部进程替换的窗口。 |
 | [摘要](../Vnpm/Runtime/Digest.lean)和[解压](../Vnpm/Runtime/Archive.lean) | 成功后的长度、状态和大小检查见[测量及信任边界](PERFORMANCE.md)。早期测量给出的是当时开发二进制的哈希，后续构建需单独复测。 |
+
+## P11.13b 前缀中的可执行文件
+
+[安装观察](../Vnpm/Runtime/Launcher.lean)核对目录、启动脚本字节和文件类型。对普通文件，[权限接口](../native/process.c)先核对 UTF-8 字节数以拒绝内嵌的空字节，再以 faccessat 的 AT_EACCESS 检查当前有效身份的 X_OK。任何检查失败均不采用这个候选。程序格式、解释器和动态库是否可用仍由实际启动决定。假设配置选中的前缀及自身安装在检查与执行间保持稳定。
+
+此次 [ABI 核对](../scripts/check_native.py)覆盖 7 个文件的 17 个入口。受控的[双目录回归](../scripts/check_launchers.py)验证普通可执行文件、移除执行权限、目录、链接、缺失和过期包装器的综合结果。

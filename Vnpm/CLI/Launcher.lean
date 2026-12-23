@@ -44,6 +44,29 @@ def select (cfg : Layers) (paths : Paths) (own : String)
     (installed : List String) : String :=
   ((roots cfg paths).find? (installed.contains ·)).getD own
 
+/-- Observations for a resolved bin directory in the selected global
+    prefix. The launcher field covers npm-cli.js and the common bridge.
+    The npx wrapper is only required when running vnpx. -/
+structure Candidate where
+  root : String
+  launcher : Bool
+  npxEntry : Bool
+  regular : Bool
+  runnable : Bool
+  deriving Repr, DecidableEq
+
+def Candidate.ready (c : Candidate) (cmd : Program) : Bool :=
+  c.launcher && (cmd == .npm || c.npxEntry) && c.regular && c.runnable
+
+def installed (observed : List Candidate) (cmd : Program) : List String :=
+  (observed.filter (·.ready cmd)).map Candidate.root
+
+/-- The configuration determines the search order, even if the filesystem
+    observations arrive in a different order. -/
+def target (cfg : Layers) (paths : Paths) (own : String)
+    (cmd : Program) (observed : List Candidate) : String :=
+  executable (select cfg paths own (installed observed cmd)) cmd
+
 def scriptPath (root : String) : String :=
   Path.absolute root "bin/npm-cli.js"
 

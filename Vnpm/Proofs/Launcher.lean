@@ -90,4 +90,67 @@ theorem script_staged {root : String} {verified : List String} (known : root ∈
     script root verified = scriptPath root := by
   simp [script,scriptRoots,known]
 
+theorem program_npx_iff (name : String) : program name = .npx ↔ name = "npx" := by
+  simp [program]
+
+theorem program_npm_iff (name : String) : program name = .npm ↔ name ≠ "npx" := by
+  simp [program]
+
+theorem ready_iff (c : Candidate) (cmd : Program) :
+    c.ready cmd = true ↔ c.launcher = true ∧ (cmd = .npx → c.npxEntry = true) ∧
+        c.regular = true ∧ c.runnable = true := by
+  cases cmd with
+  | npm => simp [Candidate.ready, show (Program.npm == Program.npm) = true from rfl, and_assoc]
+  | npx => simp [Candidate.ready, show (Program.npx == Program.npm) = false from rfl, and_assoc]
+
+theorem installed_iff (observed : List Candidate) (cmd : Program) (dir : String) :
+    dir ∈ installed observed cmd ↔
+      ∃ c ∈ observed, c.ready cmd = true ∧ c.root = dir := by
+  simp [installed, and_assoc]
+
+theorem target_selected {cfg : Layers} {paths : Paths} {own : String} {cmd : Program}
+    {observed : List Candidate} (different : target cfg paths own cmd observed ≠ executable own cmd) :
+    trusted cfg = true ∧ paths.globalPrefix.startsWith "/" = true ∧
+      ∃ c ∈ observed, c.root ∈ roots cfg paths ∧ c.ready cmd = true ∧
+        target cfg paths own cmd observed = executable c.root cmd := by
+  have changed : select cfg paths own (installed observed cmd) ≠ own := by
+    intro same
+    exact different (by rw [target, same])
+  obtain ⟨trust, absolute, allowed, known⟩ := selected changed
+  obtain ⟨c, mem, ready, dir⟩ := (installed_iff observed cmd _).mp known
+  exact ⟨trust, absolute, c, mem, dir.symm ▸ allowed, ready, by rw [target, dir]⟩
+
+theorem target_unavailable (cfg : Layers) (paths : Paths) (own : String)
+    (cmd : Program) (observed : List Candidate)
+    (noneReady : ∀ c ∈ observed, c.root ∈ roots cfg paths → c.ready cmd = false) :
+    target cfg paths own cmd observed = executable own cmd := by
+  by_cases ok : target cfg paths own cmd observed = executable own cmd
+  · exact ok
+  obtain ⟨_, _, c, mem, allowed, ready, _⟩ := target_selected ok
+  simp [noneReady c mem allowed] at ready
+
+theorem target_direct {cfg : Layers} {paths : Paths} (own : String)
+    (cmd : Program) (observed : List Candidate) (allow : trusted cfg = true)
+    (absolute : paths.globalPrefix.startsWith "/" = true)
+    (direct : Path.absolute paths.globalPrefix "node_modules/vnpm" ∈ installed observed cmd) :
+    target cfg paths own cmd observed =
+      executable (Path.absolute paths.globalPrefix "node_modules/vnpm") cmd := by
+  simp [target, select, roots, allow, absolute, direct]
+
+theorem target_unix {cfg : Layers} {paths : Paths} (own : String)
+    (cmd : Program) (observed : List Candidate) (allow : trusted cfg = true)
+    (absolute : paths.globalPrefix.startsWith "/" = true)
+    (first : Path.absolute paths.globalPrefix "node_modules/vnpm" ∉ installed observed cmd)
+    (second : Path.absolute paths.globalPrefix "lib/node_modules/vnpm" ∈ installed observed cmd) :
+    target cfg paths own cmd observed =
+      executable (Path.absolute paths.globalPrefix "lib/node_modules/vnpm") cmd := by
+  simp [target, select, roots, allow, absolute, first, second]
+
+theorem project_target {cfg : Layers} {key : String} {v : Value}
+    (key_ok : key ∈ ["prefix", "userconfig", "globalconfig"])
+    (set : cfg.read .project key = some v) (paths : Paths) (own : String)
+    (cmd : Program) (observed : List Candidate) :
+    target cfg paths own cmd observed = executable own cmd := by
+  rw [target, project_own key_ok set]
+
 end Vnpm.CLI.Launcher

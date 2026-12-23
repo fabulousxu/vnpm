@@ -7,8 +7,18 @@ while [[ -L "$source_file" ]]; do
   [[ $source_file = /* ]] || source_file=$parent/$source_file
 done
 base=$(cd -P -- "$(dirname -- "$source_file")" && pwd)
+# Git Bash converts script paths for node.exe unless conversion has
+# explicitly been disabled. Cygwin always needs a native script path.
+script_base=$base
+case ${OSTYPE:-} in
+  cygwin*|msys*)
+    if [[ $OSTYPE == cygwin* || -v MSYS_NO_PATHCONV || -v MSYS2_ARG_CONV_EXCL ]]; then
+      script_base=$(cygpath -w "$base") || exit 1
+    fi
+    ;;
+esac
 if [[ -f "$base/npm-cli.js" ]]; then
-  exec node "$base/npm-cli.js" "$@"
+  exec node "$script_base/npm-cli.js" "$@"
 fi
 node_exe=node
 if [[ -x "$base/node.exe" ]]; then
@@ -16,9 +26,8 @@ if [[ -x "$base/node.exe" ]]; then
 elif [[ -x "$base/node" ]]; then
   node_exe=$base/node
 fi
-shim=$base/node_modules/vnpm/bin/npm-shim.js
-case ${OSTYPE:-} in
-  cygwin*|msys*) shim=$(cygpath -w "$shim") ;;
-  linux*) if [[ $node_exe = *.exe ]] && command -v wslpath >/dev/null; then shim=$(wslpath -w "$shim"); fi ;;
-esac
+shim=$script_base/node_modules/vnpm/bin/npm-shim.js
+if [[ ${OSTYPE:-} = linux* && $node_exe = *.exe ]] && command -v wslpath >/dev/null; then
+  shim=$(wslpath -w "$shim") || exit 1
+fi
 exec "$node_exe" "$shim" npm "$@"

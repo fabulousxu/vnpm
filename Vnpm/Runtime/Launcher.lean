@@ -35,16 +35,31 @@ def scriptEntry (root : String) : IO String := do
     return verifiedScript entry handler
   return script root verified
 
+/-- Linux effective-ID permission check. Neither the observations nor
+    the path are stable against a concurrent change to the installation. -/
+@[extern "vnpm_posix_executable"]
+private opaque canExecute (path : @& String) : IO Bool
+
+private def inspect (paths : Config.Paths) (cmd : Program) (root : String) :
+    IO (Option Candidate) := do
+  if root.contains '\x00' then return none
+  let .ok base ← (IO.FS.realPath paths.globalPrefix).toBaseIO | return none
+  let .ok bin ← (IO.FS.realPath (FilePath.mk root / "bin")).toBaseIO | return none
+  let expected := base / Config.Path.relative paths.globalPrefix root / "bin"
+  unless bin == expected do return none
+  let common ← launcher root
+  let npx ← if cmd == .npx then
+      matchesFile (bin / "npx-cli.js") (include_str "../../bin/npx-cli.js")
+    else pure false
+  let path : FilePath := executable root cmd
+  let .ok stat ← path.symlinkMetadata.toBaseIO | return none
+  let regular := stat.type == .file
+  let runnable ← if regular then canExecute path.toString else pure false
+  return some ⟨root, common, npx, regular, runnable⟩
+
 def resolve (cfg : Config.Layers) (paths : Config.Paths) (own : String)
     (cmd : Program) : IO String := do
-  let installed ← (roots cfg paths).filterM fun root => do
-    let .ok base ← (IO.FS.realPath paths.globalPrefix).toBaseIO | return false
-    let .ok bin ← (IO.FS.realPath (FilePath.mk root / "bin")).toBaseIO | return false
-    let expected := base / Config.Path.relative paths.globalPrefix root / "bin"
-    unless bin == expected && (← launcher root) do return false
-    let path : FilePath := executable root cmd
-    let .ok stat ← path.symlinkMetadata.toBaseIO | return false
-    return stat.type == .file
-  return executable (select cfg paths own installed) cmd
+  let observed ← (roots cfg paths).filterMapM (inspect paths cmd)
+  return target cfg paths own cmd observed
 
 end Vnpm.Runtime.Launcher
