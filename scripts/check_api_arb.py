@@ -357,3 +357,7 @@ def check_arb_signals_api(npm):
 
 def check_arb_packument_cache_api(npm):
     private_api_check(npm, "arb-packument-cache", "arb-packument-cache.jsonl", {"direct": 3992, "protection": 11})
+
+
+def check_arb_install_scripts_api(npm):
+    private_api_check(npm, "arb-install-scripts", "arb-install-scripts.jsonl", {"direct": 8454, "protection": 7})

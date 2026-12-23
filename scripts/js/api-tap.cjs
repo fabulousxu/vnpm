@@ -22,6 +22,15 @@ const mirror = config.arborist?.some(t => process.argv[1] && resolve(process.arg
 if (mirror) {
   const entry = resolve(process.argv[1])
   const snapshot = config.snapshots[entry]
+  // libtap records mocks by resolved filename. Map the upstream fixture
+  // key to the same file the live adapter imports, only for its test.
+  const find = Module._resolveFilename
+  Module._resolveFilename = function (request, parent, ...rest) {
+    if (parent?.filename === entry && Object.hasOwn(config.arboristMocks, request)) {
+      return config.arboristMocks[request]
+    }
+    return find.call(this, request, parent, ...rest)
+  }
   const open = Module.prototype.load
   Module.prototype.load = function (file) {
     if (file.startsWith(resolve(workspace, 'lib') + sep)) {

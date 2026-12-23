@@ -2354,7 +2354,21 @@ def arbPackumentCache : IO Unit := do
       bypass == .num 129 && estimate == .num 15001 && large == .str "bypass" do
     throw (IO.userError "arborist packument cache sizing")
 
+def arbInstallScripts : IO Unit := do
+  let rules ← request "arb.installScripts" .null
+  let prepare ← request "arb.installScripts" (.str "file:local")
+  let ordinary ← request "arb.installScripts" (.str "https://host/x/-/x-1.tgz")
+  let data ← request "arb.installScripts" (.arr [.str "disk",
+    .obj [("scripts",.obj [("install",.num 0),("postinstall",.str "metadata")])]])
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless prepare == .bool true && ordinary == .bool false &&
+      data.get "scripts" == .obj [("postinstall",.str "metadata")] &&
+      choose ["missing"] "accept" == .bool false && choose [] "accept" == .bool true &&
+      choose ["loaded"] "accept" == .bool false && choose ["empty","marked"] "hydrate" == .bool true do
+    throw (IO.userError "arborist installation metadata")
+
 def run : IO Unit := do
+  arbInstallScripts
   arbPackumentCache
   arbSignals
   arbPlace
