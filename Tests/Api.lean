@@ -2741,7 +2741,25 @@ def arbIdealEdge : IO Unit := do
     | throw (IO.userError "unexpected edge query")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "edge query error")
 
+def arbIdealPeers : IO Unit := do
+  let rules ← request "arb.idealPeers" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["peer","valid","present"] "pending" == .bool false &&
+      test ["peer","valid"] "pending" == .bool true &&
+      test ["missing"] "omit" == .bool true &&
+      test ["external","lenient"] "allow" == .bool true &&
+      test ["external"] "allow" == .bool false &&
+      test ["failed"] "tolerate" == .bool true &&
+      test ["attached"] "after" == .str "fail" && test [] "after" == .str "stop" &&
+      test ["optional"] "after" == .str "mark" && test ["valid","allow"] "after" == .str "next" &&
+      rules.get "code" == .str "ERESOLVE" do
+    throw (IO.userError "recursive peer conflict policy")
+  let .error err ← Runtime.Api.dispatch "arb.idealPeers" (.obj [])
+    | throw (IO.userError "unexpected peer query")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "peer query error")
+
 def run : IO Unit := do
+  arbIdealPeers
   arbIdealEdge
   arbIdealCandidate
   arbIdealManifest

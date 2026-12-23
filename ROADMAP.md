@@ -2771,3 +2771,8 @@
 
 - [选取规则](Vnpm/Api/ArbIdealEdge.lean)和[边解析](workspaces/arb-ideal-edge.cjs)按来源缓存虚拟根并映射链接目标，区分请求顺序与放置排序。先插入主候选，再按实时有效性尝试同级约束，必要时重新挂回主候选；记录请求来源和必需集合，全局顶层停止递归。
 - [512 组比较与 7 组拒绝](scripts/js/arb-ideal-edge.cjs)在[临时原版首次放置处](scripts/js/arb-ideal-context.cjs)取图，比较候选、包、节点身份、错误、边和读取顺序。本步用单一同级请求回调隔离递归。累计 43 份原测、100 份补充、131 次导入及 4 份加载器复测通过。[11 条定理](Vnpm/Proofs/ApiArbIdealEdge.lean)覆盖线上决策、跳过读取和两条请求的必需性与解析器一致。
+
+### P11.12d.9d.28s 递归同级依赖、替换与冲突报告
+
+- [决策](Vnpm/Api/ArbIdealPeers.lean)和[递归](workspaces/arb-ideal-peers.cjs)按名称处理未满足同级边，递归返回后重查实际父节点与目标。可选边先查实际提供者；已有冲突目标先在独立环境试算能否替换。区分允许冲突、记录冲突、停止、抛错，保留 ERESOLVE 的解释内容与读取顺序。
+- [768 组比较与 8 组拒绝](scripts/js/arb-ideal-peers.cjs)对照原版首次放置前的递归图和说明；[补测](scripts/js/tap-arb-ideal-peers.cjs)检查脱离、失败节点、替换、二次有效性与身份。累计 43 份原测、101 份补充、131 次导入及 4 份加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealPeers.lean)含抛错充要条件、短路与解析器容忍规则一致。
