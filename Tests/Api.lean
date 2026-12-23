@@ -2262,7 +2262,18 @@ def arbIsolated : IO Unit := do
       (schema.get "options").items.length == 10 do
     throw (IO.userError "isolated node fields")
 
+def arbDiffAction : IO Unit := do
+  let rules ← request "arb.diffAction" .null
+  let probe (ks : List String) (field : String) := ArbDecision.follow ks.contains (rules.get field)
+  let inspect := probe ["ideal","actual","version","patch","kept"] "early"
+  let patched := probe ["ideal","actual","version","kept"] "early"
+  unless inspect == .str "inspect" && patched == .str "CHANGE" &&
+      probe ["matches"] "stable" == .bool false &&
+      probe ["unrecorded","bins","resolved"] "stable" == .bool true do
+    throw (IO.userError "arborist diff choice")
+
 def run : IO Unit := do
+  arbDiffAction
   arbIsolated
   arbRealpath
   arbTracker

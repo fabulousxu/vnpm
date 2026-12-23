@@ -2554,6 +2554,11 @@
 - [Lean 字段表](Vnpm/Api/ArbIsolated.lean)确定初始化顺序、引用字段与可选标志的读取方式，复用普通节点的脚本标志。[对象接口](workspaces/arborist/lib/isolated-classes.js)逐实例分配集合，保留节点与链接不同的真实路径和目标赋值语义。完整 `isolated-mode.js` 和重建流程留待主类接入。
 - [10 条定理](Vnpm/Proofs/ApiArbIsolated.lean)覆盖字段唯一性、分配表编码、字段触发条件和共享规则。[4,223 组直接对照和 5 组拒绝](scripts/js/arb-isolated.cjs)遍历两种对象各 2,048 组选项组合，核对属性描述符、访问轨迹、对象身份和异常。累计 32 份原测、60 份补充、75 次导入、4,781 份摘要和 92 份适配区文件的 8,463 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.18a 安装差异动作
+
+- [Lean 决策](Vnpm/Api/ArbDiffAction.lean)区分缺失、根节点、捆绑、版本与补丁变化、可执行文件和元数据。[构造接口](workspaces/arb-diff-action.cjs)按需读取属性并检查路径，记录字段保持原版顺序。元数据的格式匹配复用固定的 SSRI 库，不对该库本身作形式化声明。
+- [9 条定理](Vnpm/Proofs/ApiArbDiffAction.lean)包含短路、缺少可执行文件、CLI 元数据观察下的稳定性以及已有包决策与 `Install.action` 的一致性。[14,557 组直接对照和 5 组拒绝](scripts/js/arb-diff-action.cjs)包含属性读取抛错、空值、构造结果、元数据组合。累计 32 份原测、61 份补充、75 次导入、4,782 份摘要和 93 份适配区文件的 8,543 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。
