@@ -38,7 +38,7 @@ function parse(args) {
     const defaults = c.data.get('default').data
     const inherited = Object.fromEntries(['globalconfig','global-ignore-file'].map(k =>
       [k, Object.getOwnPropertyDescriptor(defaults,k).value ?? null]))
-    return {remain:c.parsedArgv.remain, cooked:c.parsedArgv.cooked, warnings, invalid, events, inherited, keys:Object.keys(data), values:data}
+    return {remain:c.parsedArgv.remain, cooked:c.parsedArgv.cooked, warnings, invalid, events, inherited, keys:Object.keys(data), values:data, serialized:JSON.stringify(data)}
   } catch (e) {
     if (e.code !== 'EUNKNOWNCONFIG') throw e
     return {error:e.message}
@@ -122,6 +122,42 @@ def cases(npm, env):
             yield ["--" + key + "=" + value, "root"]
 
 
+def numeric_cases():
+    """Compare both JS coercion and exact JSON spelling, including midpoints."""
+    def dyadic(coefficient, power):
+        if power >= 0:
+            return str(coefficient << power)
+        return f"{coefficient * 5**(-power)}e{power}"
+
+    samples = [
+        "9007199254740991", "9007199254740992", "9007199254740993",
+        "9007199254740995", "-9007199254740993", "1000000000000000128",
+        "1.0000000000000001", "9.9999999999999999", "0x20000000000001",
+        "1.7976931348623157e308", "1.8e308", "-1e309", "7e-324", "1e-323",
+        "1.4e-999", "0.0000001", "1e+21", "-2.5e-324", "-2e-324", "1e+100001",
+        "0e100001", "0.000000000123456789123456789", "-0.0", "1.e1000",
+        ".e2", "1e", "1e+", "1e--1", "1e0e1", "1.00.3", "1e9999999999999999999x",
+        "0x"+"f"*256, "1e"+"9"*128, "-0e"+"9"*128, "1e-"+"9"*128,
+        "0."+"0"*399+"17e400", "1"+"0"*400+"e-400",
+    ]
+    for key in ["depth", "fetch-retries", "browser", "json"]:
+        for s in samples:
+            yield ["config", "list", "--" + key + "=" + s]
+    # Normal and subnormal powers of two have distinct lower gaps.
+    for e in range(-1074, 1024):
+        yield ["--depth=" + dyadic(1,e)]
+    for e in (-1074, -1073, -1022, -1021, -999, -52, -1, 0, 1, 52, 53, 100, 970, 971):
+        for coefficient in (1, 3, 5, (1<<53)-1, (1<<53)+1, (1<<53)+3, (1<<54)-1):
+            value = dyadic(coefficient,e-1)
+            for sign in ("", "-"):
+                yield ["--expect-result-count=" + sign + value]
+    for width in (52,53,54,62,63,64,96,128,513,1023,1024):
+        for delta in (-3,-1,0,1,3):
+            value = (1<<width) + delta
+            for convert in (str, hex, oct, bin):
+                yield ["--fetch-timeout=" + convert(value)]
+
+
 def dates():
     for value in (
         "0", "1", "12", "13", "31", "32", "49", "50", "67", "99", "100", "0100", "0001",
@@ -154,6 +190,7 @@ def results(npm, env, binary, inputs):
             ["node", "--no-global-search-paths", "-e", ORACLE], [binary, "--config"]))
     for case, want, got in zip(inputs, expected, observed, strict=True):
         if "values" in got:
+            got["serialized"] = got["values"]
             got["values"] = json.loads(got["values"])
             got["events"] = json.loads(got["events"])
             got["inherited"] = json.loads(got["inherited"])
@@ -169,9 +206,13 @@ def check_options(npm, env, binary):
                                      f"npm={want!r}, vnpm={got!r}")
 
     check(env, inputs)
+    numbers = list(numeric_cases())
+    if len(numbers) != 2662:
+        raise AssertionError(("numeric case count", len(numbers)))
+    check(env, numbers)
     date_rows = list(dates())
     zones = [None, "UTC", "America/New_York", "Europe/London", "Asia/Shanghai", "Asia/Kathmandu"]
     for zone in zones:
         check(dict(env, TZ=zone) if zone else env, date_rows)
     print(f"Typed config: {len(inputs)} command and global CLI cases, "
-          f"{len(date_rows)*len(zones)} timezone cases match.")
+          f"{len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases match.")

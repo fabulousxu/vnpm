@@ -6,6 +6,22 @@ import subprocess
 from check_cli import Case
 
 
+def numeric_cases():
+    # npm config get/list/set and config/lib/parse-field.js. Text, JSON, raw
+    # spellings on disk and warnings for invalid values are separate oracles.
+    for key in ("depth", "fetch-retry-factor"):
+        for s in ("9007199254740993", "-9007199254740995", "1000000000000000128",
+                  "0x20000000000001", "0.10000000000000001", "0.0000009999999999999999",
+                  "1.0000000000000001", "1e-323", "-1e-324", "1e309", "-1e99999",
+                  "0e100001", "1e999x", "1.2.3"):
+            for args in (["config","get",key], ["config","list","--json"]):
+                yield Case([*args, f"--{key}={s}"])
+                yield Case(args, env={"npm_config_"+key.replace("-","_"): s})
+                yield Case(args, files={"home/.npmrc": f"{key}={s}\n"})
+                yield Case(args, files={"project/.npmrc": key+"=${COUNT}\n"}, env={"COUNT":s})
+            yield Case(["config","set",f"{key}={s}"])
+
+
 def mask_cases():
     # config/lib/parse-field.js parses text before nopt.clean for env and files.
     # The CLI validates text before converting it to the numeric field.

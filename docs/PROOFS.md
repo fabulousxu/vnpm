@@ -97,3 +97,9 @@
 ### P11.13d.6 相等声明与边复用
 
 [withDeclarations_eq](../Vnpm/Proofs/Tree.lean) 不依赖公理，证明完整声明列表相等时返回旧节点与总是覆盖列表的结果一致。Edge.share_eq 仅用 propext，说明任何旧边都不改变新边的结果。row_eq、reconnect_outgoing、reconnect_incoming 强化至任意旧边数组与任意旧表，仍仅依赖 propext、Classical.choice、Quot.sound。内存数字来自实际进程测量。
+
+### P2.1 配置数字
+
+- [Binary64 的证明](../Vnpm/Proofs/Binary64.lean)对应[配置数值路径](../Vnpm/Config/Numeric.lean)实际调用的[整数转换](../Vnpm/Data/Binary64.lean)。nearest_half、nearest_tie 和 nearest_minimal 检查给定正分母的半单位误差、中点取偶和最小绝对误差。order_bounds、scaled_bounds、round_finite 和 round_overflow_iff 涵盖正有理数的二进制阶、有效位、次正规下限和进位溢出。
+- window_iff 和 center_value 核对精确中心、奇偶开闭区间和二次幂处的非对称边界。select_valid、select_none、select_minimal 分别处理可用、无解、固定间距下的最近值。choose_coarsest、no_coarser_grid 与 shortest_within 限定了最粗可行十进制间距和最终返回值落在区间内。证明覆盖当前函数的数值性质，尚未从 ECMAScript 规范完整推导字符串文法、跨进制的往返等价或引擎实现。负零与正零在当前配置表示中合并。
+- 26 条新增定理均仅依赖 propext、Classical.choice、Quot.sound。Window.choose 按 Nat 递减的结构递归。内核清单另含编译器生成的递归辅助声明，源码不依赖外部浮点运算或编译器结果充当证明。

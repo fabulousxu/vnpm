@@ -92,6 +92,7 @@
 - [x] P2 显式工作区选择器，对照上游工具函数。
 - [x] P2 在 `pkg get` 中接入显式和隐式工作区选择。
 - [x] P2 加载配置时生成子进程环境。
+- [x] P2.1 复核配置数字的二进制舍入、十进制输出和极端指数。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3191,3 +3192,9 @@
 
 - [基准入口](scripts/benchmark.py)保留原有七个场景，增加有锁 ci 和无锁 install 各 1,306 个本地归档。九组各九轮，另七对预热全部完成。无锁 vnpm 中位数约 12.17 秒、峰值 RSS 中位数 94.13 MiB。[数据与口径](docs/PERFORMANCE.md)列出两端测量和适用边界。
 - 仍保留真实 large-install.js 离线缺失、两端请求数量差异和原生平台复核目标。
+
+### P2.1 JavaScript 数字选项与精确文件数字
+
+- [数值解析](Vnpm/Config/Numeric.lean)把符号、整数有效位和指数分开，过长指数仍逐位校验。[纯整数转换](Vnpm/Data/Binary64.lean)处理 53 位二进制有效数字、中点取偶、次正规数、进位溢出、舍入区间内的最短十进制表示。保留 JSON、锁文件的精确 Decimal 和编辑原文字段。JavaScript 配置输出中正负零均显示为 0。
+- [26 条定理](Vnpm/Proofs/Binary64.lean)验证邻近整数、二进制指数范围、进位、十进制精度选择和区间边界。范围见[证明说明](docs/PROOFS.md)。[Lean 回归](Tests/Validation.lean)含 1,024 个整数二次幂、次正规中点、语法错误和锁文件精度。
+- [配置探针](scripts/check_options.py)增加 2,662 条输入，对新旧全部配置增加原始 JSON 文本比较。另有 [252 个 CLI 对照](scripts/check_config.py)，核对命令行、文件、环境、插值和写入。

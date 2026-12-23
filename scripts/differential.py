@@ -112,6 +112,7 @@ from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
+from check_config import numeric_cases as numeric_config_cases
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_config_local import cases as local_address_cases, check_no_addresses
 from check_pkg import edit_cases, fix_cases, get_cases
@@ -824,6 +825,7 @@ def main():
         check_cases("Config auth", auth_cases(), npm, local_bin, isolated_env)
         check_cases("Config editor", editor_cases(), npm, local_bin, isolated_env)
         check_cases("Config masks", list(mask_cases()), npm, local_bin, isolated_env)
+        check_cases("Config numbers", list(numeric_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)

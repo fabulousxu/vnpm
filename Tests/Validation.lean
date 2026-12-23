@@ -7,7 +7,38 @@ namespace Tests.Validation
 
 open Vnpm.Config
 
+/-- @npmcli/config/lib/parse-field.js and nopt Number handling. Keep
+    JS option coercion separate from the exact lockfile decimal parser. -/
+private def checkNumbers : IO Unit := do
+  for (input, expected) in [
+      ("9007199254740991", "9007199254740991"), ("9007199254740993", "9007199254740992"),
+      ("9007199254740995", "9007199254740996"), ("1000000000000000128", "1000000000000000100"),
+      ("0X20000000000001", "9007199254740992"), ("-1.0000000000000001", "-1"),
+      ("1.00000000000000011102230246251565404236316680908203125", "1"),
+      ("1.00000000000000011102230246251565404236316680908203126", "1.0000000000000002"),
+      ("9.9999999999999999", "10"), ("-0.0", "0"), (".50e+2", "50"),
+      ("1.7976931348623157e308","1.7976931348623157e+308"),
+      ("1.7976931348623159e308","Infinity"), ("-1e100001","-Infinity"),
+      ("0e100001","0"), ("1e-100001","0"), ("-2e-324","0"), ("-2.5e-324","-5e-324"),
+      ("7e-324","5e-324"), ("0.0000009999999999999999","0.000001")] do
+    unless (Numeric.parse? input).map Value.render == some expected do
+      throw (IO.userError s!"numeric coercion of {input} expected {expected}")
+  unless ["1e","1.e-",".e2","1e1e1","1e99999999999999x","--1","0x+1","0o89","0b2","..."].all
+      (Numeric.parse? · |>.isNone) do throw (IO.userError "accepted malformed numeric syntax")
+  let .ok (.num exact) := Vnpm.Json.parse "9007199254740993" |
+    throw (IO.userError "exact decimal parsing")
+  unless toString exact == "9007199254740993" do throw (IO.userError "lockfile rounding")
+  for n in [:1024] do
+    let some v := Vnpm.Binary64.round (2^n) 1 | throw (IO.userError "normal power overflow")
+    unless v.significand == 2^52 && v.power == (n : Int) - 52 do
+      throw (IO.userError s!"wrong power-of-two spacing at {n}")
+  for m in [0,1,2,3,4,5,6,7] do
+    let some v := Vnpm.Binary64.round m (2^1075) | throw (IO.userError "subnormal overflow")
+    unless v.power == -1074 && v.significand == [0,0,1,2,2,2,3,4][m]! do
+      throw (IO.userError s!"subnormal tie rule at {m}")
+
 def run : IO Unit := do
+  checkNumbers
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
   -- workspaces/config/lib/definitions/definitions.js getLocalAddresses.
   for value in [Value.null, .text "127.0.0.1", .text "::1"] do

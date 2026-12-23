@@ -908,3 +908,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - P11.13d.7 的 largeBenchmarkA 运行 [benchmark.py](../scripts/benchmark.py) --samples 9，额外检查 176 条记录的状态、逐对原始流以及冷热缓存标记。完整表和目录见[性能记录](PERFORMANCE.md)。
 - p11apiArbWorkspaceDiskB 的原版 audit-fix-_8hu5_j_/default-engine/registry-5 子计时之和超出父项 357,043 ns。同树 fix237B 的 audit-fix-0y34cpwp/default-engine/registry-6 与 fix237C 的 audit-fix-zw1ls7qb/registry-202 分别超出 910,635 和 1,040,078 ns。fix237D 在 CPU 72–77、79、81 通过 334 组和 7、21、12 项附加检查，另排全量复测。
+
+- P2.1 首次在 numberPilotA 的 96 个样本中观察到 30 处差异。包括把 9007199254740993 保留成原整数，把 1.8e308 当作有限值，以及把下溢到零的浏览器开关判为真。numberPilotB 全部匹配。numericFullB 在回环和无可用接口下各通过原 7,331 组选项、384 组时区和新增 2,662 组数字。cli.values 和 JSON.stringify 原始文本分别比较。新增组含 148 条各类正负样本、2,098 个精确二次幂、196 条中点与 220 个多进制整数。
+- 配置读取、两类本机地址、写入、各类型写入、合成认证、编辑器、掩码、数字和校验分别通过 353、141、141、67、557、54、13、208、252、191 组完整 CLI 比较。另做固定种子 23122026 的离线抽样 numberRandomA，比较 12,000 个混合字面值，含二进制浮点的精确展开、短表示、随机中点和三个整数进制。抽样独立于默认套件。
+- p11apiArbActualPathsB 的原版 audit-fix-_0codjuu/registry-93 子计时之和超出父项 951,394 ns。fix240B 在 CPU 69–76 复跑原样 334、7、21、12 组通过。保留失败与全量复测。
