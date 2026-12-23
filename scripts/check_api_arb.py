@@ -676,3 +676,11 @@ def check_arb_report_calculator_api(npm):
 
 def check_arb_report_load_api(npm):
     private_api_check(npm, "arb-report-load", "arb-report-load.jsonl", {"direct": 320, "protection": 0})
+
+
+def check_arb_reify_public_api(npm):
+    private_api_check(npm, "arb-reify-public", "arb-reify-public.jsonl", {"direct": 72, "protection": 0})
+
+
+def check_arb_lock_string_api(npm):
+    private_api_check(npm, "arb-lock-string", "arb-lock-string.jsonl", {"direct": 240, "protection": 0})

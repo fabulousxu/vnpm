@@ -1,5 +1,8 @@
 'use strict'
 
+const entry = require('../../../arb-reify-entry.cjs')
+const AuditReport = require('../audit-report.js')
+const submit = Symbol('submitQuickAudit')
 const trash = require('../../../arb-reify-trash.cjs')
 const build = require('../../../arb-reify-build.cjs')
 const restore = require('../../../arb-reify-restore.cjs')
@@ -18,7 +21,15 @@ module.exports = Base => class Reifier extends Base {
     retiredPaths: {}, retiredUnchanged: {}, retiredObstacles: new Map(), linkedActual: null,
     bundleUnpacked: new Set(), bundleMissing: new Set(),
     validated: new Set(), sparseDirs: new Set(), sparseRoots: new Set(), createdLinks: new Set(),
-  };
+  }
+
+  reify (options = {}) {
+    return entry.reify(this, this.#state, options, () => this[submit]())
+  }
+
+  [submit] () {
+    return entry.quick(this, this.#state, AuditReport)
+  }
 
   [Symbol.for('loadTrees')] (options) {
     return trees.load(this, options)

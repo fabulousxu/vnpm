@@ -276,6 +276,7 @@ from check_api_arb import check_arb_report_inventory_api, check_arb_reify_entry_
 from check_api_arb import check_arb_report_request_api, check_arb_report_item_api, check_arb_report_choice_api
 from check_api_arb import check_arb_report_graph_api, check_arb_report_range_api, check_arb_report_cache_api
 from check_api_arb import check_arb_report_calculator_api, check_arb_report_load_api
+from check_api_arb import check_arb_reify_public_api, check_arb_lock_string_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -617,6 +618,8 @@ def main():
         check_arb_report_cache_api(npm)
         check_arb_report_calculator_api(npm)
         check_arb_report_load_api(npm)
+        check_arb_reify_public_api(npm)
+        check_arb_lock_string_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)

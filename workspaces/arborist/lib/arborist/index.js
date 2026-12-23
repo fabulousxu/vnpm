@@ -140,6 +140,11 @@ class Arborist extends IsolatedReifier(Reifier(Builder(VirtualLoader(ActualLoade
     return ideal.run(this, this.#ideal, options)
   }
 
+  async lockfileString (options = {}) {
+    await this.buildIdealTree(options)
+    return this.idealTree.meta.toString(options)
+  }
+
   get explicitRequests () {
     return new Set(this.#ideal.requests)
   }

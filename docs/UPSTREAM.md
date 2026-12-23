@@ -815,3 +815,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - P11.12d.9d.31ac 的 reportLoadA 用内存函数接管参考请求时丢失了包数据读取所需的 pickRegistry。改为只接管调用，保留原函数属性。reportLoadB 第 1 对在命中内存时先结束磁盘读取，原版先结束包数据读取。现在同步复用 Lean 的纯请求计划，读写仍按原接口异步执行。reportLoadC 的 320 对逐项比较事件、返回对象、冷缓存和再次载入。tapReportLoadA 报告 mock-registry 加载了参考构造器，未触达原快照。现按调用文件验证该辅助导入指向候选，独立检查路径、次数和原快照读取。
 - p11apiArbPlaceConflictEarly 的 labels-5o6_z1oa/preview/registry-28/js 中，48,358,871 + 31,643,940 超过 77,729,547 ns 共 2,273,264 ns。固定 CPU 60–67 的 labels224A 在 labels-cdbuwpnj/preview/registry-23/js 仍复现，66,277,426 + 24,293,113 超过 90,418,638 ns 共 151,901 ns。原版 workspaces/arborist/lib/arborist/index.js 在结束 audit 计时前已调用 reify，它在第一次等待前就开始计时。原断言和失败记录保留，单独复跑不计整套通过。
+
+- p11apiArbPlaceConflictEarly 的 labels224B 固定 CPU 48–55，同树复跑通过直接 143 组、并发 49 组、预览保存 48 组、默认引擎对照和 18 组拒绝。此前两次失败与原时间断言均保留。
+- P11.12d.9d.31ad 公开 reify 首轮探索中，reifyPublicA 的第 21 对在原版禁用 packageLock 后保留了未声明包。另测旧文件文本和 extraneous 标志，其余写入仍断言旧目录消失。reifyPublicB 的第 46 对中，linked 策略下无引用的工作区没有在磁盘创建入口。核对树中的工作区标志、锁文件中的链接及物理目录不存在。常规模式仍须读到原始相对链接。reifyPublicC 对六种项目和十二种选项逐对比较图、日志、文件权限、链接数和字节。
