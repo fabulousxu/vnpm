@@ -568,6 +568,11 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiArbIdentity 的适配层 config/test/index.js 在第 37 个子测 min-release-age=0 does not set a before filter 收到 TAP 的 SIGTERM。文件用时 30,095.047 ms，限时 30,000 ms。同树运行 python3 scripts/api_tap.py config，17 份全部通过，文件用时 22,912.681 ms。未放宽限时，等待该快照完整套件复验。
 
+- p11apiArbPatches 在适配层 config/test/index.js 的第 42 个子测期间超过 30,000 ms，文件用时 30,223.027 ms，保留超时及完整日志。原快照运行 python3 scripts/api_tap.py config，17 份均通过，test/index.js 用时 24,765.319 ms。没有改动限时和断言，整套仍需同树复验。
+
+- nodeExplainTapA 新增的同步 TAP 用例 11 条断言均通过，但我遗漏了 t.end()，因此该文件仍失败。补上结束调用，nodeExplainTapB 保留全部原断言，累计 68 份 TAP 和适配层覆盖检查通过。
+- p11apiConfigTapBBBB 的选择测试 selection-6bokmvy1/registry-123 中，上游原版先输出本地服务的响应和元数据缓存未命中，再输出 reify:save 计时。vnpm 的 reify:save 先于这两行。完整保留 stderr 和顺序断言，同一快照再次运行 check_arborist_picker.check_picker。
+
 - p11apiConfigTapBBBB 的原树复跑 picker142B 完成 483 组选择、72 组数组与标签及 6 组输出检查。首次的 reify:save 并行次序差异仍记录在上。
 - p11apiArbSelectorsBB 的原版 labels-7z72gz_o/preview/default-engine/registry-2 计时中 audit 88,193,615 ns 加 reify 23,524,722 ns 比 bin:audit:script 110,436,504 ns 多出 1,281,833 ns。原树复跑 labels144A，通过 144 直接、48 并发、48 预览保存、6 默认运行时和 18 组拒绝，保留原有断言。
 - 为处理配置文件测试的 30 秒时限，cfgChanTapA 先复用 15 个纯调用。index.js 缩短至 5,665.02 ms，但 definitions.js 重载模块后各自启动线程，出现监听器数量警告，文件用时 31,012.516 ms 触发超时。改为同一路径和 JS 环境复用一条 20 个入口的会话。cfgChanTapB 和后续两轮完整配置 TAP 均通过 19 份，未再观察到该监听器警告。index.js 分别为 5,932.187、6,671.11、6,526.186 ms，definitions.js 分别为 6,752.469、8,323.844、7,811.964 ms。

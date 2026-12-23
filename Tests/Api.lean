@@ -2055,6 +2055,16 @@ def arbNodeBundle : IO Unit := do
   let .error e := ArbNodeBundle.plan (.str "edge") | throw (IO.userError "Unexpected bundle input")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node bundle protocol")
 
+def arbNodeExplain : IO Unit := do
+  let rules ← request "arb.nodeExplain" .null
+  unless ArbDecision.follow (· == "project") (rules.get "keep") == .bool true &&
+      ArbDecision.follow (· == "source") (rules.get "finish") == .str "delegate" &&
+      ArbDecision.follow (· == "cycle") (rules.get "finish") == .str "stop" &&
+      ArbDecision.follow (· == "name") (rules.get "invalid") == .bool true do
+    throw (IO.userError "Node explanation selection")
+  let .error e := ArbNodeExplain.plan (.str "one") | throw (IO.userError "Unexpected explanation input")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Node explanation protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -2072,6 +2082,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbNodeExplain
   arbNodeBundle
   arbNodeInfo
   arbNodeFlags

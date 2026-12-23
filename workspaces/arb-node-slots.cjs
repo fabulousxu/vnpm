@@ -4,4 +4,6 @@
 // other consumers use the corresponding global symbols where required.
 module.exports = {
   parent: Symbol('_parent'),
+  explain: Symbol('_explain'),
+  cached: Symbol('_explanation'),
 }

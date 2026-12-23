@@ -253,3 +253,7 @@ def check_arb_node_info_api(npm):
 
 def check_arb_node_bundle_api(npm):
     private_api_check(npm, "arb-node-bundle", "arb-node-bundle.jsonl", {"direct": 13824, "protection": 5})
+
+
+def check_arb_node_explain_api(npm):
+    private_api_check(npm, "arb-node-explain", "arb-node-explain.jsonl", {"direct": 8192, "protection": 5})
