@@ -165,3 +165,76 @@ t.test('a path-only renewal cannot reschedule after final release', async t => {
   await pause(1100)
   t.equal(writes, 1)
 })
+
+t.test('backoff includes inspection and cancels its timer on every exit', async t => {
+  const bridge = require('../vnpm-adapter/workspaces/bridge.cjs')
+  const timers = require('node:timers')
+  const root = t.testdir({})
+  const failure = new Error('inspection failed')
+  for (const mode of ['wait', 'expired', 'busy', 'failure']) {
+    const events = []
+    let live
+    let attempted = false
+    const path = join(root, mode)
+    fs.mkdirSync(path)
+    if (mode !== 'wait') {
+      fs.utimesSync(path, 1, 1)
+    }
+    const run = t.mock('../vnpm-adapter/workspaces/libnpmexec/lib/with-lock.js', {
+      'node:timers': {
+        ...timers,
+        setTimeout: (fn, delay) => {
+          t.equal(live, undefined)
+          events.push(['arm', delay])
+          live = timers.setTimeout(() => {
+            events.push('alarm')
+            fs.rmdirSync(path)
+            fn()
+          }, delay)
+          return live
+        },
+        clearTimeout: timer => {
+          t.equal(timer, live)
+          events.push('clear')
+          live = undefined
+          timers.clearTimeout(timer)
+        },
+      },
+      'node:fs': {
+        ...fs,
+        rmdirSync: target => {
+          if (mode === 'busy' && !attempted) {
+            attempted = true
+            throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+          }
+          return fs.rmdirSync(target)
+        },
+      },
+      '../vnpm-adapter/workspaces/bridge.cjs': {
+        ...bridge,
+        callSync: (method, args) => {
+          if (method === 'exec.lockInspect') {
+            events.push(['inspect', args[1]])
+            if (mode === 'failure') {
+              throw failure
+            }
+          }
+          return bridge.callSync(method, args)
+        },
+      },
+    })
+    const attempt = run(path, () => events.push('acquired'))
+    if (mode === 'failure') {
+      await t.rejects(attempt, failure)
+    } else {
+      await attempt
+    }
+    t.equal(live, undefined)
+    t.equal(fs.existsSync(path), mode === 'failure')
+    t.strictSame(events, [
+      ['arm', 100], ['inspect', '100'],
+      ...(['wait', 'busy'].includes(mode) ? ['alarm'] : []),
+      'clear', ...(mode === 'failure' ? [] : ['acquired']),
+    ])
+  }
+})

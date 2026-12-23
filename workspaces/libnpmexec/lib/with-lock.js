@@ -2,7 +2,7 @@
 
 const fs = require('node:fs')
 const io = require('node:fs/promises')
-const { setTimeout: pause } = require('node:timers/promises')
+const { setTimeout: armRetry, clearTimeout: cancelRetry } = require('node:timers')
 const { isAbsolute, sep } = require('node:path')
 const { onExit } = require('../../exec-io.cjs')
 const { callSync, problem } = require('../../bridge.cjs')
@@ -80,22 +80,30 @@ const contend = async (path, delay) => {
     return first
   }
   const before = snapshot(stat)
-  const [expired, next] = callSync('exec.lockInspect', [String(Date.now()), String(delay), before])
-  if (fs.lstatSync?.(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-    throw problem('ELOOP', 'Unexpected lock link')
-  }
-  if (expired) {
-    try {
-      remove(path, before)
-      return first
-    } catch (err) {
-      if (!busy(err.code)) {
-        throw err
+  // Backoff starts at the observation. Do not add the time spent in
+  // the synchronous Lean inspection to every retry interval.
+  let retry
+  const elapsed = new Promise(resolve => { retry = armRetry(resolve, delay) })
+  try {
+    const [expired, next] = callSync('exec.lockInspect', [String(Date.now()), String(delay), before])
+    if (fs.lstatSync?.(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw problem('ELOOP', 'Unexpected lock link')
+    }
+    if (expired) {
+      try {
+        remove(path, before)
+        return first
+      } catch (err) {
+        if (!busy(err.code)) {
+          throw err
+        }
       }
     }
+    await elapsed
+    return next
+  } finally {
+    cancelRetry(retry)
   }
-  await pause(delay)
-  return next
 }
 
 const claim = async raw => {
