@@ -2774,7 +2774,42 @@ def arbIdealPlacement : IO Unit := do
     | throw (IO.userError "unexpected placement query")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "placement query error")
 
+def arbIdealLinks : IO Unit := do
+  let rules ← request "arb.idealLinks" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["unplaced"] "skip" == .bool true &&
+      test ["external","nofollow"] "skip" == .bool true &&
+      test ["external"] "skip" == .bool false &&
+      test ["parent","fresh"] "unseen" == .bool true &&
+      test ["fsParent"] "unseen" == .bool false &&
+      test ["unseen"] "queue" == .bool true &&
+      test ["follow","orphan"] "queue" == .bool false &&
+      test ["follow","orphan","detached"] "queue" == .bool true do
+    throw (IO.userError "ideal links and live parents")
+  let .error err ← Runtime.Api.dispatch "arb.idealLinks" (.arr [.str "queue"])
+    | throw (IO.userError "unexpected links query")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "links query error")
+
+def arbIdealBuild : IO Unit := do
+  let rules ← request "arb.idealBuild" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["seen"] "skip" == .bool true &&
+      test [] "skip" == .bool false &&
+      test ["defined","array"] "bundled" == .bool false &&
+      test ["complete","nonRoot","resolved","bundled"] "open" == .bool false &&
+      test ["complete","nonRoot","resolved","bundled","active"] "open" == .bool true &&
+      test ["registry"] "registry" == .str "registry" &&
+      test [] "registry" == .str "original" &&
+      (← request "arb.idealBuild" (.str "")) == .str "idealTree:#root" &&
+      (← request "arb.idealBuild" (.str "node_modules/x")) == .str "idealTree:node_modules/x" do
+    throw (IO.userError "ideal queue and complete bundle checks")
+  let .error err ← Runtime.Api.dispatch "arb.idealBuild" (.arr [.str "queue"])
+    | throw (IO.userError "unexpected build query")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "ideal build query error")
+
 def run : IO Unit := do
+  arbIdealBuild
+  arbIdealLinks
   arbIdealPlacement
   arbIdealPeers
   arbIdealEdge

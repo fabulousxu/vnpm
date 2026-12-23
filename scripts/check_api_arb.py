@@ -489,3 +489,11 @@ def check_arb_ideal_peers_api(npm):
 
 def check_arb_ideal_placement_api(npm):
     private_api_check(npm, "arb-ideal-placement", "arb-ideal-placement.jsonl", {"direct": 512, "protection": 7})
+
+
+def check_arb_ideal_links_api(npm):
+    private_api_check(npm, "arb-ideal-links", "arb-ideal-links.jsonl", {"direct": 512, "protection": 7})
+
+
+def check_arb_ideal_build_api(npm):
+    private_api_check(npm, "arb-ideal-build", "arb-ideal-build.jsonl", {"direct": 512, "protection": 7})

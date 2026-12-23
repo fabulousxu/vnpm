@@ -717,3 +717,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - idealPlacementA 初次给候选侧直接构造新根，根的初始标记及锁文件根条目的键顺序与参考侧已有树不同。改为两端各自执行建树前的读取、扩展和请求步骤，在根处理开始事件同时设置依赖，按原字段和顺序比较图与锁。idealPlacementB 全部 512 对与 7 组拒绝通过。
 - tapIdealPlacementA 用只有 checkYarnLock 的对象构造夹具，设置 meta 时缺少 add 方法。改为真实 Shrinkwrap 并调用 reset，tapIdealPlacementB 通过，适配层 142 个文件、13,265 个计数项四项全覆盖。
+
+### 递归建树期间的旧快照复验
+
+- p11apiArbTreeCheckWithSchedule 的配置测试 test/index.js 在重复参数累积用例达到 30,064.084 ms，原限时 30 秒。同树 config181ScheduleA 的命令行最小发布年龄优先级用例处耗时 30,128.084 ms；config181ScheduleB 允许 CPU 0–47、60–95 调度，17 份、195 次导入、22 份摘要和四项覆盖率检查通过。
+- p11apiArbPrintableWithSchedule 的 labels-coaxnuzz/preview/default-engine/registry-0/js 在参考 npm 中的 audit 和 reify 合计 50,921,201 + 18,434,305 ns，脚本为 69,044,941 ns，超出 310,565 ns。同树 labels180ScheduleA 以 CPU 24–31 复验 136 组直接、56 组并发、48 组预览保存、6 组默认 VM、18 组拒绝通过。
+- p11apiArbPatchOrderEarlyWithScheduleB 的 exec-lock-9ciyjv8k 在第 28 组观察到子进程 SIGTERM 与下一次持锁的顺序不同，参考先记录退出，候选先进入。同树 execLock177ScheduleA 通过 28 组直接、82 组保护和 6 组差异。此树尚未引入后面的锁等待计时修正。以上失败原始输出与原断言均保留，三份快照仍需完整复验。

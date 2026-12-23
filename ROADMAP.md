@@ -2781,3 +2781,13 @@
 
 - [规则](Vnpm/Api/ArbIdealPlacement.lean)与[解析器](Vnpm/Resolver/Ideal.lean)按替换、保存和显式变更决定是否重访。[放置流程](workspaces/arb-ideal-placement.cjs)处理实际 PlaceDep 子树，跟踪已放置的失败节点、需重评的依赖和链接。预取失败留给正式解析重试，内部协议错误直接上抛。
 - [512 组比较、7 组拒绝](scripts/js/arb-ideal-placement.cjs)从双方各自建树开始，到根处理结束，覆盖四种安装策略、替换、同级组及失败；[补测](scripts/js/tap-arb-ideal-placement.cjs)检查重新入队、共享子树、调试错误和缓存。累计 43 份原测、102 份补充、131 次导入和 4 份加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealPlacement.lean)含重访策略对应、替换入队与无变更保持。
+
+### P11.12d.9d.28u 链接目标、重访与覆盖项
+
+- [规则](Vnpm/Api/ArbIdealLinks.lean)与[链接遍历](workspaces/arb-ideal-links.cjs)先移出当前项，再按实际根、目标归属、follow、父目录和访问状态决定是否跟踪与入队。对入队目标先传播覆盖项，处理期间新增的链接也在本轮访问。
+- [512 组比较、7 组拒绝](scripts/js/arb-ideal-links.cjs)覆盖真实建树计时边界、重复引用、错误及读取顺序。初次在原流程退出后才调用候选函数，父跟踪项已结束；改在两侧根处理结束时执行。[补测](scripts/js/tap-arb-ideal-links.cjs)核对中途新增、未放置、传播失败和剩余集合。累计 43 份原测、103 份补充、131 次导入及 4 份加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealLinks.lean)含单个已放置链接与实际解析器的入队决策一致。
+
+### P11.12d.9d.28v 遍历完整依赖队列
+
+- [规则](Vnpm/Api/ArbIdealBuild.lean)和[执行循环](workspaces/arb-ideal-build.cjs)按访问状态、根身份、完整树选项和内嵌依赖决定处理范围。串联候选、递归同级组、放置、预取与链接，按顺序完成计时和跟踪。归档展开、临时目录与清单读取通过注入的 I/O 接口执行，公开入口和实际传输尚待接入。
+- [512 对比较与 7 组拒绝](scripts/js/arb-ideal-build.cjs)从初始化运行至队列结束，448 对完整到达结束事件、64 对发生匹配的冲突；比较图、锁、回调、读取、事件及磁盘。[补测](scripts/js/tap-arb-ideal-build.cjs)核对内嵌依赖的来源、选项、重新加载和异常清理。累计 43 份原测、104 份补充、131 次导入及 4 份加载器复测通过。[9 条定理](Vnpm/Proofs/ApiArbIdealBuild.lean)含非空有效队列取出的节点对应待处理且尚未访问的在树节点。
