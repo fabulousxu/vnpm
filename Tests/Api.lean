@@ -2645,7 +2645,19 @@ def arbIdealAdd : IO Unit := do
       (← request "arb.idealAdd" (.arr [.str "local",.str "../dep"])) == .str "file:../dep" do
     throw (IO.userError "arborist resolved additions")
 
+def arbIdealReport : IO Unit := do
+  let rules ← request "arb.idealReport" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["report","entries"] "active" == .bool true && test ["report","top"] "top" == .bool false &&
+      test ["force","report","top"] "top" == .bool true &&
+      test ["outside","notWorkspace","available"] "action" == .str "manual" &&
+      test ["outside","available"] "action" == .str "update" && test [] "action" == .str "unavailable" &&
+      (← request "arb.idealReport" (.arr [.str "update",.str "n",.str "2.0.0",.bool true])) ==
+        .arr [.str "audit",.str "Updating n to 2.0.0, which is a SemVer major change.",.str "n@2.0.0"] do
+    throw (IO.userError "arborist existing report")
+
 def run : IO Unit := do
+  arbIdealReport
   arbIdealAdd
   arbIdealUpdates
   arbIdealProblems

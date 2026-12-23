@@ -1,4 +1,5 @@
 import Vnpm.Audit.Analysis
+import Vnpm.Audit.RepairMessages
 import Vnpm.Install.QuickAudit
 import Vnpm.Resolver.Requests
 import Vnpm.Graph.Bundle
@@ -27,25 +28,18 @@ def replacement (t : Tree) (e : Evidence) (loc : String) : Except String (Option
 
 def age (e : Evidence) (block : Json) :=
   let cutoff := ((block.text "before").take 10).toString
-  let v := block.text "version"
-  s!"A fix for {e.name} is available ({e.name}@{v}) but was published after the configured release-age " ++
-    s!"cutoff ({cutoff}), so {e.name} was left at a vulnerable version.\n" ++
-    s!"To install it, add \"{e.name}\" to min-release-age-exclude, or relax min-release-age or before."
+  Message.age e.name e.name (block.text "version") cutoff e.name e.name
 
 def bundled (n owner : Node) :=
-  s!"{n.location}\nis a bundled dependency of\n{owner.name}@{owner.version} at {owner.location}\n" ++
-    "It cannot be fixed automatically.\n" ++ s!"Check for updates to the {owner.name} package."
+  Message.bundled n.location owner.name owner.version owner.location owner.name
 
 def manual (e : Evidence) (loc : String) :=
-  s!"Manual fix required in linked project at ./{loc} for {e.name}@{Ranges.simplify e.versions e.range}.\n" ++
-    s!"'cd ./{loc}' and run 'npm audit' for details."
+  Message.manual loc e.name (Ranges.simplify e.versions e.range) loc
 
 def suggestions (e : Evidence) :=
   match e.fix with
-  | .never => "No fix available for " ++ e.name ++ "@" ++ Ranges.simplify e.versions e.range
-  | .force name version major =>
-    s!"Updating {name} to {version}, which is " ++
-      if major.getD false then "a SemVer major change." else "outside your stated dependency range."
+  | .never => Message.unavailable e.name (Ranges.simplify e.versions e.range)
+  | .force name version major => Message.update name version (major.getD false)
   | .normal => ""
 
 structure Plan where

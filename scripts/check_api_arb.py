@@ -453,3 +453,7 @@ def check_arb_ideal_updates_api(npm):
 
 def check_arb_ideal_add_api(npm):
     private_api_check(npm, "arb-ideal-add", "arb-ideal-add.jsonl", {"direct": 384, "protection": 7})
+
+
+def check_arb_ideal_report_api(npm):
+    private_api_check(npm, "arb-ideal-report", "arb-ideal-report.jsonl", {"direct": 258, "protection": 7})

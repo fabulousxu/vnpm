@@ -2736,3 +2736,8 @@
 ### P11.12d.9d.11d.1 隐藏锁文件的循环链接夹具
 
 - [夹具枚举](scripts/js/fixture-paths.cjs)对指定断链验证目标缺失，保留正常链接和深度边界断言。[隐藏锁对照](scripts/js/arb-hidden-lock.cjs)通过物理父路径设置时间与读取文件，逐项比较原有逻辑名称、模式、时间、inode、内容、链接及目录名，另核对前后完整路径表和 248 项展开数。九轮 168 对直接比较和 6 组协议拒绝通过，独立重复 2,048 轮，见[原始问题](docs/UPSTREAM.md)。
+
+### P11.12d.9d.28l 依赖者排队与已有报告
+
+- [决策](Vnpm/Api/ArbIdealReport.lean)和 [CLI 共用的提示](Vnpm/Audit/RepairMessages.lean)处理既有报告、发布时间、捆绑、外部链接、不可用建议和明确请求的版本更新。[适配层](workspaces/arb-ideal-report.cjs)复用依赖者队列与新增依赖，按引用对更改过的所有者去重后刷新。该步骤只消费已给出的内存数据，不产生报告。
+- [258 组比较、7 组协议拒绝](scripts/js/arb-ideal-report.cjs)观察日志、所有者身份、变更次序、重复引用和无效日期异常。累计 43 份原测、94 份补充、131 次导入及 4 份切换加载器复测通过。[7 条定理](Vnpm/Proofs/ApiArbIdealReport.lean)覆盖更新的充要条件、分支短路与建议版本的对应，传递公理检查通过。
