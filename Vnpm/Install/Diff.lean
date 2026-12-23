@@ -25,7 +25,7 @@ def index (t : Tree) : Index := Id.run do
 def Index.kids (i : Index) (loc : String) : List String :=
   (loc :: i.files[loc]?.getD []).flatMap (fun p => i.children[p]?.getD [])
 
-def keys (actual ideal : List String) : List String :=
+def keys {α : Type} [BEq α] [Hashable α] (actual ideal : List α) : List α :=
   let old := Std.HashSet.ofList actual
   actual ++ ideal.filter (!old.contains ·)
 

@@ -2279,7 +2279,15 @@ def arbDiffScope : IO Unit := do
       (rules.get "pushLink").items == [.str "ideal",.str "actual",.str "target"] do
     throw (IO.userError "arborist diff scope")
 
+def arbDiffTree : IO Unit := do
+  let order ← request "arb.diffTree" (.arr [.arr [.num 2,.num 1],.arr [.num 1,.num 3,.num 2,.num 0]])
+  let rules ← request "arb.diffTree" .null
+  let route := ArbDecision.follow (fun k => k == "changed") (rules.get "route")
+  unless order == .arr [.num 2,.num 1,.num 3,.num 0] && route == .str "change" do
+    throw (IO.userError "arborist diff tree order")
+
 def run : IO Unit := do
+  arbDiffTree
   arbDiffScope
   arbDiffAction
   arbIsolated
