@@ -365,3 +365,7 @@ def check_arb_install_scripts_api(npm):
 
 def check_arb_script_identity_api(npm):
     private_api_check(npm, "arb-script-identity", "arb-script-identity.jsonl", {"direct": 8168, "protection": 7})
+
+
+def check_arb_script_policy_api(npm):
+    private_api_check(npm, "arb-script-policy", "arb-script-policy.jsonl", {"direct": 5724, "protection": 10})

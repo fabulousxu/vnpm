@@ -2380,7 +2380,21 @@ def arbScriptIdentity : IO Unit := do
       choose ["registry","named"] "consensus" == .bool false do
     throw (IO.userError "arborist script identity candidates")
 
+def arbScriptPolicy : IO Unit := do
+  let rules ← request "arb.scriptPolicy" .null
+  let pinned ← request "arb.scriptPolicy" (.arr [.str "registry", .str "x@1.2.3", .null])
+  let broad ← request "arb.scriptPolicy" (.arr [.str "registry", .str "x@^1", .str "1.2.3"])
+  let disjunction ← request "arb.scriptPolicy"
+    (.arr [.str "registry", .str "x@1.2.3 || 2.3.4", .str "1.2.3"])
+  let denied ← request "arb.scriptPolicy" (.arr [.str "verdict",.arr [.bool true,.bool false]])
+  let unreviewed ← request "arb.scriptPolicy" (.arr [.str "verdict",.arr []])
+  unless (ArbDecision.follow ["present","object"].contains (rules.get "eligibility")) == .bool false &&
+      pinned == .null && disjunction == .bool true && broad == .bool false &&
+      denied == .bool false && unreviewed == .null do
+    throw (IO.userError "arborist script policy decision")
+
 def run : IO Unit := do
+  arbScriptPolicy
   arbScriptIdentity
   arbInstallScripts
   arbPackumentCache

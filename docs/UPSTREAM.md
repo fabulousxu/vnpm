@@ -629,3 +629,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 修正前 p11apiArbLockEdge 全量中的 arb-patch-file-z3wsgovo 第 440 组即时取样只在原版看见 d，完成时一致。同树 patchFile188A 的 1,684 组直接比较、9 组拒绝和 6 组差异通过，原全量仍为失败。
 - cacheA 第 1,944 组的 LRU 状态含缓存本身。两套加载路径下的类和闭包引用不同。cacheB 逐次要求状态的 cache、value 与各自实例及原始输入同一，再比较全部状态、缓存自有属性描述符、闭包名与参数数目、对象顺序和日志。3,992 组、11 组协议拒绝通过。
+- p11apiArbLockFormat 全量的 exec-lock-_2c7d0x2 第 26 组中，原版先记录子进程退出，候选先记录下一次进入。保留原顺序、退出码与信号断言。同树 execLock189A 的 28 组直接比较、82 组保护和 6 组差异通过。
+- 修正前 p11apiArbYarn 全量的 arb-patch-file-hd54b53z 第 476 组立即取样仅原版看见父目录 d，最终状态一致。同树 patchFile182A 的 1,684 组直接比较、9 组拒绝与 6 组差异通过。均保留最初全量失败。
+- 修正前 p11apiArbLegacyWrite 全量的 arb-patch-file-gau1wqwy 第 404 组即时取样仅原版看见父目录 d，完成时一致。同树 patchFile190A 在 arb-patch-file-1l8vzefl 第 512 组又出现相同的取样差异。保留两次失败。

@@ -22,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "script-allowed": ["script-allowed", "script-allowed", "isolated-classes"],
     "install-scripts": ["install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts", "install-scripts"],
     "signals": ["signals"] * 3,
     "signal-handling": ["signal-handling"],
@@ -61,8 +62,8 @@ IMPORTS = {
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
-MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity"]
+MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed"}
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy"]
 
 
 def raw_coverage(workspace):
@@ -183,7 +184,8 @@ def run(target, node, env):
         files.append(test)
     route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "tests": list(original), "mocks": {},
-             "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs")},
+             "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs"),
+                               "npm-package-arg": str(staging / "workspaces/arb-script-parse.cjs")},
              "arborist": mirror,
              "snapshots": snapshots, "snapshotLog": str(snapshot_log)}
     runner = ROOT / "scripts/js/api-tap.cjs"
@@ -262,7 +264,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-place-conflict.cjs",
                             staging / "workspaces/arb-place-prune.cjs", module / "packument-cache.js",
                             staging / "workspaces/arb-gyp.cjs", staging / "workspaces/arb-script-client.cjs",
-                            staging / "workspaces/arb-script-identity.cjs"])
+                            staging / "workspaces/arb-script-identity.cjs",
+                            staging / "workspaces/arb-script-parse.cjs"])
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
