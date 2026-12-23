@@ -2658,3 +2658,8 @@
 
 - [装载入口](workspaces/arborist/lib/arborist/load-virtual.js)接入缓存、已有元数据、根指派、工作区、分批创建节点和链接、外部目标清单、旧版捆绑归属与标记重算。未找到目标和无锁的结果由 [Lean](Vnpm/Api/ArbVirtual.lean)给出。[14 条定理](Vnpm/Proofs/ApiArbVirtual.lean)包括与 CLI 的 `requireVirtual`、`Virtual.link` 和 `Flags.fromLock` 的对应、五个标记复制无遗漏无重复、根和显式节点保护。对象修改与磁盘操作通过差分验证。
 - [225 组完整图对照和 10 组协议拒绝](scripts/js/arb-virtual.cjs)覆盖根来源、三个类别的链接错误、缓存、工作区改名和标记组合，记录对象身份、出入边、锁对象、原始文件内容及时间。新增未改动的 `test/arborist/load-virtual.js`，按实际解析路径验导入，禁止回落到上游实现。累计 42 份原测、80 份补充、127 次导入、3 份直接确认读取的原快照、4,801 份摘要和 118 个适配区文件的 10,979 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.27a 实际树的目录枚举和祖先查找
+
+- [Lean](Vnpm/Api/ArbActualPaths.lean)区分直接子包与祖先目录搜索，保留枚举顺序、统一分隔符、处理作用域内隐藏包和根目录。[磁盘适配](workspaces/arb-actual-paths.cjs)按作用域顺序读取，读取错误向调用方传递。CLI 与 API 共用 [祖先边界](Vnpm/Graph/Ancestors.lean)，覆盖 POSIX 文件名中的反斜杠。[11 条定理](Vnpm/Proofs/ApiArbActualPaths.lean)涉及可见性充要条件、子序列、最近命中和边界。
+- [8,389 组直接对照、8 组协议拒绝](scripts/js/arb-actual-paths.cjs)使用 `@npmcli/fs.readdirScoped`、`common-ancestor-path`、`walk-up-path` 和上游装载器的过滤条件。仅验证 POSIX 解析路径。累计 42 份原测、81 份补充、127 次导入、3 份确认读取的原快照、4,802 份摘要和 119 个适配区文件的 11,002 个计数点通过，JS 四项 100%。

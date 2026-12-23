@@ -2484,7 +2484,17 @@ def arbVirtual : IO Unit := do
       target.message == (Graph.Virtual.missing "a" "b").message do
     throw (IO.userError "arborist virtual loader")
 
+def arbActualPaths : IO Unit := do
+  let visible ← request "arb.actualPaths" (.arr [.str "names",.bool true,
+    .arr [.str ".gone",.str "@scope\\.bak",.str "@scope/pkg",.str "pkg",.str "pkg"]])
+  let upper ← request "arb.actualPaths" (.arr [.str "parents",.str "/p",.str "/p/lib/a"])
+  let top ← request "arb.actualPaths" (.arr [.str "parents",.null,.str "/"])
+  unless visible == .arr [.str "@scope/pkg",.str "pkg",.str "pkg"] &&
+      upper == .arr [.str "/p/lib",.str "/p"] && top == .arr [.str "/"] do
+    throw (IO.userError "arborist actual paths")
+
 def run : IO Unit := do
+  arbActualPaths
   arbVirtual
   arbVirtualEdges
   arbWorkspaceDisk

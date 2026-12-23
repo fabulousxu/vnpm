@@ -401,3 +401,7 @@ def check_arb_virtual_edges_api(npm):
 
 def check_arb_virtual_api(npm):
     private_api_check(npm, "arb-virtual", "arb-virtual.jsonl", {"direct": 225, "protection": 10})
+
+
+def check_arb_actual_paths_api(npm):
+    private_api_check(npm, "arb-actual-paths", "arb-actual-paths.jsonl", {"direct": 8389, "protection": 8})

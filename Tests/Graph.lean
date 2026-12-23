@@ -148,6 +148,10 @@ def run : IO Unit := do
   unless inside == ["/base/p/lib", "/base/p"] && outside == ["/base/shared", "/base"] &&
       (Ancestors.first (· == "/") "/base/p" "/base/shared/b").isNone do
     throw (IO.userError "ancestor lookup escaped the common path")
+  unless (Ancestors.directories "/base/p" "/base/..\\neighbor/leaf").isEmpty &&
+      Ancestors.directories "/base/p" "/base/..neighbor/leaf" == ["/base/..neighbor","/base"] &&
+      Ancestors.directories "/other" "/base/..\\neighbor/leaf" == ["/base/..\\neighbor","/base","/"] do
+    throw (IO.userError "POSIX ancestor backslash boundary")
   IO.println "Ancestor directory lookup boundaries passed."
 
 end Tests.Graph

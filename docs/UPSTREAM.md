@@ -651,3 +651,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 调整前 p11apiArbNodeInfo 的配置测试 test/index.js 及 config195A 同树复验分别用时 30,052.985、30,078.838 ms，均达到 30 秒限制。保留两次输出。
 - 调整前 p11apiArbNodeBundle 在 arb-patch-file-mxyhqe_0 第 440 组即时取样仅原版看见目录 d，完成后相同。旧树 patchFile196A 的 1,684 直接、9 拒绝及 6 差异通过。
 - 调整前 p11apiArbLockSave 在 reify inside audit 的计时关系失败。同树 fix192A 的 78 并发、226 直接、20 禁用、10 离线及 7、21、12 组附加情形通过。以上旧快照的局部复验均不算作新顺序下的完整差分。
+
+- 修正前 p11apiArbNodeExplain 的 arb-patch-file-mah6yca_ 第 620 组与同树 patchFile197A 的 arb-patch-file-uxicj0t6 第 728 组都在即时观察中仅原版看见目录 d。两份原始结果均保留。
+- actualPathsA 第 830 组用目录名 `..\name` 触发上游的相对路径终止条件。原版搜索路径为空，vnpm 多返回两个目录。修正 CLI 和 API 共用的边界谓词后 actualPathsB 的 8,389 组通过。新增 CLI 单测还覆盖普通双点前缀及仅共享文件系统根目录的分支。
