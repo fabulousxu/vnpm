@@ -2643,3 +2643,8 @@
 
 - [Lean](Vnpm/Api/ArbManifest.lean)复用 CLI 的 `Normalize.withBins`，处理目录条目、重名命令、私有字段、脚本字段和可选依赖。[本地读取](workspaces/arb-manifest.cjs)复用原始 JSON 的位置、换行及缩进解析，清单不走锁文件冲突合并。继续使用已校验的 glob 13.0.6，只读取元数据。[11 条定理](Vnpm/Proofs/ApiArbManifest.lean)涉及从输入到规范化、目录项筛选、字段保留与私有字段移除。
 - [4,126 组比较、8 组协议拒绝](scripts/js/arb-manifest.cjs)包含清单内容、符号字段、无效文件、目录发现和原文件不变，参考对象为 `@npmcli/package-json.normalize` 暴露的路径和数据。累计 41 份原测、77 份补充、124 次导入、4,798 份摘要和 115 个适配区文件的 10,672 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.26c 磁盘工作区与同名冲突
+
+- [Lean](Vnpm/Api/ArbWorkspaceDisk.lean)规范化目录模式、消除同一路径的重复命中，与 CLI 共用同名冲突报告。[工作区发现](workspaces/arb-workspace-disk.cjs)保持英文排序、模式优先级和 Map 原键，沿用固定的 glob 和 minimatch。Arborist 的 `setWorkspaces` 仅在得到非空映射时修改节点。[10 条定理](Vnpm/Proofs/ApiArbWorkspaceDisk.lean)含目录后缀、拒绝空组、成功和重名错误的充要条件及输出长度。
+- [801 组比较、8 组协议拒绝](scripts/js/arb-workspace-disk.cjs)含目录缺失、符号链接、无效清单、重复模式、同名包和既有映射的保留。累计 41 份原测、78 份补充、124 次导入、4,799 份摘要和 116 个适配区文件的 10,743 个计数点通过，JS 四项 100%。

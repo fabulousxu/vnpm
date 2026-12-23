@@ -64,14 +64,17 @@ def member (path : String) (pkg : Json) : Member :=
   let name := pkg.text "name"
   ⟨if name.isEmpty then folderName path else name, path⟩
 
-def conflicts (members : List Member) : String := Id.run do
+def conflictGroups (groups : List (String × List String)) : String := Id.run do
   let mut messages := ["must not have multiple workspaces with the same name"]
-  for name in (members.map Member.name).eraseDups do
-    let paths := (members.filter (·.name == name)).map Member.path
+  for (name, paths) in groups do
     if paths.length > 1 then
       messages := messages ++ [s!"package '{name}' has conflicts in the following paths:"] ++
         paths.map ("    " ++ ·)
   return String.intercalate "\n" messages
+
+def conflicts (members : List Member) : String :=
+  conflictGroups ((members.map Member.name).eraseDups.map fun name =>
+    (name, (members.filter (·.name == name)).map Member.path))
 
 def validate (members : List Member) : Except String (List Member) :=
   if (members.map Member.name).Nodup then .ok members else .error (conflicts members)

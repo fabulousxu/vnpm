@@ -2449,7 +2449,18 @@ def arbManifest : IO Unit := do
       pkg.get "scripts" == .obj [("test",.str "text")] do
     throw (IO.userError "arborist disk manifest normalization")
 
+def arbWorkspaceDisk : IO Unit := do
+  let folders ← request "arb.workspaceDisk" (.arr [.str "folders",.arr [.str "w/*",.str "m/"]])
+  let same ← request "arb.workspaceDisk" (.arr [.str "validate",.arr [
+    .arr [.str "x", .arr [.str "/m/x",.str "/m/x"]]]])
+  let .error e := ArbWorkspaceDisk.plan (.arr [.str "validate", .arr [
+    .arr [.str "x",.arr [.str "/m/x",.str "/w/x"]]]]) | throw (IO.userError "duplicate workspace accepted")
+  unless folders == .arr [.str "w/*/",.str "m/"] && same == .arr [.str "/m/x"] &&
+      e.code == "EDUPLICATEWORKSPACE" do
+    throw (IO.userError "arborist disk workspace rules")
+
 def run : IO Unit := do
+  arbWorkspaceDisk
   arbManifest
   arbWorkspaceMap
   arbWorkspaceSet
