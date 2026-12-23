@@ -1,4 +1,5 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbNodeRelations
 import Vnpm.Api.ArbNodeDeps
 import Vnpm.Api.ArbNodeOverrides
 import Vnpm.Api.ArbNodeBins
@@ -54,6 +55,7 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.nodeRelations",ArbNodeRelations.plan),
   ("arb.nodeDeps",ArbNodeDeps.plan),
   ("arb.nodeOverrides",ArbNodeOverrides.plan),
   ("arb.nodeBins",ArbNodeBins.plan),

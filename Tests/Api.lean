@@ -2123,7 +2123,25 @@ def arbNodeDeps : IO Unit := do
   if let .ok _ := ArbNodeDeps.plan (.arr []) then
     throw (IO.userError "Invalid dependency loader protocol")
 
+def arbNodeRelations : IO Unit := do
+  let rules ← request "arb.nodeRelations" .null
+  let prefer := ["unbundled","parent","grand","found","replace","prefer"]
+  unless ArbDecision.follow (fun k => prefer.contains k) (rules.get "dedupe") == .bool true &&
+      ArbDecision.follow (fun k => k != "replace" && prefer.contains k) (rules.get "dedupe") == .bool false &&
+      ArbDecision.follow (· == "self") (rules.get "identity") == .str "yes" &&
+      ArbDecision.follow (· == "peer") (rules.get "permits") == .bool false do
+    throw (IO.userError "Node comparison and deduplication precedence")
+  let eq ← request "arb.nodeRelations"
+    (.arr [.str "eq",.str "string",.str "v1.2.3+2",.str "string",.str "1.2.3"])
+  unless eq == .bool true do throw (IO.userError "Deduplication ignores build metadata")
+  let .error e := ArbNodeRelations.plan
+      (.arr [.str "gt",.str "string",.str "bad",.str "number",.str ""]) |
+    throw (IO.userError "Expected an invalid version")
+  unless e.name == "TypeError" && e.message == "Invalid Version: bad" do
+    throw (IO.userError "Version validation order")
+
 def run : IO Unit := do
+  arbNodeRelations
   arbNodeDeps
   arbNodeOverrides
   arbNodeBins

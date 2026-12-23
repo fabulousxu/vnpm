@@ -2479,6 +2479,11 @@
 - [Lean 规则](Vnpm/Api/ArbNodeDeps.lean)选择 peer、peerOptional、生产、可选和开发依赖的加载顺序，并检查源节点和存储位置。[节点接口](workspaces/arb-node-deps.cjs)维护工作区映射及对象别名，分别处理换包和换工作区时的断边、重连和入边刷新。
 - [8 条定理](Vnpm/Proofs/ApiArbNodeDeps.lean)包括工作区保留与图模型 attach 一致、开发依赖条件及路径缺失时跳过存储查询。[6,155 组对照和 5 组拒绝](scripts/js/arb-node-deps.cjs)核对访问次序、同名覆盖、失效边和出错后的部分结果。累计 27 份原测、44 份补充、43 次导入、4,765 份摘要和 69 份适配文件的 5,800 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13h Node 等价、替换和去重
+
+- [Lean 决策](Vnpm/Api/ArbNodeRelations.lean)处理内容匹配顺序、候选覆盖、可忽略的 peer、依赖组内部引用和去重版本顺序。[节点接口](workspaces/arb-node-relations.cjs)复用 Edge、gather-dep-set 和参数解析，保留短路与非布尔返回值。单独测试 satisfies 字符串入口时提供临时源节点的最小接收器，整类接入后需另测真实构造。
+- [11 条定理](Vnpm/Proofs/ApiArbNodeRelations.lean)包括普通节点的判定与 Resolver.sameContent 一致及版本比较对应。[9,048 组对照和 6 组拒绝](scripts/js/arb-node-relations.cjs)通过，包括循环、外部引用、无效版本、链接和短路。累计 27 份原测、45 份补充、43 次导入、4,766 份摘要和 70 份适配文件的 5,951 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

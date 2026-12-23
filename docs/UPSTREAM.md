@@ -585,3 +585,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbExtensionTapB 的上游计时中 audit 102,352,581 ns 加 reify 28,964,344 ns 比 bin:audit:script 131,106,256 ns 多 210,669 ns。保留断言，在同一快照 labels147A 复跑通过 142 个直接和 50 个并发标签用例、48 个预览保存、6 个默认运行时和 18 个拒绝用例，整套仍待重跑。
 
 - nodeDepsTapA 在上游基线运行期间收到 SIGTERM，退出 143。nodeDepsTapB 从头执行相同入口，原测和补充测试连同覆盖率检查通过。
+
+- nodeRelTapA 的 arb-node-relations.cjs 分支覆盖为 94.11%，缺少右操作数非字符串分支。新增数字版本及原始错误消息断言后，nodeRelTapB 通过完整入口及四项覆盖率。
