@@ -2,6 +2,7 @@
 
 const { call } = require('./arb-client.cjs')
 const choose = require('./arb-decision.cjs')
+const globalBin = require('./arb-global-bin.cjs')
 const optionalSet = require('./arborist/lib/optional-set.js')
 const retirePath = require('./arborist/lib/retire-path.js')
 const rules = call('arb.reifyFailure', null)
@@ -13,9 +14,12 @@ const mark = (arb, state, node, retire) => {
   const moves = state.retiredPaths
   const step = retire ? rules.retire : rules.delete
   process.emit('log', 'silly', 'reify', rules.mark, step.label, paths)
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
+    const destination = step.move ? retirePath(path) : null
+    if (index && arb.options.global && node.globalTop) {
+      globalBin.register(arb, state, paths[0], path, destination)
+    }
     if (step.move) {
-      const destination = retirePath(path)
       moves[path] = destination
       arb[trash].add(destination)
     } else {

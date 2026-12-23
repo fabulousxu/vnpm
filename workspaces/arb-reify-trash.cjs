@@ -4,6 +4,7 @@ const { relative } = require('node:path')
 const { rm } = require('node:fs/promises')
 const { call } = require('./arb-client.cjs')
 const { parent } = require('./arb-reify-path.cjs')
+const globalBin = require('./arb-global-bin.cjs')
 const { settle } = require('./arb-rebuild-set.cjs')
 const choose = require('./arb-decision.cjs')
 const rules = call('arb.reifyTrash', null)
@@ -41,6 +42,11 @@ const empty = async (arb, state) => {
     const original = file || originals.get(path) || path
     tasks.push((async () => {
       try {
+        const bin = state.globalBins?.get(path)
+        if (bin) {
+          await globalBin.remove(arb, bin, path)
+          return
+        }
         const args = [relative(arb.path, original), relative(arb.path, path)]
         const recursive = call('arb.reifyTrash', file ? ['obstacle', ...args] : args)
         await remove(path, recursive)

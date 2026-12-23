@@ -3606,7 +3606,45 @@ def arbIdealMissing : IO Unit := do
     | throw (IO.userError "non-registry type accepted")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "non-registry input")
 
+def arbReifyGlobal : IO Unit := do
+  let method := "arb.reifyGlobal"
+  let top := "node_modules/@org/demo"
+  let item := fun root path => Json.arr [.str "sparse", .str root, .str path]
+  let direct ← request method (item top top)
+  let child ← request method (item top (top ++ "/node_modules/util"))
+  unless direct == .arr [.str "node_modules",.str "@org",.str "demo"] &&
+      child == .arr [.str "node_modules",.str "@org",.str "demo",.str "node_modules",.str "util"] do
+    throw (IO.userError "global package base and nested components")
+  for bad in [item "other" top, item top (top ++ "-also"), item top (top ++ "/node_modules/.."),
+      item top "node_modules/demo", item top (top ++ "/.git/node_modules/util")] do
+    let .error e ← Runtime.Api.dispatch method bad
+      | throw (IO.userError "unrelated global package accepted")
+    unless e.code == "EUNSAFEPATH" do throw (IO.userError "global path diagnostics")
+  let .error e ← Runtime.Api.dispatch method (.arr [.str "sparse", .str top])
+    | throw (IO.userError "missing global path accepted")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "global sparse request")
+
+def arbGlobalBin : IO Unit := do
+  let method := "arb.globalBin"
+  let owner := "node_modules/@org/demo"
+  let fields := fun op name => Json.arr [.str op,.str owner,.str name]
+  for item in [fields "register" "bin/demo",fields "register" "share/man/man1/demo.1.gz",
+      fields "target" (owner ++ "/bin/main")] do
+    let reply ← request method item
+    unless reply == .null do throw (IO.userError "global bin response")
+  for item in [fields "register" "bin/demo/second",fields "register" "share/man/man1/demo.2",
+      fields "target" (owner ++ "2/bin/main"),fields "target" (owner ++ "/../bin/main"),
+      fields "target" (owner ++ "/.gIt/HEAD")] do
+    let .error e ← Runtime.Api.dispatch method item
+      | throw (IO.userError "invalid global bin accepted")
+    unless e.code == "EUNSAFEPATH" do throw (IO.userError "global bin path error")
+  let .error e ← Runtime.Api.dispatch method (.arr [.str "target",.str owner])
+    | throw (IO.userError "missing global bin target accepted")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "global bin request")
+
 def run : IO Unit := do
+  arbGlobalBin
+  arbReifyGlobal
   arbIdealMissing
   arbSweepOwner
   arbAudit

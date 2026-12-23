@@ -1,5 +1,6 @@
 'use strict'
 
+const globalBin = require('../../../arb-global-bin.cjs')
 const entry = require('../../../arb-reify-entry.cjs')
 const AuditReport = require('../audit-report.js')
 const submit = Symbol('submitQuickAudit')
@@ -18,12 +19,13 @@ const trees = require('../../../arb-reify-trees.cjs')
 
 module.exports = Base => class Reifier extends Base {
   #state = {
-    retiredPaths: {}, retiredUnchanged: {}, retiredObstacles: new Map(), linkedActual: null,
+    globalBins: new Map(), retiredPaths: {}, retiredUnchanged: {}, retiredObstacles: new Map(), linkedActual: null,
     bundleUnpacked: new Set(), bundleMissing: new Set(),
     validated: new Set(), sparseDirs: new Set(), sparseRoots: new Set(), createdLinks: new Set(),
   }
 
   reify (options = {}) {
+    this.#state.globalBins.clear()
     return entry.reify(this, this.#state, options, () => this[submit]())
   }
 
@@ -80,7 +82,8 @@ module.exports = Base => class Reifier extends Base {
   }
 
   [Symbol.for('renamePath')] (from, to, retried = false) {
-    return paths.move(this, from, to, retried)
+    const bin = this.#state.globalBins.get(from)
+    return bin ? globalBin.move(this, bin, from, to) : paths.move(this, from, to, retried)
   }
 
   [Symbol.for('retireShallowNodes')] () {

@@ -7,6 +7,7 @@ const { call } = require('./arb-client.cjs')
 const choose = require('./arb-decision.cjs')
 const { settle } = require('./arb-rebuild-set.cjs')
 const { directoryAt, parent } = require('./arb-reify-path.cjs')
+const globalBin = require('./arb-global-bin.cjs')
 const { strict, failure } = require('./arb-reify-retire.cjs')
 const retirePath = require('./arborist/lib/retire-path.js')
 const rules = call('arb.reifySparse', null)
@@ -46,8 +47,11 @@ const create = (arb, state) => {
   const prepare = async node => {
     const path = resolve(node.path)
     call('arb.reifyPath', ['entry', relative(arb.path, path)])
-    const top = resolve(node.top.path)
-    const parts = call('arb.reifySparse', ['path', relative(top, path)])
+    const root = resolve(node.top.path)
+    const top = arb.options.global ? resolve(arb.path) : root
+    const parts = arb.options.global
+      ? call('arb.reifyGlobal', ['sparse', relative(top, root), relative(top, path)])
+      : call('arb.reifySparse', ['path', relative(top, path)])
     await directoryAt(top, false, () => {})
     let current = top
     for (const part of parts) {
@@ -70,6 +74,11 @@ const rollback = async (arb, state, error) => {
   const failures = []
   const discard = async path => {
     try {
+      const bin = state.globalBins?.get(path)
+      if (bin) {
+        await globalBin.remove(arb, bin, path)
+        return
+      }
       if (!state.sparseRoots.has(path)) {
         call('arb.reifyPath', ['entry', relative(arb.path, path)])
       }

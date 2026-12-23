@@ -709,3 +709,11 @@ def check_arb_ideal_session_api(npm):
 
 def check_arb_ideal_missing_api(npm):
     private_api_check(npm, "arb-ideal-missing", "arb-ideal-missing.jsonl", {"direct": 48, "protection": 6})
+
+
+def check_arb_reify_global_api(npm):
+    private_api_check(npm, "arb-reify-global", "arb-reify-global.jsonl", {"direct": 20, "protection": 17})
+
+
+def check_arb_global_bin_api(npm):
+    private_api_check(npm, "arb-global-bin", "arb-global-bin.jsonl", {"direct": 24, "protection": 24})
