@@ -1,4 +1,5 @@
 import Vnpm.Api.ArbCanonical
+import Vnpm.Api.ArbRealpath
 import Vnpm.Api.ArbTracker
 import Vnpm.Api.ArbQueryNotices
 import Vnpm.Api.ArbQueryUpdates
@@ -64,6 +65,7 @@ namespace Vnpm.Api.ArbPure
     even the two Arborist digest operations require a different port. -/
 def handlers : List (String × (Json → Result)) := [
   ("arb.canonical",ArbCanonical.stringify),
+  ("arb.realpath",ArbRealpath.plan),
   ("arb.tracker",ArbTracker.plan),
   ("arb.queryNotices",ArbQueryNotices.plan),
   ("arb.queryUpdates",ArbQueryUpdates.plan),

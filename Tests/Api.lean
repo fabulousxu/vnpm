@@ -2245,7 +2245,17 @@ def arbTracker : IO Unit := do
       more == .arr [.num 1,.num 5,.bool false] && done == .arr [.num 5,.num 5,.bool true] do
     throw (IO.userError "arborist tracker events")
 
+def arbRealpath : IO Unit := do
+  let rules ← request "arb.realpath" .null
+  let error ← request "arb.realpath" (.arr [.str "loop",.str "/sample"])
+  let decision := ArbDecision.follow (fun k => k == "base" || k == "parent") (rules.get "step")
+  unless rules.get "maximum" == .num 2000 && decision == .str "child" &&
+      error == .arr [.str "ELOOP: too many symbolic links encountered, stat '/sample'",
+        .obj [("errno",.num (-62)),("syscall",.str "stat"),("code",.str "ELOOP")]] do
+    throw (IO.userError "arborist path cache trace")
+
 def run : IO Unit := do
+  arbRealpath
   arbTracker
   arbQueryNotices
   arbQueryUpdates

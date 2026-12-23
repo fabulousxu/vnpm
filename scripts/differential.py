@@ -243,7 +243,7 @@ from check_api_arb import check_arb_node_bins_api, check_arb_node_overrides_api,
 from check_api_arb import check_arb_node_relations_api, check_arb_node_data_api, check_arb_node_move_api
 from check_api_arb import check_arb_node_root_api, check_arb_link_api, check_arb_query_plan_api
 from check_api_arb import check_arb_query_match_api, check_arb_query_updates_api, check_arb_query_notices_api
-from check_api_arb import check_arb_query_api, check_arb_tracker_api
+from check_api_arb import check_arb_query_api, check_arb_tracker_api, check_arb_realpath_api
 from check_api_config import (check_config_text_api, check_config_types_api, check_config_fields_api,
                               check_config_store_api, check_config_notice_api, check_config_load_api,
                               check_config_project_api, check_config_env_api, check_config_credential_api,
@@ -495,6 +495,7 @@ def main():
         check_arb_query_notices_api(npm)
         check_arb_query_api(npm)
         check_arb_tracker_api(npm)
+        check_arb_realpath_api(npm)
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)
