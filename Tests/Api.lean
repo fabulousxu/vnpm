@@ -1981,6 +1981,20 @@ def arbLegacyWrite : IO Unit := do
     throw (IO.userError "Legacy ranking requires location")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Legacy write protocol")
 
+def arbLockCommit : IO Unit := do
+  let rules ← request "arb.lockCommit" .null
+  unless ArbDecision.follow (· == "modern") (rules.get "project") == .str "dependencies" &&
+      ArbDecision.follow (· == "hidden") (rules.get "finalize") == .str "hidden" &&
+      ArbDecision.follow (· != "hidden") (rules.get "extension") == .bool true do
+    throw (IO.userError "Lock commit version rules")
+  let dependency ← request "arb.lockCommit" (.arr [.str "dependency",.str "workspace/node_modules/pkg"])
+  let sibling ← request "arb.lockCommit" (.arr [.str "dependency",.str "workspace/other_node_modules/pkg"])
+  unless dependency == .bool true && sibling == .bool false do
+    throw (IO.userError "Lock commit dependency paths")
+  let .error e := ArbLockCommit.plan (.arr [.str "conversion",.str "path",.str "v1"]) |
+    throw (IO.userError "Incomplete version transition")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock commit protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1998,6 +2012,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockCommit
   arbLegacyWrite
   arbLockFormat
   arbLockEdge

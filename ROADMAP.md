@@ -2419,6 +2419,11 @@
 - [库协议](Vnpm/Api/ArbLegacyWrite.lean)与[原生构建器](Vnpm/Lockfile/Rebuild.lean)共享有效入边的层次和末段、归档与 Git 判定、地址保留和文件要求的相对路径算法。[宿主](workspaces/arb-legacy-write.cjs)按有效边排序，处理对象与链接、按当前分支的 realpath 去环、排除 peer 要求、保留兄弟分支的共享目标。这里只比较 commit 返回值中的旧表和根级字段，现代 packages 表另测。
 - [11 条定理](Vnpm/Proofs/ApiArbLegacyWrite.lean)覆盖优先级、来源互斥、根与链接、标志、要求和错误。[1,360 组对照及 5 组拒绝](scripts/js/arb-legacy-write.cjs)通过，另过 477 组锁文件和 1,110 组树转锁文件。累计 25 份原测、33 份补充、39 次导入、4,754 份摘要及 56 份适配文件的 4,602 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11i Shrinkwrap 提交、升级和字段选择
+
+- [Lean 决策](Vnpm/Api/ArbLockCommit.lean)控制树与等待队列、陈旧或无版本的不可用节点、版本选择、投影和共享警告。[宿主](workspaces/arb-lock-commit.cjs)重建根和库存，保留实例 data 与返回值各自的浅拷贝语义，接入 commit、toJSON 和 toString。原版 Node、Link 和 calcDepFlags 在两端仅用于生成相同的输入。
+- [10 条定理](Vnpm/Proofs/ApiArbLockCommit.lean)覆盖丢弃条件、隐藏分支、原生 needsUpgrade 等价、升级结果与协议错误。[2,711 组比较](scripts/js/arb-lock-commit.cjs)包含 550 组文件、1,110 组图、1,024 组库存和重复提交等，另过 5 组拒绝。原生 181 组保存和 1,110 组树转文件通过。累计 25 份原测、34 份补充、39 次导入、4,755 份摘要和 57 份适配文件的 4,745 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

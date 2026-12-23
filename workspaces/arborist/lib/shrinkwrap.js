@@ -11,6 +11,8 @@ const legacy = require('../../arb-legacy-lock.cjs')
 const addEdge = require('../../arb-lock-edge.cjs')
 const parse = require('../../arb-lock-document.cjs')
 const validate = require('../../arb-hidden-lock.cjs')
+const { rebuild, project } = require('../../arb-lock-commit.cjs')
+const format = require('../../arb-lock-format.cjs')
 const relpath = require('./relpath.js')
 const YarnLock = require('./yarn-lock.js')
 const rules = call('arb.lockLoad', null)
@@ -227,6 +229,31 @@ class Shrinkwrap {
     const node = this.#waiting.get(loc)
     this.#waiting.delete(loc)
     this.data.packages[loc] = Shrinkwrap.metaFromNode(node, this.path, this.resolveOptions)
+  }
+
+  commit () {
+    if (this.tree) {
+      rebuild(this, Shrinkwrap.metaFromNode)
+    } else if (this.#waiting.size > 0) {
+      for (const loc of this.#waiting.keys()) {
+        this.#update(loc)
+      }
+    }
+    if (!this.lockfileVersion) {
+      this.lockfileVersion = rules.defaultVersion
+    }
+    return project(this)
+  }
+
+  toJSON () {
+    if (!this.data) {
+      throw new Error(legacy.notLoaded)
+    }
+    return this.commit()
+  }
+
+  toString (options = {}) {
+    return format(this, rules.order, options)
   }
 }
 

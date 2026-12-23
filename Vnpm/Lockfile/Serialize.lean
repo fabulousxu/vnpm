@@ -70,15 +70,21 @@ def project (data version : Json) (hidden : Bool) : Json :=
 def commit (s : State) : Json :=
   project s.data (outputVersion s) s.options.hidden
 
+def upgradeMessage (hasPatch : Bool) (current : String) : String :=
+  let why := if hasPatch then "patchedDependencies requires" else "manifest extensions require"
+  s!"{why} lockfileVersion 4; upgrading the lockfile from version {current}."
+
+def conversionMessage (relative previous next : String) :=
+  s!"Converting lock file ({relative}) from v{previous} -> v{next}"
+
 def warnings (s : State) (relative : String) : List String := Id.run do
   let mut out := []
   if needsUpgrade s then
-    let why := if patched s then "patchedDependencies requires" else "manifest extensions require"
-    out := [s!"{why} lockfileVersion 4; upgrading the lockfile from version {Inspect.asString s.version}."]
+    out := [upgradeMessage (patched s) (Inspect.asString s.version)]
   if !s.options.hidden then
     if let some original := s.originalVersion then
       if original != outputVersion s then
-        out := out ++ [s!"Converting lock file ({relative}) from v{Inspect.asString original} -> v{Inspect.asString (outputVersion s)}"]
+        out := out ++ [conversionMessage relative (Inspect.asString original) (Inspect.asString (outputVersion s))]
   return out
 
 inductive Format where

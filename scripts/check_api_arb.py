@@ -7,6 +7,7 @@ import arb_runtime
 from check_cli import snapshot
 from check_hidden import hidden_cases
 from check_lock import lock_cases, legacy_cases, options
+from check_lock_tree import cases as lock_graphs
 from lock_fixtures import export_locks
 from check_api_registry import private_api_check
 from reference import BIN
@@ -197,3 +198,21 @@ def check_arb_lock_format_api(npm):
 
 def check_arb_legacy_write_api(npm):
     private_api_check(npm, "arb-legacy-write", "arb-legacy-write.jsonl", {"direct": 1360, "protection": 5})
+
+
+def commit_samples(root):
+    graphs = list(lock_graphs())
+    if len(graphs) != 1110:
+        raise AssertionError("unexpected graph inventory")
+    return {"locks": lock_samples(root), "graphs": graphs}
+
+
+def check_arb_lock_commit_api(npm):
+    with tempfile.TemporaryDirectory(prefix="lock-api-", dir=npm.parent) as temp:
+        root = Path(temp)
+        cases = commit_samples(root)
+        before = snapshot(root)
+        private_api_check(npm, "arb-lock-commit", "arb-lock-commit.jsonl",
+                          {"direct": 2711, "protection": 5}, fixture=cases)
+        if snapshot(root) != before:
+            raise AssertionError("Shrinkwrap altered a load fixture")

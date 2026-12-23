@@ -566,6 +566,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - lockLoadA 第 814 组加载未完成 Yarn 条目时，两个独立模块的私有 Symbol('null') 不可能共享引用。lockLoadB 在各自模块先验证与新实例哨兵严格相等、未注册为全局符号，跨模块比较类型、描述、字符串和属性描述符。3,502 组对照和 7 组拒绝通过，全部 550 个锁文件样例前后快照一致。外层调试 shell 首次出现 /etc/bashrc 的 BASHRCSOURCED 提示，去除继承的 SSH 会话环境再次通过，两个 Node 子进程检查均要求空 stderr。
 
+- p11apiArbIdentity 的适配层 config/test/index.js 在第 37 个子测 min-release-age=0 does not set a before filter 收到 TAP 的 SIGTERM。文件用时 30,095.047 ms，限时 30,000 ms。同树运行 python3 scripts/api_tap.py config，17 份全部通过，文件用时 22,912.681 ms。未放宽限时，等待该快照完整套件复验。
+
 - p11apiConfigTapBBBB 的原树复跑 picker142B 完成 483 组选择、72 组数组与标签及 6 组输出检查。首次的 reify:save 并行次序差异仍记录在上。
 - p11apiArbSelectorsBB 的原版 labels-7z72gz_o/preview/default-engine/registry-2 计时中 audit 88,193,615 ns 加 reify 23,524,722 ns 比 bin:audit:script 110,436,504 ns 多出 1,281,833 ns。原树复跑 labels144A，通过 144 直接、48 并发、48 预览保存、6 默认运行时和 18 组拒绝，保留原有断言。
 - 为处理配置文件测试的 30 秒时限，cfgChanTapA 先复用 15 个纯调用。index.js 缩短至 5,665.02 ms，但 definitions.js 重载模块后各自启动线程，出现监听器数量警告，文件用时 31,012.516 ms 触发超时。改为同一路径和 JS 环境复用一条 20 个入口的会话。cfgChanTapB 和后续两轮完整配置 TAP 均通过 19 份，未再观察到该监听器警告。index.js 分别为 5,932.187、6,671.11、6,526.186 ms，definitions.js 分别为 6,752.469、8,323.844、7,811.964 ms。
