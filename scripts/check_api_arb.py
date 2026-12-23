@@ -333,3 +333,7 @@ def check_arb_diff_scope_api(npm):
 
 def check_arb_diff_tree_api(npm):
     private_api_check(npm, "arb-diff-tree", "arb-diff-tree.jsonl", {"direct": 16527, "protection": 7})
+
+
+def check_arb_placement_api(npm):
+    private_api_check(npm, "arb-placement", "arb-placement.jsonl", {"direct": 38116, "protection": 6})

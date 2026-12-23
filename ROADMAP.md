@@ -2569,6 +2569,11 @@
 - [Lean 规则](Vnpm/Api/ArbDiffTree.lean)与 [CLI](Vnpm/Install/Diff.lean)共用两侧路径合并函数，接收 JS 按键身份分配的索引。决定根链接、空对、捆绑移动和未变化项展开。[Diff.calculate](workspaces/arborist/lib/diff.js)用显式栈维护子项顺序和后序汇总，复用筛选和动作规则，保留父对象、移除项、叶子、未变化项、重挂载和停用副作用。
 - [12 条定理](Vnpm/Proofs/ApiArbDiffTree.lean)覆盖分支、键集合、序列前缀、两侧无重复时的唯一性、协议成功和拒绝。[16,527 组直接对照和 7 组拒绝](scripts/js/arb-diff-tree.cjs)包含引用图、真实节点和工作区链接。上游 `test/diff.js` 原测通过，加载虚拟树使用的主类尚为原版。累计 33 份原测、63 份补充、78 次导入、4,784 份摘要和 95 份适配区文件的 8,791 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.19a 依赖放置判定
+
+- [Lean 判定](Vnpm/Api/ArbPlacement.lean)给出已有与空位置、同包请求、版本比较、两次替换、遮蔽和 peer 迁移的短路顺序。[CanPlaceDep](workspaces/arborist/lib/can-place-dep.js)保留调用方的节点、边、Symbol、递归路径、缓存、子项顺序与调试快照。[17 条定理](Vnpm/Proofs/ApiArbPlacement.lean)检查实际导出规则，其中候选异常、版本顺序和 peer 冲突结果与 CLI 的 `Context.step`、`compareVersions`、`Step.finish` 对照。宿主对象的可变状态和调用次序由测试检查。
+- [38,116 组直接对照、6 组协议拒绝](scripts/js/arb-placement.cjs)覆盖 32,768 种替换条件、4,096 张含环小图、版本异常和属性访问顺序。上游 `test/can-place-dep.js` 连同冲突子树快照通过。累计 34 份原测、64 份补充、80 次导入、4,785 份摘要与 97 份适配文件的 9,131 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

@@ -350,6 +350,7 @@ import Vnpm.Proofs.ApiArbIsolated
 import Vnpm.Proofs.ApiArbDiffAction
 import Vnpm.Proofs.ApiArbDiffScope
 import Vnpm.Proofs.ApiArbDiffTree
+import Vnpm.Proofs.ApiArbPlacement
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

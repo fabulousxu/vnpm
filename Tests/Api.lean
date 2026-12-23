@@ -2286,7 +2286,21 @@ def arbDiffTree : IO Unit := do
   unless order == .arr [.num 2,.num 1,.num 3,.num 0] && route == .str "change" do
     throw (IO.userError "arborist diff tree order")
 
+def arbPlacement : IO Unit := do
+  let rules ← request "arb.placement" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  let lower ← request "arb.placement" (.arr [.str "string",.str "2.0.0-rc.1",.str "string",.str "2.0.0"])
+  unless lower == .bool true &&
+      choose ["current","error"] "initial" == .str "REPLACE" &&
+      choose ["declared","peer","nested"] "initial" == .str "CONFLICT" &&
+      choose ["versions","older","affected"] "upgrade" == .bool false &&
+      choose ["versions","older","affected","fixed"] "upgrade" == .bool true &&
+      choose ["peer","target"] "descend" == .bool false &&
+      choose ["conflict"] "conclude" == .str "CONFLICT" do
+    throw (IO.userError "arborist placement policy")
+
 def run : IO Unit := do
+  arbPlacement
   arbDiffTree
   arbDiffScope
   arbDiffAction

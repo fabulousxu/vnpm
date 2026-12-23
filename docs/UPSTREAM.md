@@ -616,3 +616,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbPeerSets 的 audit-fix-jy8y6bsb/default-engine/registry-6/js 计时 74,470,836 ns 加 33,306,434 ns 比 107,645,181 ns 多 132,089 ns。同一快照 fix175A 保留原断言复跑 334 个主用例、7 个默认运行时、21 个选项和 12 个编辑竞态用例通过，另排完整复验。
 
 - diffScopeA 的第 9 组输入含空筛选节点。原版对 `filterNode` 解构，适配端改用相同解构，保留原生 TypeError 消息。diffScopeB 的 10,240 组和全部 5 组协议拒绝通过。
+
+- p2ConfigWriteDateB 的 arb-patch-file-io2x9gtf 第 548 组复现父目录中间状态差异。同树 patchFile171B（第 872 组）和限制 CPU 0 的 patchFile171C（第 440 组）均有同类差异，目录分别为 words 和 d，完成后内容一致。patchFile171D 常规独立复跑 1,684 组、9 组拒绝和 6 组差异通过。全量重试和消除时序差异仍未完成，保留即时取样，不把单项通过当作完整通过。

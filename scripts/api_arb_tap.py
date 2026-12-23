@@ -22,6 +22,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "can-place-dep": ["can-place-dep", "node"],
     "diff": ["diff", "node", "link"],
     "tracker": ["tracker"],
     "node": ["node", "override-set", "link", "shrinkwrap", "tree-check", "node", "link", "node"],
@@ -57,7 +58,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check", "node"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree"]
+ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement"]
 
 
 def raw_coverage(workspace):
@@ -248,7 +249,8 @@ def run(target, node, env):
                             staging / "workspaces/registry.cjs", module.parent / "test/fixtures/utils.js",
                             module / "realpath.js", module / "isolated-classes.js",
                             staging / "workspaces/arb-diff-action.cjs",
-                            staging / "workspaces/arb-diff-scope.cjs"])
+                            staging / "workspaces/arb-diff-scope.cjs",
+                            staging / "workspaces/arb-placement.cjs"])
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
