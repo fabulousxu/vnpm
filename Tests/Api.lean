@@ -2177,7 +2177,19 @@ def arbNodeRoot : IO Unit := do
   if let .ok _ := ArbNodeRoot.plan (.arr [.str "child"]) then
     throw (IO.userError "Invalid child protocol")
 
+def arbLink : IO Unit := do
+  let rules ← request "arb.link" .null
+  unless ArbDecision.follow (· == "parent") (rules.get "origin") == .str "parent" &&
+      ArbDecision.follow (· == "given") (rules.get "initial") == .str "given" &&
+      ArbDecision.follow (· == "next") (rules.get "update") == .str "pending" &&
+      ArbDecision.follow (· == "match") (rules.get "visit") == .str "apply" &&
+      ArbDecision.follow (· == "target") (rules.get "valid") == .bool false &&
+      ArbDecision.follow (fun _ => true) (rules.get "update") == .str "keep" do
+    throw (IO.userError "Link target and override precedence")
+  if let .ok _ := ArbLink.plan (.arr []) then throw (IO.userError "Invalid link request accepted")
+
 def run : IO Unit := do
+  arbLink
   arbNodeRoot
   arbNodeMove
   arbNodeData

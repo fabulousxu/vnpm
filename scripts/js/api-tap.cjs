@@ -86,6 +86,23 @@ if ((tarball || exec) && process.argv[1] && relative(workspace, resolve(process.
 }
 const load = Module._load
 Module._load = function (request, parent, isMain) {
+  // Direct requires in a mirrored test can hit a transitive dependency
+  // already loaded by an earlier import. Module.prototype.load observes
+  // cold loads and t.mock, so separately verify the warm export identity.
+  if (mirror && testFiles.has(parent?.filename) && request.startsWith('.')) {
+    const adapter = Module._resolveFilename(request, parent, isMain)
+    const cached = Module._cache[adapter]
+    if (imported.has(adapter) && cached?.loaded) {
+      const exported = load.call(this, request, parent, isMain)
+      if (exported !== cached.exports) {
+        throw new Error('Unexpected cached export for ' + adapter)
+      }
+      appendFileSync(evidence, JSON.stringify({
+        test: relative(workspace, parent.filename), request: imported.get(adapter), adapter,
+      }) + '\n')
+      return exported
+    }
+  }
   if (!mirror && !config.config && !exec && !publish && testFiles.has(parent?.filename)) {
     // Only tarball.js replaces pacote.tarball on the shared object.
     // untar.js reads the fixtures with the unmodified reference pacote.

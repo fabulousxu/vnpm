@@ -2499,6 +2499,11 @@
 - [Lean 规则](Vnpm/Api/ArbNodeRoot.lean)复用 Graph.Location.dependency，判定新旧父关系、顶层收养、真实路径配对、依赖刷新和原链接目标迁移。[根设置器](workspaces/arb-node-root.cjs)按对象身份先分离整组再重挂，保留索引、元数据回调和调试检查。[Node](workspaces/arborist/lib/node.js)通过原型描述符组合前述实现并接入构造、展示与 inspect。尚缺 querySelectorAll 和完整 node.js 原测。
 - [11 条定理](Vnpm/Proofs/ApiArbNodeRoot.lean)包括祖先查找和顶层收养位置的一致性、子位置键唯一性和链接不收养子节点。[639 组真实 Node 对照和 5 组拒绝](scripts/js/arb-node-root.cjs)覆盖 512 组跨树变更、120 组构造和 7 组字符串及 Edge 查询并比较展示。累计 27 份原测、48 份补充、43 次导入、4,769 份摘要和 74 份适配文件的 6,798 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.13l Link 与树检查原测
+
+- [Lean 规则](Vnpm/Api/ArbLink.lean)选择链接来源、初始和后续目标、分离与覆盖传播。[Link](workspaces/arborist/lib/link.js)继承 Node，使用同一元数据索引和链接槽，对覆盖遍历按已解析目标去重。保留无路径时的临时链接、后挂接和相对 file 地址。
+- [10 条定理](Vnpm/Proofs/ApiArbLink.lean)覆盖来源优先级、切换模式和短路。[2,704 组对照和 5 组拒绝](scripts/js/arb-link.cjs)包括 400 组目标生命周期和 2,304 组带循环或链接的覆盖遍历。接入原版 link.js、tree-check.js，并让另 10 份原测直接导入原生 Node 或 Link。累计 29 份原测、49 份补充、65 次导入、4,770 份摘要和 75 份适配文件的 6,974 个计数点通过，JS 四项 100%。测试间接使用的 Arborist 入口仍是参考端，未计为整库通过。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

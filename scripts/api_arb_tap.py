@@ -21,11 +21,13 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "link": ["link", "node", "shrinkwrap"],
+    "tree-check": ["tree-check", "node", "link", "edge", "tree-check"],
     "add-rm-pkg-deps": ["add-rm-pkg-deps"],
-    "shrinkwrap": ["shrinkwrap", "calc-dep-flags", "yarn-lock"],
-    "yarn-lock": ["yarn-lock"],
-    "printable": ["edge", "printable"],
-    "edge": ["edge", "override-set"],
+    "shrinkwrap": ["shrinkwrap", "node", "link", "calc-dep-flags", "yarn-lock"],
+    "yarn-lock": ["yarn-lock", "node"],
+    "printable": ["node", "link", "edge", "printable"],
+    "edge": ["edge", "override-set", "node"],
     "override-set": ["override-set"],
     "package-extensions": ["package-extensions"] * 2,
     "npm-extension": ["npm-extension"] * 2,
@@ -38,19 +40,19 @@ IMPORTS = {
     "from-path": ["from-path"],
     "release-age-exclude": ["release-age-exclude"],
     "dep-valid": ["dep-valid"],
-    "deepest-nesting-target": ["deepest-nesting-target"],
-    "gather-dep-set": ["gather-dep-set"],
-    "calc-dep-flags": ["calc-dep-flags"],
-    "optional-set": ["optional-set", "calc-dep-flags"],
-    "peer-entry-sets": ["peer-entry-sets"],
+    "deepest-nesting-target": ["node", "link", "deepest-nesting-target"],
+    "gather-dep-set": ["gather-dep-set", "node"],
+    "calc-dep-flags": ["calc-dep-flags", "node", "link"],
+    "optional-set": ["optional-set", "calc-dep-flags", "node"],
+    "peer-entry-sets": ["peer-entry-sets", "node"],
     "patched-dependencies": ["patched-dependencies"],
     "patch": ["patch"],
-    "registry-resolved": ["registry-package-name", "registry-resolved"],
+    "registry-resolved": ["node", "registry-package-name", "registry-resolved"],
     "retire-path": ["retire-path"],
     "version-from-tgz": ["version-from-tgz"],
 }
-MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root"]
+MIRROR = {"debug", "inventory", "tree-check"}
+ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link"]
 
 
 def raw_coverage(workspace):
