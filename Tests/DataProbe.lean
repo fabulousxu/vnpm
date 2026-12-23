@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Vnpm.Config.Ini
 import Tests.AllowScripts
 import Tests.Qr
 import Tests.AuditReport
@@ -201,6 +202,9 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["ini"] => pure fun s =>
+      let doc := Vnpm.Config.Ini.decode s
+      Lean.toJson [(Vnpm.Json.obj doc.entries).render, Vnpm.Config.Ini.encode doc]
     | ["patterns"] => pure fun s => Id.run do
       let .ok (.arr [.str pat, .str text]) := Vnpm.Json.parse s | return .null
       match Vnpm.Pattern.parse pat with

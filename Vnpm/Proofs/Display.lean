@@ -10,7 +10,9 @@ theorem getLines_public {cfg : Layers} {keys lines : List String}
   split at h
   · contradiction
   · rename_i missing
-    simpa using List.find?_eq_none.mp missing key mem
+    have rejected := List.find?_eq_none.mp missing key mem
+    simp [readFailure] at rejected
+    exact rejected.1.1
 
 theorem publicJson_excludes {cfg : Layers} {key : String} {value : Json}
     (h : (key, value) ∈ cfg.publicJson.fields) :

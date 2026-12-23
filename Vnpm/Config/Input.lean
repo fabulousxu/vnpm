@@ -1,7 +1,7 @@
 import Vnpm.Data.Json
 import Vnpm.Config.Paths
 import Vnpm.Config.Umask
-import Vnpm.Config.Numeric
+import Vnpm.Config.Ini
 import Vnpm.Data.Space
 
 namespace Vnpm.Config
@@ -107,60 +107,58 @@ def fromEnvironment (ctx : Context) : Bindings := Id.run do
 
 namespace Ini
 
-private def unescape (s : String) : String := Id.run do
-  let mut out := ""
-  let mut escaped := false
-  for c in s.toList do
-    if escaped then
-      if !"\\#;".toList.contains c then out := out.push '\\'
-      out := out.push c
-      escaped := false
-    else if c == '\\' then escaped := true
-    else if c == '#' || c == ';' then break
-    else out := out.push c
-  if escaped then out := out.push '\\'
-  return out.trimAscii.toString
+def flatValue : Json → Value
+  | .str s => .text s
+  | .num n => .number n
+  | .bool b => .flag b
+  | .null => .null
+  | other => .text (Inspect.asString other)
 
-def unquote (value : String) : String :=
-  let text := value.trimAscii.toString
-  if text.startsWith "\"" && text.endsWith "\"" then
-    match Json.parse text with
-    | .ok (.str s) => s
-    | _ => text
-  else if text.startsWith "'" && text.endsWith "'" then
-    ((text.drop 1).dropEnd 1).toString
-  else unescape text
+def flatValues : Json → List Value
+  | .obj _ => []
+  | .arr [] => [.emptyList]
+  | .arr xs => xs.map flatValue
+  | other => [flatValue other]
 
-/-- npmrc has flat, repeatable key[] bindings. A section must never introduce
-    its keys into the top-level configuration. -/
-def parse (input : String) : Bindings := Id.run do
-  let mut entries : Bindings := []
-  let mut arrays : List String := []
-  for raw in (input.replace "\r" "\n").splitOn "\n" do
-    let line := raw.trimAscii.toString
-    if line.isEmpty || line.startsWith "#" || line.startsWith ";" then continue
-    if raw.startsWith "[" && line.endsWith "]" then break
-    let name :: parts := line.splitOn "=" | continue
-    let key := unquote name
-    let array := key.endsWith "[]" && key.length > 2
-    let key := if array then (key.dropEnd 2).toString else key
-    if key.isEmpty || key == "__proto__" then continue
-    if array then arrays := key :: arrays
-    let value := if parts.isEmpty then "true" else unquote (String.intercalate "=" parts)
-    let scalar := match value with
-      | "true" => Value.flag true
-      | "false" => Value.flag false
-      | "null" => Value.null
-      | s => Value.text s
-    if !arrays.contains key then entries := entries.filter (·.1 != key)
-    entries := (key, scalar) :: entries
-  return entries
+/-- Scalar and list projection. A section must never introduce its keys
+    into the top-level configuration. A binding group is newest first. -/
+def Document.flat (doc : Document) : Bindings :=
+  (doc.entries.flatMap fun (k,v) => (flatValues v).map (k,·)).reverse
+
+def parse (input : String) : Bindings := (decode input).flat
+
+/-- A raw array for a scalar option is left alone. A list option expands
+    its elements separately. Only a string supplied as the whole list
+    is split at blank lines. -/
+def fileValue (ctx : Context) (key : String) (isSection : Bool) (raw : Json) : Value :=
+  let many := (kinds.lookup key).any Kind.multiple
+  let element := fun v => (field ctx key (Value.ofJson v)).json
+  match raw with
+  | .arr xs => .array (if many then xs.map element else xs)
+  | .obj fields => .record isSection fields
+  | .str s =>
+    if many then .array (((JS.trim s).splitOn "\n\n").map fun text => element (.str text))
+    else field ctx key (.text s)
+  | other => Value.ofJson other
 
 end Ini
 
+/-- Keep the name first inserted after interpolation and the value last
+    assigned to that name, even if two source spellings expand identically. -/
+def parseDocument (ctx : Context) (doc : Ini.Document) : Bindings :=
+  let names := Json.object (doc.entries.map fun (raw, _) => (interpolate ctx.env raw, .str raw))
+  names.fields.reverse.filterMap fun (key, v) => do
+    let name ← v.string?
+    let raw ← doc.entries.lookup name
+    return (key, Ini.fileValue ctx key (doc.sections.contains name) raw)
+
+/-- Flat interface for consumers of scalar bindings. The runtime retains
+    the complete object and array shape from parseDocument. -/
 def parseFile (ctx : Context) (input : String) : Bindings :=
-  (Ini.parse input).map fun (raw, value) =>
-    let key := interpolate ctx.env raw
-    (key, field ctx key value)
+  (parseDocument ctx (Ini.decode input)).flatMap fun (key, value) =>
+    let items := match value with
+      | .record .. | .array _ => Ini.flatValues value.json
+      | v => [v]
+    (items.map (key,·)).reverse
 
 end Vnpm.Config

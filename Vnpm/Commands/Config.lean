@@ -13,7 +13,10 @@ def get (loaded : Loaded) (keys : List String) : IO Result := do
   let cfg := loaded.config
   let lines ← match cfg.getLines keys with
     | .ok lines => pure lines
-    | .error key => return commandError cfg "" s!"The {key} option is protected, and cannot be retrieved in this way"
+    | .error key =>
+      if cfg.privateField key then
+        return commandError cfg "" s!"The {key} option is protected, and cannot be retrieved in this way"
+      return commandError cfg "" Validation.conversionError
   if keys.contains "before" then
     if let some (.text value) := cfg.get "before" then
       let date ← match Registry.ReleaseTime.millis value with
@@ -94,26 +97,42 @@ def list (loaded : Loaded) (allowJson : Bool) : IO Result := do
     pure ((← readPackage loaded.paths.localPrefix).toOption.getD .null)
   return .output (listText loaded version pkg)
 
-private def editWarnings (loaded : Loaded) (layer : Layer) (operation : Edit.Operation) : IO String := do
-  let .set changes := operation | return ""
+/-- Replace a validation binding in its original position. The unexpanded
+    document is kept separately and is the only source for persistence. -/
+def editBinding (layer : Layer) (key : String) (value : Option Value) : Layer :=
+  let entries := layer.bindings.reverse
+  let before := entries.takeWhile (·.1 != key)
+  let after := (entries.drop before.length).filter (·.1 != key)
+  let inserted := value.toList.map (key,·)
+  { layer with bindings := (before ++ inserted ++ after).reverse }
+
+def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : Edit.Operation) :
+    IO (String × Option String) := do
+  let .set changes := operation | return ("", none)
+  let mut copy := layer
   let mut warnings := ""
   for (key, value) in changes do
     if (Edit.keyError? key).isSome then break
-    if value.isEmpty then continue
-    -- nopt.clean coerces the validation copy. Persist the raw spelling.
-    let parsed ← prepareValue key (.text value)
-    let checked := Validation.coerce (kinds.lookup key) key parsed
-    if let some reason := invalidReason? loaded.ctx key checked then
-      let lines := invalidLines key checked (layer.path.getD "") reason
-      warnings := warnings ++ String.join ((lines ++ ["config omitting invalid config values"]).map
-        (logLines loaded.config "warn"))
-  return warnings
+    let parsed ← if value.isEmpty then pure none else some <$> prepareValue key (.text value)
+    let input := editBinding copy key parsed
+    let (ready, failed) := Validation.prepareFile input
+    let (cleaned, lines) := Validation.clean loaded.ctx src ready
+    warnings := warnings ++ String.join (lines.map (logLines loaded.config "warn"))
+    if failed then return (warnings, some Validation.conversionError)
+    if !lines.isEmpty then
+      warnings := warnings ++ logLines loaded.config "warn" "config omitting invalid config values"
+    copy := Validation.restoreArrays input cleaned
+  return (warnings, none)
 
 def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let cfg := loaded.config
   let location := Edit.location cfg
   let layer := cfg.atSource location.source
-  let messages ← editWarnings loaded layer operation
+  if (cfg.get "location").any Value.noPrimitive then return commandError cfg "" Validation.conversionError
+  let (messages, failure) ← editWarnings loaded layer location.source operation
+  if let some reason := failure then
+    let result := commandError cfg "" reason
+    return { result with stderr := messages ++ result.stderr }
   let result ← match Edit.edit (Ini.decode (layer.raw.getD "")) operation with
     | .error reason => pure (commandError cfg "" reason)
     | .ok updated =>

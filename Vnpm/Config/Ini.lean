@@ -1,73 +1,262 @@
-import Vnpm.Config.Input
-import Vnpm.Data.Json
+import Vnpm.Config.IniArray
+import Vnpm.Data.Inspect
 
 namespace Vnpm.Config.Ini
 
-/-- Save the unexpanded values and array markers. Keys before any section belong
-    to the top level. Sections must survive writes to unrelated config keys. -/
+/-- Keep the source key order and unexpanded values. Section objects have
+    no prototype, unlike object literals read from quoted JSON. -/
 structure Document where
   entries : Json.Fields := []
-  sections : List (String × Json.Fields) := []
+  sections : List String := []
+  sparse : Sparse := {}
   deriving Repr, BEq
 
-private def scalar (text : String) : Json :=
-  match text with
-  | "true" => .bool true
-  | "false" => .bool false
-  | "null" => .null
-  | _ => .str text
+private def quoted (s : String) : Bool :=
+  (s.startsWith "\"" && s.endsWith "\"") || (s.startsWith "'" && s.endsWith "'")
 
-private def decodeLine (entries : Json.Fields) (line : String) : Json.Fields := Id.run do
-  let key :: parts := line.splitOn "=" | return entries
-  let key := unquote key
+/-- Comments only start outside quotes and after an even number of slashes. -/
+def unescape (s : String) : String := Id.run do
+  let mut out := ""
+  let mut escaped := false
+  for c in s.toList do
+    if escaped then
+      if !"\\#;".toList.contains c then out := out.push '\\'
+      out := out.push c
+      escaped := false
+    else if c == '\\' then escaped := true
+    else if c == '#' || c == ';' then break
+    else out := out.push c
+  if escaped then out := out.push '\\'
+  return JS.trim out
+
+/-- Conversion to a JS number is local to npmrc. The JSON parser itself
+    preserves the exact decimal representation used in lockfiles. -/
+def numbers (j : Json) : Json :=
+  match j with
+  | .num n =>
+    match Numeric.convert (n.mantissa < 0) n.mantissa.natAbs (-(n.exponent : Int)) with
+    | .number x => .num x
+    | _ => .null
+  | .arr xs => .arr (xs.map numbers)
+  | .obj xs => .obj (xs.map fun p => (p.1, numbers p.2))
+  | other => other
+termination_by sizeOf j
+decreasing_by
+  · decreasing_tactic
+  · rename_i hp
+    have h := List.sizeOf_lt_of_mem hp
+    cases p
+    simp_all
+    omega
+
+def readToken (raw : String) : Json :=
+  let text := JS.trim raw
+  if !quoted text then .str (unescape text)
+  else
+    let body := if text.startsWith "'" then ((text.drop 1).dropEnd 1).toString else text
+    match Json.parse body with
+    | .ok j => numbers j
+    | .error _ => .str body
+
+def unquote (value : String) : String := Inspect.asString (readToken value)
+
+def scalar (raw : String) : Json :=
+  match readToken raw with
+  | .str "true" => .bool true
+  | .str "false" => .bool false
+  | .str "null" => .null
+  | other => other
+
+def appendValue (array : Bool) (old : Option Json) (v : Json) : Json :=
+  match old with
+  | some (.arr xs) => .arr (xs ++ [v])
+  | some prev => if array then .arr [prev, v] else v
+  | none => if array then .arr [v] else v
+
+def putValue (entries : Json.Fields) (key : String) (array : Bool) (value : Json) : Json.Fields :=
+  if key == "__proto__" then entries
+  else Json.put key (appendValue array (entries.lookup key) value) entries
+
+def assignment? (line : String) : Option (String × Bool × Json) := do
+  let raw :: parts := line.splitOn "=" | none
+  guard (!raw.isEmpty)
+  let key := unquote raw
   let array := key.length > 2 && key.endsWith "[]"
-  let key := if array then (key.dropEnd 2).toString else key
-  if key == "__proto__" || key.isEmpty then return entries
-  let value := if parts.isEmpty then Json.bool true else scalar (unquote (String.intercalate "=" parts))
-  let updated := match entries.lookup key with
-    | some (.arr xs) => Json.arr (xs ++ [value])
-    | some old => if array then .arr [old, value] else value
-    | none => if array then .arr [value] else value
-  return Json.put key updated entries
+  let name := if array then (key.dropEnd 2).toString else key
+  let value := if parts.isEmpty then Json.bool true else scalar (String.intercalate "=" parts)
+  return (name, array, value)
 
-def decode (input : String) : Document := Id.run do
-  let mut entries := []
-  let mut sections : List (String × Json.Fields) := []
-  let mut current := ""
-  for raw in (input.replace "\r" "\n").splitOn "\n" do
-    let line := raw.trimAscii.toString
-    if line.isEmpty || line.startsWith "#" || line.startsWith ";" then continue
-    if raw.startsWith "[" && line.endsWith "]" then
-      current := unquote ((line.drop 1).dropEnd 1).toString
-      continue
-    if current.isEmpty then
-      entries := decodeLine entries line
-    else if current != "__proto__" then
-      let fields := decodeLine ((sections.lookup current).getD []) line
-      sections := (sections.filter (·.1 != current)) ++ [(current, fields)]
-  return ⟨entries, sections⟩
+def decodeLine (entries : Json.Fields) (line : String) : Json.Fields :=
+  match assignment? line with
+  | none => entries
+  | some (key, array, value) => putValue entries key array value
+
+def decodeSlot (s : Sparse) (name : String) (xs : List Json) (line : String) : List Json × Sparse :=
+  match assignment? line with
+  | none => (xs,s)
+  | some (key, array, value) =>
+    let old := getProperty? s [name] xs key
+    setProperty s [name] xs key (appendValue array old value)
+
+def section? (line : String) : Option String := do
+  guard (line.startsWith "[")
+  let text := (line.dropEndWhile JS.whitespace).toString
+  guard (text.endsWith "]")
+  let name := ((text.drop 1).dropEnd 1).toString
+  guard (!name.contains ']')
+  return unquote name
+
+private def truthy : Json → Bool
+  | .null => false
+  | .bool b => b
+  | .num n => n.mantissa != 0
+  | .str s => !s.isEmpty
+  | _ => true
+
+structure Reader where
+  doc : Document := {}
+  current : Option String := none
+
+def openSection (doc : Document) (name : String) : Document :=
+  if name == "__proto__" || (doc.entries.lookup name).any truthy then doc
+  else {doc with entries := Json.put name (.obj []) doc.entries, sections := name :: doc.sections}
+
+def readEntry (doc : Document) (current : Option String) (line : String) : Document :=
+  match current with
+  | none => { doc with entries := decodeLine doc.entries line }
+  | some name =>
+    if name == "__proto__" then doc
+    else match doc.entries.lookup name with
+      | some (.arr xs) =>
+        let (ys, sparse) := decodeSlot doc.sparse name xs line
+        { doc with entries := Json.put name (.arr ys) doc.entries, sparse }
+      | some (.obj xs) => { doc with entries := Json.put name (.obj (decodeLine xs line)) doc.entries }
+      | _ => doc
+
+def step (state : Reader) (raw : String) : Reader :=
+  let line := JS.trim raw
+  if line.isEmpty || line.startsWith "#" || line.startsWith ";" then state
+  else match section? raw with
+    | some name => ⟨openSection state.doc name, some name⟩
+    | none => { state with doc := readEntry state.doc state.current raw }
+
+/-- Only a dot with no immediately preceding backslash delimits sections.
+    A literal backslash is retained here, including in parent names. -/
+def splitSections (name : String) : List String := Id.run do
+  let mut part := ""
+  let mut out := #[]
+  for c in name.toList do
+    if c == '.' && !part.endsWith "\\" then
+      out := out.push part
+      part := ""
+    else part := part.push c
+  return out.toList ++ [part]
+
+def nest (s : Sparse) (entries : Json.Fields) (leaf : String) (value : Json) :
+    List String → Json.Fields × Sparse
+  | [] => (Json.put leaf value entries, s)
+  | key :: rest =>
+    let old := (entries.lookup key).getD (.obj [])
+    let (child, sparse) := insertAt s [key] old value (rest ++ [leaf])
+    (Json.put key child entries, sparse)
+
+/-- The original name is still accessible until the end of the pass.
+    An escaped root already renamed in the result shares its children with it. -/
+def parentKeys (moved : List String) : List String → List String
+  | [] => []
+  | first :: rest => (if moved.contains first then first.replace "\\." "." else first) :: rest
+
+/-- A dotted root already copied to a nested destination only shares the
+    escaped object's identity if that copy happened after the rename.
+    The list of removals is kept in reverse chronological order. -/
+def resolveParents (moved parents : List String) : List String :=
+  match parentKeys moved parents, parents with
+  | first :: rest, raw :: _ =>
+    if (moved.takeWhile (· != raw)).contains first then first.splitOn "." ++ rest
+    else first :: rest
+  | _, _ => []
+
+def sectionValue : Json → Bool
+  | .obj _ | .null => true
+  | _ => false
+
+/-- Resolve dotted names only after all lines have been read. A later
+    parent can therefore supply its own fields before a previously seen child. -/
+def regroup (doc : Document) : Document := Id.run do
+  let mut entries := (Json.object doc.entries).fields
+  let mut sections := doc.sections
+  let mut sparse := doc.sparse
+  let mut remove := []
+  for (key, _) in entries do
+    let some value := entries.lookup key | continue
+    if !sectionValue value then continue
+    let value := match value with
+      | .obj xs => Json.object xs
+      | v => v
+    entries := Json.put key value entries
+    if !key.contains '.' then continue
+    let parts := splitSections key
+    let parents := parts.dropLast.filter (· != "__proto__")
+    let last := (parts.getLast?).getD ""
+    let leaf := last.replace "\\." "."
+    if parents.isEmpty && leaf == last then continue
+    let parents := resolveParents remove parents
+    match parents with
+    | [] => if sections.contains key then sections := leaf :: sections
+    | first :: _ =>
+      match entries.lookup first with
+      | some (.obj _) => pure ()
+      | some (.arr _) => pure ()
+      | _ => sections := first :: sections
+    let (updated, next) := nest sparse entries leaf value parents
+    entries := updated
+    sparse := next
+    remove := key :: remove
+  let kept := entries.filter fun p => !remove.contains p.1
+  return ⟨(Json.object kept).fields, sections.filter (!remove.contains ·), sparse⟩
+
+def decode (input : String) : Document :=
+  regroup (((input.replace "\r" "\n").splitOn "\n").foldl step {}).doc
 
 def safe (value : String) : String :=
-  let quoted := (value.startsWith "\"" && value.endsWith "\"") ||
-    (value.startsWith "'" && value.endsWith "'")
   if value.contains '=' || value.contains '\r' || value.contains '\n' || value.startsWith "[" ||
-      (value.length > 1 && quoted) || value != value.trimAscii.toString then Json.quote value
+      (value.length > 1 && quoted value) || value != JS.trim value then Json.quote value
   else (value.replace ";" "\\;").replace "#" "\\#"
 
 private def encodeScalar : Json → String
   | .str s => safe s
   | v => v.render
 
-def encodeFields (entries : Json.Fields) : String :=
+def encodeFields (entries : Json.Fields) (s : Sparse := {}) (path : List String := []) : String :=
   String.intercalate "\n" (entries.flatMap fun (key, value) =>
     match value with
-    | .arr xs => xs.map fun x => safe (key ++ "[]") ++ "=" ++ encodeScalar x
+    | .obj _ => []
+    | .arr xs => xs.mapIdx fun i x =>
+      let item := if s.missing (key :: path) i then "undefined" else encodeScalar x
+      safe (key ++ "[]") ++ "=" ++ item
     | x => [safe key ++ "=" ++ encodeScalar x])
 
+def childName (parent key : String) : String :=
+  (if parent.isEmpty then "" else parent ++ ".") ++ String.intercalate "\\." (splitSections key)
+
+def encodeTree (s : Sparse) (path : List String) (name : String) (j : Json) : String :=
+  match j with
+  | .obj xs =>
+    let fields := encodeFields xs s path
+    let header := if fields.isEmpty || name.isEmpty then "" else "[" ++ safe name ++ "]\n"
+    let children := xs.map fun p => encodeTree s (p.1 :: path) (childName name p.1) p.2
+    String.intercalate "\n\n" (((header ++ fields) :: children).filter (!·.isEmpty))
+  | _ => ""
+termination_by sizeOf j
+decreasing_by
+  rename_i hp
+  have h := List.sizeOf_lt_of_mem hp
+  cases p
+  simp_all
+  omega
+
 def encode (doc : Document) : String :=
-  let sections := doc.sections.map fun (name, fields) =>
-    "[" ++ safe name ++ "]\n" ++ encodeFields fields
-  let contents := (String.intercalate "\n\n" (encodeFields doc.entries :: sections)).trimAscii.toString
+  let contents := JS.trim (encodeTree doc.sparse [] "" (.obj doc.entries))
   if contents.isEmpty then "" else contents ++ "\n"
 
 end Vnpm.Config.Ini

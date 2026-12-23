@@ -18,6 +18,13 @@ def run : IO Unit := do
       updates.lookup "npm_config_include" == some "dev\n\npeer" &&
       updates.lookup "npm_config_git_tag_version" == some "" do
     throw (IO.userError s!"invalid exports: {updates}")
+  let data := cfg.set .project {bindings := [
+    ("tools",.record true [("name",.str "tool")]),
+    ("tags",.array [.str "a",.arr [.str "b",.bool true],.obj []])]}
+  let vars := Export.variables data
+  unless (vars.lookup "npm_config_tools").isNone &&
+      vars.lookup "npm_config_tags" == some "a\n\nb\n\ntrue\n\n" do
+    throw (IO.userError "nested arrays and sections in the child environment")
   IO.println "Configuration export, source precedence and private key tests passed."
 
 end Tests.Export

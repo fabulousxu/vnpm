@@ -168,6 +168,9 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   if let some level := cfg.get "loglevel" then
     if !((domains.lookup "loglevel").getD []).contains level.render then
       return { action := .done { exitCode := 1 } }
+  if Config.Dependencies.invalidCollection loaded.exportConfig then
+    let why := "object is not iterable (cannot read property Symbol(Symbol.iterator))"
+    return { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError "" why else "" } }
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩
   if let some (source, value) := cfg.find "extension-file" then

@@ -5,14 +5,6 @@ import Vnpm.Registry.ReleaseTime
 
 namespace Vnpm.Config
 
-def Value.json : Value → Json
-  | .null | .infinity | .negativeInfinity => .null
-  | .invalidDate iso => .str iso
-  | .number n => .num n
-  | .flag b => .bool b
-  | .text s => .str s
-  | .emptyList => .arr []
-
 def Layer.keys (layer : Layer) : List String :=
   (layer.bindings.reverse.map Prod.fst).eraseDups
 
@@ -26,7 +18,11 @@ def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
       ((Registry.ReleaseTime.millis s).map fun ms => Json.str (Registry.ReleaseTime.iso ms)).getD .null
     else if (kinds.lookup key).any Kind.multiple then .arr [.str s] else .str s
   | [.emptyList] => .arr []
-  | [v] => if (kinds.lookup key).any Kind.multiple then .arr [v.json] else v.json
+  | [.array xs] => .arr xs
+  | [.record _ xs] => .obj xs
+  | [v] =>
+    if [.builtin, .global, .user, .project].contains src then v.json
+    else if (kinds.lookup key).any Kind.multiple then .arr [v.json] else v.json
   | _ => .arr ((vals.reverse.filter (· != .emptyList)).map Value.json)
 
 def Layers.render (cfg : Layers) (key : String) : String :=
@@ -39,10 +35,18 @@ def Layers.render (cfg : Layers) (key : String) : String :=
     else value.render
 
 def Layers.privateField (cfg : Layers) (key : String) : Bool :=
-  protectedKey key || (cfg.values key).any (fun v => redact v.render != v.render)
+  protectedKey key || (cfg.values key).any fun v =>
+    let text := match v with
+      | .record .. | .array _ => v.json.render
+      | _ => v.render
+    redact text != text
+
+def Layers.readFailure (cfg : Layers) (key : String) : Bool :=
+  cfg.privateField key || (cfg.get key).any Value.noPrimitive ||
+    (cfg.values key).any Value.noPrimitive
 
 def Layers.getLines (cfg : Layers) (keys : List String) : Except String (List String) :=
-  match keys.find? cfg.privateField with
+  match keys.find? cfg.readFailure with
   | some key => .error key
   | none => .ok (keys.map fun k =>
     (if keys.length > 1 then k ++ "=" else "") ++ cfg.render k)

@@ -1,4 +1,5 @@
 import Vnpm.Proofs.Bump
+import Vnpm.Proofs.ApiConfigText
 import Vnpm.Lifecycle.Version
 import Vnpm.Lifecycle.Shell
 
@@ -68,5 +69,51 @@ theorem package_fields {a b : Json} (h : ∀ key ∈ packageKeys, a.get? key = b
   apply List.map_congr_left
   intro key mem
   rw [h key mem]
+
+namespace Policy
+
+open Config
+
+theorem parts_mem (name : String) (value : Value) (s : String) :
+    s ∈ parts (name, value) ↔ name = "allow-scripts" ∧ Value.text s ∈ value.values := by
+  simp only [parts, beq_iff_eq]
+  split
+  · rename_i h
+    simp only [h, true_and, List.mem_filterMap]
+    constructor
+    · rintro ⟨v, hv, ok⟩
+      cases v <;> simp at ok
+      subst_vars
+      exact hv
+    · exact fun h => ⟨.text s, h, rfl⟩
+  · simp_all
+
+theorem entriesAt_mem (cfg : Layers) (src : Source) (part : String) :
+    part ∈ entriesAt cfg src ↔
+      (∃ v, ("allow-scripts", v) ∈ (cfg.atSource src).bindings ∧
+        ∃ s, Value.text s ∈ v.values ∧
+          ∃ piece ∈ s.splitOn ",", JS.trim piece = part) ∧ part ≠ "" := by
+  simp only [entriesAt, Api.ConfigText.script_membership, List.mem_flatMap,
+    List.mem_reverse, Prod.exists, parts_mem]
+  grind
+
+theorem entriesAt_order (cfg : Layers) (src : Source) (later earlier : Bindings)
+    (source : (cfg.atSource src).bindings = later ++ earlier) :
+    entriesAt cfg src =
+      parseList (earlier.reverse.flatMap parts) ++ parseList (later.reverse.flatMap parts) := by
+  simp [entriesAt, source, Api.ConfigText.script_append]
+
+theorem other_source (cfg : Layers) (src other : Source) (layer : Layer)
+    (distinct : src ≠ other) :
+    entriesAt (cfg.set other layer) src = entriesAt cfg src := by
+  simp [entriesAt, Layers.set, distinct]
+
+theorem append_scalar (cfg : Layers) (src : Source) (s : String) (rest : Bindings)
+    (source : (cfg.atSource src).bindings = ("allow-scripts", .text s) :: rest) :
+    entriesAt cfg src = parseList (rest.reverse.flatMap parts) ++ parseList [s] := by
+  rw [entriesAt, source, List.reverse_cons, List.flatMap_append, Api.ConfigText.script_append]
+  rfl
+
+end Policy
 
 end Vnpm.Lifecycle

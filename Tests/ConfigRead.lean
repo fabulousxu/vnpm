@@ -71,6 +71,33 @@ def run : IO Unit := do
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   let initial := ({} : Layers).set .defaults (defaults ctx)
+  let source := "tag[]=left\ntag=right\nca=\"a\\n\\nb\"\n[tools]\ny=z\n"
+  let layer : Layer := { bindings := parseDocument ctx (Ini.decode source) }
+  let mixed := initial.set .user layer
+  unless layer.keys == ["tag","ca","tools"] && mixed.render "tag" == "left,right" &&
+      mixed.values "ca" == [.text "a",.text "b"] &&
+      mixed.publicJson.get "tools" == .obj [("y",.str "z")] &&
+      mixed.get "y" == none && mixed.readFailure "tools" do
+    throw (IO.userError "section scope, display and arrays")
+  let failed ← ConfigCommand.get {ctx, config := mixed, paths := ⟨"/app","/custom"⟩} ["tag","tools"]
+  unless failed.exitCode == 1 && failed.stdout.isEmpty && failed.stderr.contains Validation.conversionError do
+    throw (IO.userError "non-convertible section wrote output")
+  let rawArray : Value := .array [.num 1,.bool false,.null,.str "last"]
+  unless rawArray.render == "1,false,,last" && rawArray.json.render == "[1,false,null,\"last\"]" &&
+      Value.ofJson rawArray.json == rawArray && Value.ofJson (.arr [.bool true]) != Value.ofJson (.arr [.num 1]) &&
+      Value.ofJson (.obj [("x",.null),("y",.null)]) != Value.ofJson (.obj [("y",.null),("x",.null)]) do
+    throw (IO.userError "ordered structured value equality")
+  let ctx' := {ctx with env := [("KEY","tag"),("item","next")]}
+  let inputs := "tag[]=a\ncolor=true\n${KEY}[]=${item}\nca[]=${item}\n"
+  unless parseDocument ctx' (Ini.decode inputs) ==
+      [("ca",.array [.str "next"]),("color",.flag true),("tag",.array [.str "${item}"])] do
+    throw (IO.userError "expanded names replace in place, only list types expand array entries")
+  let invalid : Layer := {bindings := [("all",.flag true),("tag",.record true []),("depth",.text "abc")]}
+  let (copy, stopped) := Validation.prepareFile invalid
+  unless stopped && copy.bindings == [("depth",.text "abc")] &&
+      (Validation.validatedArray "tag" []).isNone &&
+      Validation.validatedArray "ca" [] == some (.array []) do
+    throw (IO.userError "first invalid section and empty array handling")
   let cfg := resolvePaths (initial.set .user {
     bindings := [("prefix", .text "/custom"), ("//registry/:_authToken", .text "dummy-credential"),
       ("proxy", .text "https://demo:dummy-credential@proxy.test/")] })

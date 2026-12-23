@@ -36,11 +36,14 @@ def prepareDates (values : Bindings) : IO Bindings := do
   values.mapM fun (k,v) => return (k, ← prepareValue k v)
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
-def readConfig (ctx : Context) (path : String) : IO Layer := do
+def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
   if ← isFile path then
     if let .ok contents ← (IO.FS.readFile path).toBaseIO then
-      return { bindings := ← prepareDates (parseFile ctx contents), path := some path, raw := some contents }
-  return { path := some path }
+      let doc := Ini.decode contents
+      if let some error := doc.sparse.error then return .error error
+      let bindings ← prepareDates (parseDocument ctx doc)
+      return .ok { bindings, path := some path, raw := some contents }
+  return .ok { path := some path }
 
 private def findNode (env : Environment) (cwd : String) : IO String := do
   for dir in ((env.lookup "PATH").getD "").splitOn ":" do
@@ -92,7 +95,9 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let mut cfg := ({} : Layers).set .defaults (defaults ctx (← Launcher.installedVersion ctx.appRoot))
-  cfg := loadLayer cfg .builtin (← readConfig ctx (Path.absolute ctx.appRoot "npmrc"))
+  match ← readConfig ctx (Path.absolute ctx.appRoot "npmrc") with
+  | .error reason => return .error reason
+  | .ok layer => cfg := loadLayer cfg .builtin layer
   let options ← prepareDates args.options
   let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
   let env := Validation.visibleEnv cli { bindings := ← prepareDates (fromEnvironment ctx) }
@@ -115,13 +120,19 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let project := Path.absolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
     if let some error := conflict? cfg .project project then return .error error
-    cfg := loadLayer cfg .project (← readConfig ctx project)
+    match ← readConfig ctx project with
+    | .error reason => return .error reason
+    | .ok layer => cfg := loadLayer cfg .project layer
   let user := cfg.string "userconfig"
   if let some error := conflict? cfg .user user then return .error error
-  cfg := loadLayer cfg .user (← readConfig ctx user)
+  match ← readConfig ctx user with
+  | .error reason => return .error reason
+  | .ok layer => cfg := loadLayer cfg .user layer
   let system := cfg.string "globalconfig" (Path.absolute (cfg.string "prefix") "etc/npmrc")
   if let some error := conflict? cfg .global system then return .error error
-  cfg := loadLayer cfg .global (← readConfig ctx system)
+  match ← readConfig ctx system with
+  | .error reason => return .error reason
+  | .ok layer => cfg := loadLayer cfg .global layer
   if let .error message := Validation.checkSources cfg then return .error message
   let exportConfig := resolvePaths cfg
   let flattenStart ← IO.monoMsNow

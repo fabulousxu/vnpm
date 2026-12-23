@@ -54,6 +54,38 @@ def run : IO Unit := do
     ("workspace", .text "a"), ("prefix", .text "/users/u/bar/lib"), ("global", .flag true)]
   check "last wins" (parseFile ctx "global=false\r\nglobal=true") [("global", .flag true)]
   check "project fallback" (localBase "/cwd" none [⟨"/cwd", false, false⟩]) "/cwd"
+  -- node_modules/ini/lib/ini.js and workspaces/config/test/index.js.
+  let escaped := "[a\\.b]\nx=first\n[a\\.b.child]\nz=1\n[a\\.b]\ny=second\n"
+  let nested := Ini.decode escaped
+  check "escaped parent retains sub-section" nested.entries
+    [("a.b", .obj [("x", .str "first"), ("y", .str "second"), ("child", .obj [("z", .str "1")])])]
+  check "child emitted after parent" (Ini.encode nested) "[a\\.b]\nx=first\ny=second\n\n[a\\.b.child]\nz=1\n"
+  check "child before escaped parent" (Ini.encode (Ini.decode "[a\\.b.child]\nz=1\n[a\\.b]\nx=2"))
+    "[a\\.b]\nx=2\n\n[a\\.b.child]\nz=1\n"
+  check "array promotion" (Ini.decode "key=one\nkey[]=two\nkey=last").entries
+    [("key",.arr [.str "one",.str "two",.str "last"])]
+  check "quoted JSON" (Ini.decode "v='[true,null,\"#\",0.1]'\n").entries
+    [("v",.arr [.bool true,.null,.str "#",.num ⟨1,1⟩])]
+  check "preserve invalid JSON body" (Ini.scalar "'[a'") (.str "[a")
+  check "malformed section remains a key" (Ini.encode (Ini.decode "[bad]]\nx=2\n")) "\"[bad]]\"=true\nx=2\n"
+  check "empty key and empty section" (Ini.encode (Ini.decode "=no\n  =yes\n[]\nx=1\n")) "=yes\n"
+  check "non-ASCII trim" (Ini.encode (Ini.decode "\uFEFFk\u00a0=\u2003z\u3000#hi")) "k=z\n"
+  let holes := Ini.decode "a[]=null\n[a]\n4=last\n2=filled\n"
+  check "array index assignment" holes.entries
+    [("a", .arr [.null,.null,.str "filled",.null,.str "last"])]
+  check "distinguish holes and null" (Ini.encode holes)
+    "a[]=null\na[]=undefined\na[]=filled\na[]=undefined\na[]=last\n"
+  check "array index as nested parent" (Ini.encode (Ini.decode "a[]=one\n[a.1.b]\nx=2\n"))
+    "a[]=one\na[]={\"b\":{\"x\":\"2\"}}\n"
+  check "array length truncates gaps" (Ini.encode (Ini.decode "a[]=x\n[a]\nlength=6\nlength=2"))
+    "a[]=x\na[]=undefined\n"
+  check "negative array length" (Ini.decode "a[]=x\n[a]\nlength=-1").sparse.error
+    (some "Invalid array length")
+  check "large sparse index rejected" (Ini.decode "a[]=x\n[a.4294967294]\nx=1\n").sparse.error
+    (some "npmrc array expansion exceeds the supported size")
+  check "escaped and dotted names in order" (Ini.encode (Ini.decode "[a\\.b]\n[a.b]\n[a\\.b.z]\ny=z\n"))
+    "[a.b.z]\ny=z\n"
+  check "dotted name before alias" (Ini.encode (Ini.decode "[a.b]\n[a\\.b]\n[a\\.b.z]\ny=z\n")) ""
   IO.println "Configuration lookup, interpolation and path tests passed."
 
 end Tests.Config

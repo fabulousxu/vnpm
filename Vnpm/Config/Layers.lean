@@ -76,7 +76,7 @@ def values (config : Layers) (key : String) : List Value :=
   | none => []
   | some (source, _) =>
     ((config.atSource source).bindings.filterMap fun (k, v) =>
-      if k == key && v != .emptyList then some v else none).reverse
+      if k == key then some v else none).reverse.flatMap Value.values
 
 def isGlobal (config : Layers) : Bool :=
   config.flag "global" || config.string "location" == "global"

@@ -9,10 +9,7 @@ import Vnpm.Config.Ini
 namespace Vnpm.Config
 
 def deprecationWarnings (layer : Layer) : List String :=
-  let sectionNames := match layer.raw with
-    | some s => if s.contains '[' then (Ini.decode s).sections.map Prod.fst else []
-    | none => []
-  let keys := ((layer.bindings.reverse.map Prod.fst) ++ sectionNames).eraseDups
+  let keys := layer.keys
   keys.filterMap fun key => do
     let text := (← deprecated.lookup key).trimAscii.toString
     let lines := text.splitOn "\n"
@@ -76,6 +73,7 @@ def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : 
     List (List Value) :=
   let quoted := match value with
     | .text s | .invalidDate s => Json.quote s
+    | .record .. | .array _ => value.json.render
     | _ => value.render
   [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
    [.text "invalid config", .text reason.message, reason.description]]
@@ -184,6 +182,48 @@ def fillLists (entries valid : Bindings) : Bindings :=
     let group := valid.filter (·.1 == key)
     if group.isEmpty && (kinds.lookup key).any Kind.multiple then [(key,.emptyList)]
     else group
+
+def validationEntries (bindings : Bindings) : Bindings :=
+  bindings.flatMap fun (key,v) =>
+    match v with
+    | .array [] => []
+    | .array xs => xs.reverse.map fun x => (key,Value.ofJson x)
+    | _ => [(key,v)]
+
+def conversionError := "Cannot convert object to primitive value"
+
+/-- String, path, numeric, date and URL checks ask JS for a primitive
+    representation. A section without a prototype cannot supply one. -/
+def primitiveFailure (key : String) (v : Value) : Bool :=
+  v.noPrimitive && (urlKeys.contains key || key == "before" ||
+    (kinds.lookup key).any fun k =>
+      [.text, .nullableText, .strings, .nullableStrings, .path, .nullablePath,
+       .number, .nullableNumber].contains k)
+
+/-- Keep diagnostics emitted before a conversion fails, in source order. -/
+def prepareFile (layer : Layer) : Layer × Bool :=
+  let entries := (validationEntries layer.bindings).reverse
+  let checked := entries.takeWhile fun (key,v) => !primitiveFailure key v
+  ({ layer with bindings := checked.reverse }, checked.length != entries.length)
+
+/-- nopt checks arrays one item at a time. It reassembles the surviving
+    sequence even for a scalar option. For that option an empty sequence
+    is deleted, so lookup can fall through to a lower priority source. -/
+def validatedArray (key : String) (values : List Value) : Option Value :=
+  let items := (values.filter (· != .emptyList)).map Value.json
+  if items.isEmpty && (kinds.lookup key).any (!·.multiple) then none
+  else some (.array items)
+
+def restoreArrays (input output : Layer) : Layer := Id.run do
+  if !input.bindings.any (fun p => p.2 matches .array _) then return output
+  let bindings := input.keys.reverse.flatMap fun key =>
+    let group := output.bindings.filter (·.1 == key)
+    match input.bindings.lookup key with
+    | some (.array _) =>
+      let v := validatedArray key (group.reverse.map Prod.snd)
+      v.toList.map (key,·)
+    | _ => group
+  return {output with bindings}
 
 def cleanEvents (ctx : Context) (src : Source) (layer : Layer) : Layer × List (List Value) :=
   let entries := if src == .cli then cliEntries layer.bindings else layer.bindings

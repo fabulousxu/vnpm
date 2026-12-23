@@ -23,8 +23,17 @@ def eligible (key : String) : Bool :=
 
 def envName (key : String) : String := "npm_config_" ++ (key.replace "-" "_").toLower
 
+def encodeItem (v : Json) : String :=
+  match v with
+  | .arr xs => String.intercalate "\n\n" (xs.map encodeItem)
+  | .null | .bool false | .obj _ => ""
+  | other => Inspect.asString other
+termination_by sizeOf v
+decreasing_by decreasing_tactic
+
 def encode : Value → String
-  | .null | .flag false => ""
+  | .array xs => encodeItem (.arr xs)
+  | .null | .flag false | .record .. => ""
   | value => value.render
 
 def encodeList (values : List Value) : String := String.intercalate "\n\n" (values.map encode)
@@ -47,6 +56,7 @@ def entry? (cfg : Layers) (key : String) : Option (String × String) := do
   let (source, value) ← cfg.find key
   -- A non-null before is a JS Date, and setEnvs excludes object values.
   guard (key != "before" || value == .null)
+  guard (!(value matches .record ..))
   let values := cfg.values key
   let changed := if isDefault cfg key values then
       source == .cli && (cfg.set .cli {}).values key != values

@@ -95,6 +95,9 @@
 - [x] P2.1 复核配置数字的二进制舍入、十进制输出和极端指数。
 - [x] P2.2 复核 before 的英文月份、旧式时钟、时区与时间上限。
 - [x] P2.3 复核配置 URL 的地址、路径、国际化域名和写回。
+- [x] P2.4a 统一 npmrc 的键顺序、引号、数组提升和嵌套分节读写。
+- [x] P2.4b 处理数组下标分节、空位、长度与转义名称的声明顺序。
+- [x] P2.4c 保留配置数组和对象的类型，核对读取、校验、写入和子进程环境。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3211,3 +3214,22 @@
 - nopt 的五类 URL 键在 [checkedUrl?](Vnpm/Config/Url.lean) 使用[选项语法](Vnpm/Config/UrlOption.lean)及[主机与端口](Vnpm/Config/UrlHost.lean)。处理路径段、百分号、UTF-8、协议默认端口、IPv4、IPv6、文件盘符、查询和片段。其余调用原 url? 的模块保留原有解析策略。
 - [域名转换](Vnpm/Data/Idna.lean)使用[字符表](Vnpm/Data/IdnaData.lean)和 [Punycode](Vnpm/Data/Punycode.lean)。表按固定 Node 的 Unicode 17.0、Ada 4.0.0 生成，[生成检查](scripts/check_url_data.py)遍历码位。运行路径只在 Lean 处理字符串。国际化标签的组合和检查针对当前基线，尚未证明完整 URL 规范或各平台版本等价。
 - [36 条定理](docs/PROOFS.md)及[单测](Tests/ConfigRead.lean)覆盖取值界限、压缩顺序、表查找、编码段往返和配置入口。[10,106 组选项](scripts/check_url_options.py)和 [720 组命令](scripts/check_config.py)纳入默认差分。
+
+### P2.4a 共享 npmrc 解析器
+
+- [INI](Vnpm/Config/Ini.lean) 保留顶层键的首次位置、重复数组和未插值的嵌套对象。单引号去除后尝试解析 JSON，双引号保留给 JSON 解析，非引号文本按转义规则处理行内注释。配置数字单独转换，不更改锁文件的十进制精度。
+- [读取](Vnpm/Config/Input.lean)和编辑共享一份解析逻辑。保存先写本层标量与数组，再按顺序写有内容的分节，避免将子键提升到根层。[14 条定理](Vnpm/Proofs/Ini.lean)和[单测](Tests/Config.lean)涵盖数组、重复赋值及字段保留。
+- [默认差分](scripts/check_ini.py)对比 1,988 份文档的有序 JSON 和完整保存内容。另有数组下标分节、分节在配置命令中的取值与报错待完成。
+
+### P2.4b 数组下标和分节
+
+- [数组更新](Vnpm/Config/IniArray.lean) 以路径和区间区分显式 null 和未赋值的空位。JSON 中两者均为 null，INI 保存空位写作 undefined。数组支持按下标更新、截断、延长及在子节中写入对象。[分节处理](Vnpm/Config/Ini.lean)区分转义别名和点路径的先后顺序。
+- vnpm 每份文件允许下标和长度操作累计额外补 100,000 个空位。超过此值会在[加载](Vnpm/Runtime/Config.lean)时返回错误，不执行后续写入。这是本实现的资源限制。显式列出的元素不计入该额度。
+- [12 条定理](Vnpm/Proofs/IniArray.lean)与[测试](scripts/check_ini.py)覆盖元素读回、保留其余位置、空位和额度。默认对照现有 6,998 份文档和 9 个错误命令，另有 12 项仅 vnpm 的拒绝测试。
+
+### P2.4c 配置文件的结构化值
+
+- [脚本策略](Vnpm/Lifecycle/Policy.lean)按来源读取单个或数组字符串，保留同一数组内的顺序。全量回归发现项目配置 `allow-scripts=p` 在重建时丢失，现已修复，含新增 68 组的 476 组重建 CLI 通过。核查 5 条定理。
+- [类型](Vnpm/Config/Schema.lean)保留数组、分节、JSON 对象及键顺序。[读取](Vnpm/Config/Input.lean)区分列表字符串与数组元素，按展开后的键覆盖原位置。配置查询保留数组，普通命令检查每个元素再重组。对象不能转换为文本时整次读取失败。
+- [写入](Vnpm/Commands/Config.lean)在副本上逐项处理，保留报错前的诊断，持久化仍使用未插值的原始文档。[环境导出](Vnpm/Config/Export.lean)排除对象并递归处理数组。[18 条定理](Vnpm/Proofs/IniLayer.lean)覆盖结构、转换、诊断追溯和编辑副本。
+- [新增命令差分](scripts/check_ini.py)包含 668 组，另有 [176 组环境检查](scripts/check_env.py)。早期 198 组的 85 处差异全部修复。尚需处理 undefined、特殊属性、复杂校验报错组合和平台差异。

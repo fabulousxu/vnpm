@@ -10,6 +10,7 @@ open Vnpm.Config Vnpm.Runtime
 
 /-- Format each line individually, preserving blank lines in multi-line usage errors. -/
 def logLines (cfg : Layers) (level text : String) : String := Id.run do
+  if (cfg.get "heading").any Value.noPrimitive then return ""
   let filter := cfg.string "loglevel"
   if filter == "silent" || (filter == "error" && level == "warn") then return ""
   let color := cfg.string "color" == "always"
@@ -136,9 +137,12 @@ def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layer
   let mut cfg := cfg
   let mut messages := ""
   for src in [Source.global, .user, .project, .env] do
-    let (layer, lines) := Validation.clean ctx src (cfg.atSource src)
+    let input := cfg.atSource src
+    let (ready, failed) := Validation.prepareFile input
+    let (layer, lines) := Validation.clean ctx src ready
     messages := messages ++ String.join (lines.map (configWarning cfg))
-    cfg := cfg.set src (Validation.commandLayer layer)
+    if failed then return (messages, .error (commandError cfg "" Validation.conversionError))
+    cfg := cfg.set src (Validation.restoreArrays input (Validation.commandLayer layer))
     if src != .env && (Auth.scope? (cfg.string "registry")).isNone then
       return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
   return (messages, .ok cfg)

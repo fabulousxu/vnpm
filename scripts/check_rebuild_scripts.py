@@ -143,12 +143,33 @@ def inventory():
         yield fixture(flags,data)
 
 
+def list_sources():
+    # lib/utils/resolve-allow-scripts.js, parse-allow-scripts-list.js.
+    # The same declaration may reach policy lookup as a scalar or a list.
+    for key, value in product(
+            ("project/.npmrc", "home/.npmrc", "prefix/npmrc"),
+            ("p", "q", "q,p", " q , p@1.0.0 ", "p@2.0.0", "p@^1",
+             "q\nallow-scripts[]=p", "p\nallow-scripts[]=q",
+             "q, p\nallow-scripts[]=q", "\u2003p\u2003, ,q")):
+        item = "allow-scripts[]" if "\n" in value else "allow-scripts"
+        for flags in ("--foreground-scripts", "--strict-allow-scripts --json"):
+            yield fixture(flags, {"": root(dependencies={"p": "1"}), "node_modules/p": pkg("p")},
+                          extra={key: item + "=" + value + "\n"})
+    for project, user, global_value in product(("p", "q"), repeat=3):
+        yield fixture("--foreground-scripts",
+                      {"": root(dependencies={"p": "1"}), "node_modules/p": pkg("p")},
+                      extra={"project/.npmrc": "allow-scripts[]=" + project + "\n",
+                             "home/.npmrc": "allow-scripts=" + user + "\n",
+                             "prefix/npmrc": "allow-scripts=" + global_value + "\n"})
+
+
 def cases():
     yield from reviewed()
     yield from failures()
     yield from layouts()
     yield from simultaneous()
     yield from inventory()
+    yield from list_sources()
 
 
 def check_rebuild_scripts(npm,binary,isolated_env):

@@ -8,11 +8,17 @@ open Config
 def parseList (entries : List String) : List String :=
   ((entries.flatMap (·.splitOn ",")).map SemVer.trim).filter (!·.isEmpty)
 
+/-- Layer bindings are newest first, while a single list value already
+    preserves declaration order. Only direct string elements participate. -/
+def parts (entry : String × Value) : List String :=
+  if entry.1 == "allow-scripts" then
+    entry.2.values.filterMap fun
+      | .text text => some text
+      | _ => none
+  else []
+
 def entriesAt (cfg : Layers) (src : Source) : List String :=
-  parseList (((cfg.atSource src).bindings.filterMap fun (name, value) => do
-    guard (name == "allow-scripts")
-    let .text text := value | none
-    return text).reverse)
+  parseList ((cfg.atSource src).bindings.reverse.flatMap parts)
 
 def projectConflict (cfg : Layers) : Bool :=
   !cfg.isGlobal && (![Source.cli, .env].all (fun src => (entriesAt cfg src).isEmpty))

@@ -1,4 +1,5 @@
-import Vnpm.Data.Decimal
+import Vnpm.Data.JsonEq
+import Vnpm.Data.Inspect
 
 namespace Vnpm.Config
 
@@ -83,11 +84,15 @@ def shorthands : List (String × List String) := [
   ("w", ["--workspace"]), ("y", ["--yes"])
 ]
 
+local instance : DecidableEq Json := Json.decideEq
+
 inductive Value where
   | text (s : String)
   | flag (b : Bool)
   | number (n : Decimal)
   | emptyList
+  | array (items : List Json)
+  | record (isSection : Bool) (entries : Json.Fields)
   | infinity | negativeInfinity
   | invalidDate (iso : String)
   | null
@@ -98,10 +103,39 @@ def Value.render : Value → String
   | .flag b => toString b
   | .number n => toString n
   | .emptyList => ""
+  | .array xs => Inspect.asString (.arr xs)
+  | .record _ _ => "[object Object]"
   | .infinity => "Infinity"
   | .negativeInfinity => "-Infinity"
   | .invalidDate iso => iso
   | .null => "null"
+
+def Value.ofJson : Json → Value
+  | .str s => .text s
+  | .num n => .number n
+  | .bool b => .flag b
+  | .null => .null
+  | .arr xs => .array xs
+  | .obj xs => .record false xs
+
+def Value.json : Value → Json
+  | .null | .infinity | .negativeInfinity => .null
+  | .invalidDate iso => .str iso
+  | .number n => .num n
+  | .flag b => .bool b
+  | .text s => .str s
+  | .emptyList => .arr []
+  | .array xs => .arr xs
+  | .record _ xs => .obj xs
+
+def Value.values : Value → List Value
+  | .emptyList => []
+  | .array xs => xs.map ofJson
+  | v => [v]
+
+def Value.noPrimitive : Value → Bool
+  | .record isSection xs => isSection || (xs.lookup "toString").isSome
+  | _ => false
 
 /-- Bindings are stored newest first, keeping repeated flags for list options. -/
 abbrev Bindings := List (String × Value)

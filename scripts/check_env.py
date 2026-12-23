@@ -50,6 +50,20 @@ def check_env(npm, env, binary):
             for arg in ["", "--no-json --tag=latest", "--json --fund"]:
                 add(arg, rc=rc)
 
+        # Section objects are not exported. Arrays use double line breaks, including nested values.
+        for rc in [
+            "tag[]=a\ntag=b\n", "tag[]=\n", "tag='[1,2,null,false]'\n",
+            """tag='["a",["b",true],{"id":1}]'\n""",
+            "ca[]=first\nca=second\n", 'ca="a\\n\\nb"\n', "ca=true\n", "ca='[1,null]'\n",
+            "[tag]\nx=one\n", "[tools]\ny=two\n[tools.z]\nt=true\n", """tools='{"name":"v"}'\n""",
+            "a[]=first\n[a]\n3=z\n", "a[]=one\n[a.3.x]\ny=z\n", "tag='[]'\n",
+            "tag=\u00a0hello\u2003\n", "\ufefftag=first\ncolor=true\ntag=final\n",
+            "tag[]=${SAMPLE}\ntag[]=${SECOND}\n", "ca[]=${SAMPLE}\nca[]=${SECOND}\n",
+            "${OPTION}[]=left\ntag[]=right\n", "tag[]=first\n${OPTION}[]=second\n",
+        ]:
+            for arg in ("", "--tag=latest", "--tag=overridden"):
+                add(arg, {"SAMPLE": "one", "SECOND": "two", "OPTION": "tag"}, rc)
+
         for args, extra, rc in [
             ("", {}, "before=2020-01-01\n"),
             ("--before=2020-01-01", {"npm_config_before": "2021-01-01"}, ""),

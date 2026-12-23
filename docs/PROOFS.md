@@ -114,3 +114,20 @@
 - [URL 的 19 条定理](../Vnpm/Proofs/Url.lean)验证端口成功与省略条件、IPv4 32 位界和八位组往返、IPv6 展开长度及最早最长零段的选择与边界。另验证文件盘符在任意后续分段下保留、非法地址拒绝、组件串接，以及 URL 选项与其他键在 checkedUrl? 的分流。
 - [国际化域名的 17 条定理](../Vnpm/Proofs/Idna.lean)覆盖真实编码器的变长整数与任意后续字符的解码往返、单射、遍历计数、有限有序区间的二分选择、码位对索引、韩文字母组合、首位标记拒绝和标签分支。digit_spec 以内核归约证明全部 36 个字符，不依赖公理。IPv6.expand_iff 用 propext 与 Quot.sound。其余 34 条用 propext、Classical.choice、Quot.sound。
 - 字符表的有序性、生成环境及与当前 Node 的行为一致性依靠生成检查与差分。单测在运行表的每个区间入口、前一位置和每一对规范组合上验证查找，枚举 IPv6 八组的全部 256 个零位置组合。尚无完整 Punycode 字符串解码定理、Unicode 规范等价证明或整个 URL 解析器的全称等价证明。
+
+### P2.4a npmrc 的顺序与写入范围
+
+- [Ini](../Vnpm/Proofs/Ini.lean) 针对实际 putValue 证明首次数组写入、标量提升与替换、已有数组追加、保留其他键和重复键位置。另验证忽略保留名称、分节行只改当前节及该节对象的更新、嵌套写入的叶值和同级保留、已改名的父级解析、空行、普通字段投影与文件结尾。
+- 14 条定理逐项检查传递依赖，均为 propext、Classical.choice 和 Quot.sound。解析与写回可能改变注释、引号和空行，未声称任意文本往返相等。
+
+### P2.4b 数组分节
+
+- [IniArray](../Vnpm/Proofs/IniArray.lean) 验证填补空位精确删去同一路径的一个下标、增长超过预算会被拒绝、允许增长的区间标为空位，成功调整长度后保留前缀。setIndex 的成功结果长度为原长度和下标加一的最大值，新值可按原下标读回，原数组的其他下标保持不变。非 length 和非数字下标的具名属性不改变数组枚举。
+- 12 条定理的 grow_bound 仅使用 propext，其余 11 条使用 propext、Classical.choice 和 Quot.sound。额度限制针对额外补位数量，尚未证明整个解析过程的内存上界。
+
+### P2.4c 结构化值与诊断来源
+
+- [Policy](../Vnpm/Proofs/Lifecycle.lean)为实际策略读取函数证明字符串成员充要条件、来源与逗号切分的双向追溯、绑定块顺序、另一层替换不影响本层和追加单字符串时的结果。覆盖重复项与空项，数组只读取直属字符串。五条定理均仅依赖 propext、Classical.choice、Quot.sound。后续的包规格解释和钩子执行另测。
+- [IniLayer](../Vnpm/Proofs/IniLayer.lean)对实际值转换证明有序 JSON 往返和单射、数组内容、长度及指定下标，对分节证明 JSON 结构保留和不可直接转为字符串。多键读取成功要求对象与所有元素均可转换。环境导出排除对象，数组与逐项编码一致。
+- 保留原 event_origin 命题。file_event_origin 证明文件诊断还能追溯到解析时的绑定或具体数组元素。无转换错误时所有元素进入检查，每个被送检的元素均通过转换前检查。另证非空有效数组重组及编辑副本赋值或删除后的查找。
+- 18 条新增定理的 json_ofJson 和 ofJson_injective 不依赖公理，其余 16 条为 propext、Classical.choice、Quot.sound。递归有序 [JSON 相等判定](../Vnpm/Data/JsonEq.lean)及配置值的可判定相等仅用 propext。没有声称复杂对象的 JS 原型行为或 IO 操作完整等价。

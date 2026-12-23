@@ -30,6 +30,12 @@ private def setList (layer : Layer) (key : String) (values : List Value) : Layer
   let after := (bindings.drop before.length).filter (·.1 != key)
   { layer with bindings := (before ++ values.map (key, ·) ++ after).reverse }
 
+/-- buildOmitList constructs a Set from both inputs during flattening,
+    before any command gets a chance to validate the option types. -/
+def invalidCollection (cfg : Layers) : Bool :=
+  priority.any fun src => ["omit", "include"].any fun key =>
+    (cfg.read src key).any fun v => v matches .record ..
+
 /-- A source which mentions an omission-related option gets its own lists.
     Lower-priority, already flattened sources supply its inherited values. -/
 def flatten (cfg : Layers) : Layers := Id.run do
