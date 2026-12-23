@@ -12,13 +12,32 @@ private def entry (name : String) (v : Piece) : Piece :=
   let label := piece (quote name ++ " => ")
   ⟨label.text ++ v.text, label.width + v.width, v.depth⟩
 
+structure EdgeText where
+  kind : String
+  name : String
+  spec : String
+  src : Option String := none
+  change : Option String := none
+  dest : Option String := none
+  error : Option String := none
+  peerConflicted : Bool := false
+  deriving Repr
+
+def EdgeText.render (e : EdgeText) (out : Bool) : String :=
+  let src := if out then "" else e.src.getD "\"\"" ++ " "
+  let change := if out then (e.change.map (" overridden:" ++ ·)).getD "" else ""
+  let dest := if out then (e.dest.map (" -> " ++ ·)).getD "" else ""
+  let error := (e.error.map (" " ++ ·)).getD ""
+  let conflict := if e.peerConflicted then " peerConflicted" else ""
+  "{ " ++ src ++ e.kind ++ " " ++ e.name ++ "@" ++ e.spec ++ change ++ dest ++ error ++ conflict ++ " }"
+
 def edge (e : Edge) (out : Bool) : String :=
-  let src := if out then "" else (if e.src.isEmpty then "\"\"" else e.src) ++ " "
-  let raw := if e.rawSpec.isEmpty then "*" else e.rawSpec
-  let change := if out && e.rawSpec != e.spec && !e.spec.isEmpty then " overridden:" ++ e.spec else ""
-  let dest := if out then (e.dest.filter (!·.isEmpty) |>.map (" -> " ++ ·)).getD "" else ""
-  let error := (e.problem.map fun p => " " ++ p.label).getD ""
-  "{ " ++ src ++ e.kind.label ++ " " ++ e.name ++ "@" ++ raw ++ change ++ dest ++ error ++ " }"
+  EdgeText.render {
+    kind := e.kind.label, name := e.name, src := if e.src.isEmpty then none else some e.src
+    spec := if e.rawSpec.isEmpty then "*" else e.rawSpec
+    change := if e.rawSpec != e.spec && !e.spec.isEmpty then some e.spec else none
+    dest := e.dest.filter (!·.isEmpty), error := e.problem.map Problem.label
+  } out
 
 structure Context where
   tree : Tree

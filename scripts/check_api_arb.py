@@ -124,3 +124,7 @@ def check_arb_overrides_api(npm):
 
 def check_arb_edge_api(npm):
     private_api_check(npm, "arb-edge", "arb-edge.jsonl", {"direct": 5096, "protection": 5})
+
+
+def check_arb_printable_api(npm):
+    private_api_check(npm, "arb-printable", "arb-printable.jsonl", {"direct": 2758, "protection": 8})

@@ -1822,7 +1822,23 @@ def arbEdge : IO Unit := do
   let .error er := ArbEdge.plan (.obj []) | throw (IO.userError "Non-null edge request")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Malformed edge plan")
 
+def arbPrintable : IO Unit := do
+  let fields ← request "arb.printable" .null
+  unless (fields.get "fields").items.length == 25 &&
+      ArbDecision.follow (fun _ => true) (fields.get "kind") == .str "link" do
+    throw (IO.userError "Printable fields")
+  for out in [false,true] do
+    let shown ← request "arb.printable" (.arr [.bool out,.str "dev",.str "x",.str "1",
+      .null,.str "2",.str "path",.str "INVALID",.bool true])
+    let expected := if out then "{ dev x@1 overridden:2 -> path INVALID peerConflicted }"
+      else "{ \"\" dev x@1 INVALID peerConflicted }"
+    unless shown == .str expected do throw (IO.userError "Edge layout")
+  let .error er := ArbPrintable.plan (.arr [.bool true,.str "",.str "",.str "",
+    .num 1,.null,.null,.null,.bool false]) | throw (IO.userError "Malformed printable edge")
+  unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Printable protocol diagnostic")
+
 def run : IO Unit := do
+  arbPrintable
   arbEdge
   arbOverrides
   arbFlags
