@@ -361,6 +361,7 @@ import Vnpm.Proofs.ApiArbScriptIdentity
 import Vnpm.Proofs.ApiArbScriptPolicy
 import Vnpm.Proofs.ApiArbReview
 import Vnpm.Proofs.ApiArbConstructor
+import Vnpm.Proofs.ApiArbWorkspaceSet
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

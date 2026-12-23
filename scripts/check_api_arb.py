@@ -377,3 +377,7 @@ def check_arb_review_api(npm):
 
 def check_arb_constructor_api(npm):
     private_api_check(npm, "arb-constructor", "arb-constructor.jsonl", {"direct": 4370, "protection": 6})
+
+
+def check_arb_workspace_set_api(npm):
+    private_api_check(npm, "arb-workspace-set", "arb-workspace-set.jsonl", {"direct": 4104, "protection": 13})

@@ -2628,3 +2628,8 @@
 
 - [类导出](workspaces/arborist/lib/index.js)与[构造器](workspaces/arborist/lib/arborist/index.js)保留事件、可变输入、构造顺序、各实例缓存和子类引用。[Lean](Vnpm/Api/ArbConstructor.lean)复用注册表地址处理，确定工作区冲突、安装策略、可选锁版本和错误次序。[11 条定理](Vnpm/Proofs/ApiArbConstructor.lean)涵盖全局策略短路、CLI 可接受的版本和磁盘版本边界。
 - [4,370 组直接比较、6 组协议拒绝](scripts/js/arb-constructor.cjs)含 getter、Proxy、符号键、缓存与输入身份。累计 41 份原测、74 份补充、124 次导入、4,795 份摘要和 112 个适配区文件的 10,400 个计数点通过，JS 四项 100%。入口暂限已有方法，未声明所有树操作已接入。四处原版准备树的调用单独核验，见[回归记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.25b 工作区节点和依赖集合
+
+- [Lean](Vnpm/Api/ArbWorkspaceSet.lean)与 CLI 共用工作区警告和依赖遍历，确定根边、工作区外的依赖、入边来源和额外节点的末轮合并。[实例](workspaces/arb-workspace-set.cjs)保留节点身份、链接目标、遍历时的读序和重复筛选项。排除工作区的遍历用显式栈，范围为同步的 Arborist 节点。[11 条定理](Vnpm/Proofs/ApiArbWorkspaceSet.lean)包含成员等价、无重复、保留前缀和非法编号拒绝。
+- [4,104 组直接比较、13 组拒绝](scripts/js/arb-workspace-set.cjs)含 4,096 棵图的三种集合与属性访问次序。首次发现非迭代输入的异常消息保留了不同的参数名，恢复原签名后通过。累计 41 份原测、75 份补充、124 次导入、4,796 份摘要和 113 个适配区文件的 10,522 个计数点通过，JS 四项 100%。

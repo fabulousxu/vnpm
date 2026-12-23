@@ -2418,7 +2418,19 @@ def arbConstructor : IO Unit := do
       choose [] "strategy" == .str "hoisted" do
     throw (IO.userError "arborist constructor selection")
 
+def arbWorkspaceSet : IO Unit := do
+  let rules ← request "arb.workspaceSet" .null
+  let merged ← request "arb.workspaceSet" (.arr [.str "finish",.arr [.num 1,.num 2],
+    .arr [.num 2,.num 3,.num 1,.num 3,.num 4]])
+  let missing ← request "arb.workspaceSet" (.arr [.str "missing", .str "pkg"])
+  unless merged == .arr [.num 1,.num 2,.num 3,.num 4] &&
+      missing == .str "pkg in filter set, but no workspace folder present" &&
+      ArbDecision.follow ["selected"].contains (rules.get "incoming") == .bool true &&
+      ArbDecision.follow ["target"].contains (rules.get "direct") == .bool false do
+    throw (IO.userError "arborist workspace selection and extras")
+
 def run : IO Unit := do
+  arbWorkspaceSet
   arbConstructor
   arbReview
   arbScriptPolicy

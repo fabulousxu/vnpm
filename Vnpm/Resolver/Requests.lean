@@ -1,5 +1,6 @@
 import Vnpm.Package.Dependencies
 import Vnpm.Resolver.Candidate
+import Vnpm.Resolver.WorkspaceLog
 
 namespace Vnpm.Resolver.Requests
 
@@ -24,16 +25,16 @@ def Change.select (c : Change) (tree : Tree) : Change × List (String × String)
   if c.workspaces.isEmpty then return (c, [])
   if tree.opts.workspaces.isEmpty then
     let targets := if c.includeRoot then [""] else []
-    return ({c with targets}, [("workspaces", "filter set, but no workspaces present")])
+    return ({c with targets}, [(WorkspaceLog.category, WorkspaceLog.empty)])
   let mut targets := []
   let mut notes := []
   for name in c.workspaces do
     let some (_, path) := tree.opts.workspaces.find? (·.1 == name) | do
-      notes := ("workspaces", name ++ " in filter set, but not in workspaces") :: notes
+      notes := (WorkspaceLog.category, WorkspaceLog.absent name) :: notes
       continue
     let loc := Config.Path.relative tree.opts.root path
     if tree.nodes.contains loc then targets := loc :: targets
-    else notes := ("workspaces", name ++ " in filter set, but no workspace folder present") :: notes
+    else notes := (WorkspaceLog.category, WorkspaceLog.missing name) :: notes
   targets := targets.reverse ++ (if c.includeRoot then [""] else [])
   return ({c with targets}, notes.reverse)
 

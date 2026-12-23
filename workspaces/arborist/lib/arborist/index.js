@@ -6,6 +6,7 @@ const { homedir } = require('node:os')
 const { call } = require('../../../arb-client.cjs')
 const choose = require('../../../arb-decision.cjs')
 const Tracker = require('../tracker.js')
+const workspaces = require('../../../arb-workspace-set.cjs')
 const { saveTypeMap } = require('../add-rm-pkg-deps.js')
 const PackumentCache = require('../packument-cache.js')
 const rules = call('arb.constructor', null)
@@ -106,6 +107,18 @@ class Arborist extends Tracker(EventEmitter) {
     this.path = resolve(this.options.path)
     this.scriptsRun = new Set()
     process.emit('time', 'end', rules.timer)
+  }
+
+  workspaceNodes (tree, names) {
+    return workspaces.nodes(tree, names)
+  }
+
+  workspaceDependencySet (tree, names, includeWorkspaceRoot) {
+    return workspaces.include(tree, this.workspaceNodes(tree, names), includeWorkspaceRoot)
+  }
+
+  excludeWorkspacesDependencySet (tree) {
+    return workspaces.exclude(tree)
   }
 
   get explicitRequests () {
