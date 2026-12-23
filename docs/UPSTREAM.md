@@ -654,3 +654,10 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 修正前 p11apiArbNodeExplain 的 arb-patch-file-mah6yca_ 第 620 组与同树 patchFile197A 的 arb-patch-file-uxicj0t6 第 728 组都在即时观察中仅原版看见目录 d。两份原始结果均保留。
 - actualPathsA 第 830 组用目录名 `..\name` 触发上游的相对路径终止条件。原版搜索路径为空，vnpm 多返回两个目录。修正 CLI 和 API 共用的边界谓词后 actualPathsB 的 8,389 组通过。新增 CLI 单测还覆盖普通双点前缀及仅共享文件系统根目录的分支。
+
+### 实际树装载与回归
+
+- actualTapA 在直接加载的 `test/arborist/load-actual.js` 中记录 4 次导入，包括 libtap 的 MockedModule 对 Arborist 的加载。单独断言 `tree-check.js` 模拟键解析到 vnpm，若模拟环境中又加载真实模块则失败。保留 `test/arborist/load-virtual.js` 的原导入和原快照检查。
+- actualB 新增的根链接成功用例误写 `../library`，导致两个实现都报告 ENOENT。将目标改为夹具根目录下实际存在的同级 `library`，保留成功断言与独立的 `../missing` 拒绝用例，actualC 和 actualDirect 完整通过。
+- p11apiExecPureBBB 计时断言失败。labels-m9eosi_6/names/registry-12/js 原版两个阶段 67,269,185 + 25,943,941 ns 比脚本总耗时 92,240,929 ns 多 972,197 ns。同树 labels159BBB 的 144 直接、48 并发、48 次预览、6 次默认引擎与 18 个替换拒绝通过。仍需完整回归。
+- 调整前 p11apiExecOptions 的 arb-patch-file-lkeyilts 第 404 组再次即时观察到父目录差异，patchFile199A 的 1,684 直接、9 拒绝及 6 差异通过。

@@ -2663,3 +2663,8 @@
 
 - [Lean](Vnpm/Api/ArbActualPaths.lean)区分直接子包与祖先目录搜索，保留枚举顺序、统一分隔符、处理作用域内隐藏包和根目录。[磁盘适配](workspaces/arb-actual-paths.cjs)按作用域顺序读取，读取错误向调用方传递。CLI 与 API 共用 [祖先边界](Vnpm/Graph/Ancestors.lean)，覆盖 POSIX 文件名中的反斜杠。[11 条定理](Vnpm/Proofs/ApiArbActualPaths.lean)涉及可见性充要条件、子序列、最近命中和边界。
 - [8,389 组直接对照、8 组协议拒绝](scripts/js/arb-actual-paths.cjs)使用 `@npmcli/fs.readdirScoped`、`common-ancestor-path`、`walk-up-path` 和上游装载器的过滤条件。仅验证 POSIX 解析路径。累计 42 份原测、81 份补充、127 次导入、3 份确认读取的原快照、4,802 份摘要和 119 个适配区文件的 11,002 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.27b 实际树装载和根迁移
+
+- [Lean](Vnpm/Api/ArbActual.lean)选择缓存、扫描、工作区映射和补链、扩展、缺失边、文件系统父节点、根迁移和全局补依赖的执行顺序。[装载器](workspaces/arborist/lib/arborist/load-actual.js)共享待完成请求，完成标记和覆盖规则重算后才公布树。[扫描](workspaces/arb-actual-scan.cjs)和[项目处理](workspaces/arb-actual-project.cjs)保留节点、链接、目录缓存与回调的实际身份。[26 条定理](Vnpm/Proofs/ApiArbActual.lean)涉及步骤唯一性和先后关系、全局与隐藏锁互斥、查找条件、存储节点及各分支短路。宿主 IO、回调与对象更新属于差分边界。
+- [155 组比较与 9 组协议拒绝](scripts/js/arb-actual.cjs)检查并发和重复请求、根迁移、错误对象复用、回调、链接、作用域、隐藏锁和两种扩展叠加。保留原始图顺序和磁盘文件，不运行依赖中的脚本。增加完整原测 `test/arborist/load-actual.js`，单独核实 libtap 模拟键和导入位置。累计 43 份原测、82 份补充、131 次导入、4 份确认读取的原快照、4,803 份摘要和 122 个适配区文件的 11,447 个计数点通过，JS 四项 100%。

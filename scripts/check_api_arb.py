@@ -405,3 +405,7 @@ def check_arb_virtual_api(npm):
 
 def check_arb_actual_paths_api(npm):
     private_api_check(npm, "arb-actual-paths", "arb-actual-paths.jsonl", {"direct": 8389, "protection": 8})
+
+
+def check_arb_actual_api(npm):
+    private_api_check(npm, "arb-actual", "arb-actual.jsonl", {"direct": 155, "protection": 9})

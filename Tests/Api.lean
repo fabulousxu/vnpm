@@ -2493,7 +2493,20 @@ def arbActualPaths : IO Unit := do
       upper == .arr [.str "/p/lib",.str "/p"] && top == .arr [.str "/"] do
     throw (IO.userError "arborist actual paths")
 
+def arbActual : IO Unit := do
+  let steps := fun g i c => Json.arr [.str "steps",.bool g,.bool i,.bool c]
+  let cache ← request "arb.actual" (steps false false true)
+  let normal ← request "arb.actual" (steps false false false)
+  let global ← request "arb.actual" (steps true true false)
+  let .error err := ArbActual.plan (steps true false true) |
+    throw (IO.userError "arborist global hidden lock accepted")
+  unless cache == .arr [.str "map",.str "synthesize",.str "transplant"] &&
+      normal.items.contains (.str "find") && !global.items.contains (.str "find") &&
+      global.items.getLast? == some (.str "dependencies") && err.code == "EAPIPROTOCOL" do
+    throw (IO.userError "arborist actual tree actions")
+
 def run : IO Unit := do
+  arbActual
   arbActualPaths
   arbVirtual
   arbVirtualEdges

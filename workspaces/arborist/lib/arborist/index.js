@@ -7,6 +7,7 @@ const { call } = require('../../../arb-client.cjs')
 const choose = require('../../../arb-decision.cjs')
 const Tracker = require('../tracker.js')
 const VirtualLoader = require('./load-virtual.js')
+const ActualLoader = require('./load-actual.js')
 const workspaces = require('../../../arb-workspace-set.cjs')
 const discover = require('../../../arb-workspace-disk.cjs')
 const { saveTypeMap } = require('../add-rm-pkg-deps.js')
@@ -64,7 +65,7 @@ const normal = (opts, ctor) => ({
   workspacesEnabled: opts.workspacesEnabled !== false,
 })
 
-class Arborist extends VirtualLoader(Tracker(EventEmitter)) {
+class Arborist extends VirtualLoader(ActualLoader(Tracker(EventEmitter))) {
   #ideal
 
   constructor (options = {}) {

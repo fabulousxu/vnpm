@@ -59,13 +59,36 @@ if (mirror) {
 } else if (config.arborist && process.argv[1] && config.snapshots[resolve(process.argv[1])]) {
   // A direct test can keep its real fixture directory. The _load hook below
   // routes its imports. Verify snapshot reads and reject any fallback loader.
-  const snapshot = config.snapshots[resolve(process.argv[1])]
+  const entry = resolve(process.argv[1])
+  const snapshot = config.snapshots[entry]
+  const mocked = config.directMocks[entry] || []
+  const find = Module._resolveFilename
+  Module._resolveFilename = function (request, parent, ...rest) {
+    const id = find.call(this, request, parent, ...rest)
+    if (parent?.filename === entry && originals.has(id)) {
+      const target = originals.get(id)
+      if (mocked.includes(target)) {
+        appendFileSync(config.directMockLog, JSON.stringify([entry, target]) + '\n')
+      }
+      return target
+    }
+    return id
+  }
   const open = Module.prototype.load
   Module.prototype.load = function (file) {
     if (file.startsWith(resolve(workspace, 'lib') + sep)) {
       throw new Error('Unexpected reference Arborist import: ' + file)
     }
+    const fromMock = this.constructor.name === 'MockedModule'
+    if (fromMock && mocked.includes(file)) {
+      throw new Error('Unapplied Arborist mock: ' + file)
+    }
     const result = open.call(this, file)
+    if (fromMock && this.parent?.filename === entry && imported.has(file)) {
+      appendFileSync(evidence, JSON.stringify({
+        test: relative(workspace, entry), request: imported.get(file), adapter: file,
+      }) + '\n')
+    }
     if (file === snapshot[1]) {
       appendFileSync(config.snapshotLog, JSON.stringify(snapshot) + '\n')
     }
