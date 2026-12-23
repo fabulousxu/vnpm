@@ -593,3 +593,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - nodeRootTapA 的 arb-node-root.cjs 未走完链接祖先的非调试路径、无原 fsParent 的顶层收养、无普通父节点的链接配对和已有同根依赖。加入真实节点与索引上的回归断言后 nodeRootTapB 保持 27 份原测和 48 份补充全部通过，四项覆盖率均为 100%。
 
 - linkTapA 的全部文件和覆盖率通过，但镜像中的 tree-check.js 直接读取 Node 已缓存的 Edge，首次装载钩子只计到 64/65 次导入。增加对直接缓存命中的路径和导出对象同一性检查，保留 65 次导入要求。linkTapB 通过 29 份原测、49 份补充测试和 65 次导入，适配层四项覆盖率均为 100%。
+
+- p2ConfigZero 的 arb-patch-file-q84_e848 第 692 组新文件写入，在返回 Promise 后、等待其完成前的原版取样中已有目录 d，适配端当时仍为空。最终文件 d/当前 文件.txt 的字节、模式与链接数一致。原版先发出异步 mkdir，有中间状态取样竞态。保留三次快照和断言，原快照 patchFile170A 复跑 1,684 组直接、9 组拒绝及 6 组差异通过，完整回归仍需重跑。
+
+- queryPlanTapA 新增测试第 24 项预设 extraneous 节点不带 optional 标志。隔离运行 queryPlanOptionalA 证实原版 calc-dep-flags 保留该节点的默认 optional，显式关掉后为空，再开启后恢复唯一匹配。queryPlanTapB 同时断言初始、关闭和恢复三种状态，保留空结果断言，补充存储链接及两级入边覆盖。完整套件通过。

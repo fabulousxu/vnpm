@@ -2188,7 +2188,21 @@ def arbLink : IO Unit := do
     throw (IO.userError "Link target and override precedence")
   if let .ok _ := ArbLink.plan (.arr []) then throw (IO.userError "Invalid link request accepted")
 
+def arbQueryPlan : IO Unit := do
+  let groups ← request "arb.queryPlan" (.str "#a, > *")
+  unless groups == .arr [
+      .arr [.str "initial",.arr [.arr [.str "initial",.str "replace",.arr [.str "id",.str "a"]]]],
+      .arr [.str "empty",.arr [.arr [.str "inventory",.str "child",.arr [.str "all"]]]]] do
+    throw (IO.userError "Query input sources")
+  let rules ← request "arb.queryPlan" .null
+  unless ArbDecision.follow (· == "flag") (rules.get "inherited") == .bool true &&
+      ArbDecision.follow (· == "parent") (rules.get "fromLink") == .bool false do
+    throw (IO.userError "Dependency class inheritance and store links")
+  let .error e := ArbQueryPlan.plan (.str "[name") | throw (IO.userError "Unclosed selector")
+  unless e.message == "Expected a closing square bracket." do throw (IO.userError "Selector error")
+
 def run : IO Unit := do
+  arbQueryPlan
   arbLink
   arbNodeRoot
   arbNodeMove
