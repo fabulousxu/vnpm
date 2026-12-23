@@ -7,6 +7,7 @@ const { resolve, dirname } = require('node:path')
 const { mkdirSync, symlinkSync, readFileSync, writeFileSync, readdirSync, utimesSync,
   lstatSync, readlinkSync } = require('node:fs')
 const { run, old } = require('./arb-live.cjs')
+const { paths } = require('./fixture-paths.cjs')
 const { call } = require('../../workspaces/arb-client.cjs')
 const validate = require('../../workspaces/arb-hidden-lock.cjs')
 const { log } = require('../../workspaces/log.cjs')
@@ -32,15 +33,14 @@ const native = async path => {
   }
 }
 
-const snapshot = (path, names) => names.map(name => {
-  const file = resolve(path, name)
+const snapshot = entries => entries.map(([name, file]) => {
   const st = lstatSync(file)
   const value = st.isSymbolicLink() ? readlinkSync(file) : st.isFile() ? readFileSync(file) : readdirSync(file)
   return [name, st.mode, st.mtimeMs, st.ino, value]
 })
 const tests = async (compare, protect) => {
   let count = 0
-  const trial = async (packages, dirs, links = {}, newer, offset = 0) => {
+  const trial = async (packages, dirs, links = {}, newer, offset = 0, expected) => {
     const path = resolve('project-' + count++)
     for (const name of ['node_modules', ...dirs]) {
       mkdirSync(resolve(path, name), { recursive: true })
@@ -54,20 +54,27 @@ const tests = async (compare, protect) => {
       mkdirSync(dirname(file), { recursive: true })
       symlinkSync(target, file)
     }
-    const names = readdirSync(path, { recursive: true }).sort()
-    for (const name of names) {
-      const file = resolve(path, name)
+    // Follow directory aliases logically, up to and including the 41st
+    // link itself. Apply times via the physical parent of each alias.
+    const list = () => paths(path, new Map(), new Set([resolve(path, 'missing')]))
+    const entries = list()
+    if (expected !== undefined) {
+      assert.equal(entries.length, expected)
+    }
+    for (const [name, file] of entries) {
       if (!lstatSync(file).isSymbolicLink()) {
         const time = 1640000000 + (name === newer ? offset / 1000 : 0)
         utimesSync(file, time, time)
       }
     }
-    const before = snapshot(path, names)
+    const before = snapshot(entries)
     await compare(async fn => {
       try {
         return await fn(path)
       } finally {
-        assert.deepStrictEqual(snapshot(path, names), before)
+        const after = list()
+        assert.deepStrictEqual(after, entries)
+        assert.deepStrictEqual(snapshot(after), before)
       }
     })
   }
@@ -100,8 +107,10 @@ const tests = async (compare, protect) => {
       await trial(packages, ['packages/a'], links, 'packages/a', 50)
     }
   }
+  // Five prefix entries and three items per expansion. Direct access
+  // to a permits 41 expansions. The p alias consumes one link first.
   await trial({ 'packages/a': {}, 'node_modules/p': { link: true, resolved: 'packages/a' } },
-    ['packages/a/node_modules'], { 'node_modules/p': '../packages/a', 'packages/a/node_modules/self': '..' })
+    ['packages/a/node_modules'], { 'node_modules/p': '../packages/a', 'packages/a/node_modules/self': '..' }, undefined, 0, 5 + 3 * (41 + 40))
   await trial({ 'node_modules/pkg': { link: true, resolved: 7 } }, [])
   for (const data of [null, ['visit', 'x', 0.5, 0, true], ['visit', 'x', 1, 1.2, false],
     ['extra', []], ['finish', [{}], []], ['finish', [], [false]]]) {

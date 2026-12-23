@@ -8,7 +8,7 @@ const { join, dirname, resolve, sep } = require('node:path')
 // directory cycle. Resolve each component at its physical parent so that
 // reading an entry does not have to traverse the entire chain again.
 const sandbox = fs.realpathSync.native(process.cwd()) + sep
-const paths = (root, nested = new Map()) => {
+const paths = (root, nested = new Map(), missing = new Set()) => {
   const result = []
   const visit = (dir, physical, links) => {
     for (const name of fs.readdirSync(physical)) {
@@ -21,6 +21,11 @@ const paths = (root, nested = new Map()) => {
       } else if (stat.isSymbolicLink()) {
         const target = resolve(dirname(full), fs.readlinkSync(full))
         assert(target.startsWith(sandbox), target)
+        if (missing.has(target)) {
+          assert.throws(() => fs.lstatSync(target), { code: 'ENOENT' })
+          assert.throws(() => fs.statSync(item), { code: 'ENOENT' })
+          continue
+        }
         const expected = nested.get(full) || target
         assert(expected.startsWith(sandbox), expected)
         assert.equal(fs.realpathSync.native(full), expected)

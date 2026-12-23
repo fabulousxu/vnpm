@@ -689,3 +689,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiArbNodeInfoEarly 的 pack-file-fqbk_op9 第 571 行在原版返回时记录到 tmp/XKQ9QC 的 bin.js 和 data。重置目录后第 572 行的候选日志中出现同一随机目录打开 package.json 的两条 ENOENT，原始日志已保留。同树 packFile198A 的 339 对直接比较、120 组失败、33 组写入、36 组对照、8 组保护检查通过。
 - 增加返回后等待 Node 的 beforeExit 事件，在同一目录补拍文件树并单独保留这段时间的全部日志，要求为空。packDrainedA 通过。packDrainedB 在重建可执行文件期间启动 vnpm-api 得到 ENOENT，见 pack-file-guvjcix0 第 736 行。重建结束后 packDrainedC 连续三次完整文件套件通过。每次保留 file.jsonl 的 758 条调用记录，另有 pool.jsonl 的 128 条空闲检查，未修改原版调用或计时归一化。
+
+### 隐藏锁循环目录与计时复验
+
+- p11apiArbLockSaveEarly 的 arb-hidden-lock-j8cs2wfe 在已完成 166 对后，给循环目录设置时间戳报 ELOOP。同树 hidden195A 的 168 对与 6 组拒绝通过。隐藏锁测试改用已有的逐层物理父目录检查，保留每个逻辑别名，明确断言指向 missing 的断链和超过 40 层的链接。时间与快照使用相同物理入口，函数返回后再核对全部别名和对应路径。
+- hiddenStableA 和 hiddenStableB 共九次通过。hiddenStress 独立构造相同目录图，2,048 次按展开公式检查每轮 248 条完整路径，并逐项 lstat 和设置非链接项的时间戳。原锁文件和调用参数未变。
+- p11apiArbPatchOrderEarlyB 的 labels-3j4n8dde/preview/default-engine/registry-2/js 在参考 npm 中计时 66,445,352 + 21,709,829 ns 超出 88,103,487 ns 共 51,694 ns。原版在 audit 结束前已经调用 reify。保留原断言和日志，labels183A 以 CPU 48–55 复验通过 144 组直接、48 组并发、48 组预览保存、6 组默认 VM、18 组拒绝。尚需完整复验。
