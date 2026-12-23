@@ -2656,7 +2656,19 @@ def arbIdealReport : IO Unit := do
         .arr [.str "audit",.str "Updating n to 2.0.0, which is a SemVer major change.",.str "n@2.0.0"] do
     throw (IO.userError "arborist existing report")
 
+def arbIdealRequests : IO Unit := do
+  let rules ← request "arb.idealRequests" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  unless test ["workspaces","root"] "targets" == .str "both" &&
+      test ["root"] "targets" == .str "project" && test ["workspaces"] "targets" == .str "members" &&
+      test ["present"] "nonempty" == .bool false && test ["add","added"] "refresh" == .bool true &&
+      test ["remove","removed"] "refresh" == .bool true && test ["global"] "refresh" == .bool true &&
+      test ["remove"] "refresh" == .bool false && test ["same"] "belongs" == .bool true &&
+      rules.get "delete" == .str "DELETE" do
+    throw (IO.userError "arborist workspace requests")
+
 def run : IO Unit := do
+  arbIdealRequests
   arbIdealReport
   arbIdealAdd
   arbIdealUpdates

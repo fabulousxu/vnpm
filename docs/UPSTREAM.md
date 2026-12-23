@@ -695,3 +695,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbLockSaveEarly 的 arb-hidden-lock-j8cs2wfe 在已完成 166 对后，给循环目录设置时间戳报 ELOOP。同树 hidden195A 的 168 对与 6 组拒绝通过。隐藏锁测试改用已有的逐层物理父目录检查，保留每个逻辑别名，明确断言指向 missing 的断链和超过 40 层的链接。时间与快照使用相同物理入口，函数返回后再核对全部别名和对应路径。
 - hiddenStableA 和 hiddenStableB 共九次通过。hiddenStress 独立构造相同目录图，2,048 次按展开公式检查每轮 248 条完整路径，并逐项 lstat 和设置非链接项的时间戳。原锁文件和调用参数未变。
 - p11apiArbPatchOrderEarlyB 的 labels-3j4n8dde/preview/default-engine/registry-2/js 在参考 npm 中计时 66,445,352 + 21,709,829 ns 超出 88,103,487 ns 共 51,694 ns。原版在 audit 结束前已经调用 reify。保留原断言和日志，labels183A 以 CPU 48–55 复验通过 144 组直接、48 组并发、48 组预览保存、6 组默认 VM、18 组拒绝。尚需完整复验。
+
+- p11apiArbPatchOrderEarlyWithSchedule 的 @npmcli/config/test/index.js 在 setEnvs 用例处达到 30,066.405 ms 的原超时限制。该快照尚未引入配置通道复用。原限制不变，同树 config177ScheduleA 允许 CPU 0–23、36–95 调度，通过 17 个文件、195 次导入、22 份摘要及四项全覆盖检查，仍需完整复验。

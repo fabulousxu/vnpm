@@ -2741,3 +2741,8 @@
 
 - [决策](Vnpm/Api/ArbIdealReport.lean)和 [CLI 共用的提示](Vnpm/Audit/RepairMessages.lean)处理既有报告、发布时间、捆绑、外部链接、不可用建议和明确请求的版本更新。[适配层](workspaces/arb-ideal-report.cjs)复用依赖者队列与新增依赖，按引用对更改过的所有者去重后刷新。该步骤只消费已给出的内存数据，不产生报告。
 - [258 组比较、7 组协议拒绝](scripts/js/arb-ideal-report.cjs)观察日志、所有者身份、变更次序、重复引用和无效日期异常。累计 43 份原测、94 份补充、131 次导入及 4 份切换加载器复测通过。[7 条定理](Vnpm/Proofs/ApiArbIdealReport.lean)覆盖更新的充要条件、分支短路与建议版本的对应，传递公理检查通过。
+
+### P11.12d.9d.28m 合并根与工作区用户请求
+
+- [规则](Vnpm/Api/ArbIdealRequests.lean)与[请求流程](workspaces/arb-ideal-requests.cjs)接通工作区选择、指定更新、已有报告、删除、新增、按需刷新和队列。删除保留独立记录，同名新增在刷新后按实际边引用去重。工作区和根共享解析结果，每棵树只登记属于自己的新增请求。
+- [448 组比较与 6 组协议拒绝](scripts/js/arb-ideal-requests.cjs)包括 336 组成功、96 组中途失败和 16 组构造拒绝。累计 43 份原测、95 份补充、131 次导入、4 份切换加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealRequests.lean)覆盖短路、CLI 本地编辑和无工作区映射时的根选择，传递公理检查通过。
