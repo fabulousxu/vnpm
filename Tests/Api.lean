@@ -2807,7 +2807,59 @@ def arbIdealBuild : IO Unit := do
     | throw (IO.userError "unexpected build query")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "ideal build query error")
 
+def arbIdealFetch : IO Unit := do
+  let input := fun (root : Bool) policy => Json.arr [.str "/work",.str "/home",.str "/work/sub",
+    .str "demo",.str "../local",.obj [("directory",.str policy)],.bool root]
+  let .arr [.str "directory",_,info] ← request "arb.idealFetch" (input true "root")
+    | throw (IO.userError "root directory manifest")
+  unless info.text "fetch" == "/work/local" && info.get "hooks" == .bool false &&
+      info.get "write" == .bool false do throw (IO.userError "directory manifest plan")
+  for data in [input false "root",input true "none",input false "none"] do
+    let .error e := ArbIdealFetch.plan data | throw (IO.userError "unexpected directory permission")
+    unless e.code == "EALLOWDIRECTORY" do throw (IO.userError "directory policy error")
+  unless (← request "arb.idealFetch" (.str "sha1-abcd")) == .str "sha1-abcd" &&
+      (← request "arb.idealFetch" (.str "invalid")) == .null do throw (IO.userError "manifest claim")
+  let entry := fun (name raw : String) (dir : Bool) => (do
+    let .ok (some path) := Vnpm.Archive.path name | throw (IO.userError "archive path")
+    return ({path, mode := 0o644, bytes := raw.toUTF8, directory := dir} : Vnpm.Archive.Entry) : IO _)
+  let first ← entry "package/package.json" "{}" false
+  let second ← entry "package/package.json" "{\r\n\t\"name\": \"demo\", \"version\": \"2\"}" false
+  let other ← entry "package/a/package.json" "{" false
+  let folder ← entry "package/package.json/" "{" true
+  let .ok result := ArbIdealFetch.archive (.ok #[first,second,other,folder])
+    | throw (IO.userError "archive manifest")
+  let .arr [pkg,.str "\r\n",.str "\t",.null] := result.metadata
+    | throw (IO.userError "archive formatting")
+  unless pkg.text "_id" == "demo@2" && result.body.isEmpty do throw (IO.userError "archive fields")
+  let invalidJson ← entry "package/package.json" "{" false
+  for entries in [#[],#[other,folder],#[first,invalidJson]] do
+    let .error e := ArbIdealFetch.archive (.ok entries) | throw (IO.userError "missing manifest")
+    unless e.code == "TAR_BAD_ARCHIVE" do throw (IO.userError "archive error")
+
+def arbIdealExtract : IO Unit := do
+  let root := "/test/cache"
+  let path := "/test/cache/tmp/bundle-xZ1234"
+  unless (← request "arb.idealExtract" (.arr [.str root,.str "bundle-"])) ==
+      .str "/test/cache/tmp/bundle-" do throw (IO.userError "temp root")
+  let fields := Json.arr [.str root,.str "bundle-",.null,.str "23",.str "438",.bool true,.bool false]
+  let .ok job := ArbIdealExtract.input path fields | throw (IO.userError "bundle request")
+  unless job.claim.isNone && job.mask == 0o027 && job.minimum == 0o666 && job.gitIgnore &&
+      !job.forceBins && ArbIdealExtract.directoryMode job.mask 0o022 == 0o750 do
+    throw (IO.userError "bundle modes")
+  for bad in [root,path ++ "/child",root ++ "/tmp/bundle-123",root ++ "/tmp/bundle-abc/de"] do
+    let .error _ := ArbIdealExtract.input bad fields | throw (IO.userError "unexpected temporary path")
+  let bytes := "bytes".toUTF8
+  let hash : Integrity.Hash := ⟨.sha512,"a",""⟩
+  let .ok accepted := ArbIdealExtract.authorize (some "sha512-a") bytes hash
+    | throw (IO.userError "verified bundle")
+  unless accepted.payload.data == bytes do throw (IO.userError "bundle contents")
+  let .error bad := ArbIdealExtract.authorize (some "sha512-b") bytes hash
+    | throw (IO.userError "unexpected bundle approval")
+  unless bad.code == "EINTEGRITY" do throw (IO.userError "bundle mismatch")
+
 def run : IO Unit := do
+  arbIdealExtract
+  arbIdealFetch
   arbIdealBuild
   arbIdealLinks
   arbIdealPlacement

@@ -391,6 +391,8 @@ import Vnpm.Proofs.ApiArbIdealPeers
 import Vnpm.Proofs.ApiArbIdealPlacement
 import Vnpm.Proofs.ApiArbIdealLinks
 import Vnpm.Proofs.ApiArbIdealBuild
+import Vnpm.Proofs.ApiArbIdealFetch
+import Vnpm.Proofs.ApiArbIdealExtract
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

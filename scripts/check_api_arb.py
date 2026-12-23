@@ -497,3 +497,11 @@ def check_arb_ideal_links_api(npm):
 
 def check_arb_ideal_build_api(npm):
     private_api_check(npm, "arb-ideal-build", "arb-ideal-build.jsonl", {"direct": 512, "protection": 7})
+
+
+def check_arb_ideal_fetch_api(npm):
+    private_api_check(npm, "arb-ideal-fetch", "arb-ideal-fetch.jsonl", {"direct": 114, "protection": 9})
+
+
+def check_arb_ideal_extract_api(npm):
+    private_api_check(npm, "arb-ideal-extract", "arb-ideal-extract.jsonl", {"direct": 83, "protection": 16})

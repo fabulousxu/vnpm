@@ -22,8 +22,8 @@ structure Source where
 def authorize (claim : Option String) (payload : Payload) : Except Integrity.Error Source :=
   if h : allowed claim payload then .ok ⟨claim, payload, h⟩ else .error invalid
 
-def mode (archived mask processMask : Nat) (executable : Bool) : Nat :=
-  let permitted := (archived ||| 0o666) &&& (0o777 ^^^ (mask % 512))
+def mode (archived mask processMask : Nat) (executable : Bool) (minimum := 0o666) : Nat :=
+  let permitted := (archived ||| minimum) &&& (0o777 ^^^ (mask % 512))
   let created := (permitted ||| 0o600) &&& (0o777 ^^^ (processMask % 512))
   (created ||| (if executable then 0o111 else 0)) % 512
 
@@ -42,15 +42,15 @@ def destination (p : Archive.Path) (seen : Std.HashSet String) : Except String (
   throw "unsafe ignore file"
 
 def members (entries : Array Entry) (pkg : Json) (mask processMask : Nat)
-    (forceBins : Bool) : Except String (Array Member) := do
+    (forceBins : Bool) (allowGitIgnore := false) (minimum := 0o666) : Except String (Array Member) := do
   let mut seen : Std.HashSet String := {}
   let mut out := #[]
   for e in entries do
     if e.directory then continue
-    let some target ← destination e.path seen | continue
+    let some target ← (if allowGitIgnore then pure (some e.path) else destination e.path seen) | continue
     if e.path.parts.getLast? == some ".npmignore" then seen := seen.insert e.path.text
     let exe := forceBins && Pack.isBin pkg e.originalName
-    out := out.push ⟨target, e.bytes, mode e.mode mask processMask exe⟩
+    out := out.push ⟨target, e.bytes, mode e.mode mask processMask exe minimum⟩
   return out
 
 end Vnpm.Install.Extract

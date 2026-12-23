@@ -1,4 +1,5 @@
 import Vnpm.Api.PackGitFallback
+import Vnpm.Api.ArbIdealFetch
 import Vnpm.Api.PackGitPrepare
 import Vnpm.Runtime.GitSource
 import Vnpm.Runtime.ApiTrust
@@ -85,32 +86,42 @@ def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Option
   | .error e => return .error ((← issue.get).getD (cliError e))
   | .ok snapshot => return .ok (snapshot,← refs.get)
 
-def store (data : Json) (body : ByteArray) : IO Wire.Reply := do
+def store (data : Json) (body : ByteArray) (manifestOnly := false) : IO Wire.Reply := do
   if !body.isEmpty then return .error invalid
   let job ← match PackGitStore.request data with
     | .error e => return .error e
     | .ok j => pure j
+  if manifestOnly && !job.source.root then return .error invalid
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
     unless ← GitRemote.storedDirectory job.dir do return .error PackGit.unsupported
     match ← objects job.source job.cache job.picker with
     | .error e => return .error e
     | .ok (snapshot,_) =>
+      if manifestOnly then
+        let id := snapshot.revision
+        let addr := PackGitStore.confirm job id (PackGitStore.target job.source id)
+        return ArbIdealFetch.git addr snapshot.pkg snapshot.doc.raw
       if job.source.root then return PackGitStore.metadata job snapshot.revision snapshot.pkg
       repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 
-def network (data : Json) (body : ByteArray) : IO Wire.Reply := do
+def network (data : Json) (body : ByteArray) (manifestOnly := false) : IO Wire.Reply := do
   if !body.isEmpty then return .error invalid
   let action ← match PackGitNetwork.dispatch data with
     | .error e => return .error e
     | .ok j => pure j
   let job := action.job
+  if manifestOnly && !job.source.root then return .error invalid
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
     match ← objects job.source job.cache job.picker (some action) with
     | .error e => return .error e
     | .ok (snapshot,refs) =>
+      if manifestOnly then
+        let id := snapshot.revision
+        let addr := PackGitNetwork.confirm job id (PackGitStore.target job.source id)
+        return ArbIdealFetch.git addr snapshot.pkg snapshot.doc.raw
       if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
       repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}

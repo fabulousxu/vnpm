@@ -14,6 +14,9 @@ import tempfile
 
 from api_tap import missing_branches, sources
 from api_arb_trees import check_consumers
+from check_api_pack import attest_material
+import child_runtime
+import sigstore_runtime
 import arb_runtime
 import api_runtime
 from reference import BIN, ROOT, export_reference
@@ -68,7 +71,8 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts", "index"}
-ADDED = ["bridge", "registry", "stream", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual", "arb-actual-paths", "arb-actual", "arb-install-checks", "arb-ideal-settings", "arb-ideal-checks", "arb-ideal-finish", "arb-ideal-extensions", "arb-ideal-queue", "arb-ideal-init", "arb-ideal-flags", "arb-ideal-problems", "arb-ideal-updates", "arb-ideal-add", "arb-ideal-report", "arb-ideal-requests", "arb-ideal-tasks", "arb-ideal-inflate", "arb-ideal-manifest", "arb-ideal-candidate", "arb-ideal-edge", "arb-ideal-peers", "arb-ideal-placement", "arb-ideal-links", "arb-ideal-build"]
+ADDED = ["bridge", "registry", "stream", "document", "child", "pack-wire", "pack-local", "pack-git",
+         "pack-registry", "pack-trust", "libnpmpack", "arb-packages", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual", "arb-actual-paths", "arb-actual", "arb-install-checks", "arb-ideal-settings", "arb-ideal-checks", "arb-ideal-finish", "arb-ideal-extensions", "arb-ideal-queue", "arb-ideal-init", "arb-ideal-flags", "arb-ideal-problems", "arb-ideal-updates", "arb-ideal-add", "arb-ideal-report", "arb-ideal-requests", "arb-ideal-tasks", "arb-ideal-inflate", "arb-ideal-manifest", "arb-ideal-candidate", "arb-ideal-edge", "arb-ideal-peers", "arb-ideal-placement", "arb-ideal-links", "arb-ideal-build", "arb-ideal-fetch", "arb-ideal-extract"]
 
 
 def raw_coverage(workspace):
@@ -131,8 +135,19 @@ def run(target, node, env):
     export_reference(export)
     provider = arb_runtime.install(export, staging / '.lake/build')
     registry = api_runtime.install(export, staging / '.lake/build')
+    child = child_runtime.install(export, staging / '.lake/build')
+    trust = sigstore_runtime.install(export, staging / '.lake/build')
+    fixture_data = target.parent / "arborist-pack-tuf.json"
+    fixture_data.write_text(json.dumps(attest_material(export)))
+    archive = "test/fixtures/git-test.tgz"
+    sample = target / "workspaces/libnpmpack" / archive
+    if (workspace / archive).exists() or (workspace / archive).is_symlink() or sample.is_symlink():
+        raise AssertionError("unexpected Arborist supplementary archive path")
+    shutil.copyfile(sample, workspace / archive)
+    before[archive] = hashlib.sha256(sample.read_bytes()).hexdigest()
     tracked = {}
-    for source in [*shared.glob("*.cjs"), *((shared / "arborist").rglob("*.js")),
+    for source in [*shared.glob("*.cjs"), *((shared / "libnpmpack").rglob("*.js")),
+                   shared / "libnpmpack/package.json", BIN / "vnpm", *((shared / "arborist").rglob("*.js")),
                    shared / "arborist/package.json", BIN / "vnpm-api"]:
         dest = staging / source.relative_to(ROOT)
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -203,7 +218,7 @@ def run(target, node, env):
     fixture_log = target.parent / "arborist-fixtures.jsonl"
     direct_mock_log = target.parent / "arborist-direct-mocks.jsonl"
     direct_mocks = {str(workspace / "test/arborist/load-actual.js"): [str(module / "tree-check.js")]}
-    route = {"workspace": str(workspace), "entries": entries, "evidence": str(evidence),
+    route = {"attest": str(fixture_data), "workspace": str(workspace), "entries": entries, "evidence": str(evidence),
              "treeLoads": tree_loads, "fixtureLog": str(fixture_log),
              "tests": list(original), "mocks": {},
              "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs"),
@@ -225,6 +240,8 @@ def run(target, node, env):
     sys.stdout.buffer.write(result.stdout)
     sys.stdout.buffer.flush()
     validate_links(target)
+    if digest(child) != child_runtime.EXPECTED or digest(trust) != sigstore_runtime.EXPECTED:
+        raise AssertionError('changed shared archive transport')
     if digest(registry) != api_runtime.EXPECTED:
         raise AssertionError('changed registry support files')
     if digest(provider) != arb_runtime.EXPECTED:
@@ -262,6 +279,8 @@ def run(target, node, env):
             raise AssertionError(f"missing full JS coverage for {file}")
     check_adapter_coverage(workspace, staging, previous,
                            [*entries.values(), module / "tree-check.js", module / "override-resolves.js",
+                            staging / "workspaces/libnpmpack/lib/index.js",
+                            *(staging / "workspaces").glob("pack-*.cjs"),
                             staging / "workspaces/arb-lock-meta.cjs", staging / "workspaces/arb-legacy-lock.cjs",
                             staging / "workspaces/arb-lock-document.cjs", staging / "workspaces/json-parse-error.cjs",
                             staging / "workspaces/arb-hidden-lock.cjs", module / "shrinkwrap.js",
@@ -325,11 +344,15 @@ def run(target, node, env):
                             staging / "workspaces/arb-ideal-peers.cjs",
                             staging / "workspaces/arb-ideal-placement.cjs",
                             staging / "workspaces/arb-ideal-links.cjs",
-                            staging / "workspaces/arb-ideal-build.cjs"])
+                            staging / "workspaces/arb-ideal-build.cjs",
+                            staging / "workspaces/arb-ideal-fetch.cjs",
+                            staging / "workspaces/arb-ideal-extract.cjs"])
     print(f"Arborist snapshots: {len(reads)} original snapshot files loaded.")
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
     check_consumers(target, node, env, module, entries, tree_loads, before, tracked, raw_coverage)
+    if digest(child) != child_runtime.EXPECTED or digest(trust) != sigstore_runtime.EXPECTED:
+        raise AssertionError('changed shared archive transport after tree consumer tests')
     if digest(registry) != api_runtime.EXPECTED or digest(provider) != arb_runtime.EXPECTED:
         raise AssertionError("changed runtime files after tree consumer tests")
 

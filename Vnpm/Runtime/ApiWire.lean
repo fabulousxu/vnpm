@@ -9,6 +9,7 @@ import Vnpm.Api.PackClaims
 import Vnpm.Runtime.ApiPack
 import Vnpm.Runtime.ApiStore
 import Vnpm.Runtime.ApiGit
+import Vnpm.Runtime.ApiIdealExtract
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.Digest
 
@@ -36,6 +37,10 @@ def publication (data : Json) (body : ByteArray) (bundle : Option Json) : IO Rep
 
 def dispatch (method : String) (data : Json) (body : ByteArray) : IO Reply := do
   match method, data with
+  | "arb.idealExtract", _ => ApiIdealExtract.extract data body
+  | "arb.idealArchive", .null => return ArbIdealFetch.archive (← Runtime.Archive.read body)
+  | "arb.gitManifest", .arr [.str "pack.gitStore",input] => ApiGit.store input body true
+  | "arb.gitManifest", .arr [.str "pack.gitNetwork",input] => ApiGit.network input body true
   | "arb.patchIntegrity", .null => return .ok {metadata := .str (← measure .sha512 body).render}
   | "arb.hashFile", _ =>
     match ArbHash.input data body with

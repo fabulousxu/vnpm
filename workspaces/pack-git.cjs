@@ -81,7 +81,7 @@ const hosted = async (job, opts, session) => {
   }
 }
 
-const objects = async (job, opts, first, recovery, archive) => {
+const objects = async (job, opts, first, recovery, archive, request = send) => {
   const cache = first ? download.cacheDir(opts) : archive.cache
   const rules = first ? '' : archive.rules
   try {
@@ -97,9 +97,9 @@ const objects = async (job, opts, first, recovery, archive) => {
         job.hint = hint
         return { metadata: warnings, body }
       }
-      return await send('pack.gitNetwork', input, undefined, archive?.dir)
+      return await request('pack.gitNetwork', input, undefined, archive?.dir)
     }
-    return await send('pack.gitStore', args, undefined, archive?.dir)
+    return await request('pack.gitStore', args, undefined, archive?.dir)
   } catch (error) {
     if (error.pickIssue) {
       throw picker.failure(error.pickIssue, error.pickDoc, opts)
