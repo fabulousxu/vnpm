@@ -2235,7 +2235,18 @@ def arbQueryNotices : IO Unit := do
       terms == .arr [.arr [.null,.arr [.str "CWE-1",.str "CWE-2"]]] && applies == .bool true do
     throw (IO.userError "arborist query conditions")
 
+def arbTracker : IO Unit := do
+  let start ← request "arb.tracker" .null
+  let second ← request "arb.tracker" (.arr [.str "step",.bool true,.bool true,
+    .bool true,.bool true,.bool true])
+  let more ← request "arb.tracker" (.arr [.str "extend",.num 1,.num 4])
+  let done ← request "arb.tracker" (.arr [.str "finish",.num 1,.num 5])
+  unless start == .arr [.num 0,.num 100,.bool false] && second == .str "skip" &&
+      more == .arr [.num 1,.num 5,.bool false] && done == .arr [.num 5,.num 5,.bool true] do
+    throw (IO.userError "arborist tracker events")
+
 def run : IO Unit := do
+  arbTracker
   arbQueryNotices
   arbQueryUpdates
   arbQueryMatch

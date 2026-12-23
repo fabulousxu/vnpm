@@ -608,3 +608,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - nodeMirrorTapA 在字节一致的 Node 原测中通过全部断言和原始快照。同步复制的 `test/fixtures/utils.js` 被 NYC 纳入适配区统计，其第 6、14、18 行和 `printTree` 未全部走到，四项门槛失败。增加对原 fixture 的 Set、字符串、Map 和树输出断言，并将其加入必检文件。
 
 - nodeMirrorTapB 的新增样例把 Map 键当作路径。固定原版的 `normalizePaths` 对 Map 保留名字，只转换值。保留与原版的直接对照，分别断言未处理的键和显式调用 `normalizePath` 后的键，同时检查所有嵌套值。原版测试、fixture 和快照未改动。
+
+- trackerA 第 4,168 项发现非字符串键触发的 TypeError 含局部变量名，原版为 `key.match`。保留异常对象、完整消息和事件对照，以相同的键访问重现宿主错误。trackerB 通过全部 4,650 组操作序列与 8 组协议拒绝。
