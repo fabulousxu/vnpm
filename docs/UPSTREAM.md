@@ -602,3 +602,5 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - queryMatchTapA 的属性数组用例缺少首项为假值的分支。queryMatchNullProbe 在原版核对缺失属性和数组首项为 null 对空字符串的不同结果，分别增加根和全树断言。queryMatchTapB 四项覆盖率均为 100%。
 
 - p11apiArbNesting 的 arb-patch-file-rdrtp25r 第 620 组在等待 Promise 完成前也观察到原版先创建目录 d。同树 patchFile172A 的 1,684 组直接比较、9 组保护和 6 组差异通过，继续保留三次快照并完整复验。
+
+- queryNoticesTapA 把 `:root:not(:root)` 当作无候选集合，实际嵌套的根是选择器本身，外层还保留项目根。queryNoticesB 对原版和适配端同时断言其读取一次、数据为 `{}`，并确认 `:not(*)` 排除全部节点、读取次数为零。补充套件将两组断言分开，保留原有数据内容和读取计数检查。全部数据来自内存。

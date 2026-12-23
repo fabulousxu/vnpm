@@ -2225,7 +2225,18 @@ def arbQueryUpdates : IO Unit := do
       newer == .bool true && pre == .str "major" && hit == .bool true do
     throw (IO.userError "arborist version inspection")
 
+def arbQueryNotices : IO Unit := do
+  let metadata ← request "arb.queryNotices" .null
+  let terms ← request "arb.queryNotices" (.arr [.str "compile",
+    .arr [.arr [.arr [.str "*"],.arr [.str "1",.str "2"]]]])
+  let applies ← request "arb.queryNotices"
+    (.arr [.str "applies",.str "string",.str "1",.str "string",.str "1.0.0"])
+  unless metadata.get "gzip" == .bool true && metadata.text "method" == "POST" &&
+      terms == .arr [.arr [.null,.arr [.str "CWE-1",.str "CWE-2"]]] && applies == .bool true do
+    throw (IO.userError "arborist query conditions")
+
 def run : IO Unit := do
+  arbQueryNotices
   arbQueryUpdates
   arbQueryMatch
   arbQueryPlan

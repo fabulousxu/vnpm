@@ -343,6 +343,7 @@ import Vnpm.Proofs.ApiArbLink
 import Vnpm.Proofs.ApiArbQueryPlan
 import Vnpm.Proofs.ApiArbQueryMatch
 import Vnpm.Proofs.ApiArbQueryUpdates
+import Vnpm.Proofs.ApiArbQueryNotices
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun
