@@ -77,6 +77,31 @@ def before (t : Tree) (a b : Node) : Bool :=
   if depth t a == depth t b then Collate.le (Collate.key a.path) (Collate.key b.path)
   else depth t a < depth t b
 
+/-- Cache the physical depth and English collation key once per node in a
+    sort. Recompute both for a different tree, including a moved package. -/
+structure Ranked where
+  node : Node
+  level : Nat
+  path : Collate.Key
+
+def rank (t : Tree) (n : Node) : Ranked :=
+  ⟨n, depth t n, Collate.key n.path⟩
+
+def Ranked.before (a b : Ranked) : Bool :=
+  if a.level == b.level then Collate.le a.path b.path
+  else a.level < b.level
+
+def orderNodes (t : Tree) (nodes : List Node) :=
+  ((nodes.map (rank t)).mergeSort Ranked.before).map Ranked.node
+
+theorem orderNodes_eq_mergeSort (t : Tree) (nodes : List Node) :
+    orderNodes t nodes = nodes.mergeSort (before t) := by
+  have ranked : (nodes.mergeSort (before t)).map (rank t) =
+      (nodes.map (rank t)).mergeSort Ranked.before :=
+    List.map_mergeSort fun _ _ _ _ => rfl
+  rw [orderNodes, ← ranked, List.map_map]
+  exact List.map_id _
+
 def omitFlags (f : Flags) (omitted : List String) : Bool :=
   (f.peer && omitted.contains "peer") || (f.dev && omitted.contains "dev") ||
     (f.optional && omitted.contains "optional") ||

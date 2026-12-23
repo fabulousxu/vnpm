@@ -94,6 +94,26 @@ def verify(label, a, b):
                 f"module.exports={i}\n".encode())
 
 
+def check_local_install(npm, binary, isolated_env, command, count):
+    data = local_ci(count)
+    if command == "install":
+        del data["project/package-lock.json"]
+    case = install(command+" --no-fund", data)
+    label = f"size-{command}-{count}"
+    a,b = pair(npm,binary,isolated_env,case,label)
+    verify(label,a,b)
+    report = json.loads(b[1])
+    assert len(report["add"]) == count
+    assert "project/node_modules/discard/package.json" not in b[3]
+    assert "project/package-lock.json" in b[3]
+    assert "project/node_modules/.package-lock.json" in b[3]
+    for i in range(count):
+        base = f"project/node_modules/local-{i:03d}/"
+        assert b[3][base+"index.js"][2] == f"module.exports={i}\n".encode()
+        pkg = json.loads(b[3][base+"package.json"][2])
+        assert pkg == {"name":f"local-{i:03d}", "version":"1.0.0"}
+
+
 def check_workloads(npm, binary, isolated_env):
     # Default gate includes the full comparisons, without hardware thresholds.
     for name,case in workloads().items():
@@ -104,7 +124,8 @@ def check_workloads(npm, binary, isolated_env):
         a,b = pair(npm,binary,isolated_env,install("ci --no-fund",local_ci(count)),f"size-{count}")
         if a != b or a[0] or len(json.loads(a[1])["add"]) != count:
             raise AssertionError((count,a[0],b[0]))
-    print("Performance fixtures: two 1306-dependency ls queries and four local ci sizes match.")
+    check_local_install(npm, binary, isolated_env, "ci", 1306)
+    print("Performance fixtures: two 1306-dependency ls queries and five local ci sizes match.")
 
 
 def private_cold(root, files):

@@ -32,7 +32,7 @@ def choose (seen : Std.HashSet String) : List Entry → List Entry
 
 def ordered (t : Tree) (nodes : List Node) :=
   let (links, deps) := nodes.partition (·.isLink)
-  deps.mergeSort (Resolver.before t) ++ links.mergeSort (Resolver.before t)
+  Resolver.orderNodes t deps ++ Resolver.orderNodes t links
 
 def plan (root : String) (t : Tree) (nodes : List Node) :=
   choose {} ((ordered t nodes).flatMap (entries root t))

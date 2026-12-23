@@ -110,7 +110,33 @@ namespace Tests.Ideal
 
 open Vnpm Vnpm.Graph Vnpm.Resolver
 
+/-- build-ideal-tree.js: visit shallow nodes first, skip absent and already
+    visited slots and preserve the input order when the ranking keys tie. -/
+private def checkQueue : IO Unit := do
+  let names := ["node_modules/z", "node_modules/A", "node_modules/a",
+                "node_modules/z/node_modules/b", "packages/child", ""]
+  let records := names.map fun loc => Node.create "/p" loc (.obj [])
+  let .ok t := Tree.build {root := "/p", home := "/h"} records |
+    throw (IO.userError "queue tree")
+  let some item := t.node? "node_modules/a" | throw (IO.userError "missing queue slot")
+  let sample := {item with name := "same-rank"} :: t.all
+  for a in sample do
+    for b in sample do
+      for c in sample do
+        let queue := [a,b,c]
+        unless (orderNodes t queue).map (·.name) == (queue.mergeSort (before t)).map (·.name) do
+          throw (IO.userError "depth, case or stable tie ordering changed")
+  let work : Resolver.Ideal.Work :=
+    {tree := t, pending := "removed" :: names, seen := .ofList ["", "node_modules/A"]}
+  let some (head,rest) := work.next? false | throw (IO.userError "empty queue")
+  unless head.location == "packages/child" && rest.seen.contains head.location &&
+      rest.pending == ["node_modules/a","node_modules/z","node_modules/z/node_modules/b"] do
+    throw (IO.userError "queue parent depth and pending remainder")
+  if (Resolver.Ideal.Work.next? {tree := t, pending := ["missing"]} true).isSome then
+    throw (IO.userError "missing queue entry returned")
+
 def run : IO Unit := do
+  checkQueue
   let base := Json.obj [("root", .str "/project")]
   let pkg := Json.obj [("name", .str "app"), ("dependencies", .obj [("a", .str "1")])]
   let d := base.set "pkg" pkg

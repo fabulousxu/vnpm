@@ -18,7 +18,7 @@ namespace Mutation
 def reconnect (t : Tree) (records : List Node) (fresh : List String := [])
     (legacy := false) : Except Graph.Error Tree := do
   let opts := {t.opts with legacyPeerDeps := t.opts.legacyPeerDeps || legacy}
-  let idx ← Index.build opts records (.obj t.lock.toList)
+  let idx ← Index.build opts records (.obj t.lock.toList) t.directories
   let nodes := idx.nodes.map fun loc n =>
     if fresh.contains loc then n
     else match t.node? loc with

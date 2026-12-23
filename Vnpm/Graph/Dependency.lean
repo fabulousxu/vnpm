@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Vnpm.Package.Normalize
 import Vnpm.Package.Spec
 
@@ -57,7 +58,24 @@ def attach (deps : List Dependency) (dep : Dependency) : List Dependency :=
   if deps.any (fun d => d.key == dep.key && d.kind == .workspace) then deps
   else deps.filter (·.key != dep.key) ++ [dep]
 
-def assemble (declared : List Dependency) := declared.foldl attach []
+/-- Preserve the first workspace for each case-insensitive name. Later
+    declarations of the same name have no effect. Accumulate in reverse
+    order so the second pass sees the most recent eligible entry first. -/
+def eligibleRev : List Dependency → Std.HashSet String → List Dependency → List Dependency
+  | [], _, acc => acc
+  | d :: ds, fixed, acc =>
+    if d.key ∈ fixed then eligibleRev ds fixed acc
+    else eligibleRev ds (if d.kind = .workspace then fixed.insert d.key else fixed) (d :: acc)
+
+/-- Walk eligible declarations backwards, keeping the last occurrence
+    and restoring the order of the surviving declarations. -/
+def latest : List Dependency → Std.HashSet String → List Dependency → List Dependency
+  | [], _, acc => acc
+  | d :: ds, seen, acc =>
+    if d.key ∈ seen then latest ds seen acc
+    else latest ds (seen.insert d.key) (d :: acc)
+
+def assemble (declared : List Dependency) := latest (eligibleRev declared {} []) {} []
 
 /-- The caller supplies the normalized package of the node. Validate the manifest
     before registering workspaces, as the Node constructor precedes the setter. -/

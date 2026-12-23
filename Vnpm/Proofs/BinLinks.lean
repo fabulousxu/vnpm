@@ -3,6 +3,14 @@ import Vnpm.Proofs.Object
 
 namespace Vnpm.Install.BinLinks
 
+theorem ordered_eq_partitions (t : Graph.Tree) (nodes : List Graph.Node) :
+    ordered t nodes =
+      let (links, deps) := nodes.partition (·.isLink)
+      deps.mergeSort (Resolver.before t) ++ links.mergeSort (Resolver.before t) := by
+  unfold ordered
+  cases nodes.partition (·.isLink)
+  simp only [Resolver.orderNodes_eq_mergeSort]
+
 theorem excludes_reserved (seen : Std.HashSet String) (rows : List Entry) (key : String)
     (reserved : seen.contains key = true) :
     key ∉ (choose seen rows).map Entry.destination := by

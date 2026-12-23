@@ -73,3 +73,15 @@
 [前缀程序](../Prefix.lean)使用 [program 与 target](../Vnpm/CLI/Launcher.lean)。[9 条新增定理](../Vnpm/Proofs/Launcher.lean)中，program_npx_iff、program_npm_iff 核对命令拼写，ready_iff、installed_iff 约束文件观察与候选成员，target_selected 要求离开自带程序时存在合格的受信候选。target_direct、target_unix、target_unavailable 与 project_target 分别约束两种布局的先后顺序、无可选目录及项目配置限制。它们使用外部观察值为输入，不证明磁盘上的文件在启动时仍保持该状态。
 
 此次清点有 1,240 个模块、49,880 个内核声明和 4,122 条源码定理，4,089 条直接引用入口静态可达的函数。6,711 个入口可达函数中有 3,051 个出现在命题里。新增 9 条均包含前缀程序的可达函数，分别检查传递公理，仅依赖 propext、Quot.sound、Classical.choice 的子集。计数不能代替对命题充分性的评审。
+
+### P11.13d.1 依赖顺序
+
+[assemble_eq_foldl](../Vnpm/Proofs/Dependency.lean) 证明 [collect](../Vnpm/Graph/Dependency.lean) 验证完所有组后调用的 assemble 与从空列表逐条 attach 完全相等。fixed_move 和 eligibleRev_spec 给出前缀中已由工作区占据的键集合，latest_spec 允许任意已见集合和尾部列表。结果等式包括位置和依赖记录的每个字段，assemble_unique 由此继承。4 条新定理及既有唯一性定理的传递依赖均为 propext、Classical.choice、Quot.sound。该等式没有对哈希代价、字符串长度或内存给出界。
+
+### P11.13d.2 预计算排序键
+
+[orderNodes_eq_mergeSort](../Vnpm/Resolver/Requirements.lean) 使用 List.map_mergeSort 对任意树、任意节点列表证明和原比较函数排序后逐项相同，包括重复键。[ordered_eq_partitions](../Vnpm/Proofs/BinLinks.lean) 进一步证明 bin 竞争中普通包分区在前、链接分区在后且两段顺序与原函数一致。[next_live](../Vnpm/Proofs/ApiArbIdealBuild.lean) 保留原命题并沿用排序等式。三者的传递依赖均为 propext、Classical.choice、Quot.sound。未将本地路径比较推广到所有 ICU 环境。
+
+### P11.13d.3 目录缓存
+
+[placeCached_eq](../Vnpm/Proofs/Tree.lean) 对任意初始缓存和增量表证明 [Index.build](../Vnpm/Graph/Tree.lean) 每次取到的节点与未缓存定位相同。缓存值的依赖类型要求它等于当前根目录、实际节点路径的纯词法运算。没有把最近父包、链接判断或工作区归属存入缓存。placeCached_declares 覆盖后续声明的完整 Except 值，placeCached_records 证明非根节点的键被保存。三者均仅依赖 propext、Classical.choice、Quot.sound。

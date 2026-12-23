@@ -16,6 +16,18 @@ def run : IO Unit := do
     unless Install.Rebuild.applies parsed node == wanted do throw (IO.userError "wrong rebuild target")
   for spec in ["a@beta","a@file:x.tgz","a@npm:p","git+file:/r"] do
     if (Install.Rebuild.parse ctx spec).isOk then throw (IO.userError ("unexpected rebuild spec: " ++ spec))
+  -- arborist/rebuild.js: place ordinary packages before links even if a
+  -- linked package would sort first by path and competes for the same bin.
+  let pkg := Json.obj [("bin", .obj [("tool", .str "script.js")])]
+  let make := fun loc => Graph.Node.create ctx.base loc pkg
+  let .ok tree := Graph.Tree.build {root := ctx.base, home := ctx.home} [
+      make "", Graph.Node.create ctx.base "node_modules/A" pkg (some "packages/a"),
+      make "packages/a", make "node_modules/z", make "node_modules/c"] |
+    throw (IO.userError "link order tree")
+  let nodes := tree.all.filter (·.parent == some "")
+  unless (ordered tree nodes).map (·.name) == ["c","z","A"] &&
+      (plan ctx.base tree nodes).map (·.script) == ["node_modules/c/script.js"] do
+    throw (IO.userError "bin link precedence")
   let stale := {node with pkg := node.pkg.set "bin" (.str "a.sh")}
   let discovered := Json.obj [("install",.str "node-gyp rebuild")]
   let current := {stale with pkg := stale.pkg.set "scripts" discovered}

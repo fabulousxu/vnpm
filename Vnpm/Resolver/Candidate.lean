@@ -55,9 +55,10 @@ def Environment.create (tree : Tree) (settings : Settings) : Except Graph.Error 
   let table ← OverrideSet.compile ⟨tree.opts.root, tree.opts.home⟩ rules
   return ⟨tree, settings, some table, extensions⟩
 
-def build (env : Environment) (source : Node) (nodes : List Node) : Except Graph.Error Tree := do
+def build (env : Environment) (source : Node) (nodes : List Node)
+    (previous : Node.DirectoryCache := {}) : Except Graph.Error Tree := do
   let opts := {env.tree.opts with root := source.realpath, workspaces := [], global := false}
-  let tree ← Tree.build opts nodes
+  let tree ← Tree.build opts nodes .null previous
   let some table := env.overrides | return tree
   let some root := env.tree.node? "" | throw ⟨"", "missing override root"⟩
   Overrides.applyTable tree table root.pkg (source.overridePath.getD []) false true
@@ -132,7 +133,7 @@ def Group.insert (g : Group) (env : Environment) (n : Node) (required : Bool) :
   let mut rows := g.tree.all.filter (·.location != n.location)
   if let some dest := n.link then
     if !g.tree.nodes.contains dest then rows := rows ++ [Node.create g.source.realpath dest n.pkg]
-  let tree ← build env g.source (rows ++ [n])
+  let tree ← build env g.source (rows ++ [n]) g.tree.directories
   let req := if required then g.required.insert n.location else g.required.erase n.location
   return {g with tree, required := req}
 

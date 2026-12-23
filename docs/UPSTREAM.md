@@ -888,3 +888,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - P11.13c 的 launcherPlatformAll 先用 Node 编译未改写的发行 JS 文件。注入接口只在测试进程内记录文件探测、参数、环境和信号。Node 路径库分别用 posix 和 win32，验证 84 项前台子进程、60 项前缀与执行、24 项缺失安装和 16 项错误。另 18 对通过控制预加载器在第一次 Node 启动时移除 execve，真实 spawnSync 比较原版与候选的标准流、退出、信号和文件树。原有入口和前缀检查均保留。这些模拟不涉及 Windows 内核或 shell 解析。
 - releasePrecedenceA 在 Linux x86-64、Node v24.21.0 下运行 [package_release.py](../scripts/package_release.py) 和 [check_release.py](../scripts/check_release.py)。vnpm-0.1.0-linux-x64.tgz 含 1,240 个清单文件项，共 15,415,743 字节。产物及两次复建的 SHA-256 均为 `a3bb874235032c01d95a0d01ebb01bc586e46417301bc1c617b66baca620d700`。本机 shell 进入隔离环境时报告一次 /etc/bashrc 的 BASHRCSOURCED 未定义，保留外围日志。安装测试子进程使用独立环境。两端执行全局安装、重装、删除，项目安装、ci、删除。原位置和迁移后共 12 轮，每轮核对 17 项。摘要只标识本轮私有包，不要求后续构建修改源码后仍使用该值。
+
+- P11.13d.1 的 distSmokeA 依次在固定导出、开发入口与 P11.13c 的安装产物执行 [smoke.py](../scripts/smoke.py) 的 --fixture-registry 模式。每轮跑完 7 个文件并退出 1，均保留 install-links-package-lock-only.js 的原有 TODO。large-install.js 有锁分支缺 zod-to-json-schema-3.21.4.tgz，无锁分支缺 @emotion/react 元数据，回环服务返回 E404。1,306 个位置对应 1,178 个 URL，固定提交的 773 个 tar 及压缩归档仅有摘要匹配其中 109 个。三轮记录的 GET 数分别为 1,392、129、129，不能据此认定失败路径相同。
+- [benchmark.py](../scripts/benchmark.py) 的 assembleCompareA 通过原锁与构造磁盘两组 ls、1/32/128/256/1,306 个本地包的 ci。新规模使用互异的内容和完整性字段。对照进程状态、原始输出和含隐藏锁、老目录、缓存的文件树，沿用缓存记录的时间、摘要和原文检查。独立验证两个锁存在、老包已移除、所有包的名称、版本和入口字节。禁止生命周期、审计、资助查询和外部访问。largeInstallProbeA/B 在优化前后用相同本地归档去掉根锁，vnpm install 仍超出 check_reify.pair 原有的 40 秒。单次 256 包诊断（flatPerfA、flatPerfC）约 10.31 与 2.55 秒，含采样开销，仅用于定位。
+- p11apiArbIdealEdge 的原版 labels-s51ajars/preview/registry-2 中 reify inside audit 的两个子计时合计 68,382,077 ns，超过父项 68,316,694 ns。同树 labels262A 在 CPU 67–74 完整复跑通过 192、48、6、18 组，保留失败和全量复测。
+
+- P11.13d.2 的 orderDiffA 依次通过 [check_ideal.py](../scripts/check_ideal.py) 的基本、peer、上游快照、约束和显式请求组 110、576、96、110、192 个用例。1,306 个本地包的 ci 对照继续通过，移除根锁的 install 仍在 vnpm 侧触及 40 秒限制。flatPerfD 的 256 包诊断约 1.90 秒。保留失败与原限制。
+
+- P11.13d.3 的 pathGraphA 通过依赖声明、有效性、树、标志、覆盖和关系 1,080、2,876、224、524、162、632 组，place 75 与 1,944 组，placement 50 与 2,592 组，理想树 1,084 组。pathLargeA 使用 P11.13d.1 的本地归档，有锁 ci 和无锁 install 对照的退出、两路原始输出和全部 10,946、10,948 项文件快照一致。两次分别添加 1,306 个包。合计耗时约 5.1、49.4 秒，含两端进程、用例创建和快照采集。各子进程仍独立执行 40 秒限制。快照总数包含缓存目录，可能因内容摘要不同而变动。
+- p11apiArbPlaceConflictEarlyBB 的原版 audit-fix-h_ma7c20/registry-18 两个子计时之和超出父项 4,888 ns。同树 fix224C 在 CPU 68–75 通过 334 组及附加 7、21、12 项。原日志和断言均保留，另排全量复测。

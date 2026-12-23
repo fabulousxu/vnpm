@@ -87,17 +87,39 @@ def create (root location : String) (pkg : Json) (target : Option String := none
 
 /-- An ancestor can enclose a package without installing it directly.
     Only a direct node_modules slot produces a parent/child relation. -/
-def place (n : Node) (opts : Options) (nodes : Map Node) : Node :=
-  let ancestors := if n.isRoot then [] else
-    (Path.ancestors n.path).tail.filterMap fun path => do
-      let loc := Path.relative opts.root path
-      let ancestor ← nodes[loc]?
-      guard (!ancestor.isLink)
-      return loc
+def withAncestors (n : Node) (opts : Options) (ancestors : List String) : Node :=
   let nearest := ancestors.head?
   let parent := nearest.filter (fun loc => Location.dependency loc n.name == n.location)
   { n with parent, fsParent := if parent.isSome then none else nearest
            globalTop := opts.global && parent == some "", search := n.location :: ancestors }
+
+def nonLink? (nodes : Map Node) (loc : String) : Option String := do
+  let ancestor ← nodes[loc]?
+  guard (!ancestor.isLink)
+  return loc
+
+def place (n : Node) (opts : Options) (nodes : Map Node) : Node :=
+  n.withAncestors opts (if n.isRoot then [] else
+    (Path.ancestors n.path).tail.filterMap fun path =>
+      nonLink? nodes (Path.relative opts.root path))
+
+/-- Only lexical directories can be reused. Whether they contain a package
+    or a link must be checked against the current inventory on every move. -/
+def directories (key : String × String) :=
+  (Path.ancestors key.2).tail.map (Path.relative key.1)
+
+abbrev DirectoryCache :=
+  Std.DHashMap (String × String) fun key => {dirs : List String // dirs = directories key}
+
+def placeCached (n : Node) (opts : Options) (nodes : Map Node)
+    (previous fresh : DirectoryCache) : Node × DirectoryCache :=
+  if n.isRoot then (n.withAncestors opts [], fresh)
+  else
+    let key := (opts.root, n.path)
+    let dirs := match previous.get? key with
+      | some hit => hit
+      | none => ⟨directories key, rfl⟩
+    (n.withAncestors opts (dirs.val.filterMap (nonLink? nodes)), fresh.insert key dirs)
 
 def declare (n : Node) (opts : Options) : Except Error Node := do
   if n.isLink then return { n with deps := [] }
@@ -125,15 +147,20 @@ structure Index where
   nodes : Map Node
   slots : Std.HashMap (String × String) String
   lock : Map Json := {}
+  directories : Node.DirectoryCache := {}
 
 namespace Index
 
-def build (opts : Options) (records : List Node) (locked : Json := .null) : Except Error Index := do
+def build (opts : Options) (records : List Node) (locked : Json := .null)
+    (previous : Node.DirectoryCache := {}) : Except Error Index := do
   let raw := Std.HashMap.ofList (records.map fun n => (n.location, n))
   let mut nodes : Map Node := {}
   let mut slots := ∅
+  let mut directories : Node.DirectoryCache := {}
   for record in records do
-    let n ← (record.place opts raw).declare opts
+    let (placed, updated) := record.placeCached opts raw previous directories
+    directories := updated
+    let n ← placed.declare opts
     nodes := nodes.insert n.location n
     if let some parent := n.parent then
       slots := Std.HashMap.insert slots (parent, n.name.toLower) n.location
@@ -149,7 +176,7 @@ def build (opts : Options) (records : List Node) (locked : Json := .null) : Exce
   nodes := nodes.map fun loc n =>
     let linkVersion := n.link.bind fun target => targets[target]?.map Node.version
     { n with workspace := !n.isRoot && members.contains loc, linkVersion }
-  return { opts, nodes, slots, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
+  return { opts, nodes, slots, directories, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
 
 def candidates (idx : Index) (src : Node) (d : Dependency) :=
   src.search.filterMap fun parent => idx.slots[(parent, d.key)]?
@@ -197,8 +224,9 @@ def connect (idx : Index) : Tree :=
   let outgoing := idx.nodes.map fun _ n => n.deps.map (idx.bind n)
   { idx with outgoing, incoming := reverseEdges idx outgoing }
 
-def build (opts : Options) (records : List Node) (locked : Json := .null) : Except Error Tree :=
-  connect <$> Index.build opts records locked
+def build (opts : Options) (records : List Node) (locked : Json := .null)
+    (previous : Node.DirectoryCache := {}) : Except Error Tree :=
+  connect <$> Index.build opts records locked previous
 
 def node? (t : Tree) (loc : String) := t.nodes[loc]?
 def edgesOut (t : Tree) (loc : String) := t.outgoing[loc]?.getD []

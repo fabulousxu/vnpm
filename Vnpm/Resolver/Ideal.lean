@@ -69,7 +69,7 @@ def Work.next? (w : Work) (follow : Bool) : Option (Node × Work) := do
   let first := usable w
   let w := if first.isEmpty then w.resolveLinks follow else w
   let nodes := if first.isEmpty then usable w else first
-  let n :: rest := nodes.mergeSort (before w.tree) | none
+  let n :: rest := orderNodes w.tree nodes | none
   return (n, {w with pending := rest.map (·.location), seen := w.seen.insert n.location})
 
 def seeds (targets : List String) := ("" :: targets).eraseDups

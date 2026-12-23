@@ -12,7 +12,61 @@ namespace Tests.Graph
 
 open Vnpm Vnpm.Graph
 
+/-- Exercise case folding, preservation of all fields, and moves on either side
+    of a workspace registration (arborist/test/node.js, edge.js). -/
+private def checkAssembly : IO Unit := do
+  let choices : List Dependency := [
+    ⟨"a", "1", .prod, some "^2", none⟩, ⟨"B", "*", .optional, none, none⟩,
+    ⟨"A", "2", .dev, none, some "^1"⟩, ⟨"b", "file:lib", .workspace, none, none⟩,
+    ⟨"a", "file:first", .workspace, none, none⟩, ⟨"A", "file:last", .workspace, none, none⟩,
+    ⟨"@x/C", "^3", .peer, none, none⟩, ⟨"@X/c", "^4", .peerOptional, some "*", none⟩]
+  let mut rows : List (List Dependency) := [[]]
+  for depth in [:6] do
+    for ds in rows do
+      unless Dependency.assemble ds == ds.foldl Dependency.attach [] do
+        throw (IO.userError s!"dependency order changed for {repr ds}")
+    if depth < 5 then rows := rows.flatMap (fun ds => choices.map (· :: ds))
+
+/-- load-actual.js and build-ideal-tree.js: reparenting, links, global
+    tops and stale parents after pruning use the current inventory. -/
+private def checkDirectoryCache : IO Unit := do
+  let opts : Graph.Options := {root := "/project", home := "/home"}
+  let make := fun loc => Node.create opts.root loc (.obj [])
+  let top := "node_modules/@scope/parent"
+  let sub := top ++ "/node_modules/child"
+  let kid := make sub
+  let .ok first := Tree.build opts [make "", make top, kid] |
+    throw (IO.userError "first directory index")
+  let entry := (opts.root, kid.path)
+  unless first.directories.size == 2 && (first.directories.get? entry).isSome &&
+      (first.node? sub).bind (·.parent) == some top do
+    throw (IO.userError "nested slot was not recorded")
+  let link := Node.create opts.root top (.obj []) (some "packages/parent")
+  for rows in [[make "",kid], [make "",link,make "packages/parent",kid]] do
+    let .ok current := Tree.build opts rows .null first.directories |
+      throw (IO.userError "reparenting")
+    let some child := current.node? sub | throw (IO.userError "child lost")
+    unless child.search == [sub,""] && child.parent.isNone && child.fsParent == some "" &&
+        current.directories.size == rows.length - 1 do
+      throw (IO.userError "stale or linked parent reused")
+  let .ok restored := Tree.build {opts with global := true} [make "",make top,kid] .null
+      first.directories | throw (IO.userError "global reparenting")
+  unless (restored.node? top).any (·.globalTop) &&
+      (restored.node? sub).any (fun n => !n.globalTop && n.parent == some top) do
+    throw (IO.userError "global state lost on directory cache hit")
+  let changed := {opts with root := "/elsewhere"}
+  let (moved, fresh) := kid.placeCached changed first.nodes first.directories {}
+  unless (fresh.get? entry).isNone && (fresh.get? (changed.root,kid.path)).isSome &&
+      moved.search == (kid.place changed first.nodes).search && moved.search == [sub] do
+    throw (IO.userError "relative path reused across roots")
+  let invalid := {kid with pkg := .obj [("dependencies",.obj [("a",.bool false)])]}
+  let .error bad := Tree.build opts [make "",make top,invalid] .null first.directories |
+    throw (IO.userError "cached directory hid invalid manifest")
+  unless bad.message == "must provide string spec" do throw (IO.userError "wrong declaration error")
+
 def run : IO Unit := do
+  checkAssembly
+  checkDirectoryCache
   -- workspaces/arborist/test/node.js: dependency types, peer flags and workspaces.
   let pkg := Json.obj [("dependencies", .obj [("a", .str "^1"), ("b", .str "1")]),
       ("peerDependencies", .obj [("x", .str "*"), ("z", .str "1")]),
@@ -27,6 +81,16 @@ def run : IO Unit := do
       throw (IO.userError "nested deps")
   unless nested == [⟨"b", "file:/p/b", .workspace, none, none⟩, ⟨"a", "^1", .prod, none, none⟩] do
     throw (IO.userError "workspace ownership")
+  let .ok owned := Dependency.collect pkg {
+      workspaces := [("A", "/p/one"), ("a", "/p/two")] } |
+    throw (IO.userError "workspace aliases")
+  unless owned == [⟨"A", "file:/p/one", .workspace, none, none⟩,
+      ⟨"z", "1", .peer, none, none⟩, ⟨"x", "*", .peerOptional, none, none⟩,
+      ⟨"b", "1", .prod, none, none⟩] do
+    throw (IO.userError "first workspace and order of the other groups")
+  let .error e := Dependency.collect (pkg.set "dependencies" (.obj [("a", .bool true)]))
+      {workspaces := [("a", "/p/one")]} | throw (IO.userError "ignored invalid declaration")
+  unless e == "must provide string spec" do throw (IO.userError "workspace spec error")
   let bad := pkg.set "acceptDependencies" (.obj [("a", .bool false)])
   let .error msg := Dependency.collect bad | throw (IO.userError "non-string accept")
   unless msg == "accept field must be a string if provided" do throw (IO.userError "accept error")
