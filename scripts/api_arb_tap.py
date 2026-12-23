@@ -21,6 +21,7 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "yarn-lock": ["yarn-lock"],
     "printable": ["edge", "printable"],
     "edge": ["edge", "override-set"],
     "override-set": ["override-set"],
@@ -47,7 +48,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn"]
 
 
 def raw_coverage(workspace):

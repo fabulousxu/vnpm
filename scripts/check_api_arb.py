@@ -132,3 +132,7 @@ def check_arb_printable_api(npm):
 
 def check_arb_tree_check_api(npm):
     private_api_check(npm, "arb-tree-check", "arb-tree-check.jsonl", {"direct": 5374, "protection": 4})
+
+
+def check_arb_yarn_api(npm):
+    private_api_check(npm, "arb-yarn", "arb-yarn.jsonl", {"direct": 5645, "protection": 8})

@@ -1851,6 +1851,22 @@ def arbTreeCheck : IO Unit := do
   let .error er := ArbTreeCheck.plan (.arr []) | throw (IO.userError "Tree check protocol accepted array")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Tree check rejection")
 
+def arbYarn : IO Unit := do
+  let rules ← request "arb.yarn" .null
+  unless (rules.get "matched").text "new" == "append" &&
+      (rules.get "initial").text "same" == "adopt" do throw (IO.userError "Yarn alias rules")
+  let read ← request "arb.yarn" (.arr [.str "scan",.str "x:\n  resolved url#commit\r\nbad"])
+  unless read.items[1]? == some (.arr [.str "field",.str "resolved url#commit",
+      .arr [.str "resolved",.str "url"],.num 3,.num 2,.str "  resolved url#commit\r\n"]) &&
+      (read.items[2]?.map (·.items.head?)) == some (some (.str "invalid")) do
+    throw (IO.userError "Yarn partial line evidence")
+  let entry ← request "arb.yarn" (.arr [.str "entry",.arr [.str "@a/b@*"],.arr
+    [.arr [.str "integrity",.str "example"],.arr [.str "dependencies",.arr []]]])
+  unless entry == .str "\"@a/b@*\":\n  integrity example" do throw (IO.userError "Yarn entry layout")
+  let .error e := ArbYarn.plan (.arr [.str "file",.arr [.null]]) |
+    throw (IO.userError "Malformed Yarn file")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Yarn protocol error")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1868,6 +1884,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbYarn
   arbTreeCheck
   arbPrintable
   arbEdge

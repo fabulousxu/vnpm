@@ -47,6 +47,6 @@ theorem integrity_decides (prev next a b : Json)
     (left : (prev.get? "integrity").filter Package.Update.truthy = some a)
     (right : (next.get? "integrity").filter Package.Update.truthy = some b) :
     compatible prev next = (a == b) := by
-  simp [compatible, agree, left, right]
+  simp [compatible, compareFields, agree, left, right]
 
 end Vnpm.Lockfile.Yarn

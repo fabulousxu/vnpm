@@ -11,8 +11,21 @@ def agree (prev next : Json) (key : String) : Option Bool := do
   let b ← (next.get? key).filter truthy
   return a == b
 
+def compareFields := ["integrity","resolved","version"]
+
 def compatible (prev next : Json) : Bool :=
-  (agree prev next "integrity" <|> agree prev next "resolved" <|> agree prev next "version").getD true
+  (compareFields.findSome? (agree prev next)).getD true
+
+inductive Merge (α : Type) where
+  | defer | append (prior : α) | skip | adopt (entry : α) | redirect (prior : α)
+  deriving Repr, DecidableEq
+
+def route {α : Type} : Option α → Option (α × Bool) → Merge α
+  | none, none => .defer
+  | some i, none => .append i
+  | _, some (_,false) => .skip
+  | none, some (j,true) => .adopt j
+  | some i, some (_,true) => .redirect i
 
 def nodeData (opts : Graph.Options) (n : Node) : Json := Id.run do
   let mut data := Json.obj []
@@ -38,14 +51,14 @@ def Table.merge (t : Table) (specs : List String) (data : Json) : Table := Id.ru
   let mut prior := none
   let mut fresh := #[]
   for s in specs do
-    let some j := t.index[s]? |
-      if let some i := prior then t := t.extend i [s] false
-      else fresh := fresh.push s
-      continue
-    let some prev := t.groups[j]? | continue
-    if !compatible prev.data data then continue
-    if let some i := prior then t := t.extend i [s] true
-    else
+    let found := t.index[s]?.map fun j =>
+      (j,t.groups[j]?.any fun prev => compatible prev.data data)
+    match route prior found with
+    | .defer => fresh := fresh.push s
+    | .append i => t := t.extend i [s] false
+    | .skip => continue
+    | .redirect i => t := t.extend i [s] true
+    | .adopt j =>
       prior := some j
       t := t.extend j fresh.toList true
       fresh := #[]
