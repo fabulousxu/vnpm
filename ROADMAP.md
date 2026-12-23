@@ -2519,6 +2519,11 @@
 - [Lean 匹配](Vnpm/Api/ArbQueryMatch.lean)复用 Matcher、VersionTest、范围解析和路径通配。[接口](workspaces/arb-query-match.cjs)保留属性读取顺序、数组查找和 JS 大小写转换，只传需要的字段，保留空版本告警及无效范围错误。
 - [8 条定理](Vnpm/Proofs/ApiArbQueryMatch.lean)包括输入合法性、相等与前缀、共享版本判定和通配路径接受条件。[7,186 组直接对照和 7 组拒绝](scripts/js/arb-query-match.cjs)遍历上游 158 个本地选择器，扩展属性与版本操作组合。累计 29 份原测、51 份补充、65 次导入、4,772 份摘要和 77 份适配文件的 7,364 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.14d 查询可更新版本
+
+- [Lean 判定](Vnpm/Api/ArbQueryUpdates.lean)复用 CLI 的较新版本、版本变化和范围选择逻辑。保留排序前的单元素特例、构建标签和非法输入错误。[异步接口](workspaces/arb-query-updates.cjs)按名称共用同一次读取和数组，按日期和豁免项限制发布记录，按入边记录范围内外的版本。时间解析、属性求值和 Promise 调度由宿主负责。
+- [13 条定理](Vnpm/Proofs/ApiArbQueryUpdates.lean)包括排序成功时所有键构成原列表的排列，日期分支条件、预发布处理、范围命中和互补。[2,520 组直接对照和 6 组拒绝](scripts/js/arb-query-updates.cjs)使用进程内的合成版本表，核对读取次数、共享数组、日志和嵌套求值。累计 29 份原测、52 份补充、65 次导入、4,773 份摘要和 78 份适配文件的 7,467 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

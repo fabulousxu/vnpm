@@ -2215,7 +2215,18 @@ def arbQueryMatch : IO Unit := do
   unless warn == .str "usage of :semver() with no parameters is deprecated" do
     throw (IO.userError "Missing query warning")
 
+def arbQueryUpdates : IO Unit := do
+  let keys := [Json.str "2.0.0",.str "1.0.0+b",.str "1.0.0+a"]
+  let sorted ← request "arb.queryUpdates" (.arr [.str "versions",.arr keys])
+  let newer ← request "arb.queryUpdates" (.arr [.str "greater",.str "2.0.0",.str "string",.str "1.0.0"])
+  let pre ← request "arb.queryUpdates" (.arr [.str "change",.str "1.0.0",.str "string",.str "1.0.0-b"])
+  let hit ← request "arb.queryUpdates" (.arr [.str "edge",.str "2.0.0",.str "^1",.bool false])
+  unless sorted == .arr [.str "1.0.0+b",.str "1.0.0+a",.str "2.0.0"] &&
+      newer == .bool true && pre == .str "major" && hit == .bool true do
+    throw (IO.userError "arborist version inspection")
+
 def run : IO Unit := do
+  arbQueryUpdates
   arbQueryMatch
   arbQueryPlan
   arbLink
