@@ -2345,7 +2345,17 @@ def arbSignals : IO Unit := do
       resize == .num 11 && idle == .null && relay == .bool true && busy == .bool false do
     throw (IO.userError "arborist signal capacity and final listener")
 
+def arbPackumentCache : IO Unit := do
+  let rules ← request "arb.packumentCache" (.num 1027)
+  let bypass ← request "arb.packumentCache" (.arr [.str "bypass",.num 128])
+  let estimate ← request "arb.packumentCache" (.arr [.str "estimate",.num 10001])
+  let large := ArbDecision.follow (fun k => k == "known") (rules.get "band")
+  unless rules.get "maxSize" == .num 256 && rules.get "maxEntrySize" == .num 128 &&
+      bypass == .num 129 && estimate == .num 15001 && large == .str "bypass" do
+    throw (IO.userError "arborist packument cache sizing")
+
 def run : IO Unit := do
+  arbPackumentCache
   arbSignals
   arbPlace
   arbPlacePrune

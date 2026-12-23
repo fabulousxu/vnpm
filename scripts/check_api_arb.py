@@ -353,3 +353,7 @@ def check_arb_place_api(npm):
 
 def check_arb_signals_api(npm):
     private_api_check(npm, "arb-signals", "arb-signals.jsonl", {"direct": 1162, "protection": 8})
+
+
+def check_arb_packument_cache_api(npm):
+    private_api_check(npm, "arb-packument-cache", "arb-packument-cache.jsonl", {"direct": 3992, "protection": 11})

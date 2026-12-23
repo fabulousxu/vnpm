@@ -2594,6 +2594,11 @@
 - [Lean](Vnpm/Api/ArbSignals.lean)给出不同平台的有序信号名、容量调整和转发条件。[监听器](workspaces/arborist/lib/signal-handling.js)保留可替换的 process、首次处理后的卸载、并行注册、退出前重发和平台不支持的事件语义。[9 条定理](Vnpm/Proofs/ApiArbSignals.lean)验证清单唯一性、平台成员、监听容量和最后一个监听器的转发条件。
 - [1,162 组直接对照和 8 组拒绝](scripts/js/arb-signals.cjs)使用模拟进程，比较事件、警告、卸载后监听器与重发参数。原始 `signals.js` 和 `signal-handling.js` 测试通过，平台名模拟不代表不同系统实机测试。累计 37 份原测、68 份补充、89 次导入、4,789 份摘要与 102 份适配区文件的 9,678 个计数点通过，确认加载两份原始快照，JS 四项 100%。
 
+### P11.12d.9d.21 包元数据缓存
+
+- [Lean](Vnpm/Api/ArbPackumentCache.lean)与 CLI 复用默认容量日志，按堆限制求容量、按连续读取的大小决定是否收录和估重。[JS](workspaces/arborist/lib/packument-cache.js)复用已校验的 lru-cache 11.5.2，保留自定义系数、非整数及动态类型的 JS 运算、键身份、淘汰和重新加入事件。[10 条定理](Vnpm/Proofs/ApiArbPackumentCache.lean)涵盖默认整数容量、阈值、估重取整与不收录项。未证明宿主浮点及 LRU 内部实现。
+- 上游无独立同名测试。[3,992 组对照、11 组协议拒绝](scripts/js/arb-packument-cache.cjs)含 2,048 组连续增删、淘汰顺序与状态对象断言。累计 37 份原测、69 份补充、89 次导入、4,790 份摘要与 103 个适配区文件的 9,748 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。
