@@ -7,6 +7,7 @@ are invoked. No files or accounts named by those flags are opened.
 
 from concurrent.futures import ThreadPoolExecutor
 import json
+import random
 import subprocess
 
 from check_data import json_equal
@@ -158,6 +159,108 @@ def numeric_cases():
                 yield ["--fetch-timeout=" + convert(value)]
 
 
+def legacy_dates():
+    # Date.parse via nopt. RFC mail and HTTP dates, asctime, Date.toString,
+    # named months, DST gaps and folds, fractions, invalid clocks, TimeClip.
+    for value in (
+        "Thu, 01 Jan 1970 00:00:00 GMT", "Sun, 06 Nov 1994 08:49:37 GMT",
+        "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994",
+        "Tue, 15 Nov 1994 08:12:31 +0000", "04 Dec 1995 00:12:00 GMT", "Nov 6, 1994",
+        "December 17, 1995 03:24:00", "17 December 1995 3:24 PM", "2011 Dec 04", "January",
+        "Jan 1", "Jan 12", "Jan 31", "Jan 32", "Jan 99", "Jan 00", "Jan 0001", "Jan 0000 1",
+        "0 Jan 23", "31 Jan 42", "99 Jan 23", "1 Jan 00", "1 Jan 0001", "Jan 2024", "Jan 2024 03",
+        "Jan 3 2024 12:30am", "Jan 3 2024 12:30 am", "Jan 3 2024 0:30 pm", "Jan 3 2024 13:30 pm",
+        "Jan 3 2024 8pm", "Dec 04 1995 08:07:06.123456Z",
+        "Mon, 25 Dec 1995 13:30:00 GMT+0530 (India Standard Time)",
+        "Wed Apr 16 2014 18:30:00 GMT-0700 (Pacific Daylight Time)", "Oct 1, 2023 02:30:00 PST",
+        "March 10, 2024 2:30", "2024-01-01 03:04:05 GMT", "2024-01-01 (UTC)",
+        "2024-01-01 00:00 +0530", "May 1 2024 UTC", "Jan 1 1970 Z", "Jan 1 1970 +0530",
+        "Jan 1 1970 GMT+05:30", "Oct 1, 2023 UT", "Jan 1 1970 CST", "Jan 1 1970 CET",
+        "Jan 1 1970 IST", "Jan 1 1970 GMT+5", "Jan 1 1970 12:00 GMT+24:15",
+        "Jan 1 1970 00:00:31.999 -0500", "Feb 29 2023", "Feb 31 2023", "02 Jan 2000 24:00",
+        "Jan 1 1970 1:2:3", "Sep, 04, 2023", "Sep 04th 2023", "JanFeb 1 1970", "Other 1 Jan 1970",
+        "Hello Jan 1, 1970", "1970-Jan-01", "foo=1 Jan 1970 GMT", "--before=Oct 10 2021",
+        "July 04 2019 15:00:00 -07:00 (PDT)", "8:30:00 Jan 01 1970",
+        "Jan 1, 1970 0:00:00 UTC (foo (nested) time)", "Thu, 01 Jan 1970 00:00:00 GMT (comment",
+        "Jan 32 1970", "Mar 15 10000", "31 Feb -000001", "Tue Jul 18 2023 18:00:00 GMT+0200",
+        "July 18 2023 18:00:00GMT+0200", "1 Jan 1970 12:00GMT", "1 Jan 1970 12:00PST",
+        "Jan 1 1970 12:00-08", "Jan 1 1970 12:00:00 EST+0100", "1 Jan 1970 GMT+2365",
+        "1 Jan 1970 GMT+05:65", "1 Jan 1970 GMT+005", "1 Jan 1970 GMT+5:05", "1 Jan 1970 GMT+99",
+        "1 Jan 1970 GMT+100:45", "1 Jan 1970 GMT+2400", "1 Jan 1970 12:34.5", "1 Jan 1970 12:",
+        "1 Jan 1970 12::", "1 Jan 1970 12::34.100", "1 Jan 1970 12:34:60", "1 Jan 1970 12:34:56.",
+        "1 Jan 1970 24:00:00.0001", "1 Jan 1970 23:60:00", "1 Jan 1970 00:00:00z",
+        "1 Jan 1970 GMT UTC", "1 Jan 1970 PDT EST", "1 Jan 1970 PDT GMT", "1 Jan 1970 UTC+5",
+        "1 Jan 1970 +00:00", "1 Jan 1970 -0200", "Dec-17-1995", "May-12-2023", "Jan-01-1970",
+        "12-Jan-1970", "12 Jan-1970", "1 Jan,1970", "May5 2020", "5May2020", "5May 2020",
+        "12Jan1970", "Jan.1.1970", "Jan 01 1970 2", "Jan Feb 1 1970", "Jan 1 Feb 1970",
+        "Nov 15 1994 Tue", "Nov 1 2024 pm", "Mar 2024 Fri 1", "Aug 00 2024", "Mar 01 40",
+        "Jan 01 0234", "Dec 4 95 08:40 pm (GMT)", "Jan 01 1970 (UTC) GMT",
+        "1970 Jan 01 00:00 (foo) GMT", "1970 Jan 01 12:00 UCT", "1970 Jan 01 12:00 ET",
+        "1970 Jan 01 12:00 HST", "1970 Jan 01 12:00 AKST", "1970 Jan 01 12:00 EDT",
+        "1970 Jan 01 12:00 CDT", "1970 Jan 01 12:00 MST", "1970 Jan 01 12:00 MDT",
+        "1970 Jan 01 12:00 PDT", "1970 Jan 01 12:00 EST", "UTC Jan 01 1970",
+        "1970-01-01 00:00:00+02:00", "1970-01-01GMT", "1970-01-01 GMT+05:30", "1970-01-01 UTC",
+        "1970-01-01 PST", "Thu, 1970-01-01 00:00:00 GMT", "2024-1-1T12:34:56Z",
+        "1/1/2024T12:34:56Z", "Jan 1 1970 T00:00:00Z", "Jan 1 1970, 12:30 pm PST",
+        "01 Jan 1970 24:00 +0530", "1 Jan 1970 08:20:30 +123:11", "1970-01-01 12:23:12 UTC+3",
+        "1970-01-01 8:3:2", "Thu 1 1 1970", "2024 1 1", "1.2.2024 3:4 UTC", "April(UTC)1,2023",
+        "Nov 6 1994 GMT+01:00 (a (b) c)", "Apr 6 2023 PDT (PST) 8:00:00", "2024T12:34:56Z",
+        "2024-01T12:34Z", "2024-1T12:34Z", "Jan 1 1970 13:60", "Jan 1 1970 13:61",
+        "Jan 1 1970 13:59:61", "Jan 1 1970 13:61:61", "1 Jan 1970 12:30:00.5PM",
+        "1 Jan 1970 12:00PM", "1 Jan 1970 18:00(GMT)", "1 Jan 1970 12:00am GMT",
+        "1 Jan 1970 12:34:99Z", "1 Jan 1970 12:60:00Z", "1 Jan 1970 12:00:00.123 GMT",
+        "1 Jan 1970 12:00:00.1GMT", "1 Jan 1970 12:00:00 GMT +5:00", "1 Jan 1970 12:00:00 +0060",
+        "1 Jan 1970 12:00:00 +07:70", "1 Jan 1970 12:00:00 +070", "1 Jan 1970 12:00:00 +12345",
+        "1 Jan 1970 -1", "Jan 0", "Jan 1 2 3", "Jan 1 2 3 4", "Jan 1 2 3 4 5", "0000-01-01 Z",
+        "2009 01", "4 Dec 0000 UTC", "0001 Dec 04", "Mar 15 100000", "Sep 13 275760 UTC",
+        "Jan 1 2024 12:30:00-100", "12:30:00 1970-01-01", "Dec 15, 2005, 12:00",
+        "12:34, Jan 1, 1970", "Jan 1 1970 12:34:56, GMT", "JAN (abc) 1 1970 , 6 PM",
+        "1 Jan 1970 (foo)", "12:34AM JAN 01 1970", "06 Jan 2014T00:00:00Z",
+        "Jan-07-92 23:00:00 EST", "1/1/1970 -0500", "2024-11-03 01:30:00 -0400", "1970-01-01 BST",
+        "2001-1-2 14:30:00 GMT-0400 (EST)", "23:01 +0000 Jan 1 1970",
+        "04 DECEMBER 1995 00:12:00 GMT+0000", "Mon, 04 Dec 1995 00:12:00 -0000", "11:00 UTC",
+        "1970-02-02 00:00:60", "1970-01-01T00:00:60Z", "1970-01-01T00:00:00.00-2500",
+        "1970-01-01T00:00:00.0-2360", "2021-02-29T24:00:00.0001Z", "1 Jan 12:60 49 PST",
+        "1 Jan 12:60 49 50 PST", "1 Jan 12:99 1 PST", "1 Jan 12:99 1 1 PST",
+        "1 Jan 12:59:99 3 PST", "1 Jan 12:99 1970 PST", "1 Jan 12:99 12 1970 PST",
+        "1 Jan 12: 20 PST", "1 Jan 12:: 40 PST", "1 Jan 12:00 01 PST", "Jan 31 12:30:00 01 GMT",
+        "Jan 1 12:30:60 42 GMT", "Jan 1 12:60 GMT+5", "1 Jan 1970 12:00 +05:80",
+        "1 Jan 1970 12:00 +05:", "13 Sep 275760 00:01 +0000", "13 Sep 275760 04:00 +0300",
+        "13 Sep 275760", "14 Sep 275760 GMT+24", "Sep 13 275760 00:01:00 GMT",
+        "1 Jan 1970 00:00:00.999 UTC +00:01", "00:00:00 1970-01-01 GMT",
+        "1970-01-01 23:59:59.9999+05:45", "1969-12-31T23:59:59.9999Z",
+        "1 Jan 1970 00:00:00.00199 GMT", "12 Sep 275760", "13 Sep 275760 00:00 +0000",
+        "13 Sep 275760 03:00 +0300", "14 Sep 275760", "14 Sep 275760 GMT", "April 3 12:60 1 PST",
+        "3 January 2020 01:59:59 +0000", "2024-03-10 02:30 EDT", "03 Nov 2024 01:30:00 EST",
+        "Mar 31 2024 1:30", "October 27 2024 01:30", "1970-01-01 (UTC)",
+        "1970-01-01 00:00 GMT+05:45 (Nepal Time)",
+    ):
+        yield value
+
+
+def generated_dates():
+    """Date is parsed (workspaces/config/test/parse-field.js), extended to legacy JS syntax."""
+    rng = random.Random(20261223)
+    months = "January February March April May June July August September October November December".split()
+    for value in ("13 Sep 275760 00:00 +0000", "13 Sep 275760 00:01 +0000", "13 Sep 275760 03:00 +0300",
+                  "13 Sep 275760 04:00 +0300", "13 Sep 275760", "14 Sep 275760", "12 Sep 275760",
+                  "14 Sep 275760 GMT+24", "14 Sep 275760 GMT", "Sep 13 275760 00:01:00 GMT"):
+        yield ["--before=" + value]
+    for _ in range(2400):
+        mon = rng.choice(months)
+        mon = rng.choice([mon, mon.upper(), mon.lower()[:3], mon[:3]+'.'])
+        day = rng.choice([0, 1, 3, 7, 15, 28, 29, 31, 32])
+        year = rng.choice([0, 1, 12, 32, 49, 50, 99, 1949, 1970, 2000, 2020, 2024, 2038, 2999, 9999, 10000])
+        time = rng.choice(['12:00:00', '4:3', '22:30:00', '24:00', '00:00:00.1234567', '12:59 AM',
+                           '12:59 PM', '12:60', '01:59:59.001', '13:59 PM', '13:61:00', '24:01'])
+        dow = rng.choice(['', 'Tue, ', 'Wednesday ', '(comment) '])
+        zone = rng.choice(['', ' GMt', ' utc', ' +0800', ' Z', ' -05:00', ' GMT+0000 (UTC)', ' PST',
+                           ' cst', ' GMT+530', ' XYZ', ' +02', ' GMT-05:30 (local)', ' -0030'])
+        date = rng.choice([f'{day} {mon} {year}', f'{mon} {day}, {year}', f'{year}-{mon}-{day}',
+                           f'{day:02d}-{mon}-{year:02d}', f'{day}{mon}{year}', f'{mon}  {day} {time} {year}'])
+        yield ["--before=" + dow + date + ('' if time in date else ' '+time) + zone]
+
+
 def dates():
     for value in (
         "0", "1", "12", "13", "31", "32", "49", "50", "67", "99", "100", "0100", "0001",
@@ -175,6 +278,8 @@ def dates():
         "--before=2021-05-04", "--foo=1", "--no-omit=1", "--foo=2024-11-03 01:30",
         "archive=2024-03-10 02:15", "x=12", "x=13", "abc=2020", "x=2020-04-15T02:31:00Z",
     ):
+        yield ["--before=" + value]
+    for value in legacy_dates():
         yield ["--before=" + value]
 
 
@@ -211,8 +316,15 @@ def check_options(npm, env, binary):
         raise AssertionError(("numeric case count", len(numbers)))
     check(env, numbers)
     date_rows = list(dates())
+    if len(date_rows) != 307:
+        raise AssertionError(("date case count", len(date_rows)))
+    generated = list(generated_dates())
+    if len(generated) != 2410:
+        raise AssertionError(("generated date count", len(generated)))
     zones = [None, "UTC", "America/New_York", "Europe/London", "Asia/Shanghai", "Asia/Kathmandu"]
     for zone in zones:
         check(dict(env, TZ=zone) if zone else env, date_rows)
+        check(dict(env, TZ=zone) if zone else env, generated)
     print(f"Typed config: {len(inputs)} command and global CLI cases, "
-          f"{len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases match.")
+          f"{len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases, "
+          f"{len(generated)*len(zones)} generated dates match.")

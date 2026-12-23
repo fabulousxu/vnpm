@@ -104,6 +104,7 @@ import Vnpm.Proofs.Auth
 import Vnpm.Proofs.Editor
 import Vnpm.Proofs.Validation
 import Vnpm.Proofs.Options
+import Vnpm.Proofs.LegacyDate
 import Vnpm.Proofs.Launcher
 import Vnpm.Proofs.Trace
 import Vnpm.Proofs.WorkspaceSelection

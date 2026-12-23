@@ -37,8 +37,36 @@ private def checkNumbers : IO Unit := do
     unless v.power == -1074 && v.significand == [0,0,1,2,2,2,3,4][m]! do
       throw (IO.userError s!"subnormal tie rule at {m}")
 
+/-- @npmcli/config's before option, both through the CLI and parse-field. -/
+private def checkDates : IO Unit := do
+  for s in ["Thu, 01 Jan 1970 00:00:00 GMT", "1-Jan-70 5:30:00 +0530",
+      "01 JAN 1970 12:00 am UT", "1 Jan 1970 0:00 Z", "1JAN70 00:00 UTC",
+      "1970 Jan 01 05:45 GMT+05:45 (Nepal (local) Time)",
+      "December 31, 1969 7:00 PM EST", "Wed Dec 31 16:00:00 1969 PST",
+      "1969-12-31 18:00:00 CST", "December 31 1969 24:00 UTC"] do
+    unless Before.parse s == some (.utc 0) do
+      throw (IO.userError ("wrong zero instant for " ++ s))
+  for s in ["Jan 1, 1970", "01 Jan 1970 12:00 AM", "1970-01-01 (UTC)",
+            "Jan 1 1970 (nested (time) zone)", "Thu Jan  1 00:00:00 1970"] do
+    unless Before.parse s == some (.wall 0) do
+      throw (IO.userError ("wrong local clock for " ++ s))
+  unless Before.parse "1 January 1970 0:00:00.00199 GMT" == some (.utc 1) &&
+      Before.parse "Dec 31 1969 23:59:59.999 UTC" == some (.utc (-1)) &&
+      Before.parse "1 Jan 1970 12:00 PM UTC" == some (.utc 43200000) &&
+      Before.parse "14 Sep 275760 GMT+24" == some (.utc 8640000000000000) &&
+      Before.clip 8640000000000000 == some 8640000000000000 &&
+      (Before.clip 8640000000000001).isNone && (Before.clip (-8640000000000001)).isNone do
+    throw (IO.userError "date millisecond boundaries")
+  for s in ["31 Feb -000001", "Jan 32 1970", "Jan 1 1970 1:00AM", "Jan 1 1970 13:00 PM",
+            "Jan 1 1970 24:00:00.001", "Jan 1 1970 00:00:00 CET", "Jan 1 1970 +0530",
+            "2024-1-1T12:34Z", "1/1/2024T12:34:56Z", "31 December 2024x", "Feb"] do
+    unless (Before.parse s).isNone do throw (IO.userError ("invalid date accepted " ++ s))
+  unless (Vnpm.Registry.ReleaseTime.millis "01 Jan 1970 00:00:00 GMT").isNone do
+    throw (IO.userError "registry timestamps use ISO format")
+
 def run : IO Unit := do
   checkNumbers
+  checkDates
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
   -- workspaces/config/lib/definitions/definitions.js getLocalAddresses.
   for value in [Value.null, .text "127.0.0.1", .text "::1"] do

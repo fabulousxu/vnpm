@@ -61,6 +61,11 @@ def words():
               ["--timing=always","--path=~/p","--update-all=true","--before=2004-01-02T04:00:00Z"]]:
         yield a
         yield ["funding", ".", "alpha",*a]
+    # workspaces/arborist/bin/lib/options.js also parses --before as a Date.
+    from check_options import legacy_dates
+    for value in legacy_dates():
+        yield [*base, "--before=" + value]
+        yield [*base, "--before", value]
     rng = random.Random(11367)
     stock = ["actual","a","./dir","license","--add","-q","--quiet","--add=b","--update","--update-all",
              "--no-update-all","--rm","--global","-fg","-w","--prefer-dedupe","--before=2021-05-04",

@@ -912,3 +912,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - P2.1 首次在 numberPilotA 的 96 个样本中观察到 30 处差异。包括把 9007199254740993 保留成原整数，把 1.8e308 当作有限值，以及把下溢到零的浏览器开关判为真。numberPilotB 全部匹配。numericFullB 在回环和无可用接口下各通过原 7,331 组选项、384 组时区和新增 2,662 组数字。cli.values 和 JSON.stringify 原始文本分别比较。新增组含 148 条各类正负样本、2,098 个精确二次幂、196 条中点与 220 个多进制整数。
 - 配置读取、两类本机地址、写入、各类型写入、合成认证、编辑器、掩码、数字和校验分别通过 353、141、141、67、557、54、13、208、252、191 组完整 CLI 比较。另做固定种子 23122026 的离线抽样 numberRandomA，比较 12,000 个混合字面值，含二进制浮点的精确展开、短表示、随机中点和三个整数进制。抽样独立于默认套件。
 - p11apiArbActualPathsB 的原版 audit-fix-_0codjuu/registry-93 子计时之和超出父项 951,394 ns。fix240B 在 CPU 69–76 复跑原样 334、7、21、12 组通过。保留失败与全量复测。
+
+- P2.2 对应 workspaces/config/test/parse-field.js 的 date is parsed、node_modules/nopt/lib/type-defs.js 的 validateDate 以及 workspaces/arborist/bin/lib/options.js。datePilotA、datePilot2 发现未识别的英文日期和错误接受的非 ISO 带 T 时间，修正后 dateProbeAllA 在六种设置各通过 272 组。固定种子 20261223 的 dateGeneratedA 中 9,640 组有 53 处差异，越界错误丢失输入原文，或在 12:60 后错误消费后续数字。dateGeneratedB 原组全部通过。
+- [默认选项检查](../scripts/check_options.py)保留这批组合并扩展为六种设置。datesFullB 在回环和空网卡环境各通过 7,331 组普通、2,662 组数值、1,842 组日期和 14,460 组生成输入，比较结构、原始 JSON 文本和错误事件。[配置 CLI](../scripts/check_config.py)通过 384 组日期、353 组读取、两组各 141 个本机地址、67 组写入、2,015 组类型写入及原有 54、13、208、252、191 组，共 3,819 组。datesArbA 通过 4,909 组独立参数和 630 组开关。dateBT 完整构建、单测和证明清单通过。
+- p11apiArbPlaceConflictEarlyBBB 与 p11apiArbConsumerTapB 分别在 libnpmexec 原测 test/registry.js 30,272.347 和 30,414.451 ms 超时，分支覆盖率 99.84%。exec224D 和 exec242B 在各自相同源码上单独复跑均通过 26 个文件、98 个导入、30 份摘要及原 100% 覆盖率。后续降低额外并发并错开启动，保留原门槛。
+- p11apiArbScriptPolicyEarlyBB 的 labels-x13yctf8/registry-135/js 中原版两个子计时 86,522,535 和 23,265,971 ns 合计超过父项 107,554,543 ns 共 2,233,963 ns。labels231C 用 CPU 68–75 同树复跑通过 142 直接、50 并发、48 预览保存、6 默认 VM 和 18 拒绝替换。
+- p11apiArbIdealFinish 的 selection-et8a61k8/registry-123 仅 timeEnd reify:save 的输出时序不同。原版在 POST 后的 packumentCache 行后，vnpm 在 POST 响应前。picker246A 用 CPU 64–71 同树按原比较通过 483、72、6 组。以上失败均留原始日志，单项复跑不代替整套差分。

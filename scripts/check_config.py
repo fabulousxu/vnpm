@@ -22,6 +22,23 @@ def numeric_cases():
             yield Case(["config","set",f"{key}={s}"])
 
 
+def date_cases():
+    # Exercise raw warnings, Date.toString and JSON through npm config get/list.
+    for zone in ("UTC", "America/New_York", "Asia/Kathmandu", "Europe/London"):
+        local = {"TZ": zone}
+        for s in ("Thu, 01 Jan 1970 00:00:00 GMT", "Jan 1, 1970",
+                  "March 10, 2024 2:30", "November 3 2024 01:30",
+                  "Mar 31 2024 1:30", "October 27 2024 01:30",
+                  "Wed Apr 16 2014 18:30:00 GMT-0700 (Pacific Daylight Time)",
+                  "04 Dec 1995 00:12:00.9999 +0545", "Apr 31 2023 12:00 AM UTC",
+                  "Jan 1 1970 13:00 PM", "13 Sep 275760 00:01 +0000", "2024-1-1T12:34Z"):
+            for args in (["config","get","before"], ["config","list","--json"]):
+                yield Case([*args, "--before=" + s], env=local)
+                yield Case(args, env={**local, "npm_config_before":s})
+                yield Case(args, files={"home/.npmrc": "before=" + s + "\n"}, env=local)
+                yield Case(args, files={"project/.npmrc": "before=${DATE}\n"}, env={**local, "DATE":s})
+
+
 def mask_cases():
     # config/lib/parse-field.js parses text before nopt.clean for env and files.
     # The CLI validates text before converting it to the numeric field.

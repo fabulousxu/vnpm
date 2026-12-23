@@ -24,6 +24,7 @@ def prepareValue (key : String) (value : Value) : IO Value := do
   let ms ← match moment with
     | .utc ms => pure ms
     | .wall _ => pure (moment.resolve (← Std.Time.Database.defaultGetLocalZoneRules))
+  let some ms := Before.clip ms | return value
   let iso := Registry.ReleaseTime.iso ms
   if (Registry.ReleaseTime.fromMillis ms).year ≤ 0 then
     if Before.localYear (← Std.Time.Database.defaultGetLocalZoneRules) ms < 0 then

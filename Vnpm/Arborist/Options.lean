@@ -57,7 +57,7 @@ def value (cfg : Settings) (key : String) (raw : Value) : Option Json := do
     let ms ← match ← Before.parse s with
       | .utc ms => some ms
       | .wall ms => some (Before.localInstant cfg.offset ms)
-    return .str (Registry.ReleaseTime.iso ms)
+    return .str (Registry.ReleaseTime.iso (← Before.clip ms))
   match s with
   | "true" => return .bool true
   | "false" => return .bool false

@@ -1,4 +1,4 @@
-import Vnpm.Data.Space
+import Vnpm.Config.LegacyDate
 import Vnpm.Registry.ReleaseTime
 
 namespace Vnpm.Config.Before
@@ -28,6 +28,11 @@ def localInstant (atTime : Int → Int) (ms : Int) : Int :=
 def Moment.resolve (rules : TimeZone.ZoneRules) : Moment → Int
   | .utc ms => ms
   | .wall ms => localInstant (offset rules) ms
+
+/-- Apply TimeClip after the timezone correction. Keep the caller's
+    original spelling in diagnostics when an instant is out of range. -/
+def clip (ms : Int) : Option Int :=
+  if ms.natAbs ≤ 8640000000000000 then some ms else none
 
 /-- nopt passes its Date object back to Date.parse. A negative year in
     the local Date.toString representation is rejected at this step. -/
@@ -88,14 +93,19 @@ def clock (raw : String) : Option (Int × Bool) := do
 def assignment (input : String) : Option String := do
   let [label, rest] := input.splitOn "=" | none
   let pieces := (label.splitOn "-").filter (!·.isEmpty)
-  let calendarWords := ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
   guard (!pieces.isEmpty && pieces.all (fun p => p.toList.all Char.isAlpha &&
-    !calendarWords.contains (p.take 3).toString))
+    (Legacy.namedMonth p).isNone))
   guard (!rest.contains 'T')
   return JS.trim rest
 
-def parse (raw : String) : Option Moment := do
-  let s := (JS.trim raw).toUpper
+def midnight (day : Day) : Option Int := do
+  let year := if day.year ≤ 9999 then (("000" ++ toString day.year).takeEnd 4).toString
+    else "+" ++ (("00000" ++ toString day.year).takeEnd 6).toString
+  let month := ("0" ++ toString day.month).takeEnd 2
+  let start ← ReleaseTime.millis (year ++ "-" ++ month.toString ++ "-01")
+  return start + (day.day - 1 : Nat) * 86400000
+
+def numeric (s : String) : Option Moment := do
   let legacy := assignment s
   let s := legacy.getD s
   let parts := (s.replace "T" " ").splitOn " "
@@ -112,16 +122,43 @@ def parse (raw : String) : Option Moment := do
       return .utc (← ReleaseTime.millis s)
   let endsUTC := date.endsWith "Z"
   let day ← calendar (if endsUTC then (date.dropEnd 1).toString else date) legacy.isSome
+  guard (!s.contains 'T' || day.iso)
   let (extra,absolute) ← match rest with
     | [] => pure (0, day.iso || endsUTC)
     | [time] =>
       guard (!endsUTC && !time.isEmpty)
       clock time
     | _ => none
-  let year := ("000" ++ toString day.year).takeEnd 4
-  let month := ("0" ++ toString day.month).takeEnd 2
-  let start ← ReleaseTime.millis (year.toString ++ "-" ++ month.toString ++ "-01")
-  let ms := start + (day.day - 1 : Nat) * 86400000 + extra
+  let ms := (← midnight day) + extra
   return if absolute then .utc ms else .wall ms
+
+/-- A named month leaves either day/year or year/day. The first
+    number selects their order. Missing fields default to 1. -/
+def namedDay (month : Nat) (fields : List Nat) : Option Day := do
+  let first :: rest := fields | none
+  guard (rest.length ≤ 2)
+  let second := rest.head?.getD 1
+  let yearFirst := first == 0 || 31 < first
+  let year := shortYear (if yearFirst then first else second)
+  let day := if yearFirst then second else first
+  guard (year ≤ 275760 ∧ 1 ≤ month ∧ month ≤ 12 ∧ 1 ≤ day ∧ day ≤ 31)
+  return ⟨year, month, day, false⟩
+
+def atOffset (wall : Int) : Option Int → Moment
+  | none => .wall wall
+  | some minutes => .utc (wall - minutes * 60000)
+
+def fromParts (p : Legacy.Parts) : Option Moment := do
+  let day ← match p.month with
+    | some m => namedDay m p.fields
+    | none => components p.fields false
+  let elapsed ← (p.clock.getD {}).elapsed p.pm
+  return atOffset ((← midnight day) + elapsed) p.zone
+
+def parse (raw : String) : Option Moment := do
+  let s := (JS.trim raw).toUpper
+  if let some value := numeric s then return value
+  guard (s != "-000000")
+  fromParts (← Legacy.parse s)
 
 end Vnpm.Config.Before
