@@ -602,7 +602,7 @@ def check_arb_reify_contents_api(npm):
 
 def check_arb_reify_extract_api(npm):
     private_api_check(npm, "arb-reify-extract", "arb-reify-extract.jsonl",
-                      {"direct": 100, "protection": 17, "contrasts": 2})
+                      {"direct": 132, "protection": 26, "contrasts": 2})
 
 
 def check_arb_reify_node_api(npm):
@@ -697,3 +697,7 @@ def check_arb_dedupe_api(npm):
 
 def check_arb_audit_api(npm):
     private_api_check(npm, "arb-audit", "arb-audit.jsonl", {"direct": 1408, "protection": 12})
+
+
+def check_arb_sweep_owner_api(npm):
+    private_api_check(npm, "arb-sweep-owner", "arb-sweep-owner.jsonl", {"direct": 48, "protection": 9})

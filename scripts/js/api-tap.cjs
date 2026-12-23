@@ -69,14 +69,26 @@ if (config.publicTests?.includes(publicTest)) {
     }
     return result
   }
-} else if (config.arborist && process.argv[1] && config.snapshots[resolve(process.argv[1])]) {
+} else if (config.arborist && process.argv[1] &&
+    (config.snapshots[resolve(process.argv[1])] || config.directTests?.includes(publicTest))) {
   // A direct test can keep its real fixture directory. The _load hook below
   // routes its imports. Verify snapshot reads and reject any fallback loader.
   const entry = resolve(process.argv[1])
   const snapshot = config.snapshots[entry]
   const mocked = config.directMocks[entry] || []
+  const aliases = config.directAliases?.[entry] || {}
   const find = Module._resolveFilename
   Module._resolveFilename = function (request, parent, ...rest) {
+    // libtap resolves every mock key against the calling test. Use
+    // the path of the equivalent dependency in the candidate module.
+    if (parent?.filename === entry && Object.hasOwn(aliases, request)) {
+      const target = aliases[request]
+      if (!mocked.includes(target)) {
+        throw new Error('Unexpected Arborist mock alias ' + request)
+      }
+      appendFileSync(config.directMockLog, JSON.stringify([entry, target]) + '\n')
+      return target
+    }
     const id = find.call(this, request, parent, ...rest)
     if (parent?.filename === entry && originals.has(id)) {
       const target = originals.get(id)
@@ -92,7 +104,7 @@ if (config.publicTests?.includes(publicTest)) {
     if (file.startsWith(resolve(workspace, 'lib') + sep)) {
       throw new Error('Unexpected reference Arborist import: ' + file)
     }
-    if (file === entry && snapshot[0] !== entry) {
+    if (snapshot && file === entry && snapshot[0] !== entry) {
       appendFileSync(config.consumerPids, JSON.stringify([process.pid, relative(workspace, entry)]) + '\n')
       process.argv[1] = snapshot[0]
     }
@@ -106,7 +118,7 @@ if (config.publicTests?.includes(publicTest)) {
         test: relative(workspace, entry), request: imported.get(file), adapter: file,
       }) + '\n')
     }
-    if (file === snapshot[1]) {
+    if (snapshot && file === snapshot[1]) {
       appendFileSync(config.snapshotLog, JSON.stringify(snapshot) + '\n')
     }
     return result

@@ -821,3 +821,13 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - p11apiArbInstallScriptsEarly 的 selection-f2k2x25p/registry-122 中 reify --package-lock-only 的 reify:save 分别在原版第 44 行和候选第 27 行。相同快照的 picker229A 在 CPU 48–55 复跑 483 组、72 组数组与标签和 6 组输出检查通过。原断言不变，完整差分另行复跑。
 - P11.12d.9d.31af 单文件诊断 pruneSingleA 直接用 node 启动时未带工作区 tap.node-arg，nock 记录到模拟请求的端口为 80。按照上游配置在隔离副本预加载 scripts/disable-agent-for-tests.js 并设 LC_ALL=sk 后，pruneSingleB 原始 7 个子测试通过。完整 TAP 始终使用原配置。pruneA 第 17 对与 pruneC 第 50 对表明，排除工作区时有普通根边才会限制筛选范围。分别核对未选中旧包内容与无该过滤时旧包被清理。pruneB 和 pruneD 第 29 对的两个目录读取先后不同，导致移除标记顺序不同。新加的 55 对逐项对照将双方文件系统工作线程都固定为 1，连续复测五次，不重排日志、文件或树。默认并发另由原 TAP 及安装入口覆盖。
+
+- p11apiArbScriptIdentityEarly 的 labels-_lnptczr/preview/registry-10/js 中，原版计时 40,124,130 + 22,622,299 超过 56,517,085 ns 共 6,229,344 ns。labels230A 同树在 CPU 48–55 复跑通过直接 141 组、并发 51 组、预览保存 48 组、默认引擎对照和 18 组拒绝。保留原时间断言与完整复跑要求。
+- P11.12d.9d.31ai 在固定提交的独立副本中预加载上游 TAP 辅助文件，单独执行 test/arborist/reify-package-extensions.js 的 12 个与 test/arborist/reify-npm-extension.js 的 19 个原始子测试，随后执行原 fixtures/cleanup.js。累计入口继续独立运行整套原测、检查测试与夹具摘要。两份文件分别核对候选 buildIdealTree 语句 15 次与 22 次，另核对包入口、各自的扩展模块与 mock-registry 构造器加载路径。
+
+- P11.12d.9d.31aj 的 patchSingleA 在项目目录同时作为缓存时触发 EUNSAFEPATH，第 1 个子测试尚未解包。保留原 target 对缓存祖先、后代及相同目录的拒绝。新 project 请求仅在缓存确为项目根、绝对路径与项目内的包位置完全相符且与 tmp、content-v2、index-v5 三棵缓存子树均不相交时允许。路径各层和临时目录身份仍由原目录接口核对。若缓存后端改变顶层布局，需同步审查这三个目录。
+- patchSingleB 全部 16 个子测试和 validateSingleA 两个子测试通过。累计入口将 t.mock 的 @npmcli/run-script 解析到候选实际加载的 run-script.cjs，验证记录并拒绝在模拟作用域直接装载该文件。其余模块仍使用原 libtap 的 mock 解析。放置在原路径运行的两份测试不需要快照，所有原有快照检查保留。
+
+- p11apiArbScriptPolicyEarly 的 audit-fix-tumsk1jb 中，audit 加 reify 为 40,714,598 + 38,889,301 ns，超过 bin:audit:script 的 79,463,480 ns 共 140,419 ns。相同快照在 CPU 48–55 的 fix231A 通过 334 组、7 组默认引擎、21 组受限开关和 12 组编辑竞争。保留原时间断言，完整差分另行复跑。
+- P11.12d.9d.31ak 单文件 isolatedSingleA 的第 34、36 项在根项目和工作区链接项目外的 file: 包后，将外部路径列入待清理目录并被目录校验拒绝。按项目根计算相对位置，恰为 .. 或以 ../ 起始的文件系统子节点不再贡献清理目录，原 entry 和 dirs 拒绝测试保留。新增保护用例分别核对外部目录的内容、文件身份、时间及权限，断言同名的项目内目录仍完成清理。isolatedSingleB 全部 59 项通过，累计 TAP 独立覆盖候选 211 个文件、19,920 个计数点。88 次构树包含 87 次 reify 和 1 次显式 buildIdealTree。
+- sweepOwnerA 首轮夹具仅把 dryRun 或 packageLockOnly 放在 reify 参数中，原版实际写入链接。两者由构造器选项控制写盘。sweepOwnerB 对构造器开关继续断言无链接，并另测只在方法调用中提供时的真实链接，逐对比较两端图、文件和消息。

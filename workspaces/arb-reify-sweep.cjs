@@ -130,7 +130,10 @@ const inventory = arb => {
   const extra = filtered ? [] : [rules.modules]
   for (const node of arb.idealTree.fsChildren) {
     if (!filtered || filter.includes(node.packageName) || filter.includes(node.name)) {
-      extra.push(relative(arb.path, resolve(node.path, rules.modules)))
+      const dir = plan(['owner', relative(arb.path, node.path)])
+      if (dir !== null) {
+        extra.push(dir)
+      }
     }
   }
   if (filtered && arb.options.includeWorkspaceRoot) {

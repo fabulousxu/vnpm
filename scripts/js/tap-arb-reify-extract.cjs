@@ -99,3 +99,18 @@ t.test('preflight error leaves both the package and the shim directory untouched
   t.equal(fs.readFileSync(resolve(dest, 'old/marker'), 'utf8'), 'remove')
   t.same(fs.readdirSync(resolve(opts.cache, 'tmp')), [])
 })
+
+t.test('a shared project cache keeps each cache subtree separate', async t => {
+  const { path, spec, dest, opts } = sample(t)
+  const shared = { ...opts, cache: path }
+  const before = fs.readdirSync(path)
+  for (const name of ['tmp', 'content-v2', 'index-v5']) {
+    const target = resolve(path, name, 'node_modules/demo')
+    await t.rejects(extract({ path }, spec, target, shared), { code: 'EUNSAFEPATH' })
+    t.same(fs.readdirSync(path), before)
+  }
+  await extract({ path }, spec, dest, shared)
+  t.equal(fs.readFileSync(resolve(dest, 'lib/js'), 'utf8'), 'new')
+  t.equal(fs.readFileSync(resolve(dest, 'node_modules/keep/marker'), 'utf8'), 'preserve')
+  t.same(fs.readdirSync(resolve(path, 'tmp')), [])
+})

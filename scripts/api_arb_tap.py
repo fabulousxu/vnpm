@@ -26,6 +26,11 @@ from upstream import full_reference, validate_links, workspace_test
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "isolated-mode": ["arborist/index"],
+    "arborist/validate-path": ["arborist/index"],
+    "arborist/reify-patch": ["index", "arborist/index"],
+    "arborist/reify-package-extensions": ["index", "package-extensions"],
+    "arborist/reify-npm-extension": ["index", "npm-extension"],
     "arborist/audit": ["arborist/index"],
     "arborist/deduper": ["index"],
     "arborist/pruner": ["index"],
@@ -133,6 +138,9 @@ def check_adapter_coverage(workspace, staging, previous, required):
 # Track calls in the original test processes, independently of coverage
 # from the baseline and the additional tests.
 PUBLIC = {
+    "test/isolated-mode.js": ("return ideal.run(this, this.#ideal, options)", 88),
+    "test/arborist/reify-package-extensions.js": ("return ideal.run(this, this.#ideal, options)", 15),
+    "test/arborist/reify-npm-extension.js": ("return ideal.run(this, this.#ideal, options)", 22),
     "test/arborist/index.js": ("return this.idealTree.meta.toString(options)", 4),
     "test/get-workspace-nodes.js": ("return workspaces.nodes(tree, names)", 4),
     "test/patched-dependencies-resolve.js": ("return ideal.run(this, this.#ideal, options)", 14),
@@ -241,7 +249,8 @@ def run(target, node, env):
     expected.append({"test": "../../mock-registry/lib/index.js", "request": "@npmcli/arborist",
                      "adapter": str(module / "index.js")})
     registry_tests = ["test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
-                      "test/arborist/audit.js"]
+                      "test/arborist/audit.js", "test/arborist/reify-package-extensions.js",
+                      "test/arborist/reify-npm-extension.js", "test/arborist/reify-patch.js"]
     registry_log = target.parent / "registry-arborist.jsonl"
     for test in registry_tests:
         if test not in original:
@@ -277,6 +286,13 @@ def run(target, node, env):
     fixture_log = target.parent / "arborist-fixtures.jsonl"
     direct_mock_log = target.parent / "arborist-direct-mocks.jsonl"
     direct_mocks = {str(workspace / "test/arborist/load-actual.js"): [str(module / "tree-check.js")]}
+    direct_tests = ["test/arborist/validate-path.js", "test/arborist/reify-patch.js"]
+    if not set(direct_tests) <= original.keys():
+        raise AssertionError("missing direct Arborist test")
+    patch = str(workspace / "test/arborist/reify-patch.js")
+    script_runner = str(staging / "workspaces/run-script.cjs")
+    direct_aliases = {patch: {"@npmcli/run-script": script_runner}}
+    direct_mocks[patch] = [script_runner]
     public_log = target.parent / "arborist-public.jsonl"
     if not PUBLIC.keys() <= original.keys():
         raise AssertionError("missing public API test")
@@ -288,6 +304,7 @@ def run(target, node, env):
              "arboristMocks": {"@npmcli/node-gyp": str(staging / "workspaces/arb-gyp.cjs"),
                                "npm-package-arg": str(staging / "workspaces/arb-script-parse.cjs")},
              "arborist": mirror, "directMocks": direct_mocks, "directMockLog": str(direct_mock_log),
+             "directTests": direct_tests, "directAliases": direct_aliases,
              "snapshots": snapshots, "snapshotLog": str(snapshot_log)}
     runner = ROOT / "scripts/js/api-tap.cjs"
     passed = dict(env, NODE_OPTIONS=f'--require "{runner}"', VNPM_API_TAP=json.dumps(route))

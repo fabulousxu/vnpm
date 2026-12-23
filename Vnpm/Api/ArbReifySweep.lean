@@ -78,7 +78,17 @@ def observed (raw : Json) : Except Error Graph.Locations := do
   let some names := ArbReifyContents.strings raw | throw invalid
   return .ofList names
 
+/-- Linked projects keep file: targets in fsChildren even when their
+    real package directory is outside the project. A target reached by
+    walking up from the root never owns a directory for this sweep. -/
+def owner (location : String) : Result :=
+  if location == ".." || location.startsWith "../" then .ok .null
+  else
+    let dir := Install.Isolated.modules location
+    if ArbReifyLink.modules dir then .ok (.str dir) else .error ArbReifyPath.outside
+
 def plan : Json → Result
+  | .arr [.str "owner",.str path] => owner path
   | .null => .ok rules
   | .arr [.str "key",.str loc] => do
     let some name := key loc | throw ArbReifyPath.outside

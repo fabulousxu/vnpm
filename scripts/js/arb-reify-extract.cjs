@@ -86,6 +86,30 @@ const trial = (index, mask, file, options, drain = false) => async (api, effects
   }
 }
 
+const shared = (index, mask, file, integrity) => async (api, effects) => {
+  const { root, name, dest } = fixture(index, mask)
+  const uri = 'file:' + file
+  const spec = name + '@' + uri
+  const input = files(source)
+  const opts = { cache: root, integrity, offline: true, ignoreScripts: true, preferOnline: true,
+    resolved: uri, allowGitIgnore: !!(mask & 8) }
+  write(root, { tmp: {} })
+  const start = Date.now()
+  try {
+    effects.push(snapshot(root))
+    const result = await (api === original ? api(spec, dest, opts) : api({ path: root }, spec, dest, opts))
+    assert.equal(fs.readFileSync(join(dest, 'a.js'), 'utf8'), 'new')
+    assert.equal(fs.readFileSync(join(root, 'other/marker'), 'utf8'), 'retained')
+    return result
+  } finally {
+    effects.push(snapshot(join(root, mask & 2 ? 'work/node_modules' : 'node_modules')),
+      cacheFiles(root, api === original, index, start))
+    assert.deepEqual(files(source), input)
+    assert.deepEqual(fs.readdirSync(join(root, 'tmp')), [])
+    fs.rmSync(root, { recursive: true })
+  }
+}
+
 const tests = async (compare, protect, contrast) => {
   let index = 0
   for (const file of [archive(true), archive(false)]) {
@@ -95,6 +119,10 @@ const tests = async (compare, protect, contrast) => {
         const out = await compare(trial(index++, mask, file, settings))
         assert.ok(out.state.value)
       }
+    }
+    for (let mask = 0; mask < 16; mask++) {
+      const { state } = await compare(shared(index++, mask, file, integrity))
+      assert.ok(state.value)
     }
     const rejected = await compare(trial(index++, 0, file, { allowFile: 'none' }))
     assert.ok(rejected.state.error)
@@ -118,6 +146,17 @@ const tests = async (compare, protect, contrast) => {
   for (const args of [null, false, [], ['children', [null]], ['clean', slot, [0]]]) {
     const { state } = await protect(() => call('arb.reifyExtract', args))
     assert.equal(state.error.properties[1][0][3][1], 'EAPIPROTOCOL')
+  }
+  for (const args of [
+    ['project', slot, '/app/' + slot, '/app', '/other'],
+    ['project', slot, '/other/' + slot, '/app', '/app'],
+    ['project', slot, 'app/' + slot, 'app', 'app'],
+    ['project', slot, '//' + slot, '/', '/'],
+    ...['tmp', 'content-v2', 'index-v5', '..', '.git'].map(part =>
+      ['project', part + '/' + slot, '/app/' + part + '/' + slot, '/app', '/app']),
+  ]) {
+    const { state } = await protect(() => call('arb.reifyExtract', args))
+    assert.equal(state.error.properties[1][0][3][1], 'EUNSAFEPATH')
   }
   for (const args of [['target', 'pkg', '/pkg', '/cache'], ['target', slot, '/tmp', '/tmp/cache'],
     ['target', slot, '/dir/slot', '/dir'], ['children', ['.git']], ['children', ['a/b']],

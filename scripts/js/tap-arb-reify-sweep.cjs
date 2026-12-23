@@ -108,3 +108,18 @@ t.test('concurrent removal and unexpected I/O errors', async t => {
   })
   t.equal(await broken(arb, true).catch(e => e), error)
 })
+
+t.test('external file targets do not own project cleanup directories', async t => {
+  const stale = { node_modules: { stale: { 'package.json': '{}', marker: 'untouched' } } }
+  const base = t.testdir({ external: stale, project: { '..internal': stale } })
+  const fsChildren = ['external', 'project/..internal'].map(name => ({ name, path: resolve(base, name) }))
+  const arb = { path: resolve(base, 'project'), idealTree: { children: [], fsChildren },
+    options: { workspaces: ['external', 'project/..internal'] } }
+  const marker = resolve(base, 'external/node_modules/stale/marker')
+  await sweep(arb, true)
+  t.equal(fs.readFileSync(marker, 'utf8'), 'untouched')
+  t.same(fs.readdirSync(resolve(arb.path, '..internal/node_modules')), [])
+  arb.options.workspaces = []
+  await sweep(arb, true)
+  t.equal(fs.readFileSync(marker, 'utf8'), 'untouched')
+})

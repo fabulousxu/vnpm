@@ -3222,6 +3222,14 @@ def arbReifyExtract : IO Unit := do
     throw (IO.userError "recursive and single package entries")
   let target := fun dir cache => Json.arr [.str "target",.str slot,.str dir,.str cache]
   let _ ← request "arb.reifyExtract" (target "/app/a" "/app/another")
+  let shared := fun slot => Json.arr [.str "project",.str slot,.str ("/app/" ++ slot),.str "/app",.str "/app"]
+  for name in [slot, "node_modules/dep", "node_modules/.store/a/node_modules/@team/name",
+      "tmp2/node_modules/dep", "lib/content-v2/node_modules/x"] do
+    let _ ← request "arb.reifyExtract" (shared name)
+  for part in ["tmp", "content-v2", "index-v5", "..", ".git"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyExtract" (shared (part ++ "/" ++ slot))
+      | throw (IO.userError "overlapping cache directory")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "project cache diagnostic")
   for invalid in [target "/app/a" "/app/a/tmp",target "/app/a" "/app",
     clean [slot ++ "/lib",slot ++ "/../other"],clean ["work/node_modules/.bin/a/b"],
     clean ["work/node_modules/sibling"],clean [slot ++ "/node_modules/.bin"]] do
@@ -3561,7 +3569,20 @@ def arbAudit : IO Unit := do
     | throw (IO.userError "accepted ambiguous global mode")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "global mode diagnostic")
 
+def arbSweepOwner : IO Unit := do
+  let ask := fun location => request "arb.reifySweep" (.arr [.str "owner",.str location])
+  for location in ["..","../","../other","../../pkg"] do
+    unless (← ask location) == .null do throw (IO.userError "external file target")
+  for (location,dir) in [("","node_modules"),("..internal","..internal/node_modules"),
+      ("packages/demo","packages/demo/node_modules")] do
+    unless (← ask location) == .str dir do throw (IO.userError "project directory owner")
+  for invalid in ["/absolute","nested/../other",".GiT","./inside","double//path"] do
+    let .error err ← Runtime.Api.dispatch "arb.reifySweep" (.arr [.str "owner",.str invalid])
+      | throw (IO.userError "invalid directory owner")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "invalid owner diagnostic")
+
 def run : IO Unit := do
+  arbSweepOwner
   arbAudit
   arbDedupe
   arbReportCalculator

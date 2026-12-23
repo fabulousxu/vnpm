@@ -3057,3 +3057,18 @@
 
 - [入口计划](Vnpm/Api/ArbAudit.lean)与 CLI 共用全局错误。禁用锁时先读取实际树再构建理想树。工作区包含、排除顺序保留，安装启动后先结束计时再等待安装。[12 条定理](Vnpm/Proofs/ApiArbAudit.lean)核对实际计划、有效范围与 CLI 匹配、固定布尔开关和错误。
 - [1,408 对、12 组拒绝](scripts/js/arb-audit.cjs)核对两种来源、异常、回调顺序、安装任务与对象身份。复测报告装载 320 对、安装 72 对、独立 CLI 608 组和 57、20 组补充检查。TAP 通过 52 个上游文件、161 个补充文件和 4 个树消费复测文件，含原 test/arborist/audit.js 的 8 个子测试与快照。
+
+### P11.12d.9d.31ai 两种扩展的上游安装测试
+
+- [原测试转接](scripts/api_arb_tap.py)增加 packageExtensions 与 npm 扩展安装的 31 个子测试。原断言包括四种安装策略、依赖边、覆盖、重装、工作区以及锁文件恢复。单独核对构造器、模块身份和调用次数，见[记录](docs/UPSTREAM.md)。
+- TAP 通过 54 个上游文件、161 个补充文件和 4 个树消费复测文件。独立统计候选适配器 211 个文件、19,912 个覆盖计数点。
+
+### P11.12d.9d.31aj 项目根与缓存共用及补丁原测
+
+- [共享目录验证](Vnpm/Api/ArbReifyExtract.lean)仅允许项目内合法包目录，核对三棵实际缓存子树。[5 条定理](Vnpm/Proofs/ApiArbReifyProject.lean)覆盖路径一致性、两向隔离与拒绝。原分离根的条件和测试不变。
+- [解包对照](scripts/js/arb-reify-extract.cjs)增至 132 对、26 组拒绝、2 组保留差异。复测补丁 224 对、单节点安装 768 对和公开安装 72 对。TAP 通过 56 个上游文件、161 个补充文件和 4 个树消费复测文件。含补丁 16 个、目录 2 个原始子测试，见[原失败与导入记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31ak linked 安装后清理与项目外本地包
+
+- [清理计划](Vnpm/Api/ArbReifySweep.lean)区分项目内目录和外部 file: 目标。保留链接，外部包不参与项目清理。[5 条定理](Vnpm/Proofs/ApiArbSweepOwner.lean)给出忽略、选中、拒绝的充要条件以及获选目录的末级和分量约束。
+- [原版对照](scripts/js/arb-sweep-owner.cjs)新增根与工作区 48 对、外部目录保护 9 组。原始 isolated-mode.js 全部 59 个子测试通过，核对 88 次构树。累计 57 个上游文件、161 个补充文件及 4 个树消费复测文件，见[复测记录](docs/UPSTREAM.md)。

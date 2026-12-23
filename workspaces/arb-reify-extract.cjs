@@ -102,7 +102,11 @@ module.exports = async (arb, spec, path, opts) => {
   const dest = resolve(path)
   const slot = relative(arb.path, dest)
   const cache = cacheDir(opts)
-  step('target', slot, dest, cache)
+  if (cache === arb.path) {
+    step('project', slot, dest, arb.path, cache)
+  } else {
+    step('target', slot, dest, cache)
+  }
   // Reject a disallowed source before creating the cache or the slot.
   // Reparse inside the private session before actually fetching bytes.
   route({ raw: spec }, opts)
