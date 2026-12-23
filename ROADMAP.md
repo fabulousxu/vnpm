@@ -2384,6 +2384,11 @@
 - [Lean 协议](Vnpm/Api/ArbLockMeta.lean)与 CLI 共享包字段、标志裁剪、默认源判断和归档别名规则。[对象适配](workspaces/arb-lock-meta.cjs)保留 getter 顺序、浅拷贝、空对象、链接、顶层开发依赖和显式 undefined。已读取 npm 锁文件时不查 Yarn 索引。这里只迁移 metaFromNode、checkYarnLock 和 overrideResolves，尚未接入 Shrinkwrap 类原测。
 - [14 条定理](Vnpm/Proofs/ApiArbLockMeta.lean)覆盖字段唯一性、允许覆盖的字段、名称与源选择、短路、互斥标志、归档版本和协议错误。[5,076 组比较](scripts/js/arb-lock-meta.cjs)和 6 组拒绝通过，另有 1,356 组 Yarn 和 1,110 组树转锁文件通过。累计 25 份原测、26 份补充、39 次导入、4,747 份摘要及 48 份适配文件的 3,608 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.11b Shrinkwrap 旧锁文件转换和按路径读删
+
+- [Lean 协议](Vnpm/Api/ArbLegacyLock.lean)将作用域名称保留为一个键，查找按目录从近至远，指定地址来源、版本推断和依赖类别。[对象适配](workspaces/arb-legacy-lock.cjs)处理链接目标、旧记录恢复、缓存对象、延迟更新、两种表的同步删除。由原版 loadFiles 注入内存锁文件，单独对照转换后的 packages。后续接入真实加载与等待队列。
+- [11 条定理](Vnpm/Proofs/ApiArbLegacyLock.lean)包括依赖分类与原生 Legacy.depKey 等价、最近匹配、父路径、短路和错误请求。[1,827 组比较](scripts/js/arb-legacy-lock.cjs)和 5 组协议拒绝通过，另过原生 477 组读取与 1,110 组树转锁文件。累计 25 份原测、27 份补充、39 次导入、4,748 份摘要及 49 份适配文件的 3,833 个计数点通过，JS 四项 100%。
+
 ### P11.12d.8e.4 配置纯函数的可复用进程
 
 - [20 个纯函数](Vnpm/Api/ConfigPure.lean)供同步会话和普通分发共同使用。发现项目和文件写入不在同步表中。[适配层](workspaces/config-client.cjs)按当前 JavaScript 环境和安装路径共享一个冻结的通信接口，模块重载后仍可复用。工作线程空闲或退出时关闭，配置和结果不跨调用缓存。假设宿主和同一 JS 环境中的代码可信。

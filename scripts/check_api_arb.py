@@ -140,3 +140,7 @@ def check_arb_yarn_api(npm):
 
 def check_arb_lock_meta_api(npm):
     private_api_check(npm, "arb-lock-meta", "arb-lock-meta.jsonl", {"direct": 5076, "protection": 6})
+
+
+def check_arb_legacy_lock_api(npm):
+    private_api_check(npm, "arb-legacy-lock", "arb-legacy-lock.jsonl", {"direct": 1827, "protection": 5})

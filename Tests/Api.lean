@@ -1885,6 +1885,20 @@ def arbLockMeta : IO Unit := do
     throw (IO.userError "Malformed tarball descriptor")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Lock metadata protocol error")
 
+def arbLegacyLock : IO Unit := do
+  let path ← request "arb.legacyLock" (.arr [.str "path",.str "node_modules/@s/a/node_modules/b"])
+  unless path.get "name" == .str "b" && path.get "parent" == .arr [.str "@s/a"] &&
+      path.get "path" == .arr [.str "@s/a",.str "b"] do
+    throw (IO.userError "Legacy scoped path")
+  let child ← request "arb.legacyLock" (.arr [.str "child",.str "",.str "@s/a"])
+  unless child == .str "node_modules/@s/a" do throw (IO.userError "Legacy root path")
+  let paths ← request "arb.legacyLock" (.arr [.str "resolve",.str "p/q",.str "n"])
+  unless paths == .arr [.str "p/q/node_modules/n",.str "p/node_modules/n",.str "node_modules/n"] do
+    throw (IO.userError "Legacy resolution order")
+  let .error e := ArbLegacyLock.plan (.arr [.str "child",.str "p",.null]) |
+    throw (IO.userError "Legacy name must be a string")
+  unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Legacy protocol")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1902,6 +1916,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLegacyLock
   arbLockMeta
   arbYarn
   arbTreeCheck
