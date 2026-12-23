@@ -3286,7 +3286,70 @@ def arbReifyRestore : IO Unit := do
       | throw (IO.userError "unsafe unchanged child")
     unless err.code == "EUNSAFEPATH" do throw (IO.userError "unchanged child diagnostics")
 
+def arbReifyBuild : IO Unit := do
+  let rules ← request "arb.reifyBuild" .null
+  let follow := Api.ArbDecision.follow
+  unless rules.get "actions" == .arr [.str "ADD",.str "CHANGE"] &&
+      follow (· == "add") (rules.get "write") == .bool true &&
+      follow (· == "remove") (rules.get "write") == .bool false &&
+      rules.get "optional" == .bool true do
+    throw (IO.userError "rebuild child selection")
+  for (keys,expected) in [(["link","direct","active"],true),(["link","top"],true),
+      (["direct","active","top"],false),(["link","direct"],false),([],false)] do
+    unless follow keys.contains (rules.get "managed") == .bool expected do
+      throw (IO.userError "project managed links")
+  let .error err ← Runtime.Api.dispatch "arb.reifyBuild" (.arr [])
+    | throw (IO.userError "unrecognized build request")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "build diagnostics")
+
+def arbReifyTrash : IO Unit := do
+  let rules ← request "arb.reifyTrash" .null
+  unless Api.ArbDecision.follow (· == "failed") (rules.get "warn") == .bool true do
+    throw (IO.userError "trash warning")
+  let args := fun a b => Json.arr [.str ("node_modules/" ++ a), .str ("node_modules/" ++ b)]
+  for (a,b,expected) in [("dep","dep",true),("@s/name","@s/.name-old",true),
+      (".bin/go",".bin/go",false),(".bin/go",".bin/.go-old",false)] do
+    unless (← request "arb.reifyTrash" (args a b)) == .bool expected do
+      throw (IO.userError "retired package or shim")
+  for (a,b) in [("dep","other"),("@s/foo","@q/.foo-old"),(".bin",".bin"),
+      ("a/b","a/b"),(".bin/a/b",".bin/a/b"),("dep","../.moved")] do
+    let .error err ← Runtime.Api.dispatch "arb.reifyTrash" (args a b)
+      | throw (IO.userError "unexpected trash path")
+    unless err.code == "EUNSAFEPATH" do throw (IO.userError "trash path diagnostics")
+
+def arbReifySweep : IO Unit := do
+  let rules ← request "arb.reifySweep" .null
+  let action := fun read => Api.ArbDecision.follow read (rules.get "mode")
+  unless action (· != "linked") == .str "stale" &&
+      action (· != "install") == .str "skip" &&
+      action (fun _ => true) == .str "linked" do
+    throw (IO.userError "linked cleanup mode")
+  let ask := fun xs => request "arb.reifySweep" (.arr xs)
+  let strings := fun xs => Json.arr (List.map Json.str xs)
+  let root := "node_modules"
+  let ws := "packages/one/node_modules"
+  unless (← ask [.str "dirs",.bool true,strings [root,ws],strings [ws,"new/node_modules"]]) ==
+      strings [ws,"new/node_modules"] do
+    throw (IO.userError "workspace after removing last dependency")
+  unless (← ask [.str "key",.str "node_modules\\.store\\@s\\dep@1\\node_modules\\@s\\dep"]) ==
+      .str "@s/dep@1" do throw (IO.userError "scoped store keys")
+  let rows := Json.arr [.arr [.str "one",.bool true],.arr [.str "two",.bool false],
+    .arr [.str "link",.str "../target"],.arr [.str "ext",.str "../../target"]]
+  unless (← ask [.str "entries",.str "/repo",.str root,.arr [],rows]) == strings ["one","link"] do
+    throw (IO.userError "top-level ownership")
+  let bins := Json.arr [.arr [.str "cmd.cmd",.bool true],.arr [.str "cmd.ps1",.bool false],
+    .arr [.str "other",.bool true]]
+  unless (← ask [.str "bins",strings ["cmd"],bins]) == strings ["cmd.ps1","other"] do
+    throw (IO.userError "bin liveness")
+  let .error err ← Runtime.Api.dispatch "arb.reifySweep"
+    (.arr [.str "dirs",.bool true,.arr [],strings ["../node_modules"]])
+    | throw (IO.userError "outside directory accepted")
+  unless err.code == "EUNSAFEPATH" do throw (IO.userError "directory diagnostic")
+
 def run : IO Unit := do
+  arbReifySweep
+  arbReifyTrash
+  arbReifyBuild
   arbReifyRestore
   arbReifyBundles
   arbReifyUnpack

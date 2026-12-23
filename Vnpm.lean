@@ -420,6 +420,9 @@ import Vnpm.Proofs.ApiArbReifyNode
 import Vnpm.Proofs.ApiArbReifyUnpack
 import Vnpm.Proofs.ApiArbReifyBundles
 import Vnpm.Proofs.ApiArbReifyRestore
+import Vnpm.Proofs.ApiArbReifyBuild
+import Vnpm.Proofs.ApiArbReifyTrash
+import Vnpm.Proofs.ApiArbReifySweep
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

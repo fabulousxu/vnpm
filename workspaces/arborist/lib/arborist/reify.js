@@ -1,5 +1,7 @@
 'use strict'
 
+const trash = require('../../../arb-reify-trash.cjs')
+const build = require('../../../arb-reify-build.cjs')
 const restore = require('../../../arb-reify-restore.cjs')
 const loadBundles = require('../../../arb-reify-bundles.cjs')
 const { unpack } = require('../../../arb-reify-unpack.cjs')
@@ -28,6 +30,14 @@ module.exports = Base => class Reifier extends Base {
 
   [Symbol.for('loadBundlesAndUpdateTrees')] (depth = 0, groups) {
     return loadBundles(this, this.#state, depth, groups)
+  }
+
+  [Symbol.for('removeTrash')] () {
+    return trash.empty(this, this.#state)
+  }
+
+  [Symbol.for('build')] () {
+    return build(this)
   }
 
   [Symbol.for('moveContents')] (node, fromPath) {

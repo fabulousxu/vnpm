@@ -2957,3 +2957,18 @@
 
 - [moveBackRetiredUnchanged](workspaces/arb-reify-restore.cjs)按清单移动子包内容和命令入口，重建链接，跳过已由内嵌包提供的成员。只接受两端项目内的包位置，保留目录层级和移动记录。严格模式下回滚汇总恢复错误及原始原因，正常回滚后恢复原父目录。
 - [11 条定理](Vnpm/Proofs/ApiArbReifyRestore.lean)涵盖选择顺序、CLI 保留条件、路径后缀唯一性与反向映射。[448 对、14 组拒绝](scripts/js/arb-reify-restore.cjs)核对实际目录、文件内容、权限、inode 延续、计时和错误。另复测 rebuild-set、reify-retire、reify-sparse、reify-unpack、reify-bundles。适配器 TAP 通过 46 个上游文件、142 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31p 安装后重建顺序
+
+- [build](workspaces/arb-reify-build.cjs)先筛同层的新增与变更，再按子先父后的顺序收集非项目根。以差分对象区分共享节点和环，在末尾追加项目直接管理的未变更链接，调用实际 rebuild 并处理可选失败。
+- [11 条定理](Vnpm/Proofs/ApiArbReifyBuild.lean)验证动作选择、属性短路与 CLI 的 managed、retained 一致。[528 对、6 组拒绝](scripts/js/arb-reify-build.cjs)含 16 组仅在本地链接命令的实际重建，另复测 reify-unpack、rebuild-entry。适配器 TAP 通过 46 个上游文件、143 个补充文件及 4 个树消费复测文件，含 15001 层非递归遍历。
+
+### P11.12d.9d.31q 安装后的暂存清理
+
+- [removeTrash](workspaces/arb-reify-trash.cjs)根据登记的移动和项目相对路径区分包与命令入口。通过已打开的父目录移除，等待所有操作完成后一次报告警告，保持原错误顺序和项目路径。只允许对包槽递归操作，异常的命令目录保留，见[差异与计时记录](docs/UPSTREAM.md)。
+- [9 条定理](Vnpm/Proofs/ApiArbReifyTrash.lean)验证授权、同一父目录、路径分量、递归与单文件的充要条件。[128 对、26 组保护](scripts/js/arb-reify-trash.cjs)核对清理两遍、替换内容、链接目标及失败日志。另复测 reify-failure、reify-path、reify-retire。适配器 TAP 通过 46 个上游文件、144 个补充文件及 4 个树消费复测文件。
+
+### P11.12d.9d.31r 工作区与旧安装清理
+
+- [sweep](workspaces/arb-reify-sweep.cjs)按树中作用域包、显式链接和命令名整理保留集合。复用 [CLI 条件](Vnpm/Install/Isolated/Sweep.lean)判断项目内链接、包目录与命令入口。按工作区过滤，覆盖卸载最后一个包，整项目切换布局时清理旧 .store。目录链接不作为遍历入口，空作用域只用 rmdir。
+- [15 条定理](Vnpm/Proofs/ApiArbReifySweep.lean)覆盖只读模式、工作区范围、保留对象、悬空命令与外部链接。[288 对、12 组拒绝](scripts/js/arb-reify-sweep.cjs)在原版 reify 入口替换无关步骤，对比真实文件树和日志。另复测 reify-trash、reify-linked。适配器 TAP 通过 46 个上游文件、145 个补充文件及 4 个树消费复测文件。
