@@ -2,6 +2,7 @@
 
 const { call } = require('./arb-client.cjs')
 const { problem } = require('./bridge.cjs')
+const session = require('./arb-ideal-session.cjs')
 const { DepsQueue } = require('./arb-ideal-queue.cjs')
 const settings = require('./arb-ideal-settings.cjs')
 const init = require('./arb-ideal-init.cjs')
@@ -27,7 +28,7 @@ const create = options => ({
   extract: (...args) => archive.extract(...args),
 })
 
-const run = async (arb, state, supplied) => {
+const run = (arb, state, supplied) => session(async () => {
   const job = call('arb.idealEntry', !!arb.idealTree)
   if (!job) {
     return arb.idealTree
@@ -53,6 +54,6 @@ const run = async (arb, state, supplied) => {
     arb.finishTracker(job.tracker)
   }
   return treeCheck(arb.idealTree)
-}
+})
 
 module.exports = { create, run }

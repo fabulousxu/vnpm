@@ -3581,7 +3581,26 @@ def arbSweepOwner : IO Unit := do
       | throw (IO.userError "invalid directory owner")
     unless err.code == "EUNSAFEPATH" do throw (IO.userError "invalid owner diagnostic")
 
+def arbIdealMissing : IO Unit := do
+  let name := "demo"
+  let raw := Json.obj [("name",.str name),("_id",.str "demo@1.0.0"),
+    ("dist",.obj [("tarball",.str "https://registry.test/demo.tgz")])]
+  let ask := fun verify pkg => request "arb.idealMissing"
+    (.arr [.bool verify,.str name,.str "1",.null,pkg])
+  let .arr [record,.arr edits] ← ask false raw
+    | throw (IO.userError "incomplete registry dependency")
+  unless record == .obj [("name",.str name)] && !edits.isEmpty do
+    throw (IO.userError "incomplete dependency record and cache edits")
+  for pkg in [raw.set "version" (.str "1.0.0"),raw.set "name" (.str "other")] do
+    unless (← ask false pkg) == .null do throw (IO.userError "normal registry inspection")
+  unless (← ask true raw) == .null do throw (IO.userError "verified manifest inspection")
+  let .error err ← Runtime.Api.dispatch "arb.idealMissing"
+    (.arr [.bool false,.str name,.str "file:./pkg",.null,raw])
+    | throw (IO.userError "non-registry type accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "non-registry input")
+
 def run : IO Unit := do
+  arbIdealMissing
   arbSweepOwner
   arbAudit
   arbDedupe

@@ -215,7 +215,7 @@ def run(target, node, env, name, reference):
         if name in ("libnpmdiff", "libnpmexec"):
             shared_tests += ("libnpmpack",)
     if name == "libnpmexec":
-        shared_tests += ("exec-source", "exec-lease", "exec-channel", "exec-cache", "arb-client")
+        shared_tests += ("exec-source", "exec-lease", "shared-channel", "exec-channel", "exec-cache", "arb-client")
     if name == "config":
         shared_tests += ("config-storage", "config-fields", "arb-client", "config-channel")
     if name in (*ARCHIVE, "libnpmpublish", "config"):

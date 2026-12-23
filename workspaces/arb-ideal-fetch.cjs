@@ -8,6 +8,8 @@ const { normalize } = require('./arb-manifest.cjs')
 const source = require('./pack-source.cjs')
 const download = require('./pack-download.cjs')
 const registry = require('./pack-registry.cjs')
+const { request, read } = require('./packument.cjs')
+const { pick } = require('./pack-pick.cjs')
 const file = require('./pack-file.cjs')
 const remote = require('./pack-remote.cjs')
 const git = require('./pack-git.cjs')
@@ -57,12 +59,31 @@ const fromGit = async (raw, opts) => {
   return { ...unpack(metadata), _resolved: metadata[3], _from: job.from }
 }
 
-const manifest = async (spec, opts) => {
+// Retain an incomplete result for placement without ever returning an
+// installable package. A request that is not for a dependency (e.g. a
+// tag lookup or lockfile inflation) still takes the strict manifest path.
+const dependency = async (entry, opts) => {
+  const ticket = await request(entry, opts, !!opts.verifySignatures)
+  const doc = await read(ticket, opts)
+  const pkg = await pick(doc, entry.rawSpec.trim(), opts)
+  if (!pkg.version) {
+    const verify = !!(opts.verifySignatures || opts.verifyAttestations)
+    const result = call('arb.idealMissing', [verify, entry.name, entry.rawSpec, doc.time, pkg])
+    if (result !== null) {
+      const [record, edits] = result
+      registry.apply(pkg, edits)
+      return Object.freeze(record)
+    }
+  }
+  return (await registry.inspectPicked(entry, doc, opts, ticket.registry, pkg)).pkg
+}
+
+const manifest = async (spec, opts, forDependency = false) => {
   const [type, raw, entry] = route(spec, opts)
   source.cutoff(opts)
   switch (type) {
     case 'registry':
-      return (await registry.manifest(entry, opts)).pkg
+      return forDependency ? dependency(entry, opts) : (await registry.manifest(entry, opts)).pkg
     case 'directory': {
       const { content } = await normalize(entry.fetch)
       const integrity = opts.integrity ? step(String(opts.integrity)) : null

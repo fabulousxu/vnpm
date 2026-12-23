@@ -38,8 +38,10 @@ const apply = (pkg, changes) => {
   }
 }
 
-const inspect = async (entry, doc, opts, registry) => {
-  const pkg = await pick(doc, entry.rawSpec.trim(), opts)
+const inspect = async (entry, doc, opts, registry) =>
+  inspectPicked(entry, doc, opts, registry, await pick(doc, entry.rawSpec.trim(), opts))
+
+const inspectPicked = async (entry, doc, opts, registry, pkg) => {
   const fields = [entry.name, entry.rawSpec, doc.time, pkg, versions(doc, pkg)]
   const dist = pkg.dist
   const advertised = { integrity: dist?.integrity, shasum: dist?.shasum }
@@ -81,4 +83,4 @@ const build = async (entry, opts) => {
     (target, options) => remote.fetch(target, options, info.registry))
 }
 
-module.exports = { inspect, manifest, build }
+module.exports = { inspect, inspectPicked, apply, manifest, build }

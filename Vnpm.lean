@@ -437,6 +437,7 @@ import Vnpm.Proofs.ApiArbReportCalculator
 import Vnpm.Proofs.ApiArbDedupe
 import Vnpm.Proofs.ApiArbAudit
 import Vnpm.Proofs.ApiArbSweepOwner
+import Vnpm.Proofs.ApiArbIdealMissing
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

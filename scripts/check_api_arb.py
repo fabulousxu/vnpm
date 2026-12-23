@@ -701,3 +701,11 @@ def check_arb_audit_api(npm):
 
 def check_arb_sweep_owner_api(npm):
     private_api_check(npm, "arb-sweep-owner", "arb-sweep-owner.jsonl", {"direct": 48, "protection": 9})
+
+
+def check_arb_ideal_session_api(npm):
+    private_api_check(npm, "arb-ideal-session", "arb-ideal-session.jsonl", {"direct": 28, "protection": 5})
+
+
+def check_arb_ideal_missing_api(npm):
+    private_api_check(npm, "arb-ideal-missing", "arb-ideal-missing.jsonl", {"direct": 48, "protection": 6})

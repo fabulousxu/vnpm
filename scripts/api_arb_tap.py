@@ -22,10 +22,12 @@ import api_runtime
 from reference import BIN, ROOT, export_reference
 from sigstore_runtime import digest
 from upstream import full_reference, validate_links, workspace_test
+from upstream_registry import fixture_registry
 
 
 # Test file -> imports made directly by this test, including repeated loads.
 IMPORTS = {
+    "arborist/build-ideal-tree": ["index"],
     "isolated-mode": ["arborist/index"],
     "arborist/validate-path": ["arborist/index"],
     "arborist/reify-patch": ["index", "arborist/index"],
@@ -85,7 +87,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check", "node", "signals", "install-scripts", "script-allowed", "unreviewed-scripts", "index"}
-ADDED = ["bridge", "registry", "stream", "document", "child", "pack-wire", "pack-local", "pack-git",
+ADDED = ["bridge", "shared-channel", "registry", "stream", "document", "child", "pack-wire", "pack-local", "pack-git",
          "pack-registry", "pack-trust", "libnpmpack", "arb-packages", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match", "arb-query-updates", "arb-query-notices", "arb-query", "arb-node-fixture", "arb-tracker", "arb-realpath", "arb-isolated", "arb-diff-action", "arb-diff-scope", "arb-diff-tree", "arb-placement", "arb-place-conflict", "arb-place-prune", "arb-place", "arb-signals", "arb-packument-cache", "arb-install-scripts", "arb-script-identity", "arb-script-policy", "arb-review", "arb-constructor", "arb-workspace-set", "arb-workspace-map", "arb-manifest", "arb-workspace-disk", "arb-virtual-edges", "arb-virtual", "arb-actual-paths", "arb-actual", "arb-install-checks", "arb-ideal-settings", "arb-ideal-checks", "arb-ideal-finish", "arb-ideal-extensions", "arb-ideal-queue", "arb-ideal-init", "arb-ideal-flags", "arb-ideal-problems", "arb-ideal-updates", "arb-ideal-add", "arb-ideal-report", "arb-ideal-requests", "arb-ideal-tasks", "arb-ideal-inflate", "arb-ideal-manifest", "arb-ideal-candidate", "arb-ideal-edge", "arb-ideal-peers", "arb-ideal-placement", "arb-ideal-links", "arb-ideal-build", "arb-ideal-fetch", "arb-ideal-extract", "arb-ideal-entry", "arb-rebuild-scope", "arb-rebuild-set", "arb-rebuild-queue", "arb-bin-check", "arb-bin-file", "arb-bin-links", "arb-reify-failure", "arb-rebuild-script", "arb-rebuild-entry", "arb-isolated-graph", "arb-isolated-key", "arb-isolated-tree", "arb-reify-trees", "arb-reify-linked", "arb-reify-finish", "arb-reify-save", "arb-reify-retire", "arb-reify-path", "arb-reify-sparse", "arb-reify-link", "arb-reify-patch", "arb-reify-contents", "arb-reify-extract", "arb-reify-node", "arb-reify-unpack", "arb-reify-bundles", "arb-reify-restore", "arb-reify-build", "arb-reify-trash", "arb-reify-sweep", "arb-reify-packages", "arb-report-inventory", "arb-reify-entry", "arb-report-request", "arb-report-item", "arb-report-choice", "arb-report-graph", "arb-report-range", "arb-report-cache", "arb-report-calculator", "arb-report-load", "arb-reify-public", "arb-lock-string", "arb-prune", "arb-dedupe", "arb-audit"]
 
 
@@ -105,7 +107,39 @@ def baseline(target, workspace, node, env):
     records = raw_coverage(workspace)
     if not records:
         raise AssertionError("missing reference coverage records")
-    return records
+    return records, report
+
+
+def assertions(report, entry, total):
+    lines = report.splitlines()
+    start = b"# Subtest: " + os.fsencode(entry)
+    if lines.count(start) != 1:
+        raise AssertionError(("expected one TAP section", start))
+    rows = []
+    for line in lines[lines.index(start) + 1:]:
+        if line and not line.startswith(b" "):
+            break
+        if re.match(rb"^ +(?:# Subtest: |(?:not )?ok [0-9]+(?: |$)|1\.\.[0-9]+)", line):
+            rows.append(re.sub(rb" # time=[0-9]+(?:\.[0-9]+)?ms$", b"", line))
+    if (not rows or rows[-1] != b"    1.." + str(total).encode() or
+            any(row.lstrip().startswith(b"not ok ") for row in rows)):
+        raise AssertionError(("unexpected TAP subtests", start, rows[-2:]))
+    return rows
+
+
+def compare_assertions(reference, candidate, workspace, tests):
+    # The original spies issue assertions inside injected callbacks. Match
+    # each TAP result and nested plan in order, including the callback
+    # assertions. Both complete stdout streams are retained by the caller.
+    for file, total in tests.items():
+        expected = assertions(reference, file, total)
+        received = assertions(candidate, workspace / file, total)
+        if expected != received:
+            start = next((i for i, pair in enumerate(zip(expected, received))
+                          if pair[0] != pair[1]), min(len(expected), len(received)))
+            raise AssertionError(("different TAP assertions", file, start,
+                                  expected[start:start+3], received[start:start+3]))
+        print(f"Arborist nested TAP: {file} {len(received)} rows, {total} subtests.")
 
 
 def check_adapter_coverage(workspace, staging, previous, required):
@@ -180,7 +214,7 @@ def public_calls(workspace, module, before, log):
 def run(target, node, env):
     workspace = target / "workspaces/arborist"
     before = sources(workspace)
-    previous = baseline(target, workspace, node, env)
+    previous, reference = baseline(target, workspace, node, env)
     if sources(workspace) != before:
         raise AssertionError("changed reference Arborist sources")
     evidence = target.parent / "arborist-entry.jsonl"
@@ -235,7 +269,7 @@ def run(target, node, env):
             snapshots[str(dest)] = [str(workspace / source), str(workspace / snapshot)]
         mirror.append(str(dest.relative_to(workspace)))
         original[mirror[-1]] = original.pop(source)
-    for source in ("test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
+    for source in ("test/arborist/build-ideal-tree.js", "test/arborist/load-virtual.js", "test/arborist/load-actual.js", "test/vuln.js",
                    "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js", "test/arborist/audit.js"):
         snapshot = f"tap-snapshots/{source}.test.cjs"
         if source not in original or snapshot not in before:
@@ -248,7 +282,7 @@ def run(target, node, env):
                 for file, requests in original.items() for name in requests]
     expected.append({"test": "../../mock-registry/lib/index.js", "request": "@npmcli/arborist",
                      "adapter": str(module / "index.js")})
-    registry_tests = ["test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
+    registry_tests = ["test/arborist/build-ideal-tree.js", "test/audit-report.js", "test/arborist/pruner.js", "test/arborist/deduper.js",
                       "test/arborist/audit.js", "test/arborist/reify-package-extensions.js",
                       "test/arborist/reify-npm-extension.js", "test/arborist/reify-patch.js"]
     registry_log = target.parent / "registry-arborist.jsonl"
@@ -293,6 +327,12 @@ def run(target, node, env):
     script_runner = str(staging / "workspaces/run-script.cjs")
     direct_aliases = {patch: {"@npmcli/run-script": script_runner}}
     direct_mocks[patch] = [script_runner]
+    # The original test assigns its spies to pacote.extract. Redirect only
+    # this import to the actual object read by the candidate builder.
+    ideal = str(workspace / "test/arborist/build-ideal-tree.js")
+    archive_reader = str(staging / "workspaces/arb-ideal-extract.cjs")
+    direct_aliases[ideal] = {"pacote": archive_reader}
+    direct_mocks[ideal] = [archive_reader]
     public_log = target.parent / "arborist-public.jsonl"
     if not PUBLIC.keys() <= original.keys():
         raise AssertionError("missing public API test")
@@ -317,9 +357,12 @@ def run(target, node, env):
                    for name in files]
     args = [node, ".", "test", "--ignore-scripts", "--workspace", "workspaces/arborist",
             "--", "--jobs=6", "--nyc-arg=--no-clean", *invocations]
-    result = subprocess.run(args, cwd=target, env=passed, timeout=1500, stdout=subprocess.PIPE)
-    sys.stdout.buffer.write(result.stdout)
-    sys.stdout.buffer.flush()
+    with fixture_registry(target, env) as fixture:
+        passed["NODE_EXTRA_CA_CERTS"] = fixture["NODE_EXTRA_CA_CERTS"]
+        passed["NODE_OPTIONS"] = fixture["NODE_OPTIONS"] + " " + passed["NODE_OPTIONS"]
+        result = subprocess.run(args, cwd=target, env=passed, timeout=1500, stdout=subprocess.PIPE)
+        sys.stdout.buffer.write(result.stdout)
+        sys.stdout.buffer.flush()
     validate_links(target)
     if digest(child) != child_runtime.EXPECTED or digest(trust) != sigstore_runtime.EXPECTED:
         raise AssertionError('changed shared archive transport')
@@ -357,6 +400,10 @@ def run(target, node, env):
         raise AssertionError("incomplete Arborist adapter coverage")
     if sorted(paths) != sorted(invocations) or plans != [len(files)] or b"SKIP no tests found" in result.stdout:
         raise AssertionError((paths, plans, files))
+    compare_assertions(reference, result.stdout, workspace, {
+        "test/arborist/build-ideal-tree.js": 142,
+        "test/isolated-mode.js": 59,
+    })
     for file in {Path(path).name for path in entries.values()}:
         if not any(re.match(rb"^\s*" + re.escape(file.encode()) + rb"(?:\s*\|\s*100){4}\s*\|", line)
                    for line in lines):
@@ -432,6 +479,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-ideal-fetch.cjs",
                             staging / "workspaces/arb-ideal-extract.cjs",
                             staging / "workspaces/arb-ideal-entry.cjs",
+                            staging / "workspaces/arb-ideal-session.cjs",
+                            staging / "workspaces/calls.cjs", staging / "workspaces/channel.cjs",
                             staging / "workspaces/arb-rebuild-scope.cjs",
                             staging / "workspaces/arb-rebuild-set.cjs",
                             staging / "workspaces/arb-rebuild-queue.cjs",

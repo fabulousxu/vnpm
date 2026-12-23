@@ -831,3 +831,11 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbScriptPolicyEarly 的 audit-fix-tumsk1jb 中，audit 加 reify 为 40,714,598 + 38,889,301 ns，超过 bin:audit:script 的 79,463,480 ns 共 140,419 ns。相同快照在 CPU 48–55 的 fix231A 通过 334 组、7 组默认引擎、21 组受限开关和 12 组编辑竞争。保留原时间断言，完整差分另行复跑。
 - P11.12d.9d.31ak 单文件 isolatedSingleA 的第 34、36 项在根项目和工作区链接项目外的 file: 包后，将外部路径列入待清理目录并被目录校验拒绝。按项目根计算相对位置，恰为 .. 或以 ../ 起始的文件系统子节点不再贡献清理目录，原 entry 和 dirs 拒绝测试保留。新增保护用例分别核对外部目录的内容、文件身份、时间及权限，断言同名的项目内目录仍完成清理。isolatedSingleB 全部 59 项通过，累计 TAP 独立覆盖候选 211 个文件、19,920 个计数点。88 次构树包含 87 次 reify 和 1 次显式 buildIdealTree。
 - sweepOwnerA 首轮夹具仅把 dryRun 或 packageLockOnly 放在 reify 参数中，原版实际写入链接。两者由构造器选项控制写盘。sweepOwnerB 对构造器开关继续断言无链接，并另测只在方法调用中提供时的真实链接，逐对比较两端图、文件和消息。
+
+- p11apiArbDiffScopeEarlyB 在计时断言中记录 29,142,274 + 12,157,163 ns，比 41,195,450 ns 多 103,987 ns。同一快照的 labels221C 在 CPU 48–55 复测通过直接 142 组、并发 50 组、预览 48 组、默认引擎 6 组和 18 组拒绝。p11apiArbWorkspaceMap 的 arb-hidden-lock-49uhw6n0 在循环链接 project-166 的 lstat 遇到 ELOOP。同树 hidden235A 的 168 对、6 组拒绝通过，后续隐藏锁夹具已有逐层检查。两阶段均保留原断言并另行完整复跑。
+- P11.12d.9d.31al 的 idealSessionB 在缺少传递版本的场景观察到 3 次查询。失败的间接依赖预取不会进入成功缓存，实际解析时再次读取。idealSessionC 对根、传递和正常依赖分别断言查询次数和后续处理次数，核对并发构造器的树与会话身份。
+- tapIdealSessionA 在主线程首次直接装载 calls.cjs、channel.cjs 后，两者部分分支未覆盖。将原 tap-exec-channel 前六项逐字迁入[共享通道测试](../scripts/js/tap-shared-channel.cjs)，保留原入口的后两项。两个工作区共同运行前六项和新增两项。tapExecSessionB 通过 27 个文件、98 次导入，tapIdealSessionB 的候选独立覆盖为 215 个文件、20,197 个计数点。
+- 额外探索 test/arborist/build-ideal-tree.js。idealSingleA 未提供 fixture_registry 时引擎包缺数据，独立诊断在 350 秒超时。idealSingleB 与 idealSingleC 都使用隔离的本地元数据服务和同一份上游源码，分别在复用前后用时约 725 和 339 秒，各通过 141/142 项，第 139 项因缺版本字段重复请求和错误码不同而失败。单次观察受负载影响，未计入上述 57 个上游文件。
+
+- P11.12d.9d.31am 的 test/arborist/build-ideal-tree.js 第 139 项中，原版先保留缺少 version 的响应，再由放置阶段报告 EINCOMPLETEMANIFEST。候选此前在预取时提前返回 EMANIFESTMISMATCH，重试触发第二次未预期请求。仅在解析依赖边时识别该状态，保留调用方清单的规范化修改，返回冻结的包名记录，不把地址、脚本、依赖交给节点。另对照直接与间接、必需与可选、带与不带作用域和 _id、缺失与空值组合的树、缓存、读取次数、错误及文件。普通打包入口和校验请求保留原匹配检查。
+- tapIdealMissingA 在原版与候选两次运行中分别使用上游夹具服务，仍由隔离条件和服务检查约束请求。仅为构树原测中指向 pacote 的导入映射到候选的 arb-ideal-extract.cjs 并核对一次解析，测试内部的 fetcher 仍由原夹具使用。额外逐行核对构树的 1,566 行和隔离安装的 825 行嵌套 TAP 标题、结果与计划，去掉结果末尾的耗时字段，两个完整输出流保留。回调内原有断言也必须实际出现。候选独立覆盖 215 个文件、20,224 个计数点。

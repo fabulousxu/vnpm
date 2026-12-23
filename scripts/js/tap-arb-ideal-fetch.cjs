@@ -78,3 +78,27 @@ t.test('cached registry document, simulated direct archive and pinned Git archiv
   const bad = inject('arb-ideal-fetch.cjs', { 'arb-client.cjs': { call: () => ['bad', '', {}] } })
   await t.rejects(bad.manifest(parse('demo'), opts), { code: 'EAPIPROTOCOL' })
 })
+
+t.test('incomplete dependency manifests cannot provide an install source', async t => {
+  const registry = 'https://registry.test/'
+  const name = 'demo'
+  const key = 'full:' + registry + name
+  const request = (extra, fields, dependency) => {
+    const pkg = { name, dist: { tarball: registry + 'demo.tgz' }, ...fields }
+    const doc = { name, 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': pkg } }
+    const packumentCache = new Map([[key, doc]])
+    return manifest(parse('demo@1'), { ...opts, registry, offline: true,
+      fullMetadata: true, packumentCache, ...extra }, dependency)
+  }
+  const missing = await request({}, { scripts: { install: 'unused' } }, true)
+  t.strictSame(missing, { name })
+  t.ok(Object.isFrozen(missing))
+  const mismatch = { code: 'EMANIFESTMISMATCH' }
+  await t.rejects(request({}, {}, false), mismatch)
+  await t.rejects(request({}, { name: 'other' }, true), mismatch)
+  await t.rejects(request({}, { version: '2.0.0' }, true), mismatch)
+  for (const options of [{ verifySignatures: true }, { verifyAttestations: true }]) {
+    await t.rejects(request(options, {}, true), mismatch)
+  }
+  t.equal((await request({}, { version: '1.0.0' }, true)).version, '1.0.0')
+})

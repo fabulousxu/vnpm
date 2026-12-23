@@ -37,13 +37,14 @@ const fetch = async (arb, state, spec, edge) => {
     ...arb.options, avoid: avoid(arb, spec.name), fullMetadata: true,
     before: releaseAge(arb, spec), _isRoot: root(edge),
   }
+  const requested = spec
   spec = arb.idealTree.meta.checkYarnLock(spec, options)
   if (choose(rules.reuse, { known: () => state.manifests.has(spec.raw) }) === 'reuse') {
     return state.manifests.get(spec.raw)
   }
   process.emit('log', 'silly', 'fetch manifest',
     spec.raw.replace(spec.rawSpec, step(['display', spec.rawSpec])))
-  const pkg = await state.manifest(spec, options)
+  const pkg = await state.manifest(spec, options, !!requested.registry)
   state.manifests.set(spec.raw, pkg)
   return pkg
 }

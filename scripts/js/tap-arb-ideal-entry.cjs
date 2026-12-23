@@ -104,3 +104,50 @@ t.test('a failure after initialization closes the tracker and retains the publis
   other.addTracker('idealTree')
   other.finishTracker('idealTree')
 })
+
+t.test('per-build sessions are lazy, nested, independent and always closed', async t => {
+  const { call, scoped } = require('../vnpm-adapter/workspaces/bridge.cjs')
+  const sample = ['arb.paths', ['relative', '/a', '/a/b']]
+  const released = []
+  let count = 0
+  const session = inject('arb-ideal-session.cjs', {
+    'calls.cjs': {
+      open () {
+        const id = ++count
+        return {
+          async call (name, data) {
+            t.notOk(released.includes(id))
+            return [id, name, data]
+          },
+          async close () { released.push(id) },
+        }
+      },
+    },
+  })
+  t.equal(await session(() => 7), 7)
+  t.equal(count, 0)
+  const delayed = Promise.withResolvers()
+  let pending
+  await session(async () => {
+    t.same(await call('one', 1), [1, 'one', 1])
+    const inner = await Promise.all([session(() => call('a', 2)), session(() => call('b', 3))])
+    t.same(inner, [[2, 'a', 2], [3, 'b', 3]])
+    t.same(released, [2, 3])
+    t.same(await call('again', 4), [1, 'again', 4])
+    pending = delayed.promise.then(() => call(...sample))
+  })
+  t.same(released, [2, 3, 1])
+  delayed.resolve()
+  t.equal(await pending, 'b')
+  t.equal(scoped.getStore(), undefined)
+  const reason = new Error('stopped')
+  t.equal(await session(async () => {
+    await call('start', null)
+    throw reason
+  }).catch(error => error), reason)
+  t.same(released, [2, 3, 1, 4])
+  const failed = inject('arb-ideal-session.cjs', {
+    'calls.cjs': { open: () => ({ call: async () => 1, close: async () => { throw reason } }) },
+  })
+  t.equal(await failed(() => call('x', 5)).catch(error => error), reason)
+})

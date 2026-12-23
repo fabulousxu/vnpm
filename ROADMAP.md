@@ -3072,3 +3072,13 @@
 
 - [清理计划](Vnpm/Api/ArbReifySweep.lean)区分项目内目录和外部 file: 目标。保留链接，外部包不参与项目清理。[5 条定理](Vnpm/Proofs/ApiArbSweepOwner.lean)给出忽略、选中、拒绝的充要条件以及获选目录的末级和分量约束。
 - [原版对照](scripts/js/arb-sweep-owner.cjs)新增根与工作区 48 对、外部目录保护 9 组。原始 isolated-mode.js 全部 59 个子测试通过，核对 88 次构树。累计 57 个上游文件、161 个补充文件及 4 个树消费复测文件，见[复测记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31al 构树期间复用异步 Lean 通道
+
+- [按次建立会话](workspaces/arb-ideal-session.cjs)仅在第一次异步查询时打开，完成或异常后等待关闭。并行或嵌套构树分别持有各自的通道。构树完成后的回调走独立查询。生命周期和异步上下文隔离属于 Node 主机边界。
+- [树与缓存对照](scripts/js/arb-ideal-session.cjs)新增 28 对、5 组保护，复测公开构树 288 对与 6 组拒绝。libnpmexec 27 个 TAP 文件和 Arborist 原有 57 个上游文件、162 个补充文件与 4 个树消费复测文件通过。见[通信测试与计时记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31am 缺版本元数据与理想树原测
+
+- [缺版本判断](Vnpm/Api/ArbIdealMissing.lean)让树解析在预取后记住只有包名的失败记录，避免重复请求。普通下载、版本明确、名称冲突及要求核验的元数据仍走原检查。[8 条定理](Vnpm/Proofs/ApiArbIdealMissing.lean)覆盖判断、字段、请求失败、候选分支和 CLI 错误。
+- [清单对照](scripts/js/arb-ideal-missing.cjs)新增 48 对和 6 组错误。累计 TAP 通过 58 个上游文件、162 个补充文件及 4 个树消费复测文件。原始构树 142 项和隔离安装 59 项逐行核对嵌套计划与断言，见[记录](docs/UPSTREAM.md)。
