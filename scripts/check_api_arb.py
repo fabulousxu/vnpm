@@ -325,3 +325,7 @@ def check_arb_isolated_api(npm):
 
 def check_arb_diff_action_api(npm):
     private_api_check(npm, "arb-diff-action", "arb-diff-action.jsonl", {"direct": 14557, "protection": 5})
+
+
+def check_arb_diff_scope_api(npm):
+    private_api_check(npm, "arb-diff-scope", "arb-diff-scope.jsonl", {"direct": 10240, "protection": 5})

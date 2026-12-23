@@ -612,3 +612,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - trackerA 第 4,168 项发现非字符串键触发的 TypeError 含局部变量名，原版为 `key.match`。保留异常对象、完整消息和事件对照，以相同的键访问重现宿主错误。trackerB 通过全部 4,650 组操作序列与 8 组协议拒绝。
 
 - p11apiArbOptional 的原版 audit-fix-fcz_ye04/registry-320/js 中，audit 12,776,055 ns 与 reify 10,052,757 ns 之和比外层 22,388,671 ns 多 440,141 ns。同一快照 fix174A 保留所有断言，334 个主用例、7 个默认运行时、21 个选项和 12 个编辑竞态用例复跑通过，完整套件排队重跑。
+
+- p11apiArbPeerSets 的 audit-fix-jy8y6bsb/default-engine/registry-6/js 计时 74,470,836 ns 加 33,306,434 ns 比 107,645,181 ns 多 132,089 ns。同一快照 fix175A 保留原断言复跑 334 个主用例、7 个默认运行时、21 个选项和 12 个编辑竞态用例通过，另排完整复验。
+
+- diffScopeA 的第 9 组输入含空筛选节点。原版对 `filterNode` 解构，适配端改用相同解构，保留原生 TypeError 消息。diffScopeB 的 10,240 组和全部 5 组协议拒绝通过。

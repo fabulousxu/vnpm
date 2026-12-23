@@ -348,6 +348,7 @@ import Vnpm.Proofs.ApiArbTracker
 import Vnpm.Proofs.ApiArbRealpath
 import Vnpm.Proofs.ApiArbIsolated
 import Vnpm.Proofs.ApiArbDiffAction
+import Vnpm.Proofs.ApiArbDiffScope
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

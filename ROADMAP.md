@@ -2559,6 +2559,11 @@
 - [Lean 决策](Vnpm/Api/ArbDiffAction.lean)区分缺失、根节点、捆绑、版本与补丁变化、可执行文件和元数据。[构造接口](workspaces/arb-diff-action.cjs)按需读取属性并检查路径，记录字段保持原版顺序。元数据的格式匹配复用固定的 SSRI 库，不对该库本身作形式化声明。
 - [9 条定理](Vnpm/Proofs/ApiArbDiffAction.lean)包含短路、缺少可执行文件、CLI 元数据观察下的稳定性以及已有包决策与 `Install.action` 的一致性。[14,557 组直接对照和 5 组拒绝](scripts/js/arb-diff-action.cjs)包含属性读取抛错、空值、构造结果、元数据组合。累计 32 份原测、61 份补充、75 次导入、4,782 份摘要和 93 份适配区文件的 8,543 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.18b 差异筛选范围
+
+- [Lean 筛选规则](Vnpm/Api/ArbDiffScope.lean)给出根及链接边匹配、起点顺序、子项入栈顺序和两侧节点的过滤条件。[对象遍历](workspaces/arb-diff-scope.cjs)依次查看两棵树的库存表，保留各筛选项独立的访问集合，在最后追加多余子项。
+- [10 条定理](Vnpm/Proofs/ApiArbDiffScope.lean)包括筛选与短路、起点唯一性和任意两组依赖表的入栈、出栈与成员条件。[10,240 组直接对照和 5 组拒绝](scripts/js/arb-diff-scope.cjs)比较 `Diff.calculate` 的有序集合、引用身份、属性访问与异常。累计 32 份原测、62 份补充、75 次导入、4,783 份摘要和 94 份适配区文件的 8,645 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

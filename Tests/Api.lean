@@ -2272,7 +2272,15 @@ def arbDiffAction : IO Unit := do
       probe ["unrecorded","bins","resolved"] "stable" == .bool true do
     throw (IO.userError "arborist diff choice")
 
+def arbDiffScope : IO Unit := do
+  let rules ← request "arb.diffScope" .null
+  let edge := ArbDecision.follow (fun k => k == "destination" || k == "indirect") (rules.get "edge")
+  unless edge == .bool true && (rules.get "seedEdge").items.length == 7 &&
+      (rules.get "pushLink").items == [.str "ideal",.str "actual",.str "target"] do
+    throw (IO.userError "arborist diff scope")
+
 def run : IO Unit := do
+  arbDiffScope
   arbDiffAction
   arbIsolated
   arbRealpath
