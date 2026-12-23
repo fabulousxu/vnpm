@@ -47,7 +47,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory"}
-ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable"]
+ADDED = ["bridge", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check"]
 
 
 def raw_coverage(workspace):
@@ -191,7 +191,8 @@ def run(target, node, env):
         if not any(re.match(rb"^\s*" + re.escape(file.encode()) + rb"(?:\s*\|\s*100){4}\s*\|", line)
                    for line in lines):
             raise AssertionError(f"missing full JS coverage for {file}")
-    check_adapter_coverage(workspace, staging, previous, entries.values())
+    check_adapter_coverage(workspace, staging, previous,
+                           [*entries.values(), module / "tree-check.js"])
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 

@@ -2363,3 +2363,8 @@
 
 - [打印计划](Vnpm/Api/ArbPrintable.lean)生成字段和访问顺序、节点类型和混合标志，直接调用 [CLI 的边格式](Vnpm/Arborist/Printable.lean)。[宿主](workspaces/arborist/lib/printable.js)在实际对象上分辨链接和虚拟节点，跨分支共享已访问数组，只为重复对象记录位置。排序使用 Node 的英文 Intl.Collator，运行时原型、getter 与检查钩子由宿主提供。
 - [12 条定理](Vnpm/Proofs/ApiArbPrintable.lean)覆盖字段唯一、遍历顺序、链接优先、混合标志与依赖图一致、边方向、冲突标识、格式传输和非法来源。[2,758 组比较](scripts/js/arb-printable.cjs)和 8 组协议拒绝通过。累计 24 份原测、23 份补充、38 次导入、4,744 份摘要和 44 份适配文件的 3,049 个计数点通过，JS 四项 100%。重建 vnpm-arborist 后重跑 CLI，382 组匹配，另外单独检查 72 组 V8 日志差异、17 组失败和 12 组写入保护。
+
+### P11.12d.9d.9d 调试模式下的树检查
+
+- [检查次序](Vnpm/Api/ArbTreeCheck.lean)覆盖重复根、外部根、非根库存、库存缺失、非顶层开发依赖、根路径冲突、非链接路径不一致和不可达成员。[宿主](workspaces/arborist/lib/tree-check.js)保留按对象去重、访问日志、遍历顺序和调试开关。假设迭代器有限、同步属性访问忠实，极深图仍受 JS 递归栈限制。
+- [10 条定理](Vnpm/Proofs/ApiArbTreeCheck.lean)证明首项失败、成功条件、只读到失败项、诊断字段、重复访问及不可达判定。[5,374 组对照](scripts/js/arb-tree-check.cjs)含 4,096 组多错误组合、1,024 组三节点图、所有关系来源及 93 个逐次打断的读取点，另有 4 组协议拒绝。累计 24 份原测、24 份补充、38 次导入、4,745 份摘要和 45 份适配文件的 3,191 个计数点通过，JS 四项 100%。tree-check 本身已强制检查覆盖。其原测使用 t.mock 和实际 Node、Link，待这两个类就绪后接入第二轮，目前在原版 60 份基线中保留。

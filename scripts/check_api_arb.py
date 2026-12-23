@@ -128,3 +128,7 @@ def check_arb_edge_api(npm):
 
 def check_arb_printable_api(npm):
     private_api_check(npm, "arb-printable", "arb-printable.jsonl", {"direct": 2758, "protection": 8})
+
+
+def check_arb_tree_check_api(npm):
+    private_api_check(npm, "arb-tree-check", "arb-tree-check.jsonl", {"direct": 5374, "protection": 4})

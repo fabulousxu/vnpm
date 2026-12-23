@@ -313,6 +313,7 @@ import Vnpm.Proofs.ApiArbFlags
 import Vnpm.Proofs.ApiArbOverrides
 import Vnpm.Proofs.ApiArbEdge
 import Vnpm.Proofs.ApiArbPrintable
+import Vnpm.Proofs.ApiArbTreeCheck
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

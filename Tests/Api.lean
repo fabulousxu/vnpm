@@ -1837,7 +1837,22 @@ def arbPrintable : IO Unit := do
     .num 1,.null,.null,.null,.bool false]) | throw (IO.userError "Malformed printable edge")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Printable protocol diagnostic")
 
+def arbTreeCheck : IO Unit := do
+  let rules ← request "arb.treeCheck" .null
+  for mask in [:128] do
+    let fields := ["duplicate","foreignRoot","nonempty","absent","development","collision","mismatched"]
+    let read := fun k => mask.testBit (fields.idxOf k)
+    let result := ArbDecision.follow read (rules.get "test")
+    unless result == ((fields.find? read).map Json.str).getD .null do
+      throw (IO.userError "Tree check failure order")
+  unless ArbDecision.follow (fun _ => true) (rules.get "enter") == .bool false &&
+      ArbDecision.follow (fun _ => false) (rules.get "dangling") == .bool true do
+    throw (IO.userError "Tree check visit or inventory decision")
+  let .error er := ArbTreeCheck.plan (.arr []) | throw (IO.userError "Tree check protocol accepted array")
+  unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Tree check rejection")
+
 def run : IO Unit := do
+  arbTreeCheck
   arbPrintable
   arbEdge
   arbOverrides
