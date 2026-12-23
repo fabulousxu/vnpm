@@ -2633,3 +2633,8 @@
 
 - [Lean](Vnpm/Api/ArbWorkspaceSet.lean)与 CLI 共用工作区警告和依赖遍历，确定根边、工作区外的依赖、入边来源和额外节点的末轮合并。[实例](workspaces/arb-workspace-set.cjs)保留节点身份、链接目标、遍历时的读序和重复筛选项。排除工作区的遍历用显式栈，范围为同步的 Arborist 节点。[11 条定理](Vnpm/Proofs/ApiArbWorkspaceSet.lean)包含成员等价、无重复、保留前缀和非法编号拒绝。
 - [4,104 组直接比较、13 组拒绝](scripts/js/arb-workspace-set.cjs)含 4,096 棵图的三种集合与属性访问次序。首次发现非迭代输入的异常消息保留了不同的参数名，恢复原签名后通过。累计 41 份原测、75 份补充、124 次导入、4,796 份摘要和 113 个适配区文件的 10,522 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.26a 虚拟树工作区映射
+
+- [Lean](Vnpm/Api/ArbWorkspaceMap.lean)与 CLI 共用模式前缀处理，控制排除和重新包含的顺序、跨组拼接及阻止项。宿主[映射](workspaces/arb-workspace-map.cjs)复用已校验的 minimatch 10.2.5，保持包键顺序、路径去重和同名覆盖。[10 条定理](Vnpm/Proofs/ApiArbWorkspaceMap.lean)涉及成员充要条件、子序列、相邻排除、重复命中和协议错误。通配符库与宿主路径行为属于测试边界。
+- [4,158 组对照和 9 组拒绝](scripts/js/arb-workspace-map.cjs)直接对照固定版本的 `@npmcli/map-workspaces.virtual`，保留重复读序。累计 41 份原测、76 份补充、124 次导入、4,797 份摘要和 114 个适配区文件的 10,602 个计数点通过，JS 四项 100%。

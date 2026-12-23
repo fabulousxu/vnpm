@@ -11,12 +11,16 @@ structure Patterns where
   negative : List String := []
   deriving Repr, BEq, Inhabited
 
-private def add (patterns : Patterns) (raw : String) : Patterns :=
+def classify (raw : String) : Bool × String :=
   let bangs := (raw.takeWhile (· == '!')).toString.length
   let source := (raw.drop bangs).toString
   let source := if source.startsWith "./" then (source.drop 1).toString else source
   let pattern := (source.dropWhile (· == '/')).toString
-  if bangs % 2 == 1 then
+  (bangs % 2 == 1, pattern)
+
+private def add (patterns : Patterns) (raw : String) : Patterns :=
+  let (negated, pattern) := classify raw
+  if negated then
     { patterns with negative := patterns.negative ++ [pattern] }
   else
     ⟨patterns.positive ++ [pattern], patterns.negative.filter (!Glob.path · pattern)⟩

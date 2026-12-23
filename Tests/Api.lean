@@ -2429,7 +2429,18 @@ def arbWorkspaceSet : IO Unit := do
       ArbDecision.follow ["target"].contains (rules.get "direct") == .bool false do
     throw (IO.userError "arborist workspace selection and extras")
 
+def arbWorkspaceMap : IO Unit := do
+  let spec ← request "arb.workspaceMap" (.arr [.str "patterns", .arr [.str "!!./w/*", .str "!/w/b"]])
+  let paths ← request "arb.workspaceMap" (.arr [.str "order",
+    .arr [.arr [.str "b",.str "x"],.arr [.str "a",.str "b"]],.arr [.str "x"]])
+  let kept ← request "arb.workspaceMap" (.arr [.str "include", .arr [
+    .arr [.str "w/*",.bool true],.arr [.str "w/a",.bool true]]])
+  unless spec == .arr [.bool true, .arr [.arr [.bool false,.str "w/*"],.arr [.bool true,.str "w/b"]]] &&
+      paths == .arr [.str "b",.str "a",.str "b"] && kept == .arr [.str "w/a"] do
+    throw (IO.userError "arborist lockfile workspace order")
+
 def run : IO Unit := do
+  arbWorkspaceMap
   arbWorkspaceSet
   arbConstructor
   arbReview
