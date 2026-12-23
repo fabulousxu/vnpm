@@ -345,3 +345,7 @@ def check_arb_place_conflict_api(npm):
 
 def check_arb_place_prune_api(npm):
     private_api_check(npm, "arb-place-prune", "arb-place-prune.jsonl", {"direct": 4608, "protection": 5})
+
+
+def check_arb_place_api(npm):
+    private_api_check(npm, "arb-place", "arb-place.jsonl", {"direct": 4614, "protection": 5})

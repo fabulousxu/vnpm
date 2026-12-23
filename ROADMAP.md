@@ -2584,6 +2584,11 @@
 - [Lean 筛选规则](Vnpm/Api/ArbPlacePrune.lean)区分旧依赖、失效边、同层 peer、可改放到下层的入口和去重递归。[JS 调用边界](workspaces/arb-place-prune.cjs)保留原对象、重挂顺序、物理目录与文件系统子树顺序及重算来源。先记录待检查对象，替换后再检查引用，仍受其他节点使用的依赖保留。
 - [12 条定理](Vnpm/Proofs/ApiArbPlacePrune.lean)覆盖导出判定、短路和 CLI 依赖收集的两个可达范围。[4,608 组直接对照和 5 组协议拒绝](scripts/js/arb-place-prune.cjs)包含环、无效边、外部使用者和替换前后的调用轨迹。累计 34 份原测、66 份补充、80 次导入、4,787 份摘要与 99 份适配文件的 9,369 个计数点通过，JS 四项 100%。
 
+### P11.12d.9d.19d 应用放置决策
+
+- [Lean](Vnpm/Api/ArbPlace.lean)控制已有依赖跳过、向上查找的停止位置、保留、循环链接、下层清理与待放置的 peer。调用 [PlaceDep](workspaces/arborist/lib/place-dep.js) 会改变真实节点与边，保留选项顺序、扩展记录身份、检查历史、警告与重算集合。[14 条定理](Vnpm/Proofs/ApiArbPlace.lean)包括与 CLI 的 `alreadyValid`、`boundary`、`effective` 一致，以及报错与冲突的短路性质。
+- [4,614 组直接对照和 5 组拒绝](scripts/js/arb-place.cjs)含 512 棵真实节点图，独立断言其中 64 次跳过、176 次单独新增、48 次单独替换和 224 次连同 peer 一起放置。上游 `test/place-dep.js` 保留原始树、警告与冲突快照。累计 35 份原测、67 份补充、85 次导入、4,788 份摘要与 100 份适配文件的 9,608 个计数点通过，JS 四项 100%。
+
 ### P11.12d.7d.1 缓存锁的等待起点
 
 - 诊断两次子进程退出次序差异时，本机 240 次单独同步检查的耗时中位数约 17 ms、最大约 27 ms。原库遇忙延迟约 100 ms 开始重试。vnpm 原先在同步检查返回后才安排退避，可能赶上持有者退出。[计时](workspaces/libnpmexec/lib/with-lock.js)改为在取得快照后即开始，沿用 Lean 的过期、所有权与退避判断，提前返回或抛错也取消计时器。

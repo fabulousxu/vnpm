@@ -353,6 +353,7 @@ import Vnpm.Proofs.ApiArbDiffTree
 import Vnpm.Proofs.ApiArbPlacement
 import Vnpm.Proofs.ApiArbPlaceConflict
 import Vnpm.Proofs.ApiArbPlacePrune
+import Vnpm.Proofs.ApiArbPlace
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

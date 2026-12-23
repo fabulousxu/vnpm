@@ -2322,7 +2322,20 @@ def arbPlacePrune : IO Unit := do
       choose ["rejected","peer","local"] "affected" == .bool false do
     throw (IO.userError "arborist pruning and replacement")
 
+def arbPlace : IO Unit := do
+  let rules ← request "arb.place" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  let spec ← request "arb.place" (.str "~1.2.3")
+  unless spec == .str "want: ~1.2.3" &&
+      choose ["parent","shallow","project"] "stop" == .bool true &&
+      choose ["shallow","parent"] "stop" == .bool false &&
+      choose ["conflict","full"] "keep" == .bool false &&
+      choose ["conflict","self"] "keep" == .bool true &&
+      choose ["invalid","peer","clean","accepted"] "pending" == .bool false do
+    throw (IO.userError "arborist trial boundaries and pending peers")
+
 def run : IO Unit := do
+  arbPlace
   arbPlacePrune
   arbPlaceConflict
   arbPlacement
