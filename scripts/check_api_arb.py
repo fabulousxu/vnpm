@@ -393,3 +393,7 @@ def check_arb_manifest_api(npm):
 
 def check_arb_workspace_disk_api(npm):
     private_api_check(npm, "arb-workspace-disk", "arb-workspace-disk.jsonl", {"direct": 801, "protection": 8})
+
+
+def check_arb_virtual_edges_api(npm):
+    private_api_check(npm, "arb-virtual-edges", "arb-virtual-edges.jsonl", {"direct": 4114, "protection": 6})

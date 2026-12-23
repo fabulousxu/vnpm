@@ -2648,3 +2648,8 @@
 
 - [Lean](Vnpm/Api/ArbWorkspaceDisk.lean)规范化目录模式、消除同一路径的重复命中，与 CLI 共用同名冲突报告。[工作区发现](workspaces/arb-workspace-disk.cjs)保持英文排序、模式优先级和 Map 原键，沿用固定的 glob 和 minimatch。Arborist 的 `setWorkspaces` 仅在得到非空映射时修改节点。[10 条定理](Vnpm/Proofs/ApiArbWorkspaceDisk.lean)含目录后缀、拒绝空组、成功和重名错误的充要条件及输出长度。
 - [801 组比较、8 组协议拒绝](scripts/js/arb-workspace-disk.cjs)含目录缺失、符号链接、无效清单、重复模式、同名包和既有映射的保留。累计 41 份原测、78 份补充、124 次导入、4,799 份摘要和 116 个适配区文件的 10,743 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.26d 锁文件根边一致性
+
+- [Lean](Vnpm/Api/ArbVirtualEdges.lean)给出六类根依赖的次序、应否比较、可选 peer 归类、类型和规格的短路判断。[适配层](workspaces/arb-virtual-edges.cjs)原位修改锁文件声明，保持对象身份，按名称核对现有边并检测多余根边。[11 条定理](Vnpm/Proofs/ApiArbVirtualEdges.lean)含六类完整无重复、读取短路、字符串规格下的匹配充要条件和同名不同类无法同时满足。
+- [4,114 组直接比较与 6 组协议拒绝](scripts/js/arb-virtual-edges.cjs)在相同的轻量根对象上对照上游 `loadVirtual`，保留读序、锁对象变化和异常，另测工作区绝对路径。累计 41 份原测、79 份补充、124 次导入、4,800 份摘要和 117 个适配区文件的 10,811 个计数点通过，JS 四项 100%。

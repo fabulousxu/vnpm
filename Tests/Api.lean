@@ -2459,7 +2459,18 @@ def arbWorkspaceDisk : IO Unit := do
       e.code == "EDUPLICATEWORKSPACE" do
     throw (IO.userError "arborist disk workspace rules")
 
+def arbVirtualEdges : IO Unit := do
+  let rules ← request "arb.virtualEdges" .null
+  let choose := fun (keys : List String) k => ArbDecision.follow keys.contains (rules.get k)
+  unless choose ["onDisk"] "inspect" == .bool false &&
+      choose ["defined","optional"] "move" == .bool true &&
+      choose ["found","sameKind","sameSpec"] "agree" == .bool true &&
+      choose ["found","sameSpec"] "agree" == .bool false &&
+      (rules.get "order").items.map Json.string? == ["dev","optional","peer","peerOptional","prod","workspace"].map some do
+    throw (IO.userError "arborist virtual root agreement")
+
 def run : IO Unit := do
+  arbVirtualEdges
   arbWorkspaceDisk
   arbManifest
   arbWorkspaceMap
