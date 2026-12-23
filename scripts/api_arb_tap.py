@@ -52,7 +52,7 @@ IMPORTS = {
     "version-from-tgz": ["version-from-tgz"],
 }
 MIRROR = {"debug", "inventory", "tree-check"}
-ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan"]
+ADDED = ["bridge", "document", "arb-extensions", "arb-loader", "arb-paths", "arb-inventory", "arb-client", "arb-spec", "arb-lock-spec", "arb-resolution", "arb-age", "arb-validity", "arb-identity", "arb-registry", "arb-patches", "arb-patch-file", "arb-nesting", "arb-gather", "arb-optional", "arb-peer-sets", "arb-flags", "arb-overrides", "arb-edge", "arb-printable", "arb-tree-check", "arb-yarn", "arb-lock-meta", "arb-legacy-lock", "arb-lock-document", "arb-hidden-lock", "arb-lock-load", "arb-lock-edge", "arb-lock-format", "arb-legacy-write", "arb-lock-commit", "arb-lock-save", "arb-dependencies", "arb-node-flags", "arb-node-info", "arb-node-bundle", "arb-node-explain", "arb-node-bins", "arb-node-overrides", "arb-node-deps", "arb-node-relations", "arb-node-data", "arb-node-move", "arb-node-root", "arb-link", "arb-query-plan", "arb-query-match"]
 
 
 def raw_coverage(workspace):
@@ -215,7 +215,8 @@ def run(target, node, env):
                             staging / "workspaces/arb-node-data.cjs",
                             staging / "workspaces/arb-node-move.cjs",
                             staging / "workspaces/arb-node-root.cjs", module / "node.js",
-                            staging / "workspaces/arb-query-plan.cjs"])
+                            staging / "workspaces/arb-query-plan.cjs",
+                            staging / "workspaces/arb-query-match.cjs"])
     print(f"Arborist adapter: {len(original)} upstream files, {len(ADDED)} supplementary, "
           f"{len(calls)} imports and {len(before)} source digests checked.", flush=True)
 

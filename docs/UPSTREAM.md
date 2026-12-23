@@ -597,3 +597,6 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p2ConfigZero 的 arb-patch-file-q84_e848 第 692 组新文件写入，在返回 Promise 后、等待其完成前的原版取样中已有目录 d，适配端当时仍为空。最终文件 d/当前 文件.txt 的字节、模式与链接数一致。原版先发出异步 mkdir，有中间状态取样竞态。保留三次快照和断言，原快照 patchFile170A 复跑 1,684 组直接、9 组拒绝及 6 组差异通过，完整回归仍需重跑。
 
 - queryPlanTapA 新增测试第 24 项预设 extraneous 节点不带 optional 标志。隔离运行 queryPlanOptionalA 证实原版 calc-dep-flags 保留该节点的默认 optional，显式关掉后为空，再开启后恢复唯一匹配。queryPlanTapB 同时断言初始、关闭和恢复三种状态，保留空结果断言，补充存储链接及两级入边覆盖。完整套件通过。
+
+- p2ConfigWriteDate 的 arb-patch-file-m0wj8l6d 第 440 组再次在等待 Promise 完成前观察到原版先建立父目录。同树 patchFile171A 的 1,684 组原版对照、9 组拒绝和 6 组独立差异均通过。保留全部取样，和 p2ConfigZero 一起排入完整回归。
+- queryMatchTapA 的属性数组用例缺少首项为假值的分支。queryMatchNullProbe 在原版核对缺失属性和数组首项为 null 对空字符串的不同结果，分别增加根和全树断言。queryMatchTapB 四项覆盖率均为 100%。

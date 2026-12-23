@@ -2201,7 +2201,22 @@ def arbQueryPlan : IO Unit := do
   let .error e := ArbQueryPlan.plan (.str "[name") | throw (IO.userError "Unclosed selector")
   unless e.message == "Expected a closing square bracket." do throw (IO.userError "Selector error")
 
+def arbQueryMatch : IO Unit := do
+  for (q,result) in [(["attribute","~=","x","a x_y"], false),
+      (["attribute","|=","x","x-y"], true), (["version","^1","infer","1.2.3"], true),
+      (["version","^1","gt","1.2.3"], false), (["path","/p/**/a","/p/f/a"], true),
+      (["path","/p/*","/p/.hidden"], false)] do
+    let response ← request "arb.queryMatch" (.arr (q.map Json.str))
+    unless response == .bool result do throw (IO.userError "Query value comparison")
+  let .error e := ArbQueryMatch.plan (.arr [.str "validate",.str "bad"]) |
+    throw (IO.userError "Invalid query range")
+  unless e.code == "EQUERYINVALIDSEMVER" do throw (IO.userError "Range error code")
+  let warn ← request "arb.queryMatch" (.arr [.str "validate",.str ""])
+  unless warn == .str "usage of :semver() with no parameters is deprecated" do
+    throw (IO.userError "Missing query warning")
+
 def run : IO Unit := do
+  arbQueryMatch
   arbQueryPlan
   arbLink
   arbNodeRoot
