@@ -2761,3 +2761,8 @@
 
 - [规则](Vnpm/Api/ArbIdealManifest.lean)复用 CLI 与打包接口的来源判断和错误消息。[读取流程](workspaces/arb-ideal-manifest.cjs)先检查请求所属项目，组装配置后应用锁文件，再按实际请求键查询缓存。仅成功完成的读取进入缓存，失败及未完成调用保持独立。这里使用注入的清单读取器。
 - [1,024 组比较、8 组拒绝](scripts/js/arb-ideal-manifest.cjs)对照原版进入放置前的锁选择、重复查询、别名、读取失败和本地归档。累计 43 份原测、98 份补充、131 次导入及 4 份切换加载器复测通过。[7 条定理](Vnpm/Proofs/ApiArbIdealManifest.lean)含与打包接口的对应、短路及错误性质，传递公理检查通过。
+
+### P11.12d.9d.28q 候选节点、目录与加载失败
+
+- [决策](Vnpm/Api/ArbIdealCandidate.lean)复用解析器的项目内相对目录判断。[节点构造](workspaces/arb-ideal-candidate.cjs)按请求来源处理目录直连、传递依赖的路径重算、工作区复用、扩展和缺少版本的清单。保留失败节点、错误对象及其 requiredBy，区分清单读取与协议失败。
+- [512 组比较与 7 组拒绝](scripts/js/arb-ideal-candidate.cjs)在原版公开建树过程中观察放置前的真实父子关系、链接目标、包、错误和文件。累计 43 份原测、99 份补充、131 次导入及 4 份加载器复测通过。[10 条定理](Vnpm/Proofs/ApiArbIdealCandidate.lean)覆盖线上规则、短路顺序和解析器缺版本错误一致性。递归选取与同级依赖仍待接入。

@@ -2704,7 +2704,27 @@ def arbIdealManifest : IO Unit := do
         .arr [.str "EALLOWGIT",.str "Fetching non-root packages of type \"git\" have been disabled"] do
     throw (IO.userError "arborist manifest loading rules")
 
+def arbIdealCandidate : IO Unit := do
+  let rules ← request "arb.idealCandidate" .null
+  let test := fun (keys : List String) name => ArbDecision.follow keys.contains (rules.get name)
+  let internal := fun raw =>
+    request "arb.idealCandidate" (.arr [.str "internal",.str "/p",.str "/p/q",.str raw])
+  unless test ["directory","direct","internal"] "link" == .bool true &&
+      test ["directory","noCopy","workspace"] "link" == .bool false &&
+      test ["found","workspace"] "reuse" == .bool false &&
+      test ["found","workspace","satisfied"] "reuse" == .bool true &&
+      test ["missing","registry"] "incomplete" == .bool true &&
+      (← internal "file:../b") == .bool true && (← internal "file:../../p2") == .bool false &&
+      (← request "arb.idealCandidate" (.arr [.str "rebase",.str "/p/q",.str "file:../b"])) == .str "file:/p/b" &&
+      (← request "arb.idealCandidate" (.arr [.str "missing",.str "u"])) ==
+        .arr [.str "EINCOMPLETEMANIFEST",.str "incomplete manifest for u, missing version"] do
+    throw (IO.userError "ideal candidate decisions")
+  let .error err ← Runtime.Api.dispatch "arb.idealCandidate" (.arr [.str "missing"])
+    | throw (IO.userError "malformed candidate name accepted")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "malformed candidate error")
+
 def run : IO Unit := do
+  arbIdealCandidate
   arbIdealManifest
   arbIdealInflate
   arbIdealTasks
