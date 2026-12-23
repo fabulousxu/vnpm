@@ -81,3 +81,6 @@ module.exports = input => {
   }
   return theirs
 }
+
+// Package manifests share the parser but never the lockfile conflict merge.
+module.exports.parse = parse

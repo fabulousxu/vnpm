@@ -15,6 +15,7 @@ module.exports = {
   NotCachedError: library('make-fetch-happen/lib/cache/errors.js').NotCachedError,
   Parser: library('jsonparse'),
   minimatch: library('minimatch').minimatch,
+  glob: library('glob').glob,
   sri: library('ssri'),
   Minipass: library('minipass').Minipass,
   verify,

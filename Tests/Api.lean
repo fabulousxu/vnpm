@@ -2439,7 +2439,18 @@ def arbWorkspaceMap : IO Unit := do
       paths == .arr [.str "b",.str "a",.str "b"] && kept == .arr [.str "w/a"] do
     throw (IO.userError "arborist lockfile workspace order")
 
+def arbManifest : IO Unit := do
+  let data := Json.obj [("name",.str "x"),("version", .str "1.0.0"), ("_old",.bool true),
+    ("scripts",.obj [("test",.str "text"),("bad",.bool false)])]
+  let pkg ← request "arb.manifest" (.arr [.str "normalize",data,.str "./tools",
+    .arr [.str "one", .str ".hidden", .str "sub/one", .str "two"]])
+  unless (pkg.get? "_old").isNone && pkg.text "_id" == "x@1.0.0" &&
+      pkg.get "bin" == .obj [("one",.str "tools/sub/one"),("two",.str "tools/two")] &&
+      pkg.get "scripts" == .obj [("test",.str "text")] do
+    throw (IO.userError "arborist disk manifest normalization")
+
 def run : IO Unit := do
+  arbManifest
   arbWorkspaceMap
   arbWorkspaceSet
   arbConstructor

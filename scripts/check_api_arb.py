@@ -385,3 +385,7 @@ def check_arb_workspace_set_api(npm):
 
 def check_arb_workspace_map_api(npm):
     private_api_check(npm, "arb-workspace-map", "arb-workspace-map.jsonl", {"direct": 4158, "protection": 9})
+
+
+def check_arb_manifest_api(npm):
+    private_api_check(npm, "arb-manifest", "arb-manifest.jsonl", {"direct": 4126, "protection": 8})

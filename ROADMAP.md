@@ -2638,3 +2638,8 @@
 
 - [Lean](Vnpm/Api/ArbWorkspaceMap.lean)与 CLI 共用模式前缀处理，控制排除和重新包含的顺序、跨组拼接及阻止项。宿主[映射](workspaces/arb-workspace-map.cjs)复用已校验的 minimatch 10.2.5，保持包键顺序、路径去重和同名覆盖。[10 条定理](Vnpm/Proofs/ApiArbWorkspaceMap.lean)涉及成员充要条件、子序列、相邻排除、重复命中和协议错误。通配符库与宿主路径行为属于测试边界。
 - [4,158 组对照和 9 组拒绝](scripts/js/arb-workspace-map.cjs)直接对照固定版本的 `@npmcli/map-workspaces.virtual`，保留重复读序。累计 41 份原测、76 份补充、124 次导入、4,797 份摘要和 114 个适配区文件的 10,602 个计数点通过，JS 四项 100%。
+
+### P11.12d.9d.26b 装载清单和命令名
+
+- [Lean](Vnpm/Api/ArbManifest.lean)复用 CLI 的 `Normalize.withBins`，处理目录条目、重名命令、私有字段、脚本字段和可选依赖。[本地读取](workspaces/arb-manifest.cjs)复用原始 JSON 的位置、换行及缩进解析，清单不走锁文件冲突合并。继续使用已校验的 glob 13.0.6，只读取元数据。[11 条定理](Vnpm/Proofs/ApiArbManifest.lean)涉及从输入到规范化、目录项筛选、字段保留与私有字段移除。
+- [4,126 组比较、8 组协议拒绝](scripts/js/arb-manifest.cjs)包含清单内容、符号字段、无效文件、目录发现和原文件不变，参考对象为 `@npmcli/package-json.normalize` 暴露的路径和数据。累计 41 份原测、77 份补充、124 次导入、4,798 份摘要和 115 个适配区文件的 10,672 个计数点通过，JS 四项 100%。
