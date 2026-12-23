@@ -1929,6 +1929,22 @@ def arbHiddenLock : IO Unit := do
     throw (IO.userError "Hidden observed locations")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "Hidden lock protocol error")
 
+def arbLockLoad : IO Unit := do
+  let rules ← request "arb.lockLoad" .null
+  unless rules.get "files" == .arr [.arr [.str "package-lock.json",.str "yarn.lock"],
+      .arr [.str "node_modules/.package-lock.json"]] &&
+      rules.get "order" == .arr (Lockfile.keyOrder.map Json.str) do
+    throw (IO.userError "Lock file order")
+  unless ArbDecision.follow (· == "hidden") (rules.get "initial") == .str "default" &&
+      ArbDecision.follow (· == "provided") (rules.get "version") == .str "input" &&
+      ArbDecision.follow (· != "integrity") (rules.get "accept") == .bool false do
+    throw (IO.userError "Lock selection programs")
+  let .error e := ArbLockLoad.plan (.arr [.str "future",.str "5"]) |
+    throw (IO.userError "Future lock must be rejected")
+  unless e.code == "ELOCKFILEVERSION" &&
+      e.message == "Unsupported lockfileVersion 5. This npm only supports up to 4. Please upgrade npm." do
+    throw (IO.userError "Lock version error")
+
 def configPure : IO Unit := do
   unless ConfigPure.handlers.length == 20 do throw (IO.userError "Missing pure config handlers")
   for (key,_) in ConfigPure.handlers do
@@ -1946,6 +1962,7 @@ def configPure : IO Unit := do
 
 def run : IO Unit := do
   configPure
+  arbLockLoad
   arbHiddenLock
   arbLockDocument
   arbLegacyLock

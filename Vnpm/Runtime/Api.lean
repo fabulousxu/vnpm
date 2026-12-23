@@ -136,6 +136,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "search.plan" => pure (Search.plan data)
   | "access.plan" => pure (Access.plan data)
   | "membership.plan" => pure (Membership.plan data)
+  | "arb.lockRoot" => ApiPack.lockRoot data
   | "arborist.prepare" => pure (TreeOptions.prepare data)
   | "fund.read" => ApiFunding.load data
   | "fund.readTree" => pure (Funding.Tree.run data)

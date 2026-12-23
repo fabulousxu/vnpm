@@ -18,6 +18,18 @@ def normalize (dir : String) (raw : Json) : IO Result := do
   | .error message =>
     return .error {name := if Package.Update.truthy raw then "TypeError" else "Error", message}
 
+/-- As in loadLock, invalid or absent root metadata is optional during
+    legacy conversion. Do not run any package scripts or extensions. -/
+def lockRoot : Json → IO Result
+  | .str dir => do
+    if !Api.Pack.absolute dir then return .error invalid
+    try
+      let .ok raw ← readPackage dir | return .ok (.obj [])
+      let .ok pkg ← normalizeChecked dir raw | return .ok (.obj [])
+      return .ok pkg
+    catch _ => return .ok (.obj [])
+  | _ => pure (.error invalid)
+
 def manifest : Json → IO Result
   | .arr [.str dir,raw,.bool initial] => do
     if !Api.Pack.absolute dir then return .error invalid

@@ -321,6 +321,7 @@ import Vnpm.Proofs.ApiArbLockMeta
 import Vnpm.Proofs.ApiArbLegacyLock
 import Vnpm.Proofs.ApiArbLockDocument
 import Vnpm.Proofs.ApiArbHiddenLock
+import Vnpm.Proofs.ApiArbLockLoad
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

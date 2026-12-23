@@ -1,5 +1,13 @@
 """Private, offline comparisons with the pinned Arborist library."""
+import json
+from pathlib import Path
+import tempfile
+
 import arb_runtime
+from check_cli import snapshot
+from check_hidden import hidden_cases
+from check_lock import lock_cases, legacy_cases, options
+from lock_fixtures import export_locks
 from check_api_registry import private_api_check
 from reference import BIN
 
@@ -152,3 +160,28 @@ def check_arb_lock_document_api(npm):
 
 def check_arb_hidden_lock_api(npm):
     private_api_check(npm, "arb-hidden-lock", "arb-hidden-lock.jsonl", {"direct": 168, "protection": 6})
+
+
+def lock_samples(root):
+    def entries(folder, make):
+        folder.mkdir()
+        return [json.loads(case) for case in make(folder)]
+
+    cases = entries(root / "ordinary", lock_cases) + entries(root / "legacy", legacy_cases)
+    fixtures = export_locks(root)
+    cases += [json.loads(options(path.parent)) for path in sorted(fixtures.rglob("package-lock.json"))]
+    cases += entries(root / "hidden", hidden_cases)
+    if len(cases) != 550:
+        raise AssertionError("expected all 477 lock and 73 hidden examples")
+    return cases
+
+
+def check_arb_lock_load_api(npm):
+    with tempfile.TemporaryDirectory(prefix="lock-api-", dir=npm.parent) as temp:
+        root = Path(temp)
+        cases = lock_samples(root)
+        before = snapshot(root)
+        private_api_check(npm, "arb-lock-load", "arb-lock-load.jsonl",
+                          {"direct": 3502, "protection": 7}, fixture=cases)
+        if snapshot(root) != before:
+            raise AssertionError("Shrinkwrap altered a load fixture")
