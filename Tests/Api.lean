@@ -2913,7 +2913,21 @@ def arbRebuildQueue : IO Unit := do
     | throw (IO.userError "unexpected rebuild queue input")
   unless err.code == "EAPIPROTOCOL" do throw (IO.userError "rebuild queue input diagnostics")
 
+def arbBinCheck : IO Unit := do
+  let rules ← request "arb.binCheck" .null
+  let clean ← request "arb.binCheck" (.arr [.str "clean",.arr [
+    .arr [.str "@s/a",.str "d/./cli"],.arr [.str "dir:b",.str "x:y"],
+    .arr [.str "empty",.str "./"],.arr [.str "a",.str "last/"]]])
+  unless clean == .obj [("a",.str "last/"),("b",.str "x:y")] &&
+      Api.ArbDecision.follow (· == "top") (rules.get "required") == .bool false &&
+      Api.ArbDecision.follow (· == "under") (rules.get "owned") == .bool true do
+    throw (IO.userError "bin preflight")
+  let .error err ← Runtime.Api.dispatch "arb.binCheck" (.arr [.str "clean",.arr [.null]])
+    | throw (IO.userError "malformed bin")
+  unless err.code == "EAPIPROTOCOL" do throw (IO.userError "bin check input diagnostics")
+
 def run : IO Unit := do
+  arbBinCheck
   arbRebuildQueue
   arbRebuildSet
   arbRebuildScope

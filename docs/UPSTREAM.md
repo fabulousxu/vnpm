@@ -749,3 +749,7 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 ### 重建队列中的本地来源
 
 - tapRebuildQueueA 新增的来源提示断言在未按安装形式记录的 resolved 上失败，且未进入添加来源行的分支。rebuildSourceProbe 从固定提交的独立导出调用 getPolicySourceKey，输入 file:./node_modules/local 返回 null，输入绝对路径和加 file: 前缀的绝对路径均得到 file:./node_modules/local。保留相对形式并断言无建议行，给已安装形式核对原来的去重次数，再加入两种名称下的 48 对差分。没有改动上游文件或任何已有快照。
+
+### 配置会话优化之前的 Edge 快照
+
+- p11apiArbEdgeWithScheduleB 的配置原测 test/index.js 在 35 个子测试后达到 30,257.610 ms，config179ScheduleD 的 index.js 和 definitions/definitions.js 均超过原限时。未修改超时、作业数或覆盖率设置。config179ScheduleE 单独在当时有余量的 CPU 24–47、50、58、85–94 运行，同树 17 份、195 次导入、22 份摘要与四项覆盖检查通过，index.js 为 24,359.861 ms。仍需完整复验。

@@ -2837,3 +2837,8 @@
 
 - [规则](Vnpm/Api/ArbRebuildQueue.lean)和[执行器](workspaces/arb-rebuild-queue.cjs)区分审阅策略与实际执行许可，覆盖项目根、工作区、存储链接、随包路径、准备阶段和目标包身份。严格模式与 [CLI](Vnpm/CLI/BuildLog.lean)共用提示排版。[11 条定理](Vnpm/Proofs/ApiArbRebuildQueue.lean)检查选项、跳过规则、随包路径短路、bin 入队独立性、事件列表及错误协议。
 - [6,504 对差分和 8 组拒绝](scripts/js/arb-rebuild-queue.cjs)在原实现执行前的移除检查处记录实选路径，覆盖执行与审阅策略不同、重复来源和本地绝对路径。[补充断言](scripts/js/tap-arb-rebuild-queue.cjs)核对队列对象身份及来源提示。累计 46 份原测、118 份补充、171 文件 15,539 个计数点和 4 份重复原测通过。
+
+### P11.12d.9d.29d.1 全局命令冲突预检
+
+- [Lean 规则](Vnpm/Api/ArbBinCheck.lean)与 [Linux 预检](workspaces/arb-bin-check.cjs)实现可变 bin 的规范化、本地与全局目录、作用域别名、仅全局顶层且未强制才检查的规则。只读目标，对现有普通文件、目录、同名前缀的其他包等返回含路径的 EEXIST。
+- [8 条定理](Vnpm/Proofs/ApiArbBinCheck.lean)覆盖短路、冲突、有效键关联的输入和空集删除条件。[2,432 对、7 组拒绝](scripts/js/arb-bin-check.cjs)与原公开符号方法核对，包含清单变更、异常、自有链接及文件状态。[TAP](scripts/js/tap-arb-bin-check.cjs)累计 46 份原测、119 份补充、172 文件 15,638 个计数点和 4 份重复原测通过。第一次清单检查发现下一步的独立草稿尚未接入构建，移出本阶段后按原检查复验 1,153 模块、47,000 条内核声明、3,656 个项目命题。Windows shim 留在跨平台阶段。

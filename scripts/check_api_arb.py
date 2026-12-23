@@ -521,3 +521,7 @@ def check_arb_rebuild_set_api(npm):
 
 def check_arb_rebuild_queue_api(npm):
     private_api_check(npm, "arb-rebuild-queue", "arb-rebuild-queue.jsonl", {"direct": 6504, "protection": 8})
+
+
+def check_arb_bin_check_api(npm):
+    private_api_check(npm, "arb-bin-check", "arb-bin-check.jsonl", {"direct": 2432, "protection": 7})
