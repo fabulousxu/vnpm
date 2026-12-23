@@ -2746,3 +2746,8 @@
 
 - [规则](Vnpm/Api/ArbIdealRequests.lean)与[请求流程](workspaces/arb-ideal-requests.cjs)接通工作区选择、指定更新、已有报告、删除、新增、按需刷新和队列。删除保留独立记录，同名新增在刷新后按实际边引用去重。工作区和根共享解析结果，每棵树只登记属于自己的新增请求。
 - [448 组比较与 6 组协议拒绝](scripts/js/arb-ideal-requests.cjs)包括 336 组成功、96 组中途失败和 16 组构造拒绝。累计 43 份原测、95 份补充、131 次导入、4 份切换加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealRequests.lean)覆盖短路、CLI 本地编辑和无工作区映射时的根选择，传递公理检查通过。
+
+### P11.12d.9d.28n 理想树并发任务
+
+- [规则](Vnpm/Api/ArbIdealTasks.lean)按可用并行度保留一个名额，队列非空时至少发起一项，按失败、活动数和剩余项决定下一步。[执行层](workspaces/arb-ideal-tasks.cjs)只用于返回 Promise 的内部任务，按输入次序交付结果，保留首次拒绝值和既有任务继续释放槽位的时序。微任务调度依赖 Node。
+- [1,515 组比较及 9 组拒绝](scripts/js/arb-ideal-tasks.cjs)直接对照原依赖，包括逐次完成、倒序和同批完成。累计 43 份原测、96 份补充、131 次导入及 4 份切换加载器复测通过。[8 条定理](Vnpm/Proofs/ApiArbIdealTasks.lean)覆盖初始宽度、补充名额上界、结束和拒绝分支，传递公理检查通过。

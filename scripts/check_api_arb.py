@@ -461,3 +461,7 @@ def check_arb_ideal_report_api(npm):
 
 def check_arb_ideal_requests_api(npm):
     private_api_check(npm, "arb-ideal-requests", "arb-ideal-requests.jsonl", {"direct": 448, "protection": 6})
+
+
+def check_arb_ideal_tasks_api(npm):
+    private_api_check(npm, "arb-ideal-tasks", "arb-ideal-tasks.jsonl", {"direct": 1515, "protection": 9})

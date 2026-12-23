@@ -697,3 +697,8 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - p11apiArbPatchOrderEarlyB 的 labels-3j4n8dde/preview/default-engine/registry-2/js 在参考 npm 中计时 66,445,352 + 21,709,829 ns 超出 88,103,487 ns 共 51,694 ns。原版在 audit 结束前已经调用 reify。保留原断言和日志，labels183A 以 CPU 48–55 复验通过 144 组直接、48 组并发、48 组预览保存、6 组默认 VM、18 组拒绝。尚需完整复验。
 
 - p11apiArbPatchOrderEarlyWithSchedule 的 @npmcli/config/test/index.js 在 setEnvs 用例处达到 30,066.405 ms 的原超时限制。该快照尚未引入配置通道复用。原限制不变，同树 config177ScheduleA 允许 CPU 0–23、36–95 调度，通过 17 个文件、195 次导入、22 份摘要及四项全覆盖检查，仍需完整复验。
+
+### 并发队列与旧快照计时
+
+- p11apiArbLockFormatEarly 的 labels-lwsidj95/registry-33/js 计时为 62,913,158 + 20,814,540 ns，脚本为 82,325,889 ns。同树 labels192A 的 labels-mxdtsyln/preview/registry-46/js 记录 93,185,045 + 66,416,021 ns，脚本为 157,954,004 ns。上游在结束外层计时前已调用 reify。保留原计时关系，labels192B 使用 CPU 0–23、60–95，通过 140 组直接、52 组并发、48 组预览保存、6 组默认 VM、18 组拒绝，仍需完整复验。
+- tapTasksA 的 6 个合成异步函数中部分在首次等待之前就把活动计数减一，记录的函数体峰值为 4。改为等待一个微任务后再扣减，观察未完成 Promise 的槽位峰值，保留等于 6 的断言。tapTasksB 全部通过，直接对照还覆盖即时完成、乱序、同批完成与拒绝后的任务顺序。

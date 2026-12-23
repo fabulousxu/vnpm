@@ -2667,7 +2667,18 @@ def arbIdealRequests : IO Unit := do
       rules.get "delete" == .str "DELETE" do
     throw (IO.userError "arborist workspace requests")
 
+def arbIdealTasks : IO Unit := do
+  let rules ← request "arb.idealTasks" .null
+  let test := fun (keys : List String) => ArbDecision.follow keys.contains (rules.get "refill")
+  let width := fun n m => request "arb.idealTasks" (.arr [.num n,.num m])
+  unless (← width 0 0) == .num 0 && (← width 1 5) == .num 1 && (← width 7 10) == .num 6 &&
+      (← width 32 3) == .num 3 && test ["failed","idle","pending"] == .str "stop" &&
+      test ["failed","pending"] == .str "run" && test ["idle"] == .str "resolve" &&
+      test [] == .str "wait" do
+    throw (IO.userError "arborist ideal tree task concurrency")
+
 def run : IO Unit := do
+  arbIdealTasks
   arbIdealRequests
   arbIdealReport
   arbIdealAdd
