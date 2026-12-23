@@ -3102,3 +3102,13 @@
 
 - [文件范围](Vnpm/Api/ArbGlobalBin.lean)只接受前缀目录中合法的命令名与手册分区。每次操作检查当前链接指向已登记包内的有效分量。文件名和临时名成对登记，清理只解除单个链接。[7 条定理](Vnpm/Proofs/ApiArbGlobalBin.lean)给出目录布局、目标归属、路径分量与错误性质。
 - [24 对、24 组拒绝](scripts/js/arb-global-bin.cjs)覆盖移除、升级、改名和失败恢复。复测全局安装 20 对、可选失败 2,608 对、临时移动 384 对、稀疏目录 256 对、清理 136 对、路径 219 对、安装步骤 520 对及公开安装 72 对。主机边界见[记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31ar 依赖树读取中的 Git 定位符
+
+- [依赖清单](Vnpm/Api/ArbIdealLocator.lean)在创建节点前识别可重复解析的 SSH 地址。[7 条定理](Vnpm/Proofs/ApiArbIdealLocator.lean)覆盖来源、身份和版本一致、验证路径及禁用 Git 时的拒绝。
+- [64 对、15 组拒绝](scripts/js/arb-ideal-locator.cjs)含普通和作用域包、直接和间接依赖、范围与精确版本、可选边及错误清单。共享打包代码另测 libnpmpack 的 12 个原文件。复测与待修的异常文本见[记录](docs/UPSTREAM.md)。
+
+### P11.12d.9d.31as 无效归档文本的建树与安装
+
+- [清单分支](Vnpm/Api/ArbIdealDamaged.lean)区分无法解析的文本和缺少的地址。构建依赖树时保留原字段，下载目标为空，安装时沿用损坏节点的移除流程。[9 条定理](Vnpm/Proofs/ApiArbIdealDamaged.lean)覆盖上下文无关性、解析结果、归档拒绝、验证及身份约束。
+- [72 对、21 组拒绝](scripts/js/arb-ideal-damaged.cjs)对照实际树、锁、文件、日志和缓存次数。含数字文本的边界及单文件运行情况见[记录](docs/UPSTREAM.md)。

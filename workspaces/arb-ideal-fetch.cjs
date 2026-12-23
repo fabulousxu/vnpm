@@ -2,7 +2,7 @@
 
 const { homedir } = require('node:os')
 const { call } = require('./arb-client.cjs')
-const { problem } = require('./bridge.cjs')
+const { call: query, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
 const { normalize } = require('./arb-manifest.cjs')
 const source = require('./pack-source.cjs')
@@ -75,7 +75,14 @@ const dependency = async (entry, opts) => {
       return Object.freeze(record)
     }
   }
-  return (await registry.inspectPicked(entry, doc, opts, ticket.registry, pkg)).pkg
+  // Keep the ordinary plan and the existing cache protocol for HTTP.
+  // The alternative metadata plan rechecks the complete parsed spec.
+  const value = pkg.dist?.tarball
+  const metadata = typeof value === 'string' && (value.startsWith('git+ssh://') || value.includes(' '))
+    ? fields => query(value.includes(' ') ? 'arb.idealDamaged' : 'arb.idealLocator',
+      [!!(opts.verifySignatures || opts.verifyAttestations), ...fields])
+    : undefined
+  return (await registry.inspectPicked(entry, doc, opts, ticket.registry, pkg, metadata)).pkg
 }
 
 const manifest = async (spec, opts, forDependency = false) => {

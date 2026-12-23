@@ -440,6 +440,8 @@ import Vnpm.Proofs.ApiArbSweepOwner
 import Vnpm.Proofs.ApiArbIdealMissing
 import Vnpm.Proofs.ApiArbReifyGlobal
 import Vnpm.Proofs.ApiArbGlobalBin
+import Vnpm.Proofs.ApiArbIdealLocator
+import Vnpm.Proofs.ApiArbIdealDamaged
 import Vnpm.Proofs.ApiExecLookup
 import Vnpm.Proofs.ApiExecPolicy
 import Vnpm.Proofs.ApiExecRun

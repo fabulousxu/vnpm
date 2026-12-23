@@ -41,11 +41,13 @@ const apply = (pkg, changes) => {
 const inspect = async (entry, doc, opts, registry) =>
   inspectPicked(entry, doc, opts, registry, await pick(doc, entry.rawSpec.trim(), opts))
 
-const inspectPicked = async (entry, doc, opts, registry, pkg) => {
+const archivePlan = fields => call('pack.registry', fields)
+
+const inspectPicked = async (entry, doc, opts, registry, pkg, plan = archivePlan) => {
   const fields = [entry.name, entry.rawSpec, doc.time, pkg, versions(doc, pkg)]
   const dist = pkg.dist
   const advertised = { integrity: dist?.integrity, shasum: dist?.shasum }
-  const [resolved, changes] = await call('pack.registry', fields)
+  const [resolved, changes] = await plan(fields)
   apply(pkg, changes)
   const { claim, input } = await merge(advertised, opts)
   if (claim) {

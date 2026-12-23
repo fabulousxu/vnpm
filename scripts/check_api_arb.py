@@ -717,3 +717,11 @@ def check_arb_reify_global_api(npm):
 
 def check_arb_global_bin_api(npm):
     private_api_check(npm, "arb-global-bin", "arb-global-bin.jsonl", {"direct": 24, "protection": 24})
+
+
+def check_arb_ideal_locator_api(npm):
+    private_api_check(npm, "arb-ideal-locator", "arb-ideal-locator.jsonl", {"direct": 64, "protection": 15})
+
+
+def check_arb_ideal_damaged_api(npm):
+    private_api_check(npm, "arb-ideal-damaged", "arb-ideal-damaged.jsonl", {"direct": 72, "protection": 21})

@@ -3642,7 +3642,54 @@ def arbGlobalBin : IO Unit := do
     | throw (IO.userError "missing global bin target accepted")
   unless e.code == "EAPIPROTOCOL" do throw (IO.userError "global bin request")
 
+def arbIdealLocator : IO Unit := do
+  let version := "1.1.1"
+  let addr := "git+ssh://git@packages.test:a/b/c.git#branch"
+  let pkg := Json.obj [("name",.str "demo"),("version",.str version),
+    ("dist",.obj [("tarball",.str addr)]),("_resolved",.str "other")]
+  let args := fun verify versions => Json.arr [
+    .bool verify,.str "demo",.str "1",.null,pkg,.arr versions]
+  let method := "arb.idealLocator"
+  let .arr [.str located,.arr changes] ← request method (args false [.str version])
+    | throw (IO.userError "missing ideal Git locator")
+  unless located == addr && changes.contains (.arr [.str "set",.str "_resolved",.str addr]) do
+    throw (IO.userError "ideal metadata must use the advertised locator")
+  for (input,code) in [(args true [.str version],"ERR_INVALID_URL"),
+      (args false [.str version,.str "1.1.2"],"EMANIFESTMISMATCH"),
+      (args false [.bool true],"EAPIPROTOCOL")] do
+    let .error e ← Runtime.Api.dispatch method input
+      | throw (IO.userError "unexpected ideal metadata acceptance")
+    unless e.code == code do throw (IO.userError "ideal locator diagnostics")
+  let .error deny ← Runtime.Api.dispatch "arb.idealFetch" (.arr [
+    .str "/",.str "/",.str "",.str "demo",.str addr,.obj [("git",.str "none")],.bool true])
+    | throw (IO.userError "Git policy not applied to metadata locator")
+  unless deny.code == "EALLOWGIT" do throw (IO.userError "Git source policy")
+
+def arbIdealDamaged : IO Unit := do
+  let version := "1.1.1"
+  let method := "arb.idealDamaged"
+  let args := fun value verify keys => Json.arr [.bool verify,.str "demo",.str "1",.null,
+    .obj [("name",.str "demo"),("version",.str version),("dist",.obj [("tarball",value)]),
+      ("_resolved",.str "unrelated")],.arr keys]
+  for text in ["not a locator","unusable text 22"] do
+    let .arr [.null,.arr edits] ← request method (args (.str text) false [.str version])
+      | throw (IO.userError "unexpected download plan for invalid text")
+    unless edits.contains (.arr [.str "set",.str "_resolved",.str text]) do
+      throw (IO.userError "explicit damaged resolution must survive in the tree")
+    for (row,code) in [(args (.str text) true [.str version],"ERR_INVALID_URL"),
+        (args (.str text) false [.str "1.1.2"],"EMANIFESTMISMATCH"),
+        (args (.str text) false [.null],"EAPIPROTOCOL")] do
+      let .error e ← Runtime.Api.dispatch method row
+        | throw (IO.userError "accepted damaged metadata despite incompatible fields")
+      unless e.code == code do throw (IO.userError "unexpected damaged locator error")
+  for value in ["file:my archive.tgz","a path/to/file","1.1.1 - 1.1.2","a path.tgz"] do
+    let .error e ← Runtime.Api.dispatch method (args (.str value) false [.str version])
+      | throw (IO.userError "accepted locator as inert text")
+    unless e.code == "ERR_INVALID_URL" do throw (IO.userError "invalid archive diagnostics")
+
 def run : IO Unit := do
+  arbIdealDamaged
+  arbIdealLocator
   arbGlobalBin
   arbReifyGlobal
   arbIdealMissing

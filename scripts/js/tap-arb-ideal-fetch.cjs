@@ -102,3 +102,51 @@ t.test('incomplete dependency manifests cannot provide an install source', async
   }
   t.equal((await request({}, { version: '1.0.0' }, true)).version, '1.0.0')
 })
+
+t.test('dependency metadata keeps custom Git locators without changing the archive reader', async t => {
+  const url = 'git+ssh://git@packages.test:a/b/c.git#branch'
+  const registry = 'https://registry.test/'
+  const name = 'demo'
+  const version = '1.1.1'
+  const request = (extra, fields, edge) => {
+    const pkg = { name, version, dist: { tarball: url }, _resolved: 'unrelated', ...fields }
+    const doc = { name, 'dist-tags': { latest: version }, versions: { [version]: pkg } }
+    const packumentCache = new Map([['full:' + registry + name, doc]])
+    return manifest(parse('demo@1'), {
+      ...opts, fullMetadata: true, offline: true, registry, packumentCache, ...extra,
+    }, edge)
+  }
+  const pkg = await request({}, {}, true)
+  t.equal(pkg._resolved, url)
+  t.equal(pkg._from, 'demo@1')
+  t.throws(() => route(parse(name + '@' + pkg._resolved), { allowGit: 'none' }), { code: 'EALLOWGIT' })
+  await t.rejects(request({}, {}, false), { code: 'ERR_INVALID_URL' })
+  for (const flags of [{ verifySignatures: true }, { verifyAttestations: true }]) {
+    await t.rejects(request(flags, {}, true), { code: 'ERR_INVALID_URL' })
+  }
+  await t.rejects(request({}, { dist: {} }, true), { code: 'EPACKUNSAFE' })
+  await t.rejects(request({}, { name: 'other' }, true), { code: 'EMANIFESTMISMATCH' })
+})
+
+t.test('broken locator is retained only on a dependency and cannot select an archive', async t => {
+  const registry = 'https://registry.test/'
+  const name = 'demo'
+  const version = '1.1.1'
+  const request = (tarball, extra, edge = true) => {
+    const pkg = { name, version, dist: { tarball }, _resolved: registry + 'demo.tgz' }
+    const doc = { name, 'dist-tags': { latest: version }, versions: { [version]: pkg } }
+    const packumentCache = new Map([['full:' + registry + name, doc]])
+    return manifest(parse('demo@1'), {
+      ...opts, fullMetadata: true, offline: true, registry, packumentCache, ...extra,
+    }, edge)
+  }
+  const invalid = { code: 'ERR_INVALID_URL' }
+  for (const value of ['not a locator', 'unknown text 22']) {
+    t.equal((await request(value, {}))._resolved, value)
+    await t.rejects(request(value, {}, false), invalid)
+    await t.rejects(request(value, { verifySignatures: true }), invalid)
+    await t.rejects(request(value, { verifyAttestations: true }), invalid)
+  }
+  await t.rejects(request('a directory/file', {}), invalid)
+  await t.rejects(request('file:example file.tgz', {}), invalid)
+})
