@@ -45,10 +45,9 @@ def normalizedPackage (dir : String) (pkg : Json) : IO Json := do
   return Normalize.withBins pkg (← discoveredBins dir pkg)
 
 def normalizeChecked (dir : String) (pkg : Json) : IO (Except String Json) := do
-  if !Update.truthy pkg then return .error "Can not normalize without content"
-  match pkg with
-  | .arr _ | .obj _ => return .ok (← normalizedPackage dir pkg)
-  | _ => return .error ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString pkg)
+  match Normalize.requireContent pkg with
+  | .error why => return .error why
+  | .ok data => return .ok (← normalizedPackage dir data)
 
 private def readRegular (path : System.FilePath) : IO String := do
   match ← path.symlinkMetadata.toBaseIO with

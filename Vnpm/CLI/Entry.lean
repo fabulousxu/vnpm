@@ -10,7 +10,7 @@ def entry (args : List String) : IO UInt32 := do
   | .error msg => (Result.configError msg).emit
   | .ok (parsed, words) =>
     match ← Runtime.load (← Runtime.context) parsed with
-    | .error msg => (Result.configError msg).emit
+    | .error issue => issue.result.emit
     | .ok loaded =>
       let cfg := loaded.config
       Runtime.Progress.run cfg.showProgress ((cfg.get "unicode").any Config.Value.truthy) fun terminal => do

@@ -20,11 +20,10 @@ def write (path : System.FilePath) (existing : Option Document) (pkg : Json) : I
   | none => replaceFile path none (pkg.render "  " ++ "\n") none
 
 def baseData (data : Json) : Except String Json :=
-  if !Update.truthy data then .error "Can not normalize without content"
-  else match data with
-  | .obj _ => .ok data
-  | .arr _ => .ok (.obj (Update.entries data))
-  | _ => .error ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString data)
+  (Normalize.requireContent data).map fun content =>
+    match content with
+    | .arr _ => .obj (Update.entries content)
+    | _ => content
 
 private def template (cfg : Layers) (dir : String) : IO Result := do
   let path := System.FilePath.mk dir / "package.json"

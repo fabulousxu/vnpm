@@ -227,3 +227,96 @@ def locale_cli():
                   Case("pkg get version --include-workspace-root --workspaces", files=project),
                   Case("prefix", "project/p/ñ/docs", files=project)]
     return cases
+
+
+SELECTION_JS = r"""
+    const get = require('./lib/utils/get-workspaces.js')
+    const {relative} = require('node:path')
+    ;(async () => {
+      const results = []
+      for (const input of inputs) {
+        const {root, cwd, include, filters} = JSON.parse(input)
+        process.chdir(cwd)
+        const relativeFrom = relative(root,cwd).startsWith('..') ? root : cwd
+        try {
+          results.push([...await get(filters, {
+            path:root, includeWorkspaceRoot:include, relativeFrom,
+          })])
+        } catch (err) {
+          results.push([err.code || '', err.message])
+        }
+      }
+      console.log(JSON.stringify(results))
+    })()
+"""
+
+
+def selection_tree():
+    workspaces = ["p/*", "q/*", "lib/*/*", "p/.*", ".team/*", "top", "p/a/*", "p1/*", "p3/*"]
+    names = {"p/a": "first", "p/b": "second", "q/a": "@scope/first", "lib/a/b": "deep",
+             "lib/y/c": "last", "p/.z": "hidden", ".team/row": "row", "top": "top",
+             "p/a/j": "inner", "p1/n": "n1", "p3/n": "n3"}
+    packages = {"package.json": json.dumps(dict(name="top", version="1.0.0", workspaces=workspaces))}
+    for i,(path,name) in enumerate(names.items()):
+        packages[path + "/package.json"] = json.dumps(dict(name=name, version=f"1.0.{i+1}"))
+    return packages
+
+
+def filters(root):
+    simple = ["", ".", "..", "*", "?", "**", "#p", "!p", "!!p", "!q", "!!", "p", "q", "p/",
+              "./p", "./p/", "./p//", "../p", "p/a", "p//a", "p/a/", "p/./a", "p/../p", "p/*",
+              "p/**", "./p/**", "./**", "*/a", "./*/a", "./*", "./", ".team", ".*", ".team/*",
+              "p/.z", "./p/.z", "p/[.]z", "*/*", "**/*", "**/a", "lib/**", "lib/*", "lib/{a,y}",
+              "./lib/{a,y}", "./lib/@(a|y)", "lib/!(y)", "lib/!(a)", "lib/@(a|y)", r"lib\*",
+              "@(p|q)", "?(p|q)", "+(p|q)", "!(p)", "{p,q}", "{p1,p3}", "p{1..3}", "p[0-9]",
+              "[pq]", "[!q]", "[[:alpha:]]", "p[[:digit:]]", "../q", "../../lib", "../*",
+              "../{p,q}", "../@(p|q)", "../b", "../a", "../a/j", "../**", "..//*", "../..",
+              "@scope/first", "first", "row", "inner", "top", "n1", "last", "missing",
+              str(root), str(root/"p"), str(root/"p"/"a"), str(root/"lib"/"*"), str(root/"p"/".z")]
+    return ([[name] for name in simple] + [[], ["q", "p", "q"], ["second", "p", "first"],
+            ["n3", "lib/@(a|y)", "{p,q}"], ["missing", "none"], ["top", "lib", "first"],
+            ["./lib/{a,y}", "p/a", "lib/*"], ["@scope/first", "p/a", "q/a"], ["!p", "p"]])
+
+
+def selection_cases(base):
+    root = base / "members"
+    for loc,data in selection_tree().items():
+        file = root/loc
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(data)
+    cases = []
+    for cwd in [root, root/"p", root/"p"/"a", root/"lib", root/"p"/"a"/"j", base]:
+        for choices in filters(root):
+            for include in [False, True]:
+                cases.append(json.dumps(dict(root=str(root),cwd=str(cwd),filters=choices,include=include)))
+    return cases
+
+
+def check_filters(npm, env, binary):
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory(dir=npm.parent) as temp:
+        cases = selection_cases(Path(temp))
+        for start in range(0, len(cases), 240):
+            check_values(npm, env, binary, "workspaces", cases[start:start+240], SELECTION_JS, deny_tcp=True)
+
+
+
+def filter_cli():
+    from check_cli import Case
+    packages = {"project/" + name: body for name,body in selection_tree().items()}
+    cases = []
+    for cwd in ["project", "project/p/a", "project/p/a/j"]:
+        for selection in [["p{1..3}"], ["+(p|q)"], ["[[:alpha:]]"], ["!p"], ["!!q"], ["@(p|q)"],
+                          ["lib/!(y)"], ["lib/@(a|y)"], ["."], ["../*"], ["../b"], ["../@(a|b)"],
+                          ["../**"], ["./*"], ["./p//"], ["./**"], ["**/a"], ["@scope/first"],
+                          ["!p", "p"], ["p", "second", "q", "first"], ["n3", "p{1..3}", "missing"],
+                          ["missing", "none"], ["top"], ["./lib/{a,y}"], ["p[[:digit:]]"]]:
+            flags = [part for arg in selection for part in ("-w",arg)]
+            for include in [[],["--include-workspace-root"]]:
+                cases.append(Case(["pkg","get","name","version",*flags,*include], cwd, files=packages))
+    for cwd in ["project", "project/p/a"]:
+        for choice in ["!p", "lib/!(a)", "p{1..3}", "./*", "missing", "../b", "top"]:
+            for verb,field in [("set","private=true"), ("delete","version")]:
+                cases.append(Case(["pkg",verb,field,"-w",choice], cwd, files=packages))
+    return cases

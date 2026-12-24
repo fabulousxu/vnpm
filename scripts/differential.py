@@ -203,9 +203,12 @@ from check_ini import check_config_documents, check_ini, check_ini_limits
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
+from check_workspace_errors import errors as workspace_errors, names as workspace_names
+from check_workspace_errors import check_keys as check_workspace_keys, key_cli as workspace_key_cases
 from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
 from check_workspace_patterns import locale_cli as workspace_locale_cases
+from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
@@ -768,6 +771,12 @@ def main():
         check_workspace_disk(npm, env, BIN / "dataProbe")
         check_cases("Workspace disk patterns", workspace_disk_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace collation", workspace_locale_cases(), npm, BIN / "vnpm", isolated_env)
+        check_workspace_filters(npm, env, BIN / "dataProbe")
+        check_cases("Workspace filters", workspace_filter_cases(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace metadata errors", workspace_errors(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace names", workspace_names(), npm, BIN / "vnpm", isolated_env)
+        check_workspace_keys(npm, env, BIN / "dataProbe")
+        check_cases("Workspace typed keys", workspace_key_cases(), npm, BIN / "vnpm", isolated_env)
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):

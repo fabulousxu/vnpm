@@ -8,8 +8,8 @@ open Vnpm
 def main (args : List String) : IO UInt32 := do
   let ctx ← Runtime.context
   match ← Runtime.load ctx {} with
-  | .error message =>
-    IO.eprintln message
+  | .error issue =>
+    IO.eprintln issue.message
     return 1
   | .ok loaded =>
     if let ["--select", name] := args then

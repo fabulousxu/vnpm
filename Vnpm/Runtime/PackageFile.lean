@@ -22,14 +22,11 @@ structure Target where
 
 def workspaceFailure (cfg : Layers) (err : WorkspaceError) : IO Result := do
   match err with
-  | .noneFound msg | .io msg => return (commandError cfg "" msg)
-  | .config msg =>
-    let code := if msg == "pattern.match is not a function" then "" else "EWORKSPACESCONFIG"
-    return (commandError cfg code msg)
-  | .duplicate msg => return (commandError cfg "EDUPLICATEWORKSPACE" msg)
+  | .directory _ => return PackageError.directory cfg
   | .invalidManifest dir reason =>
     if let .error err ← readDocument cfg dir then return err
     return (commandError cfg "EJSONPARSE" reason)
+  | _ => return commandError cfg err.code err.message
 
 def targets (loaded : Loaded) (ignoreImplicit := false) (arborist := false) :
     IO (Except Result (List Target)) := do
@@ -41,7 +38,7 @@ def targets (loaded : Loaded) (ignoreImplicit := false) (arborist := false) :
     | .ok doc => pure doc.content
   let request := selection cfg root loaded.ctx.cwd arborist
   match ← selectMembers request pkg with
-  | .ok members => return .ok (members.map fun m => ⟨m.path, some m.name⟩)
+  | .ok members => return .ok (members.map fun m => ⟨m.path, m.name.label⟩)
   | .error err => return .error (← workspaceFailure cfg err)
 
 end Vnpm.Runtime

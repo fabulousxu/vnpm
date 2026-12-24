@@ -104,12 +104,13 @@ def full (states : List State) (target : String) : Bool :=
   (parts.foldl step states).contains [] ||
     (target.endsWith "/" && (parts.dropLast.foldl step states).contains [])
 
-def test (pattern target : String) : Bool :=
-  if pattern.startsWith "#" then false
-  else if pattern.isEmpty then target.isEmpty
+def test (pattern : String) : String → Bool :=
+  if pattern.startsWith "#" then fun _ => false
+  else if pattern.isEmpty then String.isEmpty
   else
     let bangs := (pattern.takeWhile (· == '!')).toString.length
     let states := compile (pattern.drop bangs).toString
-    (bangs % 2 == 1) != full states target
+    let negate := bangs % 2 == 1
+    fun target => negate != full states target
 
 end Vnpm.Workspaces.Pattern

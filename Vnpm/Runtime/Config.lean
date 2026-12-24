@@ -90,14 +90,14 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 
 /-- CLI and environment guide discovery. File reads then proceed project → user → global.
     Final effective values are selected in priority order by Layers.find. -/
-def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
+def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := do
   let streams : OutputStreams := {
     stdoutTTY := ← (← IO.getStdout).isTty, stderrTTY := ← (← IO.getStderr).isTty
     term := ctx.env.lookup "TERM" }
   let layer := defaults ctx (← Launcher.installedVersion ctx.appRoot) streams
   let mut cfg := ({streams} : Layers).set .defaults layer
   match ← readConfig ctx (Path.systemAbsolute ctx.appRoot "npmrc") with
-  | .error reason => return .error reason
+  | .error reason => return .error {message := reason}
   | .ok layer => cfg := loadLayer cfg .builtin layer
   let options ← prepareDates args.options
   let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
@@ -120,21 +120,21 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
     localDir := root
   let project := Path.systemAbsolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
-    if let some error := conflict? cfg .project project then return .error error
+    if let some error := conflict? cfg .project project then return .error {message := error}
     match ← readConfig ctx project with
-    | .error reason => return .error reason
+    | .error reason => return .error {message := reason}
     | .ok layer => cfg := loadLayer cfg .project layer
   let user := cfg.string "userconfig"
-  if let some error := conflict? cfg .user user then return .error error
+  if let some error := conflict? cfg .user user then return .error {message := error}
   match ← readConfig ctx user with
-  | .error reason => return .error reason
+  | .error reason => return .error {message := reason}
   | .ok layer => cfg := loadLayer cfg .user layer
   let system := cfg.string "globalconfig" (Path.systemAbsolute (cfg.string "prefix") "etc/npmrc")
-  if let some error := conflict? cfg .global system then return .error error
+  if let some error := conflict? cfg .global system then return .error {message := error}
   match ← readConfig ctx system with
-  | .error reason => return .error reason
+  | .error reason => return .error {message := reason}
   | .ok layer => cfg := loadLayer cfg .global layer
-  if let .error message := Validation.checkSources cfg then return .error message
+  if let .error message := Validation.checkSources cfg then return .error {message := message}
   let exportConfig := resolvePaths cfg
   let flattenStart ← IO.monoMsNow
   cfg := Dependencies.flatten (normalizeScope exportConfig)

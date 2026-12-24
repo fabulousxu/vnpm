@@ -1,4 +1,5 @@
 import Vnpm.Data.Inspect
+import Vnpm.CLI.Run
 import Vnpm.Package.Query
 import Vnpm.Runtime.PackageFile
 import Vnpm.Package.Update
@@ -18,11 +19,10 @@ def allFields (pkg : Json) : Query.Fields :=
 
 def text (fields : Query.Fields) (args : List String) (workspace : Option String)
     (color : Bool) : String := Id.run do
-  let name := workspace.getD ""
-  let lead := if name.isEmpty then "" else name ++ " "
+  let lead := (workspace.map (· ++ " ")).getD ""
   if let [key] := args then
     if let some (some value) := fields.lookup key then
-      if !name.isEmpty then return lead ++ Inspect.asString value ++ "\n"
+      if workspace.isSome then return lead ++ Inspect.asString value ++ "\n"
       if let .str s := value then return s ++ "\n"
       return Inspect.value (some value) color 2 ++ "\n"
   return String.join (fields.map fun (k, v) =>
@@ -30,6 +30,18 @@ def text (fields : Query.Fields) (args : List String) (workspace : Option String
 
 def query (pkg : Json) (args : List String) : Except Query.Error Query.Fields :=
   if args.isEmpty then .ok (allFields pkg) else Query.read pkg args
+
+/-- Workspace keys wrap even a falsy query result. An unnamed root emits
+    its own fields into the same output buffer as the named children. -/
+def buffered (workspace : Option String) (value : Json) : Option Json :=
+  match workspace with
+  | some key => some (.obj [(key,value)])
+  | none => if Update.truthy value then some value else none
+
+def merge (values : List Json) : Except String (Option Json) := do
+  if values.isEmpty then return none
+  if let some value := values.find? (fun item => !(item matches .obj _)) then return some value
+  return some (← CLI.Run.buffer values)
 
 def get (cfg : Layers) (items : List Target) (args : List String) : IO Result := do
   let mut output := ""
@@ -45,14 +57,15 @@ def get (cfg : Layers) (items : List Target) (args : List String) : IO Result :=
       | .ok fields => pure fields
     if cfg.flag "json" then
       let result := if args.isEmpty then pkg else Query.asJson fields
-      if let some name := item.workspace.filter (!·.isEmpty) then
-        grouped := (name, result) :: grouped
-      else if ![Json.null, .bool false, .str "", .num 0].contains result then
-        output := output ++ result.render "  " ++ "\n"
+      if let some value := buffered item.workspace result then grouped := value :: grouped
     else
       if pkg == .null then return commandError cfg "" "Cannot convert undefined or null to object"
       output := output ++ text fields args item.workspace cfg.stdoutColor
-  if !grouped.isEmpty then output := output ++ (Json.object grouped.reverse).render "  " ++ "\n"
+  if cfg.flag "json" then
+    match merge grouped.reverse with
+    | .error msg => return commandError cfg "" msg
+    | .ok (some result) => output := result.render "  " ++ "\n"
+    | .ok none => pure ()
   return { stdout := output }
 
 def edit (cfg : Layers) (doc : CommandDoc) (items : List Target) (op : Update.Operation)

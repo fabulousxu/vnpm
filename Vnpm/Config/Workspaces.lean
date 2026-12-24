@@ -1,4 +1,5 @@
 import Vnpm.Config.Paths
+import Vnpm.Config.WorkspaceKey
 import Vnpm.Config.WorkspaceDisk
 import Vnpm.Data.PathGlob
 import Vnpm.Data.Json
@@ -41,6 +42,9 @@ def compile (raw : List String) : Patterns :=
   let p := raw.foldl add {}
   { p with positive := p.positive.filter fun s => !p.negative.any (Pattern.test · s) }
 
+def configCode (why : String) : String :=
+  if why == "workspaces config expects an Array" then "EWORKSPACESCONFIG" else ""
+
 def patterns (pkg : Json) : Except String Patterns := do
   let some value := pkg.get? "workspaces" | return {}
   if value == .null then throw "Cannot read properties of null (reading 'packages')"
@@ -64,7 +68,7 @@ def Patterns.virtual (p : Patterns) (keys : List String) : List String :=
 
 /-- Inverting a Map preserves the first position and the last value for
     each workspace name. The on-disk duplicate error is separate. -/
-def byName (members : List (String × String)) : List (String × String) :=
+def byName {α β : Type} [BEq α] [Hashable α] (members : List (α × β)) : List (α × β) :=
   let paths := Std.HashMap.ofList members
   (members.map Prod.fst).eraseDups.filterMap fun name => paths[name]?.map (name, ·)
 
@@ -95,7 +99,7 @@ def Patterns.order (p : Patterns) (paths : List String) : List String :=
   p.plan.grouped (Collate.sortBy paths id)
 
 structure Member where
-  name : String
+  name : Key
   path : String
   deriving Repr, DecidableEq
 
@@ -106,8 +110,7 @@ def folderName (path : String) : String :=
   if parent.startsWith "@" then parent ++ "/" ++ base else base
 
 def member (path : String) (pkg : Json) : Member :=
-  let name := pkg.text "name"
-  ⟨if name.isEmpty then folderName path else name, path⟩
+  ⟨Key.child path (folderName path) pkg, path⟩
 
 def conflictGroups (groups : List (String × List String)) : String := Id.run do
   let mut messages := ["must not have multiple workspaces with the same name"]
@@ -119,7 +122,7 @@ def conflictGroups (groups : List (String × List String)) : String := Id.run do
 
 def conflicts (members : List Member) : String :=
   conflictGroups ((members.map Member.name).eraseDups.map fun name =>
-    (name, (members.filter (·.name == name)).map Member.path))
+    (name.render, (members.filter (·.name == name)).map Member.path))
 
 def validate (members : List Member) : Except String (List Member) :=
   if (members.map Member.name).Nodup then .ok members else .error (conflicts members)

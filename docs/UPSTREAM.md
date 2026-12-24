@@ -1070,3 +1070,17 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 
 - [混排用例](../scripts/check_workspace_patterns.py) 对照 `map-workspaces` 的 `matches.sort`，包括大小写、标点、拉丁扩展、组合字符、非拉丁字母、汉字、表情、同名冲突。实际比较有序键值对和错误中的全路径顺序，随后运行 27 条 `pkg get` 与 `prefix`。全部一致。
 - 默认以 Node 的 `Intl.Collator('en')` 为非 ASCII 字符串的区域排序基础。重跑共享打包接口，52 个 Git 样例直接一致，另 26 个在上游清理临时克隆后复比一致。
+
+### P2.8d 显式 workspace
+
+对照 `lib/base-cmd.js#setWorkspaces` 与 `lib/utils/get-workspaces.js`。[筛选矩阵](../scripts/check_workspace_patterns.py) 使用 6 个工作目录 × 94 组过滤器 × 两个根包开关。检查包名与相对路径、开头的感叹号、扩展分组、数字区间、绝对目录、空串、无匹配及根与子包同名，按键顺序和完整报错比较。在 178 个 CLI 对照中 150 次读取、14 次设置、14 次删除，比较完整文件内容、模式和输出。此前 98 处差异修正后均一致。
+
+### P2.8e 工作区读取失败
+
+[命令对照](../scripts/check_workspace_errors.py) 比较 `workspaces/config/lib/index.js` 的提前失败、`@npmcli/package-json/lib/normalize.js` 的内容检查与 `lib/commands/pkg.js` 的显式工作区。即使筛选器只选中第一个包，也要先检查其余候选清单。目录 ERRNO -21 在配置加载期间仍以 235 退出。仅声明不是数组时使用 EWORKSPACESCONFIG，空条目等类型错误无该码。374 个 CLI、139 个普通初始化、50 个工作区初始化全部一致。配置项目、Arborist 工作区映射、磁盘、虚拟边和虚拟树共 9,540 个直接比较、43 个独立约束通过。
+
+早期 P11 理想树添加批次的完整回归再次停在 `check_arborist_fix.Repair.validate`。`labels-sxs41lya/registry-99/js` 原版计时 audit 111,552,998 ns、reify 20,023,579 ns，合计超过外层 128,942,488 ns。保留失败和断言。同一快照在四个逻辑核执行 `check_arborist_labels.check_labels(npm)`，192 组、48 组预览、6 组默认 VM 与 18 组拒绝用例通过，完整套件另重排。
+
+### P2.8f 原始键与合并结果
+
+[类型与显示](../scripts/check_workspace_errors.py) 保留前批 374 例，另有 242 份异常名称和根包测试。616 例初次 139 处差异，经 P2.8e 剩余 35 处，现全部一致。再用 18 对近似名称 × 3 种根名称 × 11 个筛选组合 × 两种根开关，比较 `get-workspaces.js` 的原始 Map 键值对，1,188 组匹配。另 432 个命令对照 `lib/commands/pkg.js` 与 `lib/utils/display.js` 的外层合并。重复数组、对象按不同清单保留，数字和文本键不混同。缺少根名称时，根对象和带键的子对象合成同一输出。

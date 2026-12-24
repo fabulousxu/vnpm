@@ -238,3 +238,15 @@
 ### P2.8c 英文名次
 
 [PackageOrder](../Vnpm/Proofs/PackageOrder.lean) 新证工作区名次只接受两个零和合法路径名次，比较等价于末列的非严格排序。[grouped_ranked](../Vnpm/Proofs/Workspaces.lean) 由 `ranked_perm` 与分组充要条件推出任意通过校验的名次不会改变输出成员集合。10 条定理仅依赖标准逻辑基础。排序表的区域正确性依据差分，未在 Lean 中验证 ICU。
+
+### P2.8d 工作区过滤器
+
+[WorkspaceSelection](../Vnpm/Proofs/WorkspaceSelection.lean) 新证命中条件、按名或解析路径选中、父目录模式命中、空结果错误的充要条件及根开关启用时首名和后续去重。复查 `matching_iff`、成功非空和关闭根开关时的来源保证。九项仅用标准逻辑基础。未证明 POSIX 与 Win32 路径等价。
+
+### P2.8e 工作区读取失败
+
+[WorkspaceError](../Vnpm/Proofs/WorkspaceError.lean) 证明清单可归一化的充要条件是对象或数组且成功结果为原输入。另证假值拒绝、目录退出码 235 的充要条件、全部提前失败均为非零退出且标准输出为空，内容错误保留原因，解析和声明代码分类。8 项公理审查仅用标准逻辑基础。文件元数据与错误来源由操作系统返回。
+
+### P2.8f 工作区键
+
+[WorkspaceKey](../Vnpm/Proofs/WorkspaceKey.lean) 新证目录回退和非空字符串原样保留、对象按来源区分、数字和同形文本键不同、数字键筛选只能通过路径或父目录、以键建表的最后赋值与函数性、命名与匿名缓冲、非对象优先。原成功校验的唯一性和选择器定理改用实际键类型。22 条公理审查仅用标准逻辑基础。外部原型、代理对象及 JSON 之外的输入不在这些定理内。

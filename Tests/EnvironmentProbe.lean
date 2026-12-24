@@ -41,7 +41,7 @@ def run (input : String) : IO Lean.Json := do
     cwd := data.text "cwd", appRoot := data.text "root",
     nodeExe := data.text "node", home := (env.lookup "HOME").getD "", env }
   let loaded ← match ← Runtime.load ctx parsed with
-    | .error err => throw (IO.userError err)
+    | .error err => throw (IO.userError err.message)
     | .ok loaded => pure loaded
   let npmBin := Path.absolute ctx.appRoot "bin/npm-cli.js"
   let entries := Export.apply ctx loaded.exportConfig loaded.paths npmBin

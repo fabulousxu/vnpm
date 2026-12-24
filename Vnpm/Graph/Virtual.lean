@@ -61,14 +61,15 @@ def records (opts : Options) (pkg packages : Json) (localPkgs : Map Json) :
   return order.toList.filterMap (fun loc => known[loc]?)
 
 def lockMembers (root : String) (packages : Json) : Except Error (List (String × String)) := do
-  let rules ← (Workspaces.patterns (packages.get "")).mapError (fun msg => ⟨"EWORKSPACESCONFIG", msg⟩)
+  let rules ← (Workspaces.patterns (packages.get "")).mapError (fun msg => ⟨Workspaces.configCode msg, msg⟩)
   if rules.positive.isEmpty then return []
   let entries := Std.HashMap.ofList packages.fields
   let keys := rules.virtual (packages.fields.map Prod.fst)
   let pairs := keys.map fun loc =>
     let m := Workspaces.member (Path.absolute root loc) (entries[loc]?.getD .null)
     (m.path, m.name)
-  return Workspaces.byName ((Workspaces.byName pairs).map Prod.swap)
+  return (Workspaces.byName ((Workspaces.byName pairs).map Prod.swap)).map fun (key,path) =>
+    (key.render,path)
 
 /-- Compare the individual categories, without merging colliding declarations.
     A change of kind also invalidates the flags of the rest of the lock. -/

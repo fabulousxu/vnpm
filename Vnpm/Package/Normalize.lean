@@ -5,6 +5,14 @@ namespace Vnpm.Package.Normalize
 
 open Update
 
+/-- A missing or falsy manifest cannot be normalized. The first membership
+    check in the normalizer also rejects truthy scalar values. -/
+def requireContent (data : Json) : Except String Json :=
+  if !truthy data then .error "Can not normalize without content"
+  else match data with
+    | .obj _ | .arr _ => .ok data
+    | _ => .error ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString data)
+
 def attributes (data : Json) (sync := false) : Json :=
   let kept := if sync then data else Json.obj (data.fields.filter (!·.1.startsWith "_"))
   if truthy (data.get "name") && truthy (data.get "version") then

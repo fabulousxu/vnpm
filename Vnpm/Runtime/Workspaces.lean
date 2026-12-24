@@ -1,5 +1,7 @@
 import Vnpm.Config.WorkspaceSelection
 import Vnpm.Runtime.Manifest
+import Vnpm.Runtime.WorkspaceError
+import Vnpm.Package.Normalize
 import Vnpm.Runtime.NodePath
 import Vnpm.Runtime.PackageOrder
 import Vnpm.Config.Workspaces
@@ -25,14 +27,6 @@ private def walkDirs (path : System.FilePath) (relative : String) (states : List
         matchesFound := subdirs ++ matchesFound
     return matchesFound
 
-inductive WorkspaceError where
-  | config (message : String)
-  | duplicate (message : String)
-  | invalidManifest (path message : String)
-  | io (message : String)
-  | noneFound (message : String)
-  deriving Repr, BEq
-
 /-- Enumerate all selected manifests, not just the one containing the cwd.
     A sibling with a conflicting name must also make discovery fail. -/
 def workspaceMapWith (read : String → IO (Except String Json)) (root : String) (pkg : Json) : IO (Except WorkspaceError (List Member)) := do
@@ -53,9 +47,15 @@ def workspaceMapWith (read : String → IO (Except String Json)) (root : String)
   let mut found := []
   for name in ordered do
     let path := Path.systemAbsolute root name
-    if !(← isFile (Path.systemAbsolute path "package.json")) then continue
+    let manifest := Path.systemAbsolute path "package.json"
+    if !(← isFile manifest) then
+      if ← (System.FilePath.mk manifest).isDir then return .error (.directory path)
+      continue
     match ← read path with
-    | .ok content => found := member path content :: found
+    | .ok content =>
+      match Package.Normalize.requireContent content with
+      | .error why => return .error (.invalidContent path why)
+      | .ok data => found := member path data :: found
     | .error err => return .error (.invalidManifest path err)
   return (validate found.reverse).mapError WorkspaceError.duplicate
 
@@ -63,7 +63,7 @@ def workspaceMap (root : String) (pkg : Json) :=
   workspaceMapWith readPackage root pkg
 
 def workspaceParent (cfg : Layers) (localDir : String) (files : List Marker) :
-    IO (Except String (Option String)) := do
+    IO (Except LoadFailure (Option String)) := do
   if !enabled cfg then return .ok none
   for marker in (files.dropWhile (·.path != localDir)).tail do
     if !marker.packageFile then continue
@@ -71,19 +71,17 @@ def workspaceParent (cfg : Layers) (localDir : String) (files : List Marker) :
     let declaration := pkg.get "workspaces"
     if [.null, .bool false, .str "", .num 0].contains declaration then continue
     match ← workspaceMap marker.path pkg with
-    | .error (.invalidManifest ..) =>
-      -- An invalid child manifest triggers a second upstream error before config is available.
-      return .error "call config.load() before reading values"
-    | .error (.config msg) | .error (.duplicate msg) | .error (.io msg)
-    | .error (.noneFound msg) => return .error msg
+    | .error issue => return .error issue.startup
     | .ok members =>
       if let some root := promote localDir marker.path members then return .ok (some root)
   return .ok none
 
 def selectMembers (request : Selection) (pkg : Json) :
     IO (Except WorkspaceError (List Member)) := do
+  if let .error why := Package.Normalize.requireContent pkg then
+    return .error (.invalidContent request.root why)
   match ← workspaceMap request.root pkg with
   | .error err => return .error err
-  | .ok all => return (request.select (pkg.text "name") all).mapError .noneFound
+  | .ok all => return (request.select (Key.root pkg) all).mapError .noneFound
 
 end Vnpm.Runtime

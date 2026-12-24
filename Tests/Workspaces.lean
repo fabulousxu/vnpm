@@ -7,6 +7,14 @@ open Vnpm Vnpm.Workspaces
 
 def run : IO Unit := do
   -- workspaces/config/test/index.js: workspaces, no-workspaces, invalid manifest.
+  let nilRule := patterns (.obj [("workspaces",.arr [.null])])
+  let .error nilMsg := nilRule | throw (IO.userError "null workspace accepted")
+  unless nilMsg == "Cannot read properties of null (reading 'match')" && configCode nilMsg == "" &&
+      configCode "workspaces config expects an Array" == "EWORKSPACESCONFIG" &&
+      (Runtime.WorkspaceError.directory "/p").startup.result.exitCode == 235 &&
+      (Package.Normalize.requireContent (.bool true)).isOk == false &&
+      (Package.Normalize.requireContent (.arr [])).isOk do
+    throw (IO.userError "workspace startup status and normalization")
   let includes := compile ["./packages/**", "!packages/b/**", "packages/b/one"]
   unless includes.includes "packages/b/one" && includes.includes "packages/a" &&
       !includes.includes "packages/node_modules/child" && !includes.includes "packages/.hidden" &&
@@ -52,6 +60,22 @@ def run : IO Unit := do
   let ordered := { request with filters := ["bar", "foo", "bar", "missing"], includeRoot := true }
   unless (ordered.select "root" members).toOption == some (⟨"root", "/proj"⟩ :: members.reverse) do
     throw (IO.userError "ordered workspace filters")
+  let packages : List Member := [⟨"a","/proj/p1/a"⟩,⟨"b","/proj/p3/b"⟩,⟨"top","/proj/child"⟩]
+  let ranged : Selection := ⟨"/proj", "/proj", ["p{1..3}"], false⟩
+  let missing := {ranged with filters := [""]}
+  let shadow := {ranged with filters := ["!p1"], includeRoot := true}
+  unless ranged.matching packages == packages.take 2 && missing.matching packages == [] &&
+      shadow.apply "top" packages == [⟨"top","/proj/child"⟩,⟨"b","/proj/p3/b"⟩] &&
+      ({ranged with filters := ["+(p1|p3)"]}).matching packages == packages.take 2 do
+    throw (IO.userError "workspace parent patterns, empty match and same-name root override")
+  let number := member "/proj/p/n" (.obj [("name",.num 1)])
+  let digit := member "/proj/p/d" (.obj [("name",.str "1")])
+  let array := member "/proj/p/z" (.obj [("name",.arr [])])
+  let typed := {ranged with filters := ["1"]}
+  unless (validate [number,digit]).isOk && typed.matching [number,digit] == [digit] &&
+      number.name.label == some "1" && array.name.label == some "" &&
+      (Key.root (.obj [])).label == none && (Key.root (.obj [("name",.bool false)])).label == none do
+    throw (IO.userError "typed workspace identity, filter key and output label")
   let miss := { request with filters := ["missing"] }
   unless (miss.select "root" members).toOption.isNone do throw (IO.userError "missing workspace")
   IO.println "Workspace pattern, discovery, name and override tests passed."

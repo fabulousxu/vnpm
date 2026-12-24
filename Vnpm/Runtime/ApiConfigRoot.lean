@@ -21,19 +21,14 @@ def markers (s : Search) : IO (List Marker) := do
 
 def describe (e : WorkspaceError) : Json := Id.run do
   let problem : Api.Error ← match e with
-    | .invalidManifest p _ => return .arr [.str "manifest",.str (Path.absolute p "package.json")]
+    | .invalidManifest p _ | .invalidContent p _ | .directory p =>
+      return .arr [.str "manifest",.str (Path.absolute p "package.json")]
     | .config why =>
       pure {name := "TypeError",message := why,
-            code := if why == "workspaces config expects an Array" then "EWORKSPACESCONFIG" else ""}
+            code := Workspaces.configCode why}
     | .duplicate why => pure {message := why,code := "EDUPLICATEWORKSPACE"}
     | .io why | .noneFound why => pure {message := why}
   return .arr [.str "failure",problem.json]
-
-private def normalized (path : String) : IO (Except String Json) := do
-  let result ← readPackage path
-  return result.bind fun pkg =>
-    if [.null,.bool false,.num 0,.str ""].contains pkg then .error "Can not normalize without content"
-    else .ok pkg
 
 def discover (raw : Json) : IO Result := do
   let .ok s := parse raw | return .error invalid
@@ -44,12 +39,7 @@ def discover (raw : Json) : IO Result := do
     let .ok pkg ← readPackage marker.path | continue
     let declaration := pkg.get "workspaces"
     if [.null,.bool false,.str "",.num 0].contains declaration then continue
-    let items := match declaration.get "packages" with
-      | .arr xs => xs
-      | _ => match declaration with | .arr xs => xs | _ => []
-    if items.find? (·.string?.isNone) == some .null then
-      return output b (describe (.config "Cannot read properties of null (reading 'match')"))
-    match ← workspaceMapWith normalized marker.path pkg with
+    match ← workspaceMap marker.path pkg with
     | .error why => return output b (describe why)
     | .ok members =>
       if let some root := promote base marker.path members then

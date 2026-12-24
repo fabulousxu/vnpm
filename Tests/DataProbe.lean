@@ -104,9 +104,9 @@ private def workspaceSelection (input : String) : IO Lean.Json := do
     ⟨root, spec.text "cwd", filters, spec.get "include" == Vnpm.Json.bool true⟩
   let .ok pkg ← Vnpm.Runtime.readPackage root | throw (IO.userError "invalid root fixture")
   match ← Vnpm.Runtime.selectMembers request pkg with
-  | .ok items => return Lean.toJson (items.map fun m => [m.name, m.path])
+  | .ok items => return Lean.toJson (← items.mapM Tests.WorkspaceProbe.entry)
   | .error (.noneFound msg) => return Lean.toJson ["", msg]
-  | .error (.config msg) => return Lean.toJson ["EWORKSPACESCONFIG", msg]
+  | .error (.config msg) => return Lean.toJson [Vnpm.Workspaces.configCode msg, msg]
   | .error (.duplicate msg) => return Lean.toJson ["EDUPLICATEWORKSPACE", msg]
   | .error err => throw (IO.userError (reprStr err))
 
