@@ -238,6 +238,7 @@ def main (args : List String) : IO Unit := do
     | ["gitRefs"] => pure Tests.GitSource.probe
     | ["gitNames"] => pure Tests.GitSource.names
     | ["gitCheckout"] => pure Tests.GitAttributes.probe
+    | ["gitIdent"] => pure Tests.GitAttributes.identProbe
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules

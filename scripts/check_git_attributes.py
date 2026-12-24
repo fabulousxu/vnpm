@@ -194,7 +194,139 @@ def pinned_cases(npm, env, binary, isolated_env):
           f"Separate upstream temporary file counts: {totals}")
 
 
+def identifiers():
+    for body in [b"", b"xyz", b" ", b"\n", b"Id", b"Id:$", b"Id:", b"Id: ", b"Id:  ",
+                 b"Id: abc", b"Id:abc", b"Id:abc ", b"Id:abc foo", b"Id: abc   ", b"Id:a b c",
+                 b"Id:\tfoo bar", b"Id: a\tb ", b"Id: a\n", b"Id: abc\r", b"Id: abc\nxyz", b"Id: " + b"f"*40 + b" "]:
+        yield b"$" + body + b"$"
+    yield from [b"$Id$", b"$id$", b"$$Id$$", b"$Id$$Id$", b"$Id$Id$", b"$Id:x$Id$", b"$Id:\n$Id$",
+                b"$Id:abc", b"$Id:a\0b$", b"$Id:\nabc$ xx $Id$ foo", b"$Id: foreign x $Id$",
+                b"$Id: \t$ $Id: a $ ", b"x\r\n$Id$\n", b"\xff$Id$\x00a"]
+
+
+def ident_bodies():
+    yield from identifiers()
+    for left, right in product([b"", b"$$Id$ ", b"$Id$ ", b"$Id: hi there $ ", b"$Id:\n ", b"$Id: "],
+                               [b"$$Id$", b"$Id$", b"$Id: abc def$", b"$Id:\n$", b"$I$Id$", b"$Ida$Id$",
+                                b"$Id: x y$Id$", b"$Id:hi$", b"$Id$$Id$"]):
+        yield left + right
+    for left, mid, right in product([b"", b"a", b" ", b"\t"], [b"", b"a", b" ", b"\r", b"\t", b"\v", b"\0"],
+                                    [b"", b" ", b"z", b"z "]):
+        yield b"$Id:" + left + b"x" + mid + right + b"$"
+    yield from [b"$Id: " + b"a" * i + b" $" for i in [39, 40, 41, 64, 128, 500]]
+    for b in range(256):
+        yield b"$Id: a" + bytes([b]) + b"b $\n"
+    yield b"$Id$"*200
+    yield b"$Id:\n" * 100 + b"$Id$"
+
+
+def check_ident(npm, env):
+    rules = ["ident", "ident eol=crlf", "ident text=auto eol=crlf", "-ident", "!ident eol=crlf", "ident text=auto", "ident text=auto eol=lf",
+             "ident -text", "ident text eol=crlf", "ident crlf=auto eol=crlf"]
+    bodies = list(ident_bodies())
+    with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
+        work = Path(temp) / "files"
+        rows = list(checkout_files(work, env, rules, bodies))
+        keys = ["ident", "text", "crlf", "eol"]
+        paths = b"".join(name.encode() + b"\0" for _, name, *_ in rows)
+        records = git(work, env, "check-attr", "--cached", "-z", "--stdin", *keys, data=paths)
+        chunks = iter(records.decode().split("\0"))
+        inputs = []
+        for _, name, body, oid, expected in rows:
+            values = []
+            for key in keys:
+                if (next(chunks), next(chunks)) != (name, key):
+                    raise AssertionError((key, name))
+                values.append(next(chunks))
+            inputs.append("\n".join([values[0], oid, *values[1:], body.decode("latin-1")]))
+        if list(chunks) != [""]:
+            raise AssertionError("unexpected extra fields")
+        lines = subprocess.check_output(guard([], [BIN / "dataProbe", "gitIdent"]), input=json.dumps(inputs).encode(),
+                                        cwd=npm, env=env, timeout=45)
+        for (rule, path, raw, oid, expected), got in zip(rows, json.loads(lines), strict=True):
+            if got != list(expected):
+                raise AssertionError((rule, path, raw, oid, expected, got))
+    print(f"Git ident: {len(rows)} raw byte conversions match checkout-index.")
+
+
+def ident_cli_cases():
+    for mode in ["ident", "ident text=auto", "ident text eol=crlf",
+                 "ident text=auto eol=crlf", "-ident"]:
+        data = {
+            ".gitattributes": f"*.txt {mode}\n*.dat binary ident\n",
+            "single.txt": "x$Id$y\n", "multi.txt": "题\n$Id$$Id$ 中文\n",
+            "partial.txt": "$I$Id$ $$Id$ $Id:unfinished\n$Id$\n",
+            "nested/.gitattributes": "skip.txt -ident\n*.data ident\n",
+            "nested/skip.txt": "$Id$\n", "nested/extra.data": "$Id$\n",
+            "nested/bytes.dat": "a\0$Id$\n\0",
+        }
+        for cmd in ["pack URL --json", "pack URL --dry-run --json", "i URL --json --no-progress",
+                    "diff --diff=URL --diff=."]:
+            yield sample(cmd + " --ignore-scripts", {}, files=data)
+
+
+def check_ident_cli(npm, env, binary, isolated_env):
+    def check(item):
+        i, data = item
+        return compare(*run_pair(npm, env, binary, isolated_env, (f"ident-{i}", data)))
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        counts = list(pool.map(check, enumerate(ident_cli_cases())))
+    print(f"Git ident: {counts.count(0)} direct CLI matches, "
+          f"{sum(n > 0 for n in counts)} full matches after upstream clone cleanup.")
+
+
+def literal_cases():
+    attrs = [
+        "text=unset eol=crlf", "-text eol=crlf", "crlf=unset eol=crlf", "-crlf eol=crlf",
+        "text=set -crlf eol=crlf", "text -crlf eol=crlf", "ident=set", "ident", "-ident",
+        "text=unset crlf=auto eol=crlf", "text=set crlf=auto eol=crlf", "ident=unset", "ident=unspecified",
+        "text=unset -crlf eol=crlf", "text=unset text eol=crlf", "text -text text=unset eol=crlf",
+    ]
+    for attr in attrs:
+        for cmd in ["pack URL --json", "i URL --json --no-progress"]:
+            files = {".gitattributes": f"*.txt {attr}\n", "value.txt": "hello $Id$\n", "bin.txt": "a\0b\n"}
+            yield sample(cmd + " --ignore-scripts", {}, files=files)
+
+    for control in [
+        '[attr]local text=unset ident=set eol=crlf\n*.txt local\n',
+        '[attr]local ident text eol=crlf\n*.txt local ident=set -text\n',
+        '   *.txt\ttext=unset\tident=set\teol=crlf\r\n',
+        '# *.txt text=unset ident=set\n*.txt text ident eol=crlf\n',
+        '"one text=unset space.txt" ident text=unset eol=crlf\n',
+        '"q\\" ident=set name.txt" ident text eol=crlf\n',
+        'text=unset ident eol=crlf\nident=set ident eol=crlf\n',
+        '*.txt text=unset ident=set\none.txt !text ident eol=crlf\n',
+        '*.txt text=unset ident=set\n*.txt ident text eol=crlf\n',
+        '*.txt text=set !crlf crlf=unset eol=crlf ident=setx\n',
+    ]:
+        files = {
+            ".gitattributes": control,
+            "nested/.gitattributes": "one.txt ident=set text=unset eol=crlf\n",
+            **{path: "hello $Id$\n" for path in [
+                "text=unset", "ident=set", "one text=unset space.txt", 'q" ident=set name.txt',
+                "one.txt", "nested/one.txt", "nested/regular.txt",
+            ]},
+        }
+        for cmd in ["pack URL --json", "i URL --json --no-progress"]:
+            yield sample(cmd + " --ignore-scripts", {}, files=files)
+
+
+def verify_literal(npm, env, binary, isolated_env):
+    def check(item):
+        i, data = item
+        return compare(*run_pair(npm, env, binary, isolated_env, (f"literal-{i}", data)))
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        counts = list(pool.map(check, enumerate(literal_cases())))
+    print(f"Git literal attributes: {counts.count(0)} direct CLI matches, "
+          f"{sum(n > 0 for n in counts)} full matches after upstream clone cleanup.")
+
+
 def check_git_attributes(npm, env, binary, isolated_env):
     check_bytes(npm, env)
     verify_cli(npm, env, binary, isolated_env)
     pinned_cases(npm, env, binary, isolated_env)
+    check_ident(npm, env)
+    check_ident_cli(npm, env, binary, isolated_env)
+    verify_literal(npm, env, binary, isolated_env)

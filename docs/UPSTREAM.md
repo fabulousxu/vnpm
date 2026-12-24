@@ -1010,3 +1010,15 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 只在存在 .gitattributes 文件时使用系统 Git 的 `check-attr --source`。已验证 Git 2.43 的空临时裸库和所选对象路径。信任 Git 的属性匹配、属性宏与路径解析，不执行外部过滤器。当前采用 POSIX 原生 LF。check-attr 把字面字符串 text=unset 和 -text 都显示为 unset，二者存在歧义，已观察到前者与 eol=crlf 同用时 Git 会转换。后续需区分。
 
 早期完整快照 p11apiArbReifySweep 在 `libnpmexec/test/registry.js` 运行 30100.068ms 触发原 30 秒超时，随后缺少两个分支。同一树重新执行 `python3 scripts/api_tap.py libnpmexec` 的 26 个文件通过，四列覆盖率均为 100%。超时、断言和覆盖率要求保留，另行复跑完整检查。
+
+### Git ident 标记
+
+`scripts/check_git_attributes.py` 以固定测试 blob 和 Git checkout-index 验证字节。第一轮 2,325 例中 45 处差异都关联 text=auto eol=crlf 的缓冲读取。增加流式失败后是否重新识别美元符号、标记内部空白、异常字节和截断的用例，10 种属性组合共 4,650 例均一致。20 组额外 CLI 中 10 组直接一致，另 10 组在核对原版临时克隆清理后完整一致。932 组换行字节和 60 组既有命令复查通过。
+
+早期完整回归的 labels-_hdwqtsd/preview/default-engine/registry-0 原版两段计时之和 132033234 ns 超过外层 131933420 ns，原树四核复查 192、48、6、18 项通过。为释放临时盘空间转存编译库时，p11apiArbIdealAddB 和 p11apiArbIdealMissing 被 api_runtime 的普通目录检查拒绝。已逐份还原并复查，两树的原始 exec-lock 28 组直接、82 组独立和 6 组差异检查均通过。完整检查重新排队。没有更改超时、计时和部署检查。
+
+### Git 属性值的类型
+
+Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、unset。首轮 32 组 CLI 有 14 组不同。现在以受控空模板临时仓库取代上一步的 bare 和 `--source` 查询。仅在该临时目录写入经路径复查的普通 .gitattributes 文件。按原路径解析嵌套模式，复用已读的规则 blob，额外读取计入对象容量。在查询副本中仅将特定字符串的首字母改成大写，区分布尔值与未知值。其余匹配仍交给禁用全局、系统配置的 Git。无索引、源仓库本地覆盖、外部过滤器或包内容检出。
+
+`scripts/check_git_attributes.py` 增加 52 组直接一致的打包与安装用例，覆盖同名文件、带引号和转义的模式、宏、注释、覆写、空白与二进制。既有 932、4,650 组字节差分和 80 组 CLI 通过。未将非法规则的诊断等价列为已验证。

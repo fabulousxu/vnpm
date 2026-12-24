@@ -8,7 +8,7 @@ open GitModules
 theorem take_exact (path a b c x y z : String) (rest : List String) (f : Fields) (tail : List String)
     (h : take path (a :: "text" :: x :: b :: "crlf" :: y :: c :: "eol" :: z :: rest) =
       some (f,tail)) :
-    a = path ∧ b = path ∧ c = path ∧ f = ⟨x,y,z⟩ ∧ tail = rest := by
+    a = path ∧ b = path ∧ c = path ∧ f = {text := x, crlf := y, eol := z} ∧ tail = rest := by
   simp [take] at h
   grind
 
@@ -16,7 +16,7 @@ theorem disabled (f : Fields) (other : f.eol ≠ "crlf") : mode f = .keep := by
   simp [mode,other]
 
 theorem binary (f : Fields) (off : f.text = "unset") : mode f = .keep := by
-  simp [mode,off]
+  simp [mode,textMode,off]
 
 theorem mixed_or_nul (s : Stats) (present : s.hasCR ∨ s.hasNul) :
     s.convertible = false := by

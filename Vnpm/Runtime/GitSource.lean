@@ -33,14 +33,14 @@ structure Observer where
 /-- Use the local object store only. No network transport, worktree checkout,
     filter, submodule update, replace objects, or inherited Git environment. -/
 private def runGit (cfg : Layers) (dir : String) (args : Array String)
-    (input : Option ByteArray := none) (refName : Option String := none) (o : Observer := {})
-    (objects : Option String := none) : Run ByteArray := do
+    (input : Option ByteArray := none) (refName : Option String := none) (o : Observer := {}) :
+    Run ByteArray := do
   let args := #["--no-optional-locks", "--no-replace-objects", "--no-pager",
     "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"] ++ args
   let output ← IO.Process.binOutput {
     cmd := "/usr/bin/git", args, cwd := some dir, inheritEnv := false
     env := #[("GIT_CONFIG_NOSYSTEM", some "1"), ("GIT_CONFIG_GLOBAL", some "/dev/null"),
-      ("GIT_OBJECT_DIRECTORY", objects), ("GIT_ATTR_NOSYSTEM", some "1"),
+      ("GIT_ATTR_NOSYSTEM", some "1"),
       ("GIT_NO_LAZY_FETCH", some "1"), ("GIT_ALLOW_PROTOCOL", some ""),
       ("GIT_TERMINAL_PROMPT", some "0"), ("LC_ALL", some "C")]} input
   if output.exitCode != 0 then
@@ -104,28 +104,39 @@ private def childPlan (cfg : Layers) (dir : String) (origin : Origin) (mount : S
     let some child := plan origin mount urls item | throw (commandError cfg "EGIT" "Unsafe or missing submodule")
     return child
 
-/-- A source repository's info/attributes, worktree and index can differ
-    from the requested tree. Use a private, empty administration directory
-    with the matching object format, and read only the selected commit.
-    No files are checked out and no filter command is requested. -/
-private def checkout (cfg : Layers) (dir : String) (revision : Package.GitSource.Id)
-    (paths : Array String) (entries : Array Blob) (files : Files) (left : Balance) :
+open Vnpm.Archive.GitAttributeRules
+
+/-- Resolve patterns in a fresh repository with only the applicable rule
+    blobs from this tree. No source worktree, index, info/attributes, user
+    configuration or filter driver is consulted. Package bytes are unmodified. -/
+private def checkout (cfg : Layers) (dir : String) (tree : Layout)
+    (selected : Array (String × Blob)) (files : Files) (left : Balance) :
     Run (Files × Balance) := do
-  let raw ← text cfg (← runGit cfg dir #["rev-parse","--path-format=absolute","--git-path","objects"])
-  unless raw.startsWith "/" && raw.endsWith "\n" && !raw.contains '\x00' do
-    throw (commandError cfg "EGIT" "Invalid Git object directory")
-  let objects := (raw.dropEnd 1).toString
+  if selected.isEmpty then return (files,left)
+  let paths := selected.map Prod.fst
+  let rules := applicable tree.regular paths
+  if rules.isEmpty then return (files,left)
+  let cached := existing selected files
+  let missing := rules.filter (fun b => !cached.contains b.name)
+  let some left := left.reserve (batchSize missing) 0 |
+    throw (commandError cfg "EFBIG" "Git attribute files exceed size limit")
+  let extra ← readBatch cfg dir missing
   let response ← ExceptT.mk <| IO.FS.withTempDir fun temp => do
     let work : Run ByteArray := do
-      let format := if revision.text.length == 64 then "sha256" else "sha1"
-      let _ ← runGit cfg temp.toString #["init","--bare","--template=","-q","--object-format=" ++ format]
-      let args := #["-c","core.attributesFile=/dev/null","check-attr","--source=" ++ revision.text,
-        "--stdin","-z"] ++ Vnpm.Archive.GitAttributes.attributes
+      let _ ← runGit cfg temp.toString #["init","--template=","-q"]
+      for b in rules do
+        unless isRules b.name do throw (commandError cfg "EGIT" "Invalid Git attribute path")
+        let some raw := cached[b.name]? <|> extra[b.name]? |
+          throw (commandError cfg "EGIT" "Missing Git attribute file")
+        let dest := temp / b.name
+        if let some parent := dest.parent then IO.FS.createDirAll parent
+        IO.FS.writeBinFile dest (query raw)
+      let args := #["-c","core.attributesFile=/dev/null","check-attr","--stdin","-z"] ++
+        Vnpm.Archive.GitAttributes.attributes
       runGit cfg temp.toString args (some (Vnpm.Archive.GitAttributes.request paths))
-        (objects := some objects)
     work.run
   let fields ← gitResult cfg (Vnpm.Archive.GitAttributes.decodeFields paths (← text cfg response))
-  gitResult cfg (Vnpm.Archive.GitAttributes.checkout entries fields files left)
+  gitResult cfg (Vnpm.Archive.GitAttributes.checkout (selected.map Prod.snd) fields files left)
 
 private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
     (prior : Vnpm.Archive.GitModules.Bundle) (dir : String) (node : Child) :
@@ -143,9 +154,7 @@ private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
   let some left := prior.balance.reserve (batchSize entries + size) tree.links.size |
     throw (commandError cfg "EFBIG" "Git object or submodule limit exceeded")
   let rawFiles ← readBatch cfg dir entries
-  let (files,left) ← if !entries.isEmpty && Vnpm.Archive.GitAttributes.present tree then
-      checkout cfg dir node.commit (selected.map Prod.fst) entries rawFiles left
-    else pure (rawFiles,left)
+  let (files,left) ← checkout cfg dir tree selected rawFiles left
   let mut next ← gitResult cfg (Vnpm.Archive.GitModules.append
     {prior with balance := left, paths := prior.paths ++ paths} entries files)
   if tree.links.isEmpty then return next
