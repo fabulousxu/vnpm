@@ -19,6 +19,20 @@ def run : IO Unit := do
   check "agent substitution order"
     (Agent.render " {npm-version} " (Agent.variables "v1" "{node-version}/$$/{arch}" "linux" "x64" false ""))
     "{node-version}/$/x64"
+  -- workspaces/config/test/definitions/definitions.js: user-agent, workspaces derived
+  let originalAgent := ({} : Layers).set .defaults
+    { bindings := [("user-agent",.text "{npm-version}"),("npm-version",.text "installed")] }
+  let ver := (originalAgent.set .project {bindings := [("npm-version",.text "from-project")]})
+    |>.set .env { bindings := [("npm-version",.text "from-env")] }
+  check "ordinary version lookup" (ver.string "npm-version") "from-env"
+  check "agent callback at defaults" (Agent.npmVersion ver) "installed"
+  check "template cannot see a later override"
+    (Agent.npmVersion (ver.set .project {bindings := [("user-agent",.text "app"),
+      ("npm-version", .text "here")]})) "here"
+  for (k,v) in [("user-agent",Value.text "app"),("workspace",.emptyList),("workspaces",.flag false)] do
+    check "own key triggers callback even if false"
+      (Agent.npmVersion (ver.set .cli {bindings := [(k,v)]})) "from-env"
+  check "no callback" (Agent.visibleVersion {} priority) none
   check "agent suffix starts after the complete token"
     (Agent.replace "é{npm-version}🍋" "npm-version" "$'") "é🍋🍋"
   -- workspaces/config/test/index.js "finding the global prefix".

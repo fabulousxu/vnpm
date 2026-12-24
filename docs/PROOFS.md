@@ -605,3 +605,11 @@
 `PackageLeaf.emitted` 和 `flatten_leaf` 分别证明路径到赋值、赋值到路径。数组要求实际下标取值成功，标量包括 false/null 映空串和数值按 Decimal 输出。对象按关联列表的成员解释，重名路径都可能产生赋值。`package_member` 以 pkg.get? 选择五个入口，`package_separate` 证明所有生成键均与保留变量和 PATH 的任意大小写拼写分离。`last_package` 用列表后缀无同名键刻画最后一次赋值。
 
 `Runtime.Script.processEnv` 从前台脚本启动代码中提取，`process_package`、`process_has_leaf` 把最终值连回对应叶子，`process_gyp` 处理显式和默认路径。`script_production` 在 P2.16d 上再覆盖任意额外环境，`Build.no_node_env`、`version_no_node_env` 排除这两个调用者额外覆盖。17 条新增定理已查公理依赖。边界止于交给 spawn 的关联表，未证明外部解释器保留变量或数值转换与所有 JS Number 表示相同。
+
+### P2.16g 配置导出环境的键与值
+
+`Environment.only_lookup` 从键唯一性与查值推出过滤结果仅一行。`Export.field_order/process_order/unique` 证明继承键和顺序赋值的首次位置保持到字符串对象，`process_value` 给出任意键的读值公式。`version_is_dynamic`、`launch_paths` 核对版本默认值与调用路径。命令层的 `command_order/command_unique/command_values` 覆盖加入命令字段后的实际结果，保留颜色、生产环境和显式 node-gyp 定理。10 条新增、8 条复查，均只有标准逻辑依赖。
+
+### P2.16h 用户代理版本的可见性
+
+`Config.Agent.sequential` 在任意优先级列表上证明从低到高的状态更新同时维护全局版本与最后一次回调捕获的版本，与生产路径从高到低的直接查找一致。`origin_iff` 给出两个分段条件，先定位最高优先级的三个触发键之一，再在该层及其原型中选择没有更高覆盖的版本。`defaults_only`、`cli_refresh`、`no_callback` 覆盖边界。`Lifecycle.command_agent` 把捕获值连到交给脚本的用户代理。9 条新增定理仅依赖标准基础，未把模板替换过程与 JS 引擎等价当作已证结论。

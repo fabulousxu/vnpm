@@ -28,15 +28,16 @@ theorem command_color (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci : String) :
     ((commandEnv ctx snapshot cfg paths npmBin command platform ci).filter (·.1 == "COLOR")) =
       [("COLOR", if cfg.stdoutColor then "1" else "0")] := by
-  simp only [commandEnv, Environment.overlay, List.foldl_cons, List.foldl_nil, Environment.only_set]
+  apply Environment.only_lookup
+  · exact Environment.ordered_nodup _ _
+  simp [commandEnv, commandAssignments, Environment.ordered_lookup, List.lookup]
 
 theorem command_color_auto (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci : String)
     (auto : cfg.get "color" = some (.flag true)) :
     (commandEnv ctx snapshot cfg paths npmBin command platform ci).lookup "COLOR" =
       some (if cfg.streams.stdoutTTY then "1" else "0") := by
-  simp only [commandEnv, Environment.overlay, List.foldl_cons, List.foldl_nil,
-    Environment.lookup_set, (cfg.colors auto).1]
+  simp [commandEnv, commandAssignments, Environment.ordered_lookup, List.lookup, (cfg.colors auto).1]
 
 end Vnpm.Lifecycle
 

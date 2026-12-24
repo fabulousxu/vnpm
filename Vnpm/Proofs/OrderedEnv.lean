@@ -76,4 +76,24 @@ theorem ordered_lookup (base updates : List (String × α)) (key : String) :
   exact assigned_lookup _ _ _ fun ok =>
     List.mem_eraseDups.mpr ((ordered_present base updates key).mp ok)
 
+theorem only_lookup (rows : List (String × α)) (key : String) (v : α)
+    (unique : (rows.map Prod.fst).Nodup) (lookup : rows.lookup key = some v) :
+    rows.filter (·.1 == key) = [(key,v)] := by
+  induction rows with
+  | nil => contradiction
+  | cons p rest ih =>
+    obtain ⟨k,x⟩ := p
+    rw [List.map_cons, List.nodup_cons] at unique
+    by_cases eq : k = key
+    · subst k
+      simp at lookup
+      subst x
+      have none : rest.filter (·.1 == key) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro a ha eqn
+        exact unique.1 (List.mem_map.mpr ⟨a,ha,beq_iff_eq.mp eqn⟩)
+      simp [none]
+    · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm eq)] at lookup
+      simp [eq, ih unique.2 lookup]
+
 end Vnpm.Config.Environment

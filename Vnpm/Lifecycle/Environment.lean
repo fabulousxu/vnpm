@@ -16,15 +16,19 @@ structure Platform where
 
 def userAgent (cfg : Layers) (platform : Platform) (ci := "") : String :=
   Agent.render (cfg.string "user-agent") (Agent.variables ("v" ++ platform.node)
-    (cfg.string "npm-version") platform.os platform.arch (Workspaces.requested cfg) ci)
+    (Agent.npmVersion cfg) platform.os platform.arch (Workspaces.requested cfg) ci)
+
+def commandAssignments (cfg : Layers) (command : String) (platform : Platform) (ci := "") :
+    Environment :=
+  let production := if cfg.productionEnv || (cfg.values "omit").contains (.text "dev") then
+      [("NODE_ENV","production")] else []
+  [("npm_config_user_agent", userAgent cfg platform ci)] ++ production ++
+    [("COLOR", if cfg.stdoutColor then "1" else "0"), ("npm_command", command)]
 
 def commandEnv (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci := "") : Environment :=
-  let env := Export.apply ctx snapshot paths npmBin
-  let env := if cfg.productionEnv || (cfg.values "omit").contains (.text "dev") then
-      env.set "NODE_ENV" "production" else env
-  env.overlay [("npm_command", command), ("npm_config_user_agent", userAgent cfg platform ci),
-    ("COLOR", if cfg.stdoutColor then "1" else "0")]
+  Environment.ordered (Export.apply ctx snapshot paths npmBin)
+    (commandAssignments cfg command platform ci)
 
 /-- Flatten only the fields selected by @npmcli/run-script's package-envs.js. -/
 def flatten (name : String) (value : Json) : Environment :=

@@ -80,13 +80,16 @@ private def processEnv (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : 
 
 def views (input : String) : IO Lean.Json := do
   let (ctx,cfg,paths,npmBin) ← loadEnvironment input
-  let fields := (Export.fields ctx cfg paths npmBin).filterMap fun (k,v) =>
+  let ordered := Export.fields ctx cfg paths npmBin
+  let fields := ordered.filterMap fun (k,v) =>
     if v == .undefined then none else some (k,v.json)
   let .ok data := Lean.Json.parse (Json.obj fields).render |
     throw (IO.userError "invalid exported environment")
   let raw := (environmentFields ctx.env).map fun (k,v) =>
     Lean.Json.arr #[.str k,.str (v.string?.getD "")]
-  return .arr #[data,processEnv ctx cfg paths npmBin,.arr raw.toArray]
+  let strings := Export.apply ctx cfg paths npmBin
+  return .arr #[data,processEnv ctx cfg paths npmBin,.arr raw.toArray,
+    Lean.toJson (ordered.map Prod.fst),Lean.toJson (strings.map Prod.fst)]
 
 def run (input : String) : IO Lean.Json := do
   let (ctx,cfg,paths,npmBin) ← loadEnvironment input

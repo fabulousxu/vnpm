@@ -31,7 +31,8 @@ const definitions = require('@npmcli/config/lib/definitions')
       argv: [process.execPath, root + '/bin/npm-cli.js', ...args], cwd, env})
     await config.load()
     const strings = Object.fromEntries(Object.entries(env).map(([k,v]) => [k,String(v)]))
-    out.push([env, strings, Object.entries(config.data.get('env').raw)])
+    out.push([env, strings, Object.entries(config.data.get('env').raw),
+      Object.keys(env), Object.keys(strings)])
   }
   console.log(JSON.stringify(out))
 })().catch(e => {console.error(e); process.exitCode = 1})
@@ -216,4 +217,4 @@ def check_views(npm, env, binary):
     core = count - len(expanded)
     if core - len(spellings) != 3027 or core != 3283 or count != 3427:
         raise AssertionError(("environment view count", count))
-    print(f"Environment export: {count} typed objects, process strings and ordered input fields.")
+    print(f"Environment export: {count} typed objects, process strings, ordered input fields and both output key lists.")

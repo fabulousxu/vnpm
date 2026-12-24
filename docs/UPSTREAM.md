@@ -1629,3 +1629,15 @@ P11 工作区发行快照的再次全量复测在 `scripts/check_arborist_labels
 ### P2.16f 包字段和调用方覆盖
 
 在 `scripts/check_package_environment.py` 的 `check_package_boundaries` 中增加 4 种 NODE_ENV 初态、3 种 omit/include 选择、2 种 node-gyp 和两种同名赋值顺序，共 48 组。检查退出码、原始流、文件快照，并独立断言最终包路径、配置前缀、脚本命令、PATH、生产环境和覆盖值。初版临时预期把 `--node-gyp=custom` 当普通字符串。上游 `@npmcli/config/lib/definitions/definitions.js` 定义其类型为路径，`parse-field.js` 调用 resolve，实测双方也都解析相对路径。现按项目目录断言完整绝对路径，两端原始比较保持不变。48 + 162 + 608 组复核通过。
+
+### P2.16g set-envs 与命令初始化
+
+核对 `workspaces/config/lib/index.js` 的 loadDefaults、`lib/set-envs.js`（同工作区）和 npm 的 `lib/npm.js`。npm-version 动态加到默认层，定义表中没有该项。未继承该键时，其首次写入早于前缀、EDITOR 和 node-gyp，后续直接赋值不移动位置。普通对象和进程字符串两种视图各加 Object.keys 列表，3,427 组全部匹配。此前 6 组 CLI 全部键集合相同而顺序相异，调整后顺序均匹配。扩展 192 组项目探针键序均匹配，40 组另有用户代理值不一致，保留待解决。
+
+### P2.16h 用户代理来源与启动程序
+
+复核 `workspaces/config/test/definitions/definitions.js` 的 `user-agent`、`workspaces`、`workspaces derived`，以及配置库的 flat getter。仅继承 `npm_config_npm_version=older` 时，脚本仍读出 older，而默认用户代理中保留安装版本。工作区开关即使为 false 也会触发刷新。
+
+`scripts/check_export_order.py` 交叉六种版本来源、六种模板来源和四种工作区模式，144 组 CLI 匹配并额外断言来源。另有 192 组命令、配置文件、继承值与参数的组合，原始流保留于 `.lake/build/lifecycle-raw/ordered-*`。仅启动程序身份不同，逐端检查 npm 的 `bin/npm-cli.js` 和 vnpm 的 `bin/vnpm`，要求完整 JSON 键值对各仅一次，按精确键值替换后比较其余全部字节。退出码、stderr 和文件树不变。修正前有 40 组代理值不同，修正后 192 组全部匹配。
+
+额外保留四次较早快照的失败。嵌套 INI 快照的 `check_labels` 在 preview/registry-26/js 计时超过 567358 ns，固定 CPU 60–63 复跑通过。环境视图快照的 `check_fix` 在 registry-48/js 超过 2800693 ns，固定 CPU 68–71 复跑通过。配置键大小写快照的 `libnpmexec/test/registry.js` 在 30122.928 ms 超时，CPU 24–39 复测 30420.625 ms 超时，CPU 48–95 原 11 个工作区、118 个测试文件全部通过。依赖键索引快照的 `scripts/js/pack-file.cjs` 在非串行 rejectedStream 的 npm 参考端录得 4 条 TAR_ENTRY_ERROR 延迟日志，`pool.jsonl` 第 71 行，原检查要求为空。CPU 62–65 的 `check_pack_file` 原样复测通过，覆盖 128 份空闲状态记录。专项复测和全量重跑分开记账。

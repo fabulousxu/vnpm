@@ -50,6 +50,21 @@ def run : IO Unit := do
   unless Export.entry? reset "audit" == some ("npm_config_audit","true") &&
       (Export.entry? reset "before").isNone && !Export.sameSetting reset arrays "audit" do
     throw (IO.userError "scalar default over singleton array")
+  -- @npmcli/config/lib/set-envs.js writes values in insertion order,
+  -- including the version appended by loadDefaults before the direct assignments.
+  let parent := {ctx with env := [("HOME","old"),("npm_execpath","outer"),("K","k"),
+    ("EDITOR","outer-editor"),("K","shadowed")]}
+  let minimal := (({} : Layers).set .defaults
+    {bindings := [("npm-version",.text "installed")]}).set .cli
+      {bindings := [("editor",.text "new-editor"),("tag",.text "first")]}
+  let child := Export.apply parent minimal paths "/cli"
+  unless child.map Prod.fst == ["HOME","npm_execpath","K","EDITOR","INIT_CWD",
+      "npm_config_tag","npm_config_editor","npm_config_npm_version","npm_config_global_prefix",
+      "npm_config_local_prefix","npm_config_node_gyp","npm_node_execpath","NODE"] &&
+      child.lookup "HOME" == some ctx.home && child.lookup "npm_execpath" == some "/cli" &&
+      child.lookup "K" == some "k" && child.lookup "EDITOR" == some "new-editor" &&
+      child.lookup "npm_config_npm_version" == some "installed" do
+    throw (IO.userError s!"configuration export order: {child}")
   IO.println "Configuration export, source precedence and private key tests passed."
 
 end Tests.Export

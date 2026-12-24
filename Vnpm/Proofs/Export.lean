@@ -1,5 +1,6 @@
 import Vnpm.Config.Export
 import Vnpm.Proofs.Edit
+import Vnpm.Proofs.OrderedEnv
 
 namespace Vnpm.Config
 
@@ -71,12 +72,21 @@ theorem direct_lookup (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin nam
     (v : Value) (explicit : (direct cfg).lookup name = some v) :
     (fields ctx cfg paths npmBin).lookup name = some v ∧
       (apply ctx cfg paths npmBin).lookup name = some v.render := by
-  simp [render_lookup,fields,List.lookup_append,explicit]
+  have known : name ∈ ["npm_config_npm_version","npm_config_node_gyp","NODE_OPTIONS","EDITOR"] := by
+    obtain ⟨a,b,eq,_⟩ := List.lookup_eq_some_iff.mp explicit
+    have h : (name,v) ∈ direct cfg := by simp [eq]
+    simp [direct,Option.bind_eq_some_iff,guard] at h
+    simp
+    grind
+  simp only [render_lookup,fields, Environment.ordered_lookup, assignments, List.reverse_append,
+    List.reverse_reverse, List.lookup_append,explicit]
+  simp at known
+  rcases known with rfl | rfl | rfl | rfl <;> simp [strings, List.lookup]
 
 theorem direct_gyp (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : String)
     (v : Value) (found : cfg.get "node-gyp" = some v) :
     (apply ctx cfg paths npmBin).lookup "npm_config_node_gyp" = some v.render :=
-  (direct_lookup ctx cfg paths npmBin _ v (by simp [direct,found])).2
+  (direct_lookup ctx cfg paths npmBin _ v (by simp [direct, found, List.lookup])).2
 
 end Export
 end Vnpm.Config

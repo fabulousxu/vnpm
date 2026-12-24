@@ -88,14 +88,13 @@ theorem command_production (ctx : Context) (snapshot cfg : Layers) (paths : Path
     (on : cfg.productionEnv ∨ .text "dev" ∈ cfg.values "omit") :
     (commandEnv ctx snapshot cfg paths npmBin command platform ci).lookup "NODE_ENV" =
       some "production" := by
-  simp [commandEnv,on,Environment.overlay,Environment.set]
-  rfl
+  simp [commandEnv, commandAssignments, on, Environment.ordered_lookup, List.lookup]
 
 theorem command_environment_kept (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci : String)
     (off : cfg.productionEnv = false) (absent : .text "dev" ∉ cfg.values "omit") :
     (commandEnv ctx snapshot cfg paths npmBin command platform ci).lookup "NODE_ENV" =
       (Export.apply ctx snapshot paths npmBin).lookup "NODE_ENV" := by
-  simp [commandEnv, off, absent, Environment.overlay, Environment.lookup_other]
+  simp [commandEnv, commandAssignments, off, absent, Environment.ordered_lookup, List.lookup]
 
 end Vnpm.Lifecycle

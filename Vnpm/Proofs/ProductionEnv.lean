@@ -183,9 +183,19 @@ theorem keep_binding (overrides : Bindings) (env : Environment) (key : String)
 theorem node_env (ctx : Context) (snapshot : Layers) (paths : Paths) (bin : String) :
     (apply ctx snapshot paths bin).lookup "NODE_ENV" = ctx.env.lookup "NODE_ENV" := by
   rw [render_lookup]
-  simp only [fields,List.lookup_append,no_direct_node_env,Option.none_or]
-  rw [keep_binding _ _ _ (no_direct_node_env snapshot)]
-  rw [overlay_keeps _ _ _ (by simp),overlay_keeps _ _ _ (variable_node_env snapshot)]
+  have none : (strings (variables snapshot)).reverse.lookup "NODE_ENV" = none := by
+    apply List.lookup_eq_none_iff.mpr
+    intro p hp
+    obtain ⟨row,member,rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hp)
+    exact bne_iff_ne.mpr (variable_node_env snapshot row member).symm
+  have text : (strings ctx.env).lookup "NODE_ENV" = (ctx.env.lookup "NODE_ENV").map Value.text :=
+    Edit.map_values_lookup _ _ _
+  simp only [fields, Environment.ordered_lookup, assignments, List.reverse_append,
+    List.reverse_reverse, List.lookup_append, no_direct_node_env,text]
+  have sep (a b : Environment) : strings (a ++ b) = strings a ++ strings b := List.map_append
+  simp only [sep, List.reverse_append, List.lookup_append, none, Option.none_or]
+  simp [strings, List.lookup]
+  cases ctx.env.lookup "NODE_ENV" <;> rfl
 
 end Vnpm.Config.Export
 

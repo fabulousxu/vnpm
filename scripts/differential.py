@@ -214,6 +214,7 @@ from check_spinner import check_spinner
 from check_progress import check_progress
 from check_dependency_config import check_dependency_config
 from check_dependency_environment import check_dependency_environment
+from check_export_order import check_agent_sources, check_export_order
 from check_package_environment import check_package_boundaries, check_package_environment
 from check_viewer_terminals import check_viewer_terminals
 from check_registry_colors import check_preview_colors, check_registry_colors
@@ -857,6 +858,8 @@ def main():
         check_dependency_environment(npm, local_bin, isolated_env)
         check_package_environment(npm, local_bin, isolated_env)
         check_package_boundaries(npm, local_bin, isolated_env)
+        check_export_order(npm, local_bin, isolated_env)
+        check_agent_sources(npm, local_bin, isolated_env)
         check_projection(npm, env, local_bin)
         check_config_names(npm, env, local_bin)
         check_config_terminals(npm, local_bin, isolated_env)

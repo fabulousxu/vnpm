@@ -1,6 +1,18 @@
 import Vnpm.Config.CI
+import Vnpm.Config.Layers
 
 namespace Vnpm.Config.Agent
+
+/-- The three definition callbacks that recalculate the user agent.
+    They read the source's own object and its lower-priority prototypes. -/
+def refresh (cfg : Layers) (src : Source) : Bool :=
+  ["user-agent","workspace","workspaces"].any (fun key => (cfg.read src key).isSome)
+
+def visibleVersion (cfg : Layers) (order : List Source) : Option (Source × Value) :=
+  cfg.selectFrom "npm-version" (order.dropWhile (fun src => !refresh cfg src))
+
+def npmVersion (cfg : Layers) : String :=
+  ((visibleVersion cfg priority).map Prod.snd).getD .undefined |>.render
 
 /-- The library replaces one variable globally, then the next variable
     in that result. Preserve unknown, incomplete and nested placeholders. -/

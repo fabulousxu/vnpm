@@ -1,4 +1,5 @@
 import Vnpm.Config.Defaults
+import Vnpm.Config.OrderedEnv
 import Vnpm.Data.Lower
 import Vnpm.Config.Display
 
@@ -56,7 +57,9 @@ def arrayValue (cfg : Layers) (key : String) : Bool := Id.run do
 def isDefault (cfg : Layers) (key : String) (values : List Value) : Bool :=
   let defn := defaultEntries.lookup key
   if arrayValue cfg key != (defn == some .emptyList) then false
-  else if defn.isNone && values == [.undefined] then true
+  -- loadDefaults appends npm-version to the instance but not to the
+  -- definition defaults used by set-envs.js.
+  else if defn.isNone then values == [.undefined]
   else if ["cache", "globalconfig", "global-ignore-file", "init-module", "prefix", "userconfig"].contains key
     then defn == values.head?
   else
@@ -91,24 +94,31 @@ def variables (cfg : Layers) : Environment :=
   keys.filterMap (entry? cfg)
 
 /-- The JS library also accepts a plain object as its environment. These
-    direct assignments keep the original values in that object. -/
+    direct assignments keep the original values in that object.
+    The association list is in lookup order, last assignment first. -/
 def direct (cfg : Layers) : Bindings :=
-  let optional := [("editor","EDITOR"), ("node-options","NODE_OPTIONS")].filterMap fun (key,name) => do
+  let optional := [("node-options","NODE_OPTIONS"), ("editor","EDITOR")].filterMap fun (key,name) => do
     let v ← cfg.get key
     guard v.truthy
     return (name,v)
   let npm := (cfg.get "npm-version").getD .undefined
-  [("npm_config_node_gyp", (cfg.get "node-gyp").getD (.text "")),
-   ("npm_config_npm_version", if npm.truthy then npm else .text "unknown")] ++ optional
+  [("npm_config_npm_version", if npm.truthy then npm else .text "unknown"),
+   ("npm_config_node_gyp", (cfg.get "node-gyp").getD (.text ""))] ++ optional
+
+def strings (env : Environment) : Bindings :=
+  env.map fun (name,v) => (name,Value.text v)
+
+/-- set-envs.js enumerates the configuration between INIT_CWD and HOME.
+    Chained JS assignment writes npm_node_execpath before NODE. -/
+def assignments (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : String) : Bindings :=
+  strings ([("INIT_CWD",ctx.cwd)] ++ variables cfg ++
+    [("HOME",ctx.home), ("npm_config_global_prefix",paths.globalPrefix),
+     ("npm_config_local_prefix",paths.localPrefix)]) ++
+    (direct cfg).reverse ++
+    strings [("npm_execpath",npmBin), ("npm_node_execpath",ctx.nodeExe), ("NODE",ctx.nodeExe)]
 
 def fields (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : String) : Bindings :=
-  let env := (ctx.env.overlay (variables cfg)).overlay [
-    ("INIT_CWD", ctx.cwd), ("HOME", ctx.home), ("npm_config_global_prefix", paths.globalPrefix),
-    ("npm_config_local_prefix", paths.localPrefix), ("npm_execpath", npmBin),
-    ("npm_node_execpath", ctx.nodeExe), ("NODE", ctx.nodeExe)]
-  let special := direct cfg
-  special ++ env.filterMap fun (name,v) =>
-    if (special.lookup name).isSome then none else some (name,.text v)
+  Environment.ordered (strings ctx.env) (assignments ctx cfg paths npmBin)
 
 /-- Process environments convert direct assignments using String(value).
     npmBin is supplied by the launcher so children use the same executable. -/
