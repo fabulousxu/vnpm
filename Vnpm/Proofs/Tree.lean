@@ -28,6 +28,43 @@ theorem Node.withDeclarations_eq (n : Node) (deps : List Dependency) :
     rw [← h]
   · rfl
 
+theorem Node.Declaration.read_input (pkg : Json) (scope : Scope) (previous : Option Declaration) :
+    (read pkg scope previous).pkg = pkg ∧ (read pkg scope previous).scope = scope := by
+  cases previous with
+  | none => exact ⟨rfl, rfl⟩
+  | some old =>
+    simp only [read]
+    split
+    · assumption
+    · exact ⟨rfl, rfl⟩
+
+theorem Node.Declaration.read_result (pkg : Json) (scope : Scope) (previous : Option Declaration) :
+    (read pkg scope previous).result = Dependency.collect pkg scope := by
+  obtain ⟨p, s⟩ := read_input pkg scope previous
+  rw [(read pkg scope previous).correct, p, s]
+
+theorem Node.declareCached_eq (n : Node) (opts : Options) (previous : Option Declaration) :
+    (n.declareCached opts previous).1 = n.declare opts := by
+  cases h : n.isLink <;> simp [declareCached, declare, h, Declaration.read_result]
+
+theorem Node.declareCached_link (n : Node) (opts : Options) (previous : Option Declaration)
+    (link : n.isLink = true) :
+    n.declareCached opts previous = (.ok {n with deps := []}, none) := by
+  simp [declareCached, declare, link]
+
+theorem Node.declareCached_error (n : Node) (opts : Options) (previous : Option Declaration)
+    (regular : n.isLink = false) (msg : String) :
+    (n.declareCached opts previous).1 = .error ⟨"", msg⟩ ↔
+      Dependency.collect n.pkg (n.scope opts) = .error msg := by
+  rw [declareCached_eq]
+  cases h : Dependency.collect n.pkg (n.scope opts) <;> simp [declare, declared, regular, h]
+
+theorem Node.place_declare_cached (n : Node) (opts : Options) (nodes : Map Node)
+    (previous fresh : DirectoryCache) (prior : Map Declaration) :
+    (let placed := (n.placeCached opts nodes previous fresh).1
+     (placed.declareCached opts prior[placed.location]?).1) = (n.place opts nodes).declare opts := by
+  simp only [declareCached_eq, placeCached_eq]
+
 theorem Node.placeCached_declares (n : Node) (opts : Options) (nodes : Map Node)
     (previous fresh : DirectoryCache) :
     (n.placeCached opts nodes previous fresh).1.declare opts =
@@ -105,6 +142,34 @@ theorem Tree.reconnect_incoming (idx : Index) (previous : Map Index.Prior) (edge
     reverseEdges idx (connect idx).outgoing
   simp only [reverseEdges, reconnect_outgoing]
 
+theorem Index.searchSlots_first (idx : Index) (key : String) (parents : List String) :
+    idx.searchSlots key parents = Location.first? (fun loc => idx.nodes[loc]?)
+      (parents.filterMap fun parent => idx.slots[(parent, key)]?) := by
+  induction parents with
+  | nil => rfl
+  | cons p ps ih =>
+    simp only [searchSlots, List.findSome?_cons, List.filterMap_cons] at *
+    cases h : idx.slots[(p, key)]? with
+    | none => simpa [h] using ih
+    | some loc =>
+      cases found : idx.nodes[loc]? <;> simp [found, Location.first?]
+      exact ih
+
+theorem Index.resolve_first (idx : Index) (src : Node) (d : Dependency) :
+    idx.resolve src d = Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src d) :=
+  idx.searchSlots_first d.key src.search
+
+theorem Index.resolve_iff (idx : Index) (src : Node) (d : Dependency) (loc : String) (child : Node) :
+    idx.resolve src d = some (loc, child) ↔
+      idx.nodes[loc]? = some child ∧ ∃ before after,
+        idx.candidates src d = before ++ loc :: after ∧ ∀ pos ∈ before, idx.nodes[pos]? = none := by
+  rw [resolve_first]
+  constructor
+  · exact Location.first_sound
+  · rintro ⟨found, before, after, order, absent⟩
+    rw [order]
+    exact Location.first_complete before after found absent
+
 theorem Index.bind_exists (idx : Index) (src : Node) (d : Dependency) (loc : String)
     (h : (idx.bind src d).dest = some loc) : ∃ child, idx.nodes[loc]? = some child := by
   unfold bind bindWith at h
@@ -114,13 +179,13 @@ theorem Index.bind_exists (idx : Index) (src : Node) (d : Dependency) (loc : Str
     obtain ⟨pos, child⟩ := pair
     simp [he] at h
     subst pos
-    exact ⟨child, (Location.first_sound he).1⟩
+    exact ⟨child, ((idx.resolve_iff src d loc child).mp he).1⟩
 
 theorem Index.unresolved_iff (idx : Index) (src : Node) (d : Dependency) :
     (idx.bind src d).dest = none ↔
       ∀ pos ∈ idx.candidates src d, idx.nodes[pos]? = none := by
   rw [← Location.first_none (lookup := fun pos => idx.nodes[pos]?)]
-  change _ ↔ idx.resolve src d = none
+  rw [← resolve_first]
   cases he : idx.resolve src d <;> simp [bind, bindWith, he]
 
 theorem Tree.outgoing_at (idx : Index) (loc : String) (n : Node) (h : idx.nodes[loc]? = some n) :

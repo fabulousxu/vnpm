@@ -1,3 +1,5 @@
+import Vnpm.Data.Object
+import Vnpm.Resolver.Relations
 import Vnpm.Graph.Ancestors
 import Vnpm.Graph.Cached
 import Vnpm.Graph.Actual
@@ -64,6 +66,81 @@ private def checkDirectoryCache : IO Unit := do
     throw (IO.userError "cached directory hid invalid manifest")
   unless bad.message == "must provide string spec" do throw (IO.userError "wrong declaration error")
 
+/-- workspaces/arborist/test/{node,edge,build-ideal-tree}.js. A cache key
+    must distinguish peer policy, dev scope, workspace order and manifest
+    edits. An installed node can already have a different override. -/
+private def checkDeclarationCache : IO Unit := do
+  let opts : Graph.Options := {root := "/p", home := "/home"}
+  let prod := [("a", Json.str "1"), ("b", Json.str "2")]
+  let table := fun name => Json.obj [(name, .str "*")]
+  let pkg := fun entries => Json.obj [("dependencies", .obj entries),
+    ("devDependencies", table "dev"), ("peerDependencies", table "peer")]
+  let root := Node.create opts.root "" (pkg prod)
+  let .ok first := Tree.build opts [root] | throw (IO.userError "declaration index")
+  let some prior := first.declarations[""]? | throw (IO.userError "missing declaration")
+  let some old := first.node? "" | throw (IO.userError "missing original node")
+  let overridden := {old with deps := [{name := "other", spec := "^3"}]}
+  let invalid := {root with pkg := (pkg prod).set "acceptDependencies" (.obj [("a", .bool false)])}
+  let badDev := {root with pkg := (pkg prod).set "devDependencies" (.obj [("dev", .null)])}
+  let nested := {root with parent := some "node_modules/parent"}
+  let current := {opts with workspaces := [("a", "first"), ("A", "later")]}
+  let changed := [root, overridden, nested, {nested with globalTop := true}, {root with inStore := true},
+    {root with pkg := pkg prod.reverse}, {root with pkg := pkg [("a",.str "2")]},
+    {root with link := some "workspace"}, invalid, badDev]
+  let stale := Node.Declaration.read invalid.pkg (invalid.scope opts) prior
+  for s in [opts, current, {current with workspaces := current.workspaces.reverse},
+      {opts with legacyPeerDeps := true}, {opts with workspaces := [("t", "archive.tgz")]}] do
+    for n in changed do
+      for previous in [none, some prior, some stale] do
+        let (observed, saved) := n.declareCached s previous
+        unless saved.isSome == !n.isLink do throw (IO.userError "link declaration")
+        match observed, n.declare s with
+        | .ok a, .ok b =>
+          unless a.deps == b.deps && a.pkg == b.pkg && a.parent == b.parent do
+            throw (IO.userError "cached dependencies or placement")
+        | .error a, .error b =>
+          unless a.code == b.code && a.message == b.message do throw (IO.userError "declaration failure")
+        | _, _ => throw (IO.userError "declaration success changed")
+  let .ok ordered := Tree.build current [overridden] .null (some first) |
+    throw (IO.userError "workspace declarations")
+  unless (ordered.edgesOut "").map (·.name) == ["a", "peer", "b", "dev"] &&
+      (ordered.edgesOut "").head?.map (·.spec) == some "file:first" do
+    throw (IO.userError "workspace selection used old declarations")
+  let .error err := Tree.build opts [invalid] .null (some first) |
+    throw (IO.userError "stale manifest hid invalid accept")
+  unless err.message == "accept field must be a string if provided" do
+    throw (IO.userError "wrong cached error")
+  let .ok clean := Tree.build opts [] .null (some first) | throw (IO.userError "clear inventory")
+  unless clean.declarations.isEmpty do throw (IO.userError "removed node retained")
+
+/-- arborist/test/node.js and edge.js. Empty slots and slots for nodes
+    missing from the current inventory must not shadow a valid ancestor. -/
+private def checkSlotSearch : IO Unit := do
+  let opts : Graph.Options := {root := "/project", home := "/home"}
+  let paths := ["node_modules/a/node_modules/b", "node_modules/a", ""]
+  let make := fun loc => Node.create opts.root loc (.obj [])
+  let dep : Dependency := {name := "@Scope/X", spec := "*"}
+  let choices : List (Option String) := [none, some "absent", some "a", some "b"]
+  let nodes : Map Node := Std.HashMap.ofList [("a", make "a"), ("b", make "b")]
+  for first in choices do
+    for next in choices do
+      for last in choices do
+        let mut slots : Std.HashMap (String × String) String := {}
+        for parent in paths, selected in [first, next, last] do
+          if let some target := selected then slots := slots.insert (parent, "@scope/x") target
+        for parents in [[], paths, paths.reverse, paths ++ paths] do
+          let src := {make "src" with search := parents}
+          let idx : Index := {opts, order := [], nodes := nodes.insert "src" src, slots}
+          let direct := Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src dep)
+          let found := idx.resolve src dep
+          let tree := Tree.connect idx
+          let child := Resolver.resolve? tree "src" dep.name
+          unless found.map Prod.fst == direct.map Prod.fst &&
+              found.map (·.2.location) == direct.map (·.2.location) &&
+              child.map (·.location) == direct.map (·.2.location) &&
+              (Resolver.resolve? tree "missing" dep.name).isNone do
+            throw (IO.userError "nearest slot or parent mismatch")
+
 /-- dep-valid.js, edge.js, build-ideal-tree.js: a previous round can
     contain a stale slot, failed validation, or a different declaration. -/
 private def checkValidationCache : IO Unit := do
@@ -128,6 +205,8 @@ private def checkValidationCache : IO Unit := do
 
 def run : IO Unit := do
   checkValidationCache
+  checkSlotSearch
+  checkDeclarationCache
   checkAssembly
   checkDirectoryCache
   -- workspaces/arborist/test/node.js: dependency types, peer flags and workspaces.

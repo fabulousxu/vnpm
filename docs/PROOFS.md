@@ -278,3 +278,11 @@
 ### P5 / P11.13l 包读取
 
 [PackageRead](../Vnpm/Proofs/Http.lean) 的七个定理用于 [curl 客户端](../Vnpm/Runtime/Http.lean)选择、准备和解释传输的实际函数。满足条件必为无代理、无客户端身份、无写入、未指定本地地址、无查询串的 HTTP 请求。所有头通过现有字段检查和敏感键排除，必能构造既有 curl 配置，超时可无损转为 UInt32，字段顺序保持。解码成功当且仅当传输码为零且既有解析器返回对应响应。传输失败的结果与已收字节无关。七项只依赖标准逻辑基础。未证明 libcurl、FFI、命令行进程与网络环境等价，见[原生边界](NATIVE.md)。
+
+### P4 / P6 / P11.13n 依赖声明
+
+[Declaration.read_input、read_result 与四条节点定理](../Vnpm/Proofs/Tree.lean)检查 [Index.build](../Vnpm/Graph/Tree.lean) 采用的清单、作用域、链接分支和错误分支。无论旧记录来源为何，重用后得到的声明结果都等于 Dependency.collect。与目录缓存组合后，重新放置并收集的完整节点或错误保持一致。清单判等使用标准 `withPtrEqDecEq` 和原有结构判等，类型为具体的有序 JSON，逻辑上直接按结构判等。内核审计只见标准逻辑基础。此处尚未给出整个索引构造及变更流程的等价性证明。
+
+### P4 / P6 / P11.13o 祖先查找
+
+[Tree](../Vnpm/Proofs/Tree.lean) 证明任意父目录序列上逐层查找与先构建候选列表再取首个现存节点相同。双向刻画命中的位置与更近的失败项，更新现有节点存在及未命中证明。[ResolverRelations](../Vnpm/Proofs/ResolverRelations.lean) 证明投影后的子节点和原按层搜索结果相等，包括来源和目标缺失。共复核七条定理的公理依赖。

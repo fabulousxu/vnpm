@@ -4,6 +4,24 @@ namespace Vnpm.Resolver
 
 open Graph
 
+theorem searchSlots_child (t : Tree) (name : String) (parents : List String) :
+    (t.searchSlots name.toLower parents).map Prod.snd =
+      parents.findSome? (fun p => child? t p name) := by
+  induction parents with
+  | nil => rfl
+  | cons p ps ih =>
+    simp only [Index.searchSlots, List.findSome?_cons, child?] at *
+    cases h : t.slots[(p, name.toLower)]? with
+    | none => simpa [h] using ih
+    | some loc =>
+      cases found : t.nodes[loc]? <;> simp [Tree.node?, found]
+      simpa using ih
+
+theorem resolve_direct (t : Tree) (parent name : String) :
+    resolve? t parent name =
+      (t.node? parent).bind (fun n => n.search.findSome? fun p => child? t p name) := by
+  simp [resolve?, searchSlots_child]
+
 theorem deepest_first (t : Tree) (start name loc : String) (ok : deepest? t start name = some loc) :
     nestable t name loc = true ∧ ∃ n before after, t.node? start = some n ∧
       n.search = before ++ loc :: after ∧ ∀ x ∈ before, nestable t name x = false := by

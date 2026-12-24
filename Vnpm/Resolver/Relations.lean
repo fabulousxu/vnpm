@@ -12,7 +12,7 @@ def child? (t : Tree) (parent name : String) : Option Node :=
 
 def resolve? (t : Tree) (parent name : String) : Option Node := do
   let n ← t.node? parent
-  n.search.findSome? fun p => child? t p name
+  (t.searchSlots name.toLower n.search).map Prod.snd
 
 def descendant (t : Tree) (loc ancestor : String) : Bool :=
   (t.node? loc).any (·.search.contains ancestor)

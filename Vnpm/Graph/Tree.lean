@@ -1,3 +1,4 @@
+import Vnpm.Data.JsonEq
 import Vnpm.Graph.Validity
 import Vnpm.Graph.OverrideSet
 import Vnpm.Graph.Extension
@@ -126,14 +127,43 @@ def placeCached (n : Node) (opts : Options) (nodes : Map Node)
 def withDeclarations (n : Node) (deps : List Dependency) : Node :=
   if n.deps = deps then n else {n with deps}
 
-def declare (n : Node) (opts : Options) : Except Error Node := do
-  if n.isLink then return { n with deps := [] }
-  let scope : Scope := {
-    top := n.isTop, globalTop := n.globalTop, inStore := n.inStore
+def scope (n : Node) (opts : Options) : Scope :=
+  { top := n.isTop, globalTop := n.globalTop, inStore := n.inStore
     legacyPeerDeps := opts.legacyPeerDeps, workspaces := if n.isRoot then opts.workspaces else [] }
-  match Dependency.collect n.pkg scope with
-  | .error msg => throw ⟨"", msg⟩
-  | .ok deps => return n.withDeclarations deps
+
+def declared (n : Node) (result : Except String (List Dependency)) : Except Error Node :=
+  match result with
+  | .error msg => .error ⟨"", msg⟩
+  | .ok deps => .ok (n.withDeclarations deps)
+
+def declare (n : Node) (opts : Options) : Except Error Node :=
+  if n.isLink then .ok {n with deps := []}
+  else n.declared (Dependency.collect n.pkg (n.scope opts))
+
+/-- A manifest is often shared by many placement attempts. Keep the result
+    of collecting the original declarations separately from later edits
+    to the installed dependencies (overrides, legacy peer policy). -/
+structure Declaration where
+  pkg : Json
+  scope : Scope
+  result : Except String (List Dependency)
+  correct : result = Dependency.collect pkg scope
+
+def Declaration.read (pkg : Json) (scope : Scope) (previous : Option Declaration) : Declaration :=
+  letI : DecidableEq Json := fun a b =>
+    withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b (fun _ => Json.decideEq a b)
+  match previous with
+  | some old =>
+    if old.pkg = pkg ∧ old.scope = scope then old
+    else ⟨pkg, scope, Dependency.collect pkg scope, rfl⟩
+  | none => ⟨pkg, scope, Dependency.collect pkg scope, rfl⟩
+
+def declareCached (n : Node) (opts : Options) (previous : Option Declaration) :
+    Except Error Node × Option Declaration :=
+  if n.isLink then (n.declare opts, none)
+  else
+    let current := Declaration.read n.pkg (n.scope opts) previous
+    (n.declared current.result, some current)
 
 end Node
 
@@ -160,19 +190,23 @@ structure Index where
   slots : Std.HashMap (String × String) String
   lock : Map Json := {}
   directories : Node.DirectoryCache := {}
+  declarations : Map Node.Declaration := {}
 
 namespace Index
 
 def build (opts : Options) (records : List Node) (locked : Json := .null)
-    (previous : Node.DirectoryCache := {}) : Except Error Index := do
+    (previous : Node.DirectoryCache := {}) (prior : Map Node.Declaration := {}) : Except Error Index := do
   let raw := Std.HashMap.ofList (records.map fun n => (n.location, n))
   let mut nodes : Map Node := {}
   let mut slots := ∅
   let mut directories : Node.DirectoryCache := {}
+  let mut declarations : Map Node.Declaration := {}
   for record in records do
     let (placed, updated) := record.placeCached opts raw previous directories
     directories := updated
-    let n ← placed.declare opts
+    let (result, saved) := placed.declareCached opts prior[placed.location]?
+    let n ← result
+    if let some hit := saved then declarations := declarations.insert n.location hit
     nodes := nodes.insert n.location n
     if let some parent := n.parent then
       slots := Std.HashMap.insert slots (parent, n.name.toLower) n.location
@@ -188,13 +222,21 @@ def build (opts : Options) (records : List Node) (locked : Json := .null)
   nodes := nodes.map fun loc n =>
     let linkVersion := n.link.bind fun target => targets[target]?.map Node.version
     { n with workspace := !n.isRoot && members.contains loc, linkVersion }
-  return { opts, nodes, slots, directories, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
+  return { opts, nodes, slots, directories, declarations, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
 
 def candidates (idx : Index) (src : Node) (d : Dependency) :=
   src.search.filterMap fun parent => idx.slots[(parent, d.key)]?
 
+/-- Search the parents in resolution order. A slot may be stale, so only
+    a successful inventory lookup terminates the search. -/
+def searchSlots (idx : Index) (key : String) (parents : List String) : Option (String × Node) :=
+  parents.findSome? fun parent => do
+    let loc ← idx.slots[(parent, key)]?
+    let child ← idx.nodes[loc]?
+    return (loc, child)
+
 def resolve (idx : Index) (src : Node) (d : Dependency) : Option (String × Node) :=
-  Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src d)
+  idx.searchSlots d.key src.search
 
 def bindWith (idx : Index) (src : Node) (d : Dependency)
     (check : Origin → Candidate → Validation × Option Validation.Saved) :
@@ -263,6 +305,7 @@ def reconnect (idx : Index) (previous : Map Index.Prior) (edges : Map (List Edge
 def build (opts : Options) (records : List Node) (locked : Json := .null)
     (previous : Option Tree := none) : Except Error Tree := do
   let idx ← Index.build opts records locked ((previous.map (·.directories)).getD {})
+    ((previous.map (·.declarations)).getD {})
   return match previous with
     | some old => reconnect idx old.checks old.outgoing
     | none => connect idx
