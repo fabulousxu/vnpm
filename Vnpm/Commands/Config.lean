@@ -49,7 +49,8 @@ private def layerLines (cfg : Layers) (src : Source) : List String :=
     else sortKeys layer.keys
   if keys.isEmpty then [] else
     let lines := keys.map fun key =>
-      let text := displayValue key (layer.asJson key src)
+      let text := if !protectedKey key && undefinedField key (layer.bindings.lookup key) then
+          key ++ " = undefined" else displayValue key (layer.asJson key src)
       let origin := ((cfg.find key).map Prod.fst).getD src
       if origin == src then text else s!"; {text} ; overridden by {origin.label}"
     [s!"; \"{src.label}\" config from {sourcePath src layer}", ""] ++ lines ++ [""]
@@ -124,16 +125,39 @@ def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : E
     copy := Validation.restoreArrays input cleaned
   return (warnings, none)
 
+/-- Some sources, such as the environment, accept in-memory changes but
+    cannot be saved. Keep their diagnostics without opening a file. -/
+def invalidTarget (loaded : Loaded) (target : Value) (operation : Edit.Operation) : IO Result := do
+  let cfg := loaded.config
+  let fail := fun reason => commandError cfg "" reason
+  let .set changes := operation | return fail (Edit.invalidLocation target)
+  if let some (key, _) := changes.head? then
+    if let some reason := Edit.keyError? key then return fail reason
+  if target == .undefined then
+    let (messages, checked) := validateFiles loaded.ctx cfg
+    if let .error err := checked then return {err with stderr := messages ++ err.stderr}
+    let extra := if messages.isEmpty then "" else logLines cfg "warn" "config omitting invalid config values"
+    let reason := changes.findSome? (fun p => Edit.keyError? p.1)
+    let result := fail (reason.getD (Edit.invalidLocation target))
+    return {result with stderr := messages ++ extra ++ result.stderr}
+  let some src := Edit.nonFile? target | return fail (Edit.invalidLocation target)
+  let layer := cfg.atSource src
+  let layer := {layer with path := some (sourcePath src layer)}
+  let (warnings, failed) ← editWarnings loaded layer src operation
+  let reason := failed <|> changes.findSome? (fun p => Edit.keyError? p.1)
+  let result := fail (reason.getD (Edit.invalidLocation target))
+  return {result with stderr := warnings ++ result.stderr}
+
 def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let cfg := loaded.config
-  let location := Edit.location cfg
+  let target := (Edit.destination cfg).target
+  let some location := Edit.file? target | invalidTarget loaded target operation
   let layer := cfg.atSource location.source
-  if (cfg.get "location").any Value.noPrimitive then return commandError cfg "" Validation.conversionError
   let (messages, failure) ← editWarnings loaded layer location.source operation
   if let some reason := failure then
     let result := commandError cfg "" reason
     return { result with stderr := messages ++ result.stderr }
-  let result ← match Edit.edit (Ini.decode (layer.raw.getD "")) operation with
+  let result ← match Edit.edit layer.document operation with
     | .error reason => pure (commandError cfg "" reason)
     | .ok updated =>
       match ← (saveConfig layer location (Ini.encode updated)).toBaseIO with

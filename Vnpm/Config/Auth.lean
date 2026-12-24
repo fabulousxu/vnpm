@@ -108,7 +108,7 @@ def repair (cfg : Layers) (issues : List Problem) : List Change := Id.run do
     let edits := issues.filter (·.location == loc)
     if edits.isEmpty then continue
     let layer := cfg.atSource loc.source
-    let doc := Ini.decode (layer.raw.getD "")
+    let doc := layer.document
     let mut entries := doc.entries
     for p in edits do
       let fallback := ((cfg.read loc.source p.key).getD .null).json

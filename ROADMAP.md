@@ -98,6 +98,8 @@
 - [x] P2.4a 统一 npmrc 的键顺序、引号、数组提升和嵌套分节读写。
 - [x] P2.4b 处理数组下标分节、空位、长度与转义名称的声明顺序。
 - [x] P2.4c 保留配置数组和对象的类型，核对读取、校验、写入和子进程环境。
+- [x] P2.5a 归一化 scope 时保持所选来源和原始文件快照。
+- [x] P2.5b 按扁平化顺序确定可写来源，区分显式 undefined、空值和缺失。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3233,3 +3235,14 @@
 - [类型](Vnpm/Config/Schema.lean)保留数组、分节、JSON 对象及键顺序。[读取](Vnpm/Config/Input.lean)区分列表字符串与数组元素，按展开后的键覆盖原位置。配置查询保留数组，普通命令检查每个元素再重组。对象不能转换为文本时整次读取失败。
 - [写入](Vnpm/Commands/Config.lean)在副本上逐项处理，保留报错前的诊断，持久化仍使用未插值的原始文档。[环境导出](Vnpm/Config/Export.lean)排除对象并递归处理数组。[18 条定理](Vnpm/Proofs/IniLayer.lean)覆盖结构、转换、诊断追溯和编辑副本。
 - [新增命令差分](scripts/check_ini.py)包含 668 组，另有 [176 组环境检查](scripts/check_env.py)。早期 198 组的 85 处差异全部修复。尚需处理 undefined、特殊属性、复杂校验报错组合和平台差异。
+
+### P2.5a 作用域的写回来源
+
+- [scope](Vnpm/Config/Defaults.lean) 在环境导出后归一化优先级最高的值。用户、项目或全局文件仅在被选为来源且需要补 @ 时产生待保存字段。编辑、修复及其他已有保存入口共享 Layer.document。原始文本仍用于核对磁盘是否在读取后发生过变化。
+- [11 条定理](Vnpm/Proofs/ConfigScope.lean)覆盖幂等、优先级、其他来源、原始快照和待写值。[432 组命令](scripts/check_ini.py)对照插值、布尔、数组与对象、已带前缀、三层文件、CLI 和环境覆盖。
+
+### P2.5b 写入目标与 undefined
+
+- [配置编辑](Vnpm/Config/Edit.lean)按来源及键的赋值顺序合并 global 和 location。只有 user、project、global 可以取得写入目标。其他值按 [命令](Vnpm/Commands/Config.lean) 的校验顺序报告失败，不回落到用户文件。
+- [配置值](Vnpm/Config/Schema.lean)保留显式 undefined 和列表中的位置。读取、JSON 省略、数组 null、环境输出和诊断分别处理。[14 条定理](Vnpm/Proofs/ConfigLocation.lean)覆盖来源选择、无效目标分派、数组位置和下层值遮蔽，其中 slot_json 位于 [IniLayer](Vnpm/Proofs/IniLayer.lean)。
+- [默认差分](scripts/check_ini.py)新增 393 组位置及 320 组 undefined。实际核对 6,361 组配置命令，含这 713 组。更复杂的逐项告警、路径及平台行为继续跟踪。

@@ -14,10 +14,43 @@ def Location.source : Location → Source
   | .project => .project
   | .global => .global
 
-def location (cfg : Layers) : Location :=
-  if cfg.isGlobal then .global
-  else if cfg.string "location" == "project" then .project
-  else .user
+/-- The two flatteners update one object in source order. A higher
+    "global=false" clears the flag, but does not undo an earlier
+    assignment to the location field. -/
+structure Destination where
+  isGlobal : Bool := false
+  target : Value := .text "user"
+  deriving Repr, BEq
+
+def Destination.step (state : Destination) (key : String) (v : Value) : Destination :=
+  if key == "global" then
+    if v.truthy then ⟨true,.text "global"⟩ else {state with isGlobal := false}
+  else if key == "location" then
+    if state.isGlobal then ⟨true,.text "global"⟩ else ⟨v == .text "global",v⟩
+  else state
+
+def Destination.layer (state : Destination) (layer : Layer) : Destination :=
+  layer.bindings.reverse.foldl (fun acc p => acc.step p.1 p.2) state
+
+def destination (cfg : Layers) : Destination :=
+  priority.reverse.foldl (fun acc src => acc.layer (cfg.atSource src)) {}
+
+def file? : Value → Option Location
+  | .text "user" => some .user
+  | .text "project" => some .project
+  | .text "global" => some .global
+  | _ => none
+
+def nonFile? : Value → Option Source
+  | .text "cli" => some .cli
+  | .text "env" => some .env
+  | .text "default" => some .defaults
+  | .text "builtin" => some .builtin
+  | _ => none
+
+def invalidLocation (v : Value) : String :=
+  if v.noPrimitive then "Cannot convert object to primitive value"
+  else "invalid config location param: " ++ v.render
 
 def Location.permissions (whereTo : Location) : IO.FileRight :=
   let rw : IO.AccessRight := { read := true, write := true }

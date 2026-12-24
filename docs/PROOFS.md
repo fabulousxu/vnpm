@@ -131,3 +131,13 @@
 - [IniLayer](../Vnpm/Proofs/IniLayer.lean)对实际值转换证明有序 JSON 往返和单射、数组内容、长度及指定下标，对分节证明 JSON 结构保留和不可直接转为字符串。多键读取成功要求对象与所有元素均可转换。环境导出排除对象，数组与逐项编码一致。
 - 保留原 event_origin 命题。file_event_origin 证明文件诊断还能追溯到解析时的绑定或具体数组元素。无转换错误时所有元素进入检查，每个被送检的元素均通过转换前检查。另证非空有效数组重组及编辑副本赋值或删除后的查找。
 - 18 条新增定理的 json_ofJson 和 ofJson_injective 不依赖公理，其余 16 条为 propext、Classical.choice、Quot.sound。递归有序 [JSON 相等判定](../Vnpm/Data/JsonEq.lean)及配置值的可判定相等仅用 propext。没有声称复杂对象的 JS 原型行为或 IO 操作完整等价。
+
+### P2.5a 已选 scope 的规范化
+
+- [ConfigScope](../Vnpm/Proofs/ConfigScope.lean)使用现有七层查找的充要条件，证明 normalizeScope 后有效值由同一层提供，其他来源保持原样，第二次归一化无变化。每层保留路径和读取时的原文。所选文件归一化后的待写文档在 scope 位置返回新值，其他键的查找与原解析结果相同。
+- 11 条新增定理均仅使用 propext、Classical.choice 和 Quot.sound。磁盘检查和写入之间的竞争窗口仍在。
+
+### P2.5b 配置写入目标与显式 undefined
+
+- [ConfigLocation](../Vnpm/Proofs/ConfigLocation.lean) 证明目标状态逐键、逐层及完整合并后的一致性，全局标记对位置的作用与清除行为，可写来源的充要条件和无效位置时实际 mutate 等于错误处理。对给定优先级下的显式 undefined，标量读取保留值且公共 JSON 中无该键。序列中的 undefined 对应原位置，JSON 编为 null。
+- [IniLayer](../Vnpm/Proofs/IniLayer.lean) 的数组来源定理推广到可含 undefined 的槽位，原有 JSON 数组往返、索引、诊断和导出定理仍逐个核对。json_ofJson 和 ofJson_injective 现需 propext 与 Quot.sound。14 条新增及 19 条复核定理的 #print axioms 均限于 propext、Classical.choice、Quot.sound 的子集。错误分派等式不证明 IO 的文件系统效果，另用 [Tests/Edit](../Tests/Edit.lean) 及命令差分检查。

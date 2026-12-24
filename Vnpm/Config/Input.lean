@@ -83,6 +83,7 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
     | "true" => return .flag true
     | "false" => return .flag false
     | "null" => return .null
+    | "undefined" => return .undefined
     | _ => pure ()
   let expanded := interpolate ctx.env value
   if kind == some .path || kind == some .nullablePath then
@@ -132,12 +133,12 @@ def parse (input : String) : Bindings := (decode input).flat
     is split at blank lines. -/
 def fileValue (ctx : Context) (key : String) (isSection : Bool) (raw : Json) : Value :=
   let many := (kinds.lookup key).any Kind.multiple
-  let element := fun v => (field ctx key (Value.ofJson v)).json
+  let element := fun v => (field ctx key (Value.ofJson v)).slot
   match raw with
-  | .arr xs => .array (if many then xs.map element else xs)
+  | .arr xs => .sequence (if many then xs.map element else xs.map some)
   | .obj fields => .record isSection fields
   | .str s =>
-    if many then .array (((JS.trim s).splitOn "\n\n").map fun text => element (.str text))
+    if many then .sequence (((JS.trim s).splitOn "\n\n").map fun text => element (.str text))
     else field ctx key (.text s)
   | other => Value.ofJson other
 
@@ -157,7 +158,8 @@ def parseDocument (ctx : Context) (doc : Ini.Document) : Bindings :=
 def parseFile (ctx : Context) (input : String) : Bindings :=
   (parseDocument ctx (Ini.decode input)).flatMap fun (key, value) =>
     let items := match value with
-      | .record .. | .array _ => Ini.flatValues value.json
+      | .record .. | .sequence [] => Ini.flatValues value.json
+      | .sequence xs => xs.map Value.ofSlot
       | v => [v]
     (items.map (key,·)).reverse
 

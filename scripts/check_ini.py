@@ -209,5 +209,83 @@ def config_documents():
         yield Case(cmd, files={"home/.npmrc": raw})
 
 
+def scope_cases():
+    # lib/npm.js #load and workspaces/config/lib/index.js set & save.
+    values = [
+        "plain", "@plain", "@", "@abc/foo", "${TEAM}", "${ALREADY}", "${NONE?}", "", "  a b  ",
+        "'  v  '", "true", "false", "null", "'42'", "'0'", """'["a","b"]'""", "'[]'",
+        """'{"name":"org"}'""", "'@a'", "@@x",
+    ]
+    env = {"TEAM": "team", "ALREADY": "@team", "OPT": "scope"}
+    files = [f"scope={value}\n" for value in values] + [
+        "scope=first\n[scope]\nx=y\n", "[scope]\nx=v\n", "scope[]=@a\nscope[]=b\n",
+        "scope[]=${TEAM}\nscope[]=other\n", "${OPT}=mine\n", """scope='{"toString":"custom"}'\n""",
+        "scope='false'\n", "scope= true\n", "scope=@already\n", "scope=${ALREADY}\n",
+    ]
+    for cmd, raw in product([
+        "config get scope", "config list --json", "config set fund=false", "config delete fund",
+        "config set scope=next", "config set fund=false --scope=cli",
+    ], files):
+        yield Case(cmd, files={"home/.npmrc": raw}, env=env)
+
+    sources = ["prefix/npmrc", "home/.npmrc", "project/.npmrc"]
+    for mask, location, mode in product(range(1, 8), ("user", "project", "global"), range(3)):
+        settings = {path: f"tag=value{i}\nscope=src{i}\n" for i, path in enumerate(sources) if mask & (1 << i)}
+        override = " --scope=cli" if mode == 2 else ""
+        env = {"npm_config_scope": "fromenv"} if mode == 1 else {}
+        for action in ("set fund=false", "delete tag", "set scope=replaced", "delete scope"):
+            yield Case(f"config {action} --location={location}{override}", files=settings, env=env)
+
+
+def location_cases():
+    # workspaces/config/lib/definitions/definitions.js global & location.
+    # lib/commands/config.js set, delete, get and save errors.
+    targets = [
+        "foo", "env", "cli", "default", "builtin", "project", "global", "user", "undefined", "null",
+        "true", "false", "", "project/", "ENV", "0", "file", "unknown", '"global"', '" User "',
+        "['a']", "'[]'", "'{}'",
+    ]
+    for target, cmd in product(targets, [
+        "config set fund=false", "config delete fund", "config set unknown=z", "config get location",
+        "get location", "config set fund=false --location=project", "config edit --editor=/bin/true",
+        "config set tag=demo unknown=z", "config set fund=bad", "config set tag=demo fund=bad",
+        "config set tag=demo --json",
+    ]):
+        yield Case(cmd, files={"home/.npmrc": f"location={target}\n"})
+
+    # First assignment wins for a truthy global flag until global=false.
+    # Make selection observable even for deletes and cross-source overrides.
+    raw = [
+        "", "location=global\n", "global=true\n", "location=project\n", "global=false\n",
+        "global=true\nlocation=user\n", "location=global\nglobal=false\n",
+    ]
+    flags = [
+        "", " --location=project", " --global", " --no-global", " --location=user --no-global",
+        " --no-global --location=user", " --location=project --global", " --global --location=project",
+        " --location=project --no-global", " --no-global --location=project",
+    ]
+    for source, args, action in product(raw, flags, ("set fund=false", "delete tag")):
+        files = {"home/.npmrc": source + "tag=user\n", "prefix/npmrc": "tag=global\n",
+                 "project/.npmrc": "tag=project\n"}
+        yield Case(f"config {action}{args}", files=files)
+
+
+def undefined_cases():
+    # workspaces/config/lib/parse-field.js and test/lib/commands/config.js.
+    keys = (
+        "tag color all fund other tags group name ca access location before browser heading progress "
+        "depth omit include audit-level searchlimit save-prefix loglevel description diff init-version "
+        "init-author-url save searchopts scope pack-destination cidr cover"
+    ).split()
+    for key in keys:
+        for cmd in (f"config get {key}", "config list --json", "config list", f"get {key}",
+                    "config set tag=next"):
+            yield Case(cmd, files={"home/.npmrc": f"{key}=undefined\n"})
+            yield Case(cmd, env={"npm_config_" + key.replace("-", "_"): "undefined"})
+
+
 def check_config_documents(npm, binary, isolated_env):
     check_cases("npmrc typed files", list(config_documents()), npm, binary, isolated_env)
+    check_cases("Config scope ownership", list(scope_cases()), npm, binary, isolated_env)
+    check_cases("Config write targets", list(location_cases()), npm, binary, isolated_env)
+    check_cases("Config undefined values", list(undefined_cases()), npm, binary, isolated_env)

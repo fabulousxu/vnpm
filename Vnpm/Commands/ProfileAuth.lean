@@ -38,7 +38,7 @@ private def authorize (cl : HttpClient.Client) (base : String) : Run Unit := do
       throw (commandError cfg "" ("Your registry " ++ base ++ " does not seem to support bearer tokens. " ++
         "Bearer tokens are required for two-factor authentication."))
     unless ← Registry.Login.persist (cfg.flag "dry-run") (cfg.flag "offline") target
-        (Ini.decode (layer.raw.getD "")) token (AccountFile.save cfg) do
+        layer.document token (AccountFile.save cfg) do
       throw (AccountFile.problem cfg)
 
 private def reject (cfg : Layers) (answer : Option Json) : Result :=

@@ -82,7 +82,7 @@ def execute (loaded : Loaded) : Run Result := do
   let token ← match token with
     | some token => pure token
     | none => legacy cl t
-  unless ← Login.persist dry offline t (Ini.decode (layer.raw.getD "")) token (AccountFile.save cfg) do
+  unless ← Login.persist dry offline t layer.document token (AccountFile.save cfg) do
     throw (commandError cfg "ELOGIN" "Invalid login credentials")
   return .output (redact t.message)
 

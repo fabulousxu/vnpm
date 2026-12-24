@@ -91,19 +91,28 @@ inductive Value where
   | flag (b : Bool)
   | number (n : Decimal)
   | emptyList
-  | array (items : List Json)
+  | sequence (items : List (Option Json))
+  | undefined
   | record (isSection : Bool) (entries : Json.Fields)
   | infinity | negativeInfinity
   | invalidDate (iso : String)
   | null
   deriving Repr, DecidableEq, Inhabited
 
+/-- An explicit undefined hides lower sources. In an array it has a
+    position but JSON.stringify writes null there. -/
+def Value.array (xs : List Json) : Value := .sequence (xs.map some)
+
+def Value.jsonItems (xs : List (Option Json)) : List Json :=
+  xs.map (·.getD .null)
+
 def Value.render : Value → String
   | .text s => s
   | .flag b => toString b
   | .number n => toString n
   | .emptyList => ""
-  | .array xs => Inspect.asString (.arr xs)
+  | .sequence xs => Inspect.asString (.arr (jsonItems xs))
+  | .undefined => "undefined"
   | .record _ _ => "[object Object]"
   | .infinity => "Infinity"
   | .negativeInfinity => "-Infinity"
@@ -119,19 +128,33 @@ def Value.ofJson : Json → Value
   | .obj xs => .record false xs
 
 def Value.json : Value → Json
-  | .null | .infinity | .negativeInfinity => .null
+  | .null | .undefined | .infinity | .negativeInfinity => .null
   | .invalidDate iso => .str iso
   | .number n => .num n
   | .flag b => .bool b
   | .text s => .str s
   | .emptyList => .arr []
-  | .array xs => .arr xs
+  | .sequence xs => .arr (jsonItems xs)
   | .record _ xs => .obj xs
+
+def Value.slot (v : Value) : Option Json :=
+  if v == .undefined then none else some v.json
+
+def Value.ofSlot : Option Json → Value
+  | none => .undefined
+  | some item => ofJson item
 
 def Value.values : Value → List Value
   | .emptyList => []
-  | .array xs => xs.map ofJson
+  | .sequence xs => xs.map ofSlot
   | v => [v]
+
+def Value.truthy : Value → Bool
+  | .null | .undefined => false
+  | .flag b => b
+  | .text s => !s.isEmpty
+  | .number n => n.mantissa != 0
+  | _ => true
 
 def Value.noPrimitive : Value → Bool
   | .record isSection xs => isSection || (xs.lookup "toString").isSome

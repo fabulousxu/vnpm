@@ -18,7 +18,8 @@ theorem publicJson_excludes {cfg : Layers} {key : String} {value : Json}
     (h : (key, value) ∈ cfg.publicJson.fields) :
     protectedKey key = false ∧ cfg.privateField key = false := by
   obtain ⟨k, hk, result⟩ := List.mem_filterMap.mp h
-  have safe : cfg.privateField k = false := by simpa using (List.mem_filter.mp hk).2
+  have safe : cfg.privateField k = false := by
+    simpa using (Bool.and_eq_true_iff.mp (List.mem_filter.mp hk).2).1
   have keyEq : k = key := by
     cases h' : cfg.find k <;> simp [h'] at result
     exact result.1

@@ -32,7 +32,7 @@ def execute (loaded : Loaded) : Run Result := do
   let .ok info ← file.symlinkMetadata.toBaseIO | throw reject
   unless info.type == .file && (← IO.FS.realPath file) == file && (← IO.FS.readFile file) == raw do
     throw reject
-  let doc := clear (Ini.decode raw) p.erase
+  let doc := clear layer.document p.erase
   let cl ← start loaded "logout"
   perform (cfg.flag "dry-run") p.action (revoke cl base) fun _ => do
     -- Avoid granting local users access to any remaining registry credentials.

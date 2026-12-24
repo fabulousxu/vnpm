@@ -23,6 +23,7 @@ structure Layer where
   bindings : Bindings := []
   path : Option String := none
   raw : Option String := none
+  pendingScope : Option String := none
 
 /-- This is the result of opening a file, never a config binding. -/
 inductive LogTarget where

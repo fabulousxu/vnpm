@@ -32,8 +32,8 @@ termination_by sizeOf v
 decreasing_by decreasing_tactic
 
 def encode : Value → String
-  | .array xs => encodeItem (.arr xs)
-  | .null | .flag false | .record .. => ""
+  | .sequence xs => encodeItem (.arr (Value.jsonItems xs))
+  | .null | .undefined | .flag false | .record .. => ""
   | value => value.render
 
 def encodeList (values : List Value) : String := String.intercalate "\n\n" (values.map encode)
@@ -42,7 +42,8 @@ def encodeList (values : List Value) : String := String.intercalate "\n\n" (valu
     and the local prefix setters. A string default for a list-valued option
     also differs from the array produced by parsing it. -/
 private def isDefault (cfg : Layers) (key : String) (values : List Value) : Bool :=
-  if key == "noproxy" then false
+  if (defaultEntries.lookup key).isNone && values == [.undefined] then true
+  else if key == "noproxy" then false
   else if ["cache", "globalconfig", "global-ignore-file", "init-module", "prefix", "userconfig"].contains key
     then defaultEntries.lookup key == values.head?
   else

@@ -162,15 +162,20 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
       let handler := (handler? target.path).get (route_has_handler lookup routed)
       return ⟨.command handler target rest cfg, initial⟩
 
+private def flattenError (cfg : Layers) (why : String) : Decision :=
+  { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError "" why else "" } }
+
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
   -- The display cannot initialize if its configured level is unknown.
   if let some level := cfg.get "loglevel" then
     if !((domains.lookup "loglevel").getD []).contains level.render then
-      return { action := .done { exitCode := 1 } }
+      return flattenError cfg "Cannot read properties of undefined (reading 'index')"
+  if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
+    return flattenError cfg Config.Validation.conversionError
   if Config.Dependencies.invalidCollection loaded.exportConfig then
     let why := "object is not iterable (cannot read property Symbol(Symbol.iterator))"
-    return { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError "" why else "" } }
+    return flattenError cfg why
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩
   if let some (source, value) := cfg.find "extension-file" then

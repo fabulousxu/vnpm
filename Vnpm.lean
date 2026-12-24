@@ -90,6 +90,8 @@ import Vnpm.CLI.Result
 import Vnpm.Proofs.Argv
 import Vnpm.CLI.Dispatch
 import Vnpm.Proofs.Config
+import Vnpm.Proofs.ConfigScope
+import Vnpm.Proofs.ConfigLocation
 import Vnpm.Proofs.Ini
 import Vnpm.Proofs.IniArray
 import Vnpm.Proofs.IniLayer

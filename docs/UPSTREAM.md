@@ -932,3 +932,12 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - P2.4c 的 iniPilotC 剩余 2/198，均为 tag 分节导致写入前无法转为文本。iniSectionsA 的 40 个键与 5 条命令有 60/200 处不同，涉及原始读取、校验、对象警告和不可迭代依赖类型。iniPilotD 的两组通过。iniDisplayA 另有 5/264 处普通 get 的数组形状差异，恢复检查后的数组后 iniDisplayB 全部通过。iniEnvA 发现嵌套列表导出需递归使用双换行，iniEnvB 通过原有 116 和新增 60 组全量环境对照。
 - iniLayerBT 构建、测试和证明清单通过。iniFullB 在回环与空接口分别核对 36,401 组选项，原配置命令 4,539 组、INI 文档 6,998 份、配置文件 668 组命令、9 个非法长度命令、12 个仅 vnpm 的超额拒绝以及 176 组环境检查通过。命令比较退出与信号、原始两路输出和文件系统快照。
 - p11apiArbActualPathsBB 的 labels-ol428azr/preview/default-engine/registry-1/js 中上游子计时为 60,739,467 和 18,943,027 ns，合计超过外层 79,628,851 ns 共 53,643 ns。同树 labels240C 在 CPU 63–70 复跑通过 143 组直接、49 组并发、48 组预览保存、6 组默认引擎和 18 项拒绝。保留失败和原断言，另排全套。
+
+- P2.5a 依据 lib/npm.js 加载后的 scope 设置、workspaces/config/lib/definitions/definitions.js 的 scope.flatten 和 workspaces/config/lib/index.js 的 set、save。scopesA 有 28/120、scopeExtrasA 有 24/60 处差异。初次 scopeBuildA 在 Dispatch 缩进错误退出，scopeB 用旧二进制运行的 68/432 仅作基线。scopeBuildB 成功后 scopeC 相同 432 组完整通过。新增 Tests/Edit.lean 的结构体缩进修正后，scopeBT2 构建、单测及证明清单通过。
+- p11apiArbRebuildQueue 的原版 tarWriter 进程达到 40 秒超时，保留失败和时间限制。相同快照 writer275A 单独复跑通过 1 个深目录和 65 个常规输入，另排完整差分。
+
+### P2.5b 配置修改的目标和空值
+
+- 对照 workspaces/config/lib/definitions/definitions.js 的 global、location，workspaces/config/lib/parse-field.js 和 lib/commands/config.js 的 set、delete、edit。上游把全局标记清为 false 时不恢复先前的 location。错误来源、无效键、未定义值与后续校验的错误顺序会影响命令输出。
+- 早期对照的 138 组位置中有 41 处不一致，320 组 undefined 中有 118 处不一致。扩展后又复现位置未定义并在第二项指定未知键时的错误顺序。全部保留在 [check_ini.py](../scripts/check_ini.py) 中。编辑器使用 /bin/true，检查两个输出流、状态、文件字节和权限。
+- 修复后配置专项 6,361 组命令、两轮各 36,401 组类型及选项比较、6,998 组 INI、176 组环境导出、URL 表及 12 组仅 vnpm 的稀疏数组拒绝用例通过。完整仓库差分单独核对。

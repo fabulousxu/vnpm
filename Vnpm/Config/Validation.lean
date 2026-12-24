@@ -73,7 +73,7 @@ def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : 
     List (List Value) :=
   let quoted := match value with
     | .text s | .invalidDate s => Json.quote s
-    | .record .. | .array _ => value.json.render
+    | .record .. | .sequence _ => value.json.render
     | _ => value.render
   [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
    [.text "invalid config", .text reason.message, reason.description]]
@@ -115,7 +115,7 @@ private def toBoolean (v : Value) : Bool :=
     else !["", "false", "null"].contains s
   | .flag b => b
   | .number n => n.mantissa != 0
-  | .null => false
+  | .null | .undefined => false
   | _ => true
 
 def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
@@ -186,8 +186,8 @@ def fillLists (entries valid : Bindings) : Bindings :=
 def validationEntries (bindings : Bindings) : Bindings :=
   bindings.flatMap fun (key,v) =>
     match v with
-    | .array [] => []
-    | .array xs => xs.reverse.map fun x => (key,Value.ofJson x)
+    | .sequence [] => []
+    | .sequence xs => xs.reverse.map fun x => (key,Value.ofSlot x)
     | _ => [(key,v)]
 
 def conversionError := "Cannot convert object to primitive value"
@@ -210,16 +210,16 @@ def prepareFile (layer : Layer) : Layer × Bool :=
     sequence even for a scalar option. For that option an empty sequence
     is deleted, so lookup can fall through to a lower priority source. -/
 def validatedArray (key : String) (values : List Value) : Option Value :=
-  let items := (values.filter (· != .emptyList)).map Value.json
+  let items := (values.filter (· != .emptyList)).map Value.slot
   if items.isEmpty && (kinds.lookup key).any (!·.multiple) then none
-  else some (.array items)
+  else some (.sequence items)
 
 def restoreArrays (input output : Layer) : Layer := Id.run do
-  if !input.bindings.any (fun p => p.2 matches .array _) then return output
+  if !input.bindings.any (fun p => p.2 matches .sequence _) then return output
   let bindings := input.keys.reverse.flatMap fun key =>
     let group := output.bindings.filter (·.1 == key)
     match input.bindings.lookup key with
-    | some (.array _) =>
+    | some (.sequence _) =>
       let v := validatedArray key (group.reverse.map Prod.snd)
       v.toList.map (key,·)
     | _ => group

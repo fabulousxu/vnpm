@@ -6,21 +6,24 @@ import Vnpm.Proofs.Export
 namespace Vnpm.Config
 
 theorem Value.json_ofJson (value : Json) : (Value.ofJson value).json = value := by
-  cases value <;> rfl
+  cases value <;> simp [Value.ofJson, Value.json, Value.array, Value.jsonItems, Function.comp_def]
+
+@[simp] theorem Value.slot_json (v : Value) : v.slot.getD .null = v.json := by
+  cases v <;> simp [slot, json]
 
 theorem Value.ofJson_injective {a b : Json} (same : Value.ofJson a = Value.ofJson b) : a = b := by
   simpa [json_ofJson] using congrArg Value.json same
 
 theorem Value.elements_json (xs : List Json) :
     ((Value.array xs).values.map Value.json) = xs := by
-  simp [Value.values, List.map_map, Function.comp_def, Value.json_ofJson]
+  simp [Value.array, Value.ofSlot, Value.values, Function.comp_def, Value.json_ofJson]
 
 namespace Ini
 
 theorem untyped_array (ctx : Context) (key : String) (isSection : Bool) (xs : List Json)
     (single : (kinds.lookup key).any Kind.multiple = false) :
     (fileValue ctx key isSection (.arr xs)).json = .arr xs := by
-  simp [fileValue, single, Value.json]
+  simp [fileValue, single, Value.json, Value.jsonItems, Function.comp_def]
 
 theorem array_length (ctx : Context) (key : String) (isSection : Bool) (xs : List Json) :
     (fileValue ctx key isSection (.arr xs)).values.length = xs.length := by
@@ -32,7 +35,7 @@ theorem array_index (ctx : Context) (key : String) (isSection : Bool) (xs : List
     (member : xs[i]? = some item) :
     (fileValue ctx key isSection (.arr xs)).json.items[i]? =
       some (field ctx key (Value.ofJson item)).json := by
-  simp [fileValue, multi, Value.json, Json.items, member]
+  simp [fileValue, multi, Value.json, Value.jsonItems, Function.comp_def, Json.items, member]
 
 theorem section_shape (ctx : Context) (key : String) (fields : Json.Fields) :
     (fileValue ctx key true (.obj fields)).json = .obj fields ∧
@@ -63,7 +66,7 @@ namespace Validation
 theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
     (mem : (key,v) ∈ validationEntries bindings) :
     (key,v) ∈ bindings ∨
-      ∃ xs x, (key,.array xs) ∈ bindings ∧ x ∈ xs ∧ Value.ofJson x = v := by
+      ∃ xs x, (key,.sequence xs) ∈ bindings ∧ x ∈ xs ∧ Value.ofSlot x = v := by
   obtain ⟨⟨name,raw⟩,original,seen⟩ := List.mem_flatMap.mp mem
   cases raw <;> simp at seen
   all_goals try (obtain ⟨rfl,rfl⟩ := seen; exact Or.inl original)
@@ -79,7 +82,7 @@ theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
 theorem prepared_origin (layer : Layer) (key : String) (v : Value)
     (mem : (key,v) ∈ (prepareFile layer).1.bindings) :
     (key,v) ∈ layer.bindings ∨
-      ∃ xs x, (key,.array xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofJson x = v := by
+      ∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = v := by
   apply entries_origin
   simp only [prepareFile, List.mem_reverse] at mem
   exact List.mem_reverse.mp ((List.takeWhile_prefix _).subset mem)
@@ -89,7 +92,7 @@ theorem prepared_origin (layer : Layer) (key : String) (v : Value)
 theorem file_event_origin (ctx : Context) (src : Source) (layer : Layer) (event : List Value)
     (h : event ∈ (cleanEvents ctx src (prepareFile layer).1).2) :
     ∃ key raw reason, ((key,raw) ∈ layer.bindings ∨
-        ∃ xs x, (key,.array xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofJson x = raw) ∧
+        ∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = raw) ∧
       check ctx src key raw = .error reason ∧
       ∃ origin, event ∈ invalidEvents key (coerce (kinds.lookup key) key raw) origin reason := by
   obtain ⟨key,raw,reason,mem,rest⟩ := event_origin ctx src _ event h
@@ -118,7 +121,7 @@ theorem prepared_convertible (layer : Layer) (key : String) (v : Value)
 
 theorem validated_array_nonempty (key : String) (xs : List Value)
     (nonempty : ∃ x ∈ xs, x ≠ .emptyList) :
-    validatedArray key xs = some (.array ((xs.filter (· != .emptyList)).map Value.json)) := by
+    validatedArray key xs = some (.sequence ((xs.filter (· != .emptyList)).map Value.slot)) := by
   obtain ⟨x,h,ne⟩ := nonempty
   have present : x ∈ xs.filter (· != .emptyList) := List.mem_filter.mpr ⟨h,by simpa⟩
   have hn : xs.filter (· != .emptyList) ≠ [] := List.ne_nil_of_mem present
@@ -133,12 +136,13 @@ namespace Vnpm.Config.Export
 theorem encode_ofJson (v : Json) : encode (Value.ofJson v) = encodeItem v := by
   cases v with
   | bool b => cases b <;> simp [Value.ofJson, encode, encodeItem, Value.render, Inspect.asString, Json.render]
-  | _ => simp [Value.ofJson, encode, encodeItem, Value.render, Inspect.asString, Json.render]
+  | _ => simp [Value.ofJson, encode, encodeItem, Value.render, Inspect.asString, Json.render,
+      Value.array, Value.jsonItems, Function.comp_def]
 
 theorem encode_array (xs : List Json) :
     encode (.array xs) = encodeList (xs.map Value.ofJson) := by
   simp only [encodeList, List.map_map, Function.comp_def, encode_ofJson]
-  simp [encode, encodeItem]
+  simp [encode, encodeItem, Value.array, Value.jsonItems, Function.comp_def]
 
 end Vnpm.Config.Export
 

@@ -60,9 +60,32 @@ def resolvePaths (cfg : Layers) : Layers := Id.run do
       base := base.replace key (.text (Path.absolute (cfg.string "prefix") name))
   return cfg.set .defaults base
 
-def normalizeScope (cfg : Layers) : Layers := Id.run do
-  let some (src, .text scope) := cfg.find "scope" | return cfg
-  if scope.isEmpty || scope.startsWith "@" then return cfg
-  return cfg.set src ((cfg.atSource src).replace "scope" (.text ("@" ++ scope)))
+/-- The npm loader normalizes the winning source after exporting child
+    environment variables. JS treats even an empty array as truthy. -/
+def canonicalScope? (value : Value) : Option String := do
+  guard (value.truthy && !value.noPrimitive && !value.render.startsWith "@")
+  return "@" ++ value.render
+
+def scopeFile (src : Source) : Bool := [.global, .user, .project].contains src
+
+def Layer.withScope (layer : Layer) (src : Source) (scope : String) : Layer :=
+  let updated := layer.replace "scope" (.text scope)
+  if scopeFile src then {updated with pendingScope := some scope} else updated
+
+def normalizeScope (cfg : Layers) : Layers :=
+  match cfg.find "scope" with
+  | some (src, value) =>
+    match canonicalScope? value with
+    | some scope => cfg.set src ((cfg.atSource src).withScope src scope)
+    | none => cfg
+  | none => cfg
+
+/-- The disk snapshot remains authoritative for the concurrent-write check.
+    A pending normalization only affects the document used for a later save. -/
+def Layer.document (layer : Layer) : Ini.Document :=
+  let doc := Ini.decode (layer.raw.getD "")
+  match layer.pendingScope with
+  | none => doc
+  | some scope => { doc with entries := Json.put "scope" (.str scope) doc.entries }
 
 end Vnpm.Config
