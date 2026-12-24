@@ -22,6 +22,9 @@ const trial = (id, options) => async (Api, trace) => {
   const { mask = 0, spec = '1', mode, version = '1.2.3', savePrefix = '^' } = options
   const initial = { name: 'app', description: 'extra', dependencies: { z: '2', old: '1' },
     peerDependencies: { old: '1' }, patchedDependencies: { old: 'patches/old.patch' }, scripts: { test: 'old' } }
+  if (options.oldGroups) {
+    Object.assign(initial, options.oldGroups)
+  }
   const data = JSON.stringify(initial, null, mask & 1 ? '\t' : 2) + '\n'
   const raw = mask & 2 ? data.replace(/\n/g, '\r\n') : data
   write(path, { ...(!options.create && { 'package.json': options.raw ?? raw }), ws: {} })
@@ -41,6 +44,9 @@ const trial = (id, options) => async (Api, trace) => {
   }
   if (options.extra) {
     pkg[options.group] = { ...pkg[options.group], ...options.extra }
+  }
+  if (options.newGroups) {
+    Object.assign(pkg, options.newGroups)
   }
   const tree = new Api.Node({ path, pkg })
   const meta = new Api.Shrinkwrap({ path })
@@ -154,6 +160,30 @@ const tests = async (compare, protect) => {
         const extra = Object.fromEntries(order.map((id, i) => [id, '2.' + i + '.0']))
         await test({ extra, group, mode: 'remove', mask: index % 4 })
         await test({ extra, group, mode: 'add', mask: index % 4 })
+      }
+    }
+  }
+  // update-dependencies preserves names from original production and
+  // peer declarations only if the peer is still present in the result.
+  for (const ids of [['m', 'r', 't', 'k'], ['é', 'e\u0301', 'x', '𐐀'],
+    ['10', '2', '01', 'test'], ['@s/q', '@s/a', '@s/b', '@s/o']]) {
+    for (const names of [ids, [...ids].reverse()]) {
+      const fields = (keys, major) => Object.fromEntries(keys.map((k, i) => [k, major + '.' + i + '.0']))
+      const oldGroups = {
+        dependencies: fields(names, '1'),
+        peerDependencies: fields(names.slice(0, 3), '2'),
+      }
+      for (const peers of [names, names.slice(1), []]) {
+        for (const optional of [names, names.slice(0, 1)]) {
+          const newGroups = {
+            dependencies: { ...fields(names.slice(1), '3'), z: '2', a: '1' },
+            optionalDependencies: fields(optional, '4'),
+            peerDependencies: fields([...peers].reverse(), '5'),
+          }
+          for (const mode of ['add', 'remove']) {
+            await test({ oldGroups, newGroups, mode, mask: index % 4 })
+          }
+        }
       }
     }
   }

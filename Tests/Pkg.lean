@@ -1,10 +1,35 @@
 import Vnpm.Commands.Pkg
+import Vnpm.Data.StringKeys
 
 namespace Tests.Pkg
 
 open Vnpm
 
+private def checkPeerEdits : IO Unit := do
+  let prod : Json.Fields := [("x",.str "old"),("10",.str "a"),("q",.str "old"),
+    ("2",.str "b"),("gone",.str "old"),("removed",.str "keep")]
+  let peers : Json.Fields := [("10",.str "first"),("q",.str "first"),("x",.str "first"),
+    ("2",.str "second"),("removed",.str "delete"),("extra",.str "no")]
+  let before : Json.Fields := [("dependencies",.obj [("removed",.str "keep"),("x",.str "old")]),
+    ("peerDependencies",.obj [("q",.str "old"),("x",.str "next"),("2",.str "c"),
+      ("10",.str "d"),("extra",.str "extra"),("q",.str "last")]),("version",.str "1")]
+  let after := Package.DependencyGroups.restore prod peers before
+  unless Package.DependencyGroups.group after "dependencies" ==
+      [("2",.str "c"),("10",.str "d"),("removed",.str "keep"),("x",.str "next"),("q",.str "last")] &&
+      after.lookup "version" == some (.str "1") &&
+      after.lookup "peerDependencies" == before.lookup "peerDependencies" do
+    throw (IO.userError "retained peer values or key positions changed")
+  unless Package.DependencyGroups.restore prod [] before == before &&
+      Package.DependencyGroups.restore [] peers before == before &&
+      Package.DependencyGroups.restore prod peers [] == [] do
+    throw (IO.userError "empty peer match created a group")
+  let opt : Json.Fields := [("q",.null),("2",.str ""),("gone",.null)]
+  unless Package.DependencyGroups.withoutOptional opt prod ==
+      [("x",.str "old"),("10",.str "a"),("removed",.str "keep")] do
+    throw (IO.userError "optional names must shadow regardless of value")
+
 def run : IO Unit := do
+  checkPeerEdits
   let raw := "\uFEFF{\"name\":\"demo\",\"fields\":[1,2]}"
   let .ok doc := Package.decode "/example/package.json" raw |
     throw (IO.userError "manifest with BOM")
@@ -43,6 +68,13 @@ def run : IO Unit := do
   unless sorted == "{\"dependencies\":{\"a\":\"second\",\"A\":\"first\",\"a_\":\"y\",\"a-\":\"x\"}}" do
     throw (IO.userError "ASCII ordering or values changed")
   let names := ["z", "é", "e\u0301"]
+  for initial in [[],[""],names,["10","2","A","a","", "x\u0000y"]] do
+    let items := initial ++ initial.reverse ++ names ++ initial
+    unless StringKeys.distinct items == items.eraseDups do
+      throw (IO.userError "changed key order or spelling during deduplication")
+  let large := (List.range 32768).map (fun i => "prefix-" ++ toString i)
+  unless StringKeys.distinct (large ++ large.reverse ++ large) == large do
+    throw (IO.userError "large distinct key order changed")
   let primary := Json.arr [.num 0,.num 0,.num 0]
   let later := Json.arr [.num 0,.num 0,.num 1]
   for bad in [Json.null, .arr [primary], .arr [primary,later,primary,primary],

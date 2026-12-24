@@ -1,4 +1,5 @@
 import Vnpm.Data.NameOrder
+import Vnpm.Data.StringKeys
 
 namespace Vnpm.Runtime.PackageOrder
 
@@ -61,7 +62,7 @@ def order {α : Type} (node : String) (mode : Mode) (items : List α) (name : α
     The response can supply only numbers for the submitted names. -/
 def tableFor (node : String) (names : List String) : IO (Except String (Option NameOrder.Table)) := do
   if NameOrder.printable names then return .ok none
-  let keys := names.eraseDups
+  let keys := StringKeys.distinct names
   let reply ← match ← request node .workspace keys id with
     | .error msg => return .error msg
     | .ok result => pure result

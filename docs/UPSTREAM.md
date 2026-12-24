@@ -1597,3 +1597,17 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 按 `workspaces/arborist/lib/yarn-lock.js` 的 fromTree、addEntryFromNode、YarnLockEntry.toString 和 YarnLock.toString 追踪。四组路径正反各测，分别构造不同版本、反向版本及同一目标的多种路径。等价拼写下，版本和后续内容可以决定两个完整条目的相对次序。相同目标的请求等权时保留原相对次序。72 组 CLI 初始 54 组仅 yarn.lock 字节不同，修正后全部匹配。新增独立 actual 和 virtual 写锁各 24 组，逐组确认成功、写入及原始文件字节。未把 P11.14u 的 24 个差异计作匹配。
 
 原有解析 1,356 组、树输出 1,110 组、API 直接调用 5,645 组及保护 8 组通过。重跑独立 Arborist CLI 382 组及日志差异 72 组、错误 17 组和写保护 12 组。本地目录安装 218 组和 42 步连续操作、linked 379 组和 78 步连续操作、回环安装 118 组通过。
+
+### P11.14w 大清单
+
+[check_pkg_scale.py](../scripts/check_pkg_scale.py) 对照 pkg.js 和 package-json 的 update-dependencies。反序写入 128 至 16,384 个名称，覆盖可打印 ASCII、组合和分解字符、可选依赖、peer 重合和混合组。14 组逐字节比较退出状态、空输出及文件树，另从已知声明计算每组的键次序和版本。单测还将 32,768 个名称正反遍历三次，检查保留顺序。
+
+### P11.14x 声明交叠
+
+对照 `node_modules/@npmcli/package-json/lib/update-dependencies.js`。原普通依赖和 peer 同时出现、更新后仍有 peer 值的键需要写回。按原 peer 顺序迭代，覆盖已有键时保持位置，已删除的可选重名项按插入顺序重建，整数键按数值排列。新增 288 组 CLI 和 96 组 API 在改动前后全部通过。重跑 14 组大清单，原有 pkg 595 组，安装清单 94 组，保存 API 共 648 组和 16 组保护检查，可写安装 286 组、预览 253 组、项目锁 93 组和 Yarn 72 组。
+
+配置文件形状快照的全量差分中，`check_arborist_fix.py` 的上游 JS 默认 VM registry-3 计时为 52,476,949 + 26,579,543 ns，超过外层 77,936,071 ns。限 CPU 68–71 专项复跑在 registry-295 的 JS 计时 8,927,815 + 9,030,523 ns，超过外层 17,851,509 ns。限 CPU 60–63 再跑通过全部 334 组、默认 VM 7 组、开关 21 组及编辑竞争 12 组。配置来源快照在 `check_arborist_repair_errors.py` 的 JS registry-125 复现 162,641,361 + 154,121,600 ns 超过 314,706,792 ns。限 CPU 68–71 复跑 224 组、立即返回 24 组、普通 24 组及脚本失败 27 组通过。两套全量差分均保留断言重新排队。
+
+### P11.14y 规模复核
+
+[规模基准](../scripts/benchmark_pkg.py) 复用原有测量顺序和隔离驱动。写入命令要求成功并且两个输出流均为空，逐轮对照全部文件及权限。额外检查每组的键次序和版本。核对三个程序的轮换顺序、预热标记、使用量和 420 份保存结果，数据见[性能记录](PERFORMANCE.md#p1114y-大清单编辑)。

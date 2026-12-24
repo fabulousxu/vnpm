@@ -204,7 +204,7 @@ def measure(base, raw, samples, previous=None):
     measure_tasks(base, raw, samples, previous, cases, tasks)
 
 
-def measure_tasks(base, raw, samples, previous, cases, tasks):
+def measure_tasks(base, raw, samples, previous, cases, tasks, *, compare=verify, capture=None):
     driver = base/"measure"
     subprocess.run(["/usr/bin/cc","-std=c11","-Wall","-Wextra","-Werror","-O2",
                     ROOT/"scripts/measure.c","-o",driver],check=True,cwd=base)
@@ -248,6 +248,8 @@ def measure_tasks(base, raw, samples, previous, cases, tasks):
                 dest = raw/f"{label}-{i}-{impl}"
                 usage, result = process(driver, [*entries[impl],*case.args],cwd,env,dest)
                 pair_results[impl] = result
+                if capture is not None:
+                    capture(dest, result)
                 record = {"task":label, "index":i, "impl":impl,"evictedPages":pages,**usage}
                 rows.append(record)
                 with (raw/"results.jsonl").open("a") as f:
@@ -257,7 +259,7 @@ def measure_tasks(base, raw, samples, previous, cases, tasks):
                 if impl == "npm":
                     continue
                 result = pair_results[impl]
-                verify(name,pair_results["npm"],result)
+                compare(name,pair_results["npm"],result)
                 if name not in ("ci-1306", "install-1306"):
                     continue
                 verify_local_result(result,1306)

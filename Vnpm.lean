@@ -161,6 +161,8 @@ import Vnpm.Proofs.WorkspaceSelection
 import Vnpm.Proofs.Query
 import Vnpm.Proofs.Document
 import Vnpm.Proofs.Update
+import Vnpm.Proofs.StringKeys
+import Vnpm.Proofs.DependencyGroups
 import Vnpm.Proofs.SemVer
 import Vnpm.Proofs.Fix
 import Vnpm.Proofs.Version

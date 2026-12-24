@@ -1,5 +1,6 @@
 import Vnpm.Package.Format
 import Vnpm.Package.Query
+import Vnpm.Package.DependencyGroups
 import Vnpm.Data.NameOrder
 
 namespace Vnpm.Package.Update
@@ -35,15 +36,11 @@ def dependencies (data : Json) (order : Option NameOrder.Table) : Except Error J
     if !truthy groupValue then continue
     let some values := NameOrder.sortBy? order (entries groupValue) Prod.fst |
       throw ⟨"", "Incomplete dependency ordering"⟩
-    let values := if key == "dependencies" then values.filter (fun p => (optional.lookup p.1).isNone)
+    let values := if key == "dependencies" then DependencyGroups.withoutOptional optional values
       else values
     result := update result key (if values.isEmpty then none else some (Json.object values))
   let prod := entries (data.get "dependencies")
-  for (name, value) in entries (data.get "peerDependencies") do
-    if (prod.lookup name).isSome then
-      let current := ((result.lookup "dependencies").getD .null).fields
-      result := Json.put "dependencies" (Json.object (Json.put name value current)) result
-  return result
+  return DependencyGroups.restore prod (entries (data.get "peerDependencies")) result
 
 def validateScripts (data : Json) : Except Error Unit :=
   if truthy data && !(entries data).all (fun (_, v) => v.string?.isSome) then

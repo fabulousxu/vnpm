@@ -137,14 +137,12 @@ def manifestGroups (original pkg : Json) (groups : List (String × Json.Fields))
   let mut result := original
   let optional := pkg.get "optionalDependencies"
   for (key,entries) in groups do
-    let fields := if key == "dependencies" then entries.filter fun (name, _) =>
-        (optional.get? name).isNone
+    let fields := if key == "dependencies" then
+        DependencyGroups.withoutOptional optional.fields entries
       else entries
     result := result.assign key (if fields.isEmpty then none else some (Json.object fields))
-  for (name, _) in (original.get "peerDependencies").fields do
-    let some value := (result.get "peerDependencies").get? name | continue
-    if ((original.get "dependencies").get? name).isSome then
-      result := Dependencies.set result .prod name value
+  result := .obj (DependencyGroups.restore (original.get "dependencies").fields
+    (original.get "peerDependencies").fields result.fields)
   for field in ["bundleDependencies", "patchedDependencies"] do
     result := result.assign field (pkg.get? field)
   return result
