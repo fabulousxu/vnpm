@@ -237,7 +237,43 @@ private def checkWorkspaceMap : IO Unit := do
   unless bad.message == "workspace edges must be a symlink" do
     throw (IO.userError "unexpected workspace path error")
 
+/-- Arborist Node.root replacement removes already registered children,
+    but a later filesystem child may use the same directory prefix. -/
+private def checkReplaced : IO Unit := do
+  let opts : Options := {root := "/p", home := "/h"}
+  let node := fun (loc : String) => Node.create "/p" loc (.obj [])
+  let a := "node_modules/@s/É"
+  let b := "node_modules/@S/é"
+  let leaf := a ++ "/node_modules/leaf"
+  let unrelated := a ++ "x"
+  let root := Node.create "/p" "" (.obj [("dependencies", .obj [("@s/é", .str "*")])])
+  let .ok original := Tree.build opts [root,node a,node leaf,node unrelated] |
+    throw (IO.userError "replace fixture")
+  for previous in [none,some original] do
+    let .ok tree := Tree.build opts [root,node a,node leaf,node unrelated,node b] .null previous |
+      throw (IO.userError "replace installed child")
+    unless tree.order == ["",unrelated,b] && (tree.node? a).isNone && (tree.node? leaf).isNone &&
+        !tree.declarations.contains a && !tree.declarations.contains leaf &&
+        !tree.directories.contains (opts.root,(node a).path) &&
+        (tree.edgesOut "").map (·.dest) == [some b] && (tree.edgesIn a).isEmpty &&
+        (tree.edgesIn b).map (·.src) == [""] do
+      throw (IO.userError "stale detached inventory, edge or cache")
+  let .ok later := Tree.build opts [root,node a,node b,node leaf] |
+    throw (IO.userError "late filesystem child")
+  unless later.order == ["",b,leaf] && (later.node? leaf).bind Node.resolveParent == some "" do
+    throw (IO.userError "later filesystem child was discarded")
+  let p := "node_modules/p"
+  let .ok adopted := Tree.build opts [root,node (p ++ "/" ++ a),node (p ++ "/" ++ b),node p] |
+    throw (IO.userError "adoption")
+  unless adopted.order == ["",p ++ "/" ++ a,p ++ "/" ++ b,p] &&
+      adopted.slots[(p,slotKey "@s/é")]? == some (p ++ "/" ++ b) do
+    throw (IO.userError "parent adoption lost a top node")
+  let malformed := {node a with pkg := .obj [("dependencies", .obj [("bad", .bool true)])]}
+  let .error _ := Tree.build opts [root,malformed,node b] |
+    throw (IO.userError "replacement hid an earlier package error")
+
 def run : IO Unit := do
+  checkReplaced
   checkWorkspaceMap
   checkSlotNames
   checkValidationCache

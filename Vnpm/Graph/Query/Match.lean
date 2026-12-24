@@ -1,4 +1,5 @@
 import Vnpm.Graph.Query.Parser
+import Vnpm.Data.Lower
 import Vnpm.SemVer.Relations
 
 namespace Vnpm.Graph.Query
@@ -26,8 +27,8 @@ def Matcher.accepts (m : Matcher) (raw : Json) : Bool := Id.run do
     | .str s => some s
     | .num n => some (toString n)
     | _ => none) | return false
-  let s := if m.insensitive then s.toLower else s
-  let v := if m.insensitive then m.value.toLower else m.value
+  let s := if m.insensitive then JS.lower s else s
+  let v := if m.insensitive then JS.lower m.value else m.value
   match m.op with
   | "=" => return s == v
   | "~=" => return !v.isEmpty && (s.splitToList (fun c : Char => !c.isAlphanum && c != '_')).contains v

@@ -3,6 +3,78 @@ import Vnpm.Proofs.Location
 
 namespace Vnpm.Graph
 
+namespace Index
+
+theorem no_prior (removed : Map Nat) (nodes : Map Node) (parent : String) (pos : Nat) :
+    retire removed nodes parent none pos = removed := rfl
+
+theorem late_parent (removed : Map Nat) (nodes : Map Node) (parent : String)
+    (prior : Option String) (pos : Nat) (late : parent ∉ nodes) :
+    retire removed nodes parent prior pos = removed := by
+  cases prior <;> simp [retire,Std.HashMap.contains_iff_mem,late]
+
+theorem retired_at (removed : Map Nat) (nodes : Map Node) (parent old : String)
+    (pos : Nat) (here : parent ∈ nodes) :
+    (retire removed nodes parent (some old) pos)[old]? = some pos := by
+  simp [retire,Std.HashMap.contains_iff_mem,here]
+
+theorem retained_iff (removed : Map Nat) (i : Nat) (loc : String) :
+    retained removed i loc ↔ ∀ dir ∈ Location.directories loc, ∀ cutoff,
+      removed[dir]? = some cutoff → cutoff ≤ i := by
+  simp only [retained,List.all_eq_true,decide_eq_true_eq]
+  constructor
+  · intro valid dir found cutoff read
+    simpa [read] using valid dir found
+  · intro valid dir found
+    cases h : removed[dir]? with
+    | none => exact Nat.zero_le _
+    | some cutoff => exact valid dir found cutoff h
+
+theorem earlier_rejected (removed : Map Nat) (nodes : Map Node) (parent old loc : String)
+    (i pos : Nat) (here : parent ∈ nodes) (under : old ∈ Location.directories loc) (lt : i < pos) :
+    retained (retire removed nodes parent (some old) pos) i loc = false := by
+  apply Bool.eq_false_iff.mpr
+  intro keep
+  exact Nat.not_le_of_lt lt ((retained_iff ..).mp keep old under pos (retired_at _ _ _ _ _ here))
+
+theorem keep_later (removed : Map Nat) (nodes : Map Node) (parent old loc : String)
+    (i pos : Nat) (keep : retained removed i loc) (safe : pos ≤ i ∨ old ∉ Location.directories loc) :
+    retained (retire removed nodes parent (some old) pos) i loc := by
+  apply (retained_iff ..).mpr
+  intro dir under cutoff read
+  have valid := (retained_iff ..).mp keep dir under cutoff
+  simp only [retire] at read
+  split at read
+  · rw [Std.HashMap.getElem?_insert] at read
+    split at read
+    · rename_i eq
+      rw [← Option.some.inj read]
+      exact safe.resolve_right (fun absent => absent (by rwa [beq_iff_eq.mp eq]))
+    · exact valid read
+  · exact valid read
+
+theorem survivors_iff (removed : Map Nat) (records : List Node) (n : Node) :
+    n ∈ survivors removed records ↔
+      ∃ i, records[i]? = some n ∧ retained removed i n.location := by
+  constructor
+  · intro h
+    obtain ⟨⟨n',i⟩,mem,eq⟩ := List.mem_map.mp h
+    change n' = n at eq
+    subst n'
+    obtain ⟨atIndex,keep⟩ := List.mem_filter.mp mem
+    exact ⟨i,List.mem_zipIdx_iff_getElem?.mp atIndex,keep⟩
+  · rintro ⟨i,atIndex,keep⟩
+    exact List.mem_map.mpr ⟨(n,i),List.mem_filter.mpr
+      ⟨List.mem_zipIdx_iff_getElem?.mpr atIndex,keep⟩,rfl⟩
+
+theorem survivors_sublist (removed : Map Nat) (records : List Node) :
+    (survivors removed records).Sublist records := by
+  unfold survivors
+  conv => rhs; rw [← List.zipIdx_map_fst 0 records]
+  exact List.filter_sublist.map Prod.fst
+
+end Index
+
 /-- The cache stores no information about which slots exist or are links.
     In particular this equality needs no invariant about the previous tree. -/
 theorem Node.placeCached_eq (n : Node) (opts : Options) (nodes : Map Node)

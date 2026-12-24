@@ -1436,3 +1436,13 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 只读对照 `workspaces/arborist/lib/{case-insensitive-map,node}.js`、`lib/commands/ls.js` 和现有声明、节点及 flags 入口。[矩阵](../scripts/check_slot_names.py)双向交换大小写、组合符号、全角、补充平面、Hangul、作用域和易混淆但不相等的拼写。比较 Map 查询和遍历顺序、工作区覆盖与声明校验、根和嵌套节点、链接、缺失边、无效版本、保护关系及 flags。直接输入 32 / 384 / 640 / 640 组匹配，原有 1,080 声明、224 树、524 flags、162 overrides 也匹配。
 
 对每个方向比较 `ls --json --all`、`ls --all`、`query '*' --json`、`explain <name> --json`，另用 lockfile v3 将 ls JSON 与 query 重跑为 `--package-lock-only`。384 组退出码、原始输出和文件副作用一致。先前 160 组初探有 116 组不同，修键后完整矩阵有 24 组 ls 输出次序不同，补入已安装与缺失项的英语排序后归零。另在两个不同名称同时占用真实目录或锁文件条目的 384 组诊断中发现 176 组差异，单独保留跟进。
+
+### P11.13y 查询排序与属性
+
+按 `workspaces/arborist/lib/query-selector-all.js` 的 attributeOperator、attributeMatch 和最终 location 排序核对。由 [check_query_cli.py](../scripts/check_query_cli.py) 生成双向区分结果的大小写、终结 sigma、组合点、全角、Deseret 等 12 组名称，覆盖字符串及数组属性、6 种操作符、区分大小写、缺失与混合选择。每组分别使用真实目录和 lockfile v3。初探 216 组中 148 组不同，修复后匹配，增加 `~=` 后 240 组仍全部匹配。原 210 个 query 命令、1,100 个内存选择器结果也匹配。命令测试固定 UV_THREADPOOL_SIZE 为 1，保留完整退出码、输出与文件比较。
+
+### P11.13z 父包、子树与登记顺序
+
+依据 `workspaces/arborist/lib/node.js` 的 root setter 及 `arborist/load-{actual,virtual}.js`，在[节点矩阵](../scripts/check_slot_names.py)比较完整 inventory、父包、文件系统父包、链接、边与 flags。旧实现双包 768 组中的树与标志各有 440 组不同，修复后 768 组与新增三包 702 组全部匹配。另检查原树 224、flags 524、overrides 162、实际目录 125、虚拟树 294 组。
+
+同一项目同时含两种拼写，两个方向各比较实际目录和 lock v3 下的 ls 文本、JSON 和 query。P11.13x 记录的 176/384 组差异在 P11.13y 和本项修复后，默认并发仍有 3 组磁盘 query 的胜出目录不同。单独重复第 56、176、218 个输入（从 0 编号）各 40 次，有 4/120 次不同。复现用 `list(duplicate_slots(serialized=False))` 代入 `check_cases` 的原始隔离环境，比较所有输出。上游的 readdirScoped 后并发读取清单，登记次序可变化。新回归矩阵用相同的 `UV_THREADPOOL_SIZE=1` 固定两端输入次序，384/384 通过；两种登记顺序在纯构造器测试中均逐项比较。未修改原有测试，也未把默认并发计作通过。

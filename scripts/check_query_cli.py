@@ -66,3 +66,24 @@ def cases():
                               "../../../../b/node_modules/b"})
     for q in ["*", ":scope", "#missing", ":empty"]:
         yield Case(["query", q])
+
+
+def unicode_query_cases():
+    for first, second in [
+        ("ΣΟΣ", "σος"), ("É", "é"), ("Π", "π"), ("ß", "ss"),
+        ("İ", "i\u0307"), ("K", "k"), ("Ａ", "a"), ("Ｊ", "ｊ"),
+        ("e\u0301", "É"), ("𐐀", "𐐨"), ("ΆΣ", "άσ"), ("İΣ", "i\u0307ς"),
+    ]:
+        root = {"name": "app", "version": "1.0.0", "dependencies": {"need": "*"}}
+        children = {"node_modules/" + name: {"name": name, "version": "1.0.0",
+                        "description": text, "keywords": [text, "fixture"]}
+                    for name, text in [("é", first), ("z", second), ("@scope/Ω", first + "-test"),
+                                       ("a", "any-" + first), ("Ā", "any-" + first + "-test")]}
+        package = {"project/package.json": json.dumps(root)}
+        actual = {**package, **{f"project/{loc}/package.json": json.dumps(pkg) for loc, pkg in children.items()}}
+        lock = {**root, "lockfileVersion": 3, "packages": {"": root, **children}}
+        locked = {**package, "project/package-lock.json": json.dumps(lock)}
+        for flags, files in (([], actual), (["--package-lock-only"], locked)):
+            for selector in ["*", ":missing, *", f'[description="{second}"]', f'[keywords="{second}" i]',
+                             *(f'[description{op}"{second}" i]' for op in ["=", "^=", "$=", "*=", "|=", "~="])]:
+                yield Case(["query", selector, *flags], files=files, env={"UV_THREADPOOL_SIZE": "1"})

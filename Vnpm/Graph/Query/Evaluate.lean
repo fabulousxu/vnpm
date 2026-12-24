@@ -1,4 +1,5 @@
 import Vnpm.Graph.Query.Outdated
+import Vnpm.Archive.PackageOrder
 import Vnpm.Graph.Query.Match
 import Vnpm.Graph.Query.Vulnerable
 import Vnpm.Graph.Explain
@@ -274,11 +275,35 @@ def evaluate (ctx : Context) (fetch : Lookup m) (lookup : Option (Advisories m))
     modify fun s => {s with cache := parentCache,bulk := parentBulk}
     return results.toList
 
+def locationKey (loc : String) := if synthetic loc then "undefined" else loc
+
+/-- The selector engine sorts locations separately for each scope. Use the
+    original sequence for equal English ranks, including synthetic nodes. -/
+def sortLocations (items : List String) : Option Json → Option (List String)
+  | none => some (Collate.sortBy items locationKey)
+  | some reply => Archive.PackageOrder.applyReply .workspace items reply
+
+abbrev Collation (m : Type → Type) := List String → m (Except String Json)
+
+def ordered (items : List String) (collate : Option (Collation m)) : EvalM m (List String) := do
+  let reply ← match collate with
+    | none => pure none
+    | some request => do
+      if items.any (fun loc => Archive.PackageOrder.needed .workspace (locationKey loc)) then
+        match ← liftM (request (items.map locationKey)) with
+        | .ok reply => pure (some reply)
+        | .error msg => throw ⟨"", msg⟩
+      else pure none
+  let some result := sortLocations items reply |
+    throw ⟨"", "Invalid query rank count or bounds"⟩
+  return result
+
 def selectWith (ctx : Context) (fetch : Lookup m) (scope query : String)
-    (lookup : Option (Advisories m) := none) : EvalM m (List String) := do
+    (lookup : Option (Advisories m) := none) (collate : Option (Collation m) := none) :
+    EvalM m (List String) := do
   let groups ← checked (parse query)
   let items ← evaluate ctx fetch lookup (query.length + 1) (some scope) ctx.tree.order groups
-  return Collate.sortBy items (fun loc => if synthetic loc then "undefined" else loc)
+  ordered items collate
 
 def selectWithWarnings (ctx : Context) (scope query : String) : EStateM Error Nat (List String) :=
   fun n =>

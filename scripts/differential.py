@@ -143,7 +143,7 @@ from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
 from check_hidden import check_hidden
 from check_lock_save import check_save
-from check_slot_names import check_slot_names, slot_cli
+from check_slot_names import check_slot_names, slot_cli, check_replacements, duplicate_slots
 from check_graph import DECLARATION_ORACLE, NODE_ORACLE as GRAPH_ORACLE
 from check_graph import check_declarations, check_validity, check_tree, check_flags, check_overrides
 from check_virtual import check_virtual
@@ -157,7 +157,7 @@ from license_data import check_license_data, check_licenses
 from check_semver import check_coerce, check_increment, check_ranges, check_versions
 from check_relations import check_relations
 from check_selectors import check_selectors
-from check_query_cli import cases as query_cli_cases
+from check_query_cli import cases as query_cli_cases, unicode_query_cases
 from check_query_updates import cases as query_update_cases
 from check_sbom import check_sbom
 from check_proxy import check_proxy_rules, check_cli as check_proxy_cli
@@ -745,6 +745,7 @@ def main():
         check_validity(npm, env, BIN / "dataProbe")
         check_tree(npm, env, BIN / "dataProbe")
         check_slot_names(npm, env, BIN / "dataProbe", DECLARATION_ORACLE, GRAPH_ORACLE)
+        check_replacements(npm, env, BIN / "dataProbe", GRAPH_ORACLE)
         check_flags(npm, env, BIN / "dataProbe")
         check_overrides(npm, env, BIN / "dataProbe")
         check_override_sets(npm, env, BIN / "dataProbe")
@@ -825,6 +826,10 @@ def main():
         if len(spellings) != 384:
             raise AssertionError(("slot CLI coverage", len(spellings)))
         check_cases("Graph name spellings", spellings, npm, local_bin, isolated_env)
+        replacements = list(duplicate_slots())
+        if len(replacements) != 384:
+            raise AssertionError(("replacement CLI coverage", len(replacements)))
+        check_cases("Graph child replacement", replacements, npm, local_bin, isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
         check_catalog(npm, env)
@@ -922,6 +927,10 @@ def main():
         check_cases("Graph overrides", list(override_cases()), npm, local_bin, isolated_env)
         check_cases("Explanations", list(explain_cases()), npm, local_bin, isolated_env)
         check_cases("Query", list(query_cli_cases()), npm, local_bin, isolated_env)
+        unicode_queries = list(unicode_query_cases())
+        if len(unicode_queries) != 240:
+            raise AssertionError(("Unicode query coverage", len(unicode_queries)))
+        check_cases("Unicode query", unicode_queries, npm, local_bin, isolated_env)
         check_cases("Cache listing", list(cache_cases(npm, env)), npm, local_bin, isolated_env)
         check_mutations(npm, env, local_bin, isolated_env)
         check_ping(npm, local_bin, isolated_env)

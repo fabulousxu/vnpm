@@ -199,11 +199,30 @@ structure Index where
 
 namespace Index
 
-def build (opts : Options) (records : List Node) (locked : Json := .null)
-    (previous : Node.DirectoryCache := {}) (prior : Map Node.Declaration := {}) : Except Error Index := do
+/-- A child supersedes its predecessor only when the parent is already
+    registered. A parent arriving later adopts existing top nodes without
+    detaching entries from the inventory (Arborist Node.root setter). -/
+def retire (removed : Map Nat) (nodes : Map Node) (parent : String) (prior : Option String)
+    (pos : Nat) : Map Nat :=
+  match prior with
+  | some old => if nodes.contains parent then removed.insert old pos else removed
+  | none => removed
+
+/-- A detached subtree consists of entries already registered. A later
+    node at the same prefix can be an independent filesystem child. -/
+def retained (removed : Map Nat) (pos : Nat) (loc : String) : Bool :=
+  (Location.directories loc).all fun dir => removed[dir]?.getD 0 ≤ pos
+
+def survivors (removed : Map Nat) (records : List Node) : List Node :=
+  (records.zipIdx.filter (fun (n,i) => retained removed i n.location)).map Prod.fst
+
+def inventory (opts : Options) (records : List Node) (locked : Json)
+    (previous : Node.DirectoryCache) (prior : Map Node.Declaration) : Except Error (Index × Map Nat) := do
   let raw := Std.HashMap.ofList (records.map fun n => (n.location, n))
   let mut nodes : Map Node := {}
-  let mut slots := ∅
+  let mut slots : Std.HashMap (String × String) String := ∅
+  let mut removed : Map Nat := {}
+  let mut pos := 0
   let mut directories : Node.DirectoryCache := {}
   let mut declarations : Map Node.Declaration := {}
   for record in records do
@@ -214,7 +233,10 @@ def build (opts : Options) (records : List Node) (locked : Json := .null)
     if let some hit := saved then declarations := declarations.insert n.location hit
     nodes := nodes.insert n.location n
     if let some parent := n.parent then
-      slots := Std.HashMap.insert slots (parent, (slotKey n.name)) n.location
+      let key := (parent,slotKey n.name)
+      removed := retire removed nodes parent slots[key]? pos
+      slots := slots.insert key n.location
+    pos := pos + 1
   let mut members : Std.HashSet String := {}
   for (name, _) in opts.workspaces do
     if let some slot := slots[("", (slotKey name))]? then
@@ -227,7 +249,17 @@ def build (opts : Options) (records : List Node) (locked : Json := .null)
   nodes := nodes.map fun loc n =>
     let linkVersion := n.link.bind fun target => targets[target]?.map Node.version
     { n with workspace := !n.isRoot && members.contains loc, linkVersion }
-  return { opts, nodes, slots, directories, declarations, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
+  return ({ opts, nodes, slots, directories, declarations, order := records.map (·.location),
+            lock := Std.HashMap.ofList locked.fields }, removed)
+
+def build (opts : Options) (records : List Node) (locked : Json := .null)
+    (previous : Node.DirectoryCache := {}) (prior : Map Node.Declaration := {}) : Except Error Index := do
+  let (index,removed) ← inventory opts records locked previous prior
+  if removed.isEmpty then return index
+  let filtered := survivors removed records
+  -- Recompute parents and declarations only on a collision. Detached
+  -- entries must not remain reachable through caches or reverse edges.
+  return (← inventory opts filtered locked index.directories index.declarations).1
 
 def candidates (idx : Index) (src : Node) (d : Dependency) :=
   src.search.filterMap fun parent => idx.slots[(parent, d.indexKey)]?

@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Registry
+import Vnpm.Runtime.PackageOrder
 import Vnpm.Runtime.AuditClient
 import Vnpm.Graph.Query.Response
 import Vnpm.Runtime.Trees
@@ -86,7 +87,10 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Resul
     service.set (some reader)
     reader name
   let lookup : Query.Lookup (ExceptT Result IO) := fun name => liftM (fetch name)
-  let task := Query.response (Query.context tree virtual) lookup targets query (some (advisories loaded))
+  let collate : Query.Collation (ExceptT Result IO) := fun names =>
+    liftM (Runtime.PackageOrder.request loaded.ctx.nodeExe .workspace names id)
+  let task := Query.response (Query.context tree virtual) lookup targets query
+    (some (advisories loaded)) (some collate)
   let (result,state) ← match ← (task.run.run {}).run with
     | .ok data => pure data
     | .error err => return err

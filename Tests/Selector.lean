@@ -6,6 +6,32 @@ namespace Tests.Selector
 open Vnpm Graph Graph.Query
 
 def run : IO Unit := do
+  -- query-selector-all.js uses Unicode default lowercasing, not package-name NFKD.
+  let m : Matcher := {property := "description", op := "=", value := "ος", insensitive := true}
+  unless m.accepts (.str "ΟΣ") && !m.accepts (.str "οσ") &&
+      !({m with insensitive := false} : Matcher).accepts (.str "ΟΣ") &&
+      !({m with value := "a"} : Matcher).accepts (.str "Ａ") &&
+      ({m with value := "i̇"} : Matcher).accepts (.str "İ") do
+    throw (IO.userError "selector case rules")
+  let values := ["z","é","a","\x000","\x001"]
+  let .ok rankReply := Json.parse "[[0,0,3],[0,0,1],[0,0,0],[0,0,2],[0,0,2]]" |
+    throw (IO.userError "selector ranking fixture")
+  let runOrder := fun (items : List String) (rank : Collation Id) =>
+    (Id.run ((ordered items (some rank)).run.run {})).1
+  let .ok ranked := runOrder values (fun xs =>
+      if xs == ["z","é","a","undefined","undefined"] then .ok rankReply else .error "unexpected input") |
+    throw (IO.userError "selector ranking input")
+  unless ranked == ["a","é","\x000","\x001","z"] do
+    throw (IO.userError "selector ranks and stable synthetic locations")
+  let .ok localOrder := runOrder ["z","a"] (fun _ => .error "unexpected request") |
+    throw (IO.userError "ASCII selector ranking")
+  unless localOrder == ["a","z"] do throw (IO.userError "ASCII selector sort")
+  for bad in [Json.null,.arr [],.arr [.str "3"],.arr [.arr [.num ⟨0,0⟩,.num ⟨0,0⟩,.num ⟨1,0⟩]]] do
+    let .error _ := runOrder ["é"] (fun _ => .ok bad) |
+      throw (IO.userError "invalid selector ranks accepted")
+  let .error failure := runOrder values (fun _ => .error "unavailable") |
+    throw (IO.userError "selector rank failure ignored")
+  unless failure.message == "unavailable" do throw (IO.userError "selector rank failure changed")
   -- workspaces/arborist/test/query-selector-all.js: recursive trees, nested :has, :attr and :semver.
   let pkg := Json.obj [("name", .str "a"), ("version", .str "1.1.0"), ("dependencies", .obj [("a", .str "*")]),
     ("authors", .arr [.obj [("name", .str "A, B")]]), ("engines", .obj [("node", .str ">=18")])]

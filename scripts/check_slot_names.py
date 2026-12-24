@@ -94,3 +94,76 @@ def slot_cli():
                   "project/package-lock.json": json.dumps(lock)}
         for args in (["ls", "--json", "--all"], ["query", "*", "--json"]):
             yield Case([*args, "--package-lock-only"], files=locked)
+
+
+def collision_rows():
+    for a,b in spellings():
+        left = "node_modules/" + a
+        right = "node_modules/" + b
+        first = {"name": a, "version": "1.0.0", "dependencies": {"leaf": "*"}}
+        second = {"name": b, "version": "2.0.0"}
+        root = {"dependencies": {a: "*"}}
+        leaf = {"name": "leaf", "version": "1.0.0"}
+        both = {left: first, right: second}
+        yield dict(nodes={"": root, **both})
+        yield dict(nodes={"": root, left: first, "node_modules/other": leaf, right: second})
+        yield dict(nodes={"": root, left: first, left + "/node_modules/leaf": leaf, right: second})
+        yield dict(nodes={"": root, left: first, left + "/pkg": leaf, right: second})
+        yield dict(nodes={"": root, **both, left + "/node_modules/leaf": leaf})
+        yield dict(nodes={"": root, left + "/node_modules/leaf": leaf, **both})
+        yield dict(nodes={"": root, **both, right + "/node_modules/leaf": leaf})
+        p = "node_modules/p"
+        yield dict(nodes={"": {}, p: root, p + "/" + left: first, p + "/" + right: second})
+        yield dict(nodes={"": {}, p + "/" + left: first, p + "/" + right: second, p: root})
+        yield dict(nodes={"": {}, p + "/" + left: first, p: root, p + "/" + right: second})
+        yield dict(nodes={"": root, left: first, "packages/y": second}, links={right: "packages/y"})
+        yield dict(nodes={"": root, "packages/x": first, "packages/y": second},
+                   links={left: "packages/x", right: "packages/y"})
+
+
+def triple_rows():
+    from itertools import permutations
+    for names in [("A","a","Ａ"),("É","e\u0301","E\u0301"),("@s/Ｊ","@S/j","@s/J")]:
+        for a,b,c in permutations(names):
+            p = "node_modules/p"
+            parent = {"name": "p", "version": "1.0.0", "dependencies": {a: "*"}}
+            x,y,z = [p + "/node_modules/" + k for k in (a,b,c)]
+            leaf = {"name": "leaf", "version": "1.0.0"}
+            old = {"name": a, "version": "1.0.0"}
+            middle = {"name": b, "version": "2.0.0"}
+            new = {"name": c, "version": "3.0.0"}
+            entries = {p: parent, x: old, y: middle, z: new}
+            for order in permutations(entries):
+                yield dict(nodes={"": {}, **{loc: entries[loc] for loc in order}})
+            for descendant in [x, y, z]:
+                child = descendant + "/node_modules/leaf"
+                for i in range(5):
+                    locations = list(entries)
+                    locations.insert(i,child)
+                    yield dict(nodes={"": {}, **{loc: entries.get(loc,leaf) for loc in locations}})
+
+
+def check_replacements(npm, env, binary, node_oracle):
+    for matrix, total in ((collision_rows, 768), (triple_rows, 702)):
+        rows = list(map(json.dumps, matrix()))
+        if len(rows) != total:
+            raise AssertionError(("replacement coverage", len(rows), total))
+        for mode, flag in (("tree", "false"), ("flags", "true")):
+            check_values(npm, env, binary, mode, rows, f"const withFlags = {flag}\n" + node_oracle, deny_tcp=True)
+
+
+def duplicate_slots(*, serialized=True):
+    # Arborist loads siblings concurrently. A single libuv worker fixes the
+    # registration order for these tests. Both orders are covered directly.
+    env = {"UV_THREADPOOL_SIZE": "1"} if serialized else {}
+    for left, right in spellings():
+        root = {"name": "app", "version": "1.0.0", "dependencies": {left: "*"}}
+        children = {"node_modules/" + name: {"name": name, "version": f"{i}.0.0"}
+                    for i, name in enumerate([left, right], 1)}
+        package = {"project/package.json": json.dumps(root)}
+        actual = {**package, **{f"project/{loc}/package.json": json.dumps(pkg) for loc, pkg in children.items()}}
+        lock = {**root, "lockfileVersion": 3, "packages": {"": root, **children}}
+        locked = {**package, "project/package-lock.json": json.dumps(lock)}
+        for flags, files in (([], actual), (["--package-lock-only"], locked)):
+            for args in (["ls", "--json", "--all"], ["ls", "--all"], ["query", "*", "--json"]):
+                yield Case([*args, *flags], files=files, env=env)
