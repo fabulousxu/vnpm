@@ -1547,3 +1547,7 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.14n 补全成本
 
 `scripts/benchmark_completion.py` 与 `scripts/benchmark.py` 共享完整进程测量和输出校验流程。样本由 `scripts/check_completion.py` 统一提供。9 组基准命令默认比较退出、输出和文件，保留全部原有测试。复跑 `check_workloads` 的两种树查询、五个 ci 规模和无锁安装通过。三方九轮测量及共用用例后的另一次单轮复跑通过。
+
+### P11.14o Shell 回调
+
+使用 `python3 scripts/check_shell_completion.py` 在 Linux 上运行 80 组真实 Shell 对照。两套命令依次运行在内容相同的临时目录，PATH 中只有显式选择的 npm 包装器。比较回调注册、命令参数和光标、内部及外部退出码和输出、文件及编辑结果。Bash 检查原生和可记录参数的辅助函数。Zsh 5.9 通过 zpty 在私有终端输入 Tab 后读取缓冲区，未提交命令。compdef 固定传 0，compctl 通过等宽控制行独立读取位置值，保留多字节输入的位置差异。实测 `npm run π` 的 read -ln 给出 11，`npm run 测` 给出 13。Fish 3.6.1 无交互编辑器时 commandline -C 报错，专项用光标前的文本给出末端位置，使用自建的 COMP_FISH 适配函数及内置的 complete -C，未将它列为上游脚本。`scripts/check_completion.py` 与 `scripts/check_completion_fields.py` 复跑全部 4,503 组及原 Bash 检查和新增 32 组。

@@ -10,6 +10,7 @@ import tempfile
 from check_cli import Case, check_cases
 from help_data import metadata
 from reference import ROOT
+from check_shell_completion import check as check_callbacks
 
 
 def candidate(words, *, index=None, point=None, line=None, files=None, fish=False):
@@ -348,3 +349,4 @@ def check_completion(npm, binary, isolated_env):
         if out != b"config\n":
             raise SystemExit(f"Bash callback did not complete conf: {out!r}")
         print("Bash completion callback passed using an isolated vnpm executable.")
+    check_callbacks(npm, binary, ["bash", "bash-helpers"])

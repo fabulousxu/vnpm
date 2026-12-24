@@ -29,6 +29,8 @@ python3 scripts/differential.py
 - `vnpm run` 列出脚本。用 `vnpm run <名称> -- <参数>` 或 `vnpm test` 运行可信项目脚本。显式运行时 `--ignore-scripts` 仅关闭附加的 pre、post 钩子，主脚本仍会执行。
 - [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。固定 HTTPS 域名的本地测试使用 Linux Landlock ABI 4 或以上限制子进程连接端口，当前支持 x86_64、aarch64。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本从该提交导出临时目录，重建本地工作区链接，使用隔离环境、模拟注册表与受控项目比较命令、依赖树、锁文件、脚本事件、请求和实际文件。完整差分包含分发检查，需要预先准备好的上游开发依赖。生成的原始结果保存在 `.lake/build/`，请预留足够空间。
 
+- [Shell 补全对照](scripts/check_shell_completion.py)运行 `python3 scripts/check_shell_completion.py`。需要 Bash、带有 zpty 与 compinit 的 Zsh 及支持 `-N` 的 Fish。默认差分包含 Bash 两种回调。本专项还启动私有 Zsh 终端并在 Fish 内通过 `complete -C` 核对候选。所有 Shell 都使用临时 HOME 和固定的 npm 导出。
+
 ## 本地分发
 
 在已准备好上游开发依赖的 Linux/glibc 主机上运行以下命令。需要 Node 和 GNU binutils，以及支持创建用户与网络命名空间的环境。命令仅生成私有归档，在 `.lake/dist/<摘要>/` 输出文件。
