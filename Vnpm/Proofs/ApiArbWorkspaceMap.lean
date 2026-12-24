@@ -4,7 +4,7 @@ namespace Vnpm.Api.ArbWorkspaceMap
 
 theorem reinclude_sublist (rows : List (String × Bool)) :
     List.Sublist (reinclude rows) (rows.map Prod.fst) := by
-  induction rows using reinclude.induct with
+  induction rows using Workspaces.reinclude.induct with
   | case1 => exact .slnil
   | case2 _ next rest ih => exact .cons _ (.cons_cons next.1 ih)
   | case3 _ => exact .cons _ .slnil
@@ -12,7 +12,7 @@ theorem reinclude_sublist (rows : List (String × Bool)) :
 
 theorem preserved (rows : List (String × Bool)) (name : String)
     (h : (name, false) ∈ rows) : name ∈ reinclude rows := by
-  induction rows using reinclude.induct with
+  induction rows using Workspaces.reinclude.induct with
   | case1 => simp at h
   | case2 _ next rest ih =>
     simp [reinclude] at h ⊢

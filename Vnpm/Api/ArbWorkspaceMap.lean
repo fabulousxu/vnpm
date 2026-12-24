@@ -15,13 +15,7 @@ def tokens (raw : List Json) : Except String (List Json) :=
     let (negated, text) := Workspaces.classify pattern
     return .arr [.bool negated,.str text]
 
-/-- A later inclusion can withdraw an earlier exclusion. npm advances
-    its index after a deletion, so the next exclusion is retained. -/
-def reinclude : List (String × Bool) → List String
-  | [] => []
-  | (_,true) :: next :: rest => next.1 :: reinclude rest
-  | [(_,true)] => []
-  | (pattern,false) :: rest => pattern :: reinclude rest
+export Vnpm.Workspaces (reinclude)
 
 def ordered (rows : List (List String)) (ignored : List String) : List String :=
   let blocked := Std.HashSet.ofList ignored

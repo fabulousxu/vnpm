@@ -73,6 +73,7 @@ import Vnpm.Data.JsonError
 import Vnpm.Data.Json
 import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Workspaces
+import Tests.WorkspaceProbe
 import Vnpm.Package.Query
 
 private def proxyRules (input : String) : Lean.Json := Id.run do
@@ -231,6 +232,8 @@ def main (args : List String) : IO Unit := do
     | ["diffPatch"] => pure Tests.Diff.patchProbe
     | ["doctor"] => pure Tests.Doctor.probe
     | ["workspacePaths"] => pure Tests.Paths.probe
+    | ["workspacePatterns"] => pure Tests.WorkspaceProbe.patterns
+    | ["workspaceVirtual"] => pure Tests.WorkspaceProbe.virtual
     | ["arboristOptions"] => pure Tests.Arborist.probe
     | ["arboristSwitches"] => pure Tests.Arborist.switches
     | ["arboristInventory"] => pure Tests.Arborist.inventory

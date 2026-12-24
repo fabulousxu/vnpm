@@ -12,6 +12,18 @@ def run : IO Unit := do
       !includes.includes "packages/node_modules/child" && !includes.includes "packages/.hidden" &&
       !includes.includes "packages/../unsafe" do
     throw <| IO.userError "workspace inclusion"
+  let readded := compile ["p/*", "!p/a", "!p/a", "p/a"]
+  unless readded == ⟨["p/*"], ["p/a"]⟩ &&
+      (compile ["p/*", "!p/a", "p/a"]).negative.isEmpty do
+    throw (IO.userError "adjacent workspace exclusions")
+  let spec := compile ["q/*", "p/**", "!p/a/**"]
+  unless spec.virtual ["p", "p/a", "q/a", "p/a/y", "p/node_modules/f"] == ["q/a", "p/a"] &&
+      byName [("a","q/a"),("b","p/b"),("a","p/a")] == [("a","p/a"),("b","p/b")] do
+    throw (IO.userError "virtual workspace order, strict suffix and duplicate name")
+  unless Pattern.test "p/+(a|b)" "p/aba" && Pattern.test "p/[[:digit:]]" "p/7" &&
+      Pattern.test "p/@(.e|a)" "p/.e" && !Pattern.test "p/@(*|a)" "p/" &&
+      !Pattern.test "p/*" "p/.e" && !Pattern.test "p/?" "p/🚀" do
+    throw (IO.userError "workspace minimatch segments")
   let ordered := compile ["packages/b", "packages/*", "!packages/c"]
   unless ordered.order ["packages/a", "packages/b", "packages/b", "packages/c"] ==
       ["packages/b", "packages/a"] do throw <| IO.userError "pattern order or deduplication"

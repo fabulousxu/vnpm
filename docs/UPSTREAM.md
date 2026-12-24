@@ -1056,3 +1056,8 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 `Vnpm/Runtime/PackageOrder.lean` 通过既有 Node 路径使用内置 Intl.Collator 和 Unicode 大小写表，输入为标准输入中的字符串字段，环境隔离，无 npm 模块。可打印 ASCII 常用路径继续使用 Lean 实现。含其他字符或超过数字段长度阈值的清单使用 ICU。归档按小写扩展名、基名与完整路径。报告按首 UTF-16 单元分组、区分大小写且比较数字，权重相同保留原始 tar 顺序。打包、发布前检查和暂存下载共享报告处理。外部区域数据和排序权重是否正确属于信任假设，Lean 检查行数与边界，在保留的原对象上稳定排序。
 
 首轮 Git 48 组 27 处不同，本次修正剩余 6 处。追加包含标点、控制字符、数字、重音、中文、日文、韩文、表情符号等样本，`scripts/check_pack_patterns.py` 新增 26 组目录和 78 组 Git 命令，52 组直接匹配、26 组另核对原版残留后匹配。复查 `scripts/check_contents.py` 的 471 组完整报告及 `scripts/check_writer.py` 的 76 组压缩字节。
+
+### P2.8a 锁文件工作区
+
+- [固定源差分](../scripts/check_workspace_patterns.py) 对照 `node_modules/minimatch/dist/commonjs/index.js` 的默认 match，以及 `@npmcli/map-workspaces/lib/index.js` 的 `appendNegatedPatterns` 和 `virtual`。直接比较 292 条规则 × 117 个原始路径、825 个有序结果或错误消息。含重复排除、同名包、无名作用域文件夹、空根键、空段、反斜线、隐藏名、多个字符集和损坏声明。
+- 实测 `p/**` 不匹配锁键 `p`，但磁盘 `glob` 会返回目录 `p`。两域需分开处理。最初 262 条规则中四条在整段备选 `*` 上允许了空串，扩至 292 条后另有五条可选组后缀的隐藏名差异。修正后全量重建 dataProbe 再跑两矩阵均一致。未穷尽嵌套可空组和所有 Unicode 类。

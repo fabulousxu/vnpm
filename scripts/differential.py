@@ -203,6 +203,7 @@ from check_ini import check_config_documents, check_ini, check_ini_limits
 from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
+from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
@@ -761,6 +762,7 @@ def main():
         check_sources(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
+        check_workspace_virtual(npm, env, BIN / "dataProbe")
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):
