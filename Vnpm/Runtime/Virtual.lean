@@ -8,7 +8,7 @@ open Graph Config
 
 def graphMembers (opts : Graph.Options) (pkg : Json) : IO (Except Graph.Error Graph.Options) := do
   match ← workspaceMap opts.root pkg with
-  | .ok ms => return .ok {opts with workspaces := ms.map fun m => (m.name.render, m.path)}
+  | .ok ms => return .ok (opts.withWorkspaceMap (ms.map fun m => (m.name.render, m.path)))
   | .error issue => return .error ⟨issue.code, issue.message⟩
 
 def normalizedAt (dir : String) : IO (Option Json) := do

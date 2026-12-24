@@ -1,4 +1,5 @@
 import Vnpm.Package.Spec
+import Vnpm.Data.Nfkd
 import Lean.Data.Json
 
 namespace Tests.SpecProbe
@@ -21,6 +22,24 @@ def lowerBlock (start : String) : Lean.Json := Id.run do
     context := context.push (match Vnpm.JS.Lower.classify c with
       | .other => '0' | .cased => '1' | .skip => '2')
   return .arr #[.str mapped,.str context,.str widths]
+
+def nfkdBlock (start : String) : Lean.Json := Id.run do
+  let some first := start.toNat? | return .null
+  let mut normalized := ""
+  let mut keys := ""
+  let mut widths := ""
+  for n in [first:first+4096] do
+    if n ≥ 0x110000 || (0xd800 ≤ n && n < 0xe000) then continue
+    let s := String.singleton (Char.ofNat n)
+    let form := Vnpm.JS.Nfkd.normalize s
+    let key := Vnpm.JS.Nfkd.mapKey s
+    normalized := normalized ++ form
+    keys := keys ++ key
+    widths := (widths.push (Char.ofNat (48 + form.length))).push (Char.ofNat (48 + key.length))
+  return .arr #[.str normalized,.str keys,.str widths]
+
+def nfkdText (s : String) : Lean.Json :=
+  .arr #[.str (Vnpm.JS.Nfkd.normalize s), .str (Vnpm.JS.Nfkd.mapKey s)]
 
 def name (text : String) : Lean.Json :=
   .arr #[Lean.toJson (Name.validOld text), Lean.toJson (Name.validNew text),

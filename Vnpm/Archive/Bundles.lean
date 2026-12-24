@@ -14,7 +14,7 @@ def names (src : Node) : List String :=
 
 def eligible (t : Tree) (e : Edge) : Bool :=
   !e.kind.isPeer && e.kind != .dev &&
-    (t.node? e.src).any (fun src => (names src).any (·.toLower == e.key))
+    (t.node? e.src).any (fun src => (names src).any (slotKey · == e.indexKey))
 
 /-- Link targets participate in reachability but do not contribute files at
     their source location solely by being linked. Files use the installed slot. -/

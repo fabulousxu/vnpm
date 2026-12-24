@@ -5,27 +5,27 @@ namespace Vnpm.Resolver
 open Graph
 
 theorem edge_by_name (t : Tree) (parent name : String) :
-    edge? t parent name = (t.edgesOut parent).find? (fun e => e.name.toLower == name.toLower) := by
-  simp only [edge?, Dependency.key_eq]
+    edge? t parent name = (t.edgesOut parent).find? (fun e => (slotKey e.name) == (slotKey name)) := by
+  simp only [edge?, Dependency.indexKey_eq]
 
 theorem edge_first_iff (t : Tree) (parent name : String) (e : Edge) :
-    edge? t parent name = some e ↔ e.name.toLower = name.toLower ∧
+    edge? t parent name = some e ↔ (slotKey e.name) = (slotKey name) ∧
       ∃ before after, t.edgesOut parent = before ++ e :: after ∧
-        ∀ other ∈ before, other.name.toLower ≠ name.toLower := by
+        ∀ other ∈ before, (slotKey other.name) ≠ (slotKey name) := by
   simp [edge_by_name,List.find?_eq_some_iff_append]
 
 theorem edge_none_iff (t : Tree) (parent name : String) :
-    edge? t parent name = none ↔ ∀ e ∈ t.edgesOut parent, e.name.toLower ≠ name.toLower := by
+    edge? t parent name = none ↔ ∀ e ∈ t.edgesOut parent, (slotKey e.name) ≠ (slotKey name) := by
   simp [edge_by_name,List.find?_eq_none]
 
 theorem searchSlots_child (t : Tree) (name : String) (parents : List String) :
-    (t.searchSlots name.toLower parents).map Prod.snd =
+    (t.searchSlots (slotKey name) parents).map Prod.snd =
       parents.findSome? (fun p => child? t p name) := by
   induction parents with
   | nil => rfl
   | cons p ps ih =>
     simp only [Index.searchSlots, List.findSome?_cons, child?] at *
-    cases h : t.slots[(p, name.toLower)]? with
+    cases h : t.slots[(p, (slotKey name))]? with
     | none => simpa [h] using ih
     | some loc =>
       cases found : t.nodes[loc]? <;> simp [Tree.node?, found]

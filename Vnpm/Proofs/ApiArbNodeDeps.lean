@@ -1,5 +1,6 @@
 import Vnpm.Api.ArbNodeDeps
 import Vnpm.Proofs.ApiArbNodeFlags
+import Vnpm.Proofs.KeyCompatibility
 
 namespace Vnpm.Api.ArbNodeDeps
 open ArbDecision Graph
@@ -51,14 +52,20 @@ theorem can_register (read : String → Bool) :
 
 /-- Relate the map lookup on the receiver to the same key in the graph.
     The incoming manifest may be a different edge type. -/
-theorem preserve_workspace (deps : List Dependency) (old new : Dependency)
-    (member : old ∈ deps) (same : old.key = new.key) (ws : old.kind = .workspace) :
+theorem preserve_normalized_workspace (deps : List Dependency) (old new : Dependency)
+    (member : old ∈ deps) (same : old.indexKey = new.indexKey) (ws : old.kind = .workspace) :
     follow (fun key => key == "ordinary" && old.kind != Kind.workspace)
       (rules.get "register") = .bool false ∧ Dependency.attach deps new = deps := by
-  have present : deps.any (fun d => d.key == new.key && d.kind == .workspace) = true :=
+  have present : deps.any (fun d => d.indexKey == new.indexKey && d.kind == .workspace) = true :=
     List.any_eq_true.mpr ⟨old,member,by simp [same,ws]⟩
   refine ⟨?_,by simp [Dependency.attach,present]⟩
   rw [can_register,ws]
   rfl
+
+theorem preserve_workspace (deps : List Dependency) (old new : Dependency)
+    (member : old ∈ deps) (same : old.key = new.key) (ws : old.kind = .workspace) :
+    follow (fun key => key == "ordinary" && old.kind != Kind.workspace)
+      (rules.get "register") = .bool false ∧ Dependency.attach deps new = deps :=
+  preserve_normalized_workspace deps old new member (Dependency.indexKey_of_key same) ws
 
 end Vnpm.Api.ArbNodeDeps

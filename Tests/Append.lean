@@ -147,7 +147,33 @@ private def sequence (root : Node) (steps : List (String × Node)) : IO Unit := 
     compareBack fast
     compareBack full
 
+-- workspaces/arborist/test/case-insensitive-map.js, "preserves case folding
+-- and Unicode normalization". A new equivalent slot must refresh the same
+-- edges in the incremental and fully rebuilt trees.
+private def testNormalizedPlacement : IO Unit := do
+  for (name,actual,key) in [
+      ("K","K","k"), ("É","e\u0301","e\u0301"), ("ΤΣ","τς","τς"),
+      ("𐐀","𐐨","𐐨"), ("ﬀ","FF","ff"), ("@Ｆoo/Ｃ","@foo/c","@foo/c")] do
+    let root := Node.create opts.root "" (pkg "root" [deps [name]])
+    let base ← load [root]
+    let fresh := Mutation.clone base "" (fixture actual)
+    let some (fast,_) := Graph.Append.tryInsert? base "" fresh false |
+      throw (IO.userError s!"no fresh normalized slot for {name}")
+    let full ← checked (Mutation.reconnect base [root,fresh] [fresh.location])
+    compare name fast full
+    let some ready := fast.appendState | throw (IO.userError "no append indices")
+    let some back := ready.back | throw (IO.userError "no inverse indices")
+    let alias := Mutation.clone fast "" (fixture name)
+    unless ready.owners[key]? == some [""] && back.providers[key]? == some [fresh.location] &&
+        fast.slots[("",key)]? == some fresh.location &&
+        (edge? fast "" actual).map (·.name) == some name &&
+        (edge? fast "" name).bind (·.dest) == some fresh.location &&
+        (fast.edgesIn fresh.location).map (·.name) == [name] &&
+        (Graph.Append.tryInsert? fast "" alias false).isNone do
+      throw (IO.userError s!"incorrect normalized indices or repeated insertion for {name}")
+
 def run : IO Unit := do
+  testNormalizedPlacement
   testOwners
   testReverse
   -- arborist/test/place-dep.js, edge.js, node.js and build-ideal-tree.js.

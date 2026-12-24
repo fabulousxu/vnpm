@@ -32,9 +32,8 @@ const second = (directory || listing) ? rows.map(() => 0) : ranks(rows.map(row =
 process.stdout.write(JSON.stringify(rows.map((_,i) => [first[i],second[i],whole[i]])))
 "
 
-def order {α : Type} (node : String) (mode : Mode) (items : List α) (name : α → String) :
-    IO (Except String (List α)) := do
-  if !items.any (fun item => needed mode (name item)) then return .ok items
+def request {α : Type} (node : String) (mode : Mode) (items : List α) (name : α → String) :
+    IO (Except String Json) := do
   if node.isEmpty || node == (← IO.appPath).toString then return .error "Node executable not found"
   let input := Json.arr (items.map fun item => .arr ((components mode (name item)).map .str))
   let kind := match mode with
@@ -47,6 +46,14 @@ def order {α : Type} (node : String) (mode : Mode) (items : List α) (name : α
   if result.exitCode != 0 then return .error "English collation failed"
   let some output := String.fromUTF8? result.stdout | return .error "Invalid collation response"
   let .ok reply := Json.parse output 3 | return .error "Invalid collation ranks"
+  return .ok reply
+
+def order {α : Type} (node : String) (mode : Mode) (items : List α) (name : α → String) :
+    IO (Except String (List α)) := do
+  if !items.any (fun item => needed mode (name item)) then return .ok items
+  let reply ← match ← request node mode items name with
+    | .error msg => return .error msg
+    | .ok reply => pure reply
   let some sorted := applyReply mode items reply | return .error "Invalid collation rank count or bounds"
   return .ok sorted
 

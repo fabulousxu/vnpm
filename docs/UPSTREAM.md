@@ -1424,3 +1424,15 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.13v 依赖键的计算次数
 
 复核 `workspaces/arborist/test/node.js` 和 `edge.js` 所涉声明、替换和查询。保留测试中每个显式构造的五项声明数据，新增等式字段。新增 5 类行顺序、重复、大写、作用域名、未命中、改名和复用测试。固定归档及回环嵌套依赖在 P2.13b 与本阶段的构建上各自与 npm 逐轮对照。[测量方法和原始目录](PERFORMANCE.md)记录了冷页准备失败及完整重跑。
+
+### P11.13w NFKD 与默认小写的先后关系
+
+对照 `workspaces/arborist/lib/case-insensitive-map.js` 的字符串分支和 `test/case-insensitive-map.js` 的构造、追加及查找场景。`python3 scripts/nfkd_data.py` 输出 `Vnpm/Data/NfkdData.lean`，默认差分重建并核对全文。5,914 个非韩文标量需分解，另用算术处理 11,172 个韩文音节。用 U+0334 和 U+0345 两个不同的非零组合等级检测已分解字符的重排，再按两两归一化后的顺序给 964 个非起始字符划分 55 个相对等级。表的数值只用于比较大小和相等。
+
+固定导出的 1,080 组原声明对照保留。新增探针核对 1,112,064 个标量的 NFKD、最终小写键及两者的长度，逐对比较 929,296 个有序组合和 5,926 个边界或长字符串。这些是运行时比较，未验证外部 Unicode 数据的制定过程。
+
+### P11.13x 同一依赖名的不同拼写
+
+只读对照 `workspaces/arborist/lib/{case-insensitive-map,node}.js`、`lib/commands/ls.js` 和现有声明、节点及 flags 入口。[矩阵](../scripts/check_slot_names.py)双向交换大小写、组合符号、全角、补充平面、Hangul、作用域和易混淆但不相等的拼写。比较 Map 查询和遍历顺序、工作区覆盖与声明校验、根和嵌套节点、链接、缺失边、无效版本、保护关系及 flags。直接输入 32 / 384 / 640 / 640 组匹配，原有 1,080 声明、224 树、524 flags、162 overrides 也匹配。
+
+对每个方向比较 `ls --json --all`、`ls --all`、`query '*' --json`、`explain <name> --json`，另用 lockfile v3 将 ls JSON 与 query 重跑为 `--package-lock-only`。384 组退出码、原始输出和文件副作用一致。先前 160 组初探有 116 组不同，修键后完整矩阵有 24 组 ls 输出次序不同，补入已安装与缺失项的英语排序后归零。另在两个不同名称同时占用真实目录或锁文件条目的 384 组诊断中发现 176 组差异，单独保留跟进。

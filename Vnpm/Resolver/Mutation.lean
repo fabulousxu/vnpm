@@ -91,7 +91,7 @@ def obsolete (t : Tree) (old fresh : Node) (ignored : List EdgeId) :
   let mut peers : Locations := {}
   let mut warn := []
   for e in t.edgesOut old.location do
-    if fresh.deps.any (·.key == e.key) then continue
+    if fresh.deps.any (·.indexKey == e.indexKey) then continue
     let some loc := e.dest | continue
     for dep in ← gather t [loc] (fun d => d.dest != some loc) do deps := deps.insert dep
   for e in t.edgesIn old.location do

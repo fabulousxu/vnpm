@@ -1,5 +1,6 @@
 import Vnpm.Graph.Tree
 import Vnpm.Data.Collate
+import Vnpm.Archive.PackageOrder
 
 namespace Vnpm.Graph.Listing
 
@@ -13,6 +14,7 @@ structure Options where
   workspaces : Bool := true
   selected : List String := []
   includeRoot : Bool := false
+  ranks : Option (Map Archive.PackageOrder.Rank) := none
   deriving Repr
 
 def Options.expands (opts : Options) (depth : Nat) : Bool :=
@@ -86,6 +88,28 @@ def missing (tree : Tree) (e : Edge) : Item :=
   { name := e.name, pkgid := e.name ++ "@" ++ e.spec, missingBy := some src
     required := some (required e), optional := e.kind.isOptional }
 
+open Archive.PackageOrder (Rank indices? decode reorder)
+
+/-- Use one rank for a package ID at every occurrence, including missing
+    requests. Collation can order a missing ID against an installed child. -/
+def orderInputs (tree : Tree) : List String :=
+  tree.all.flatMap fun n =>
+    n.pkgid :: (tree.edgesOut n.target).filterMap fun e =>
+      if (e.dest.bind tree.node?).isNone then some (missing tree e).pkgid else none
+
+def rankTable (names : List String) (reply : Json) : Option (Map Rank) := do
+  let .arr rows := reply | none
+  guard (rows.length == names.length)
+  let ranks ← rows.mapM fun row => (indices? row).bind (decode .workspace names.length)
+  return Std.HashMap.ofList (names.zip ranks)
+
+def childrenInOrder (priority : Option (Map Rank)) (items : List Item) : Option (List Item) := do
+  match priority with
+  | none => return Collate.sortBy items (·.pkgid)
+  | some table =>
+    let ranks ← items.mapM fun child => table[child.pkgid]?
+    reorder items ranks
+
 def explanation (e : Edge) :=
   Json.quote (required e) ++ " from " ++ if e.src.isEmpty then "the root project" else e.src
 
@@ -146,7 +170,8 @@ def State.expand (state : State) (tree : Tree) (extra : Map (List Node)) (opts :
       children := children.push (present tree child)
   for child in extra[n.location]?.getD [] do
     if !seen.contains child.location then children := children.push (present tree child)
-  let sorted := Collate.sortBy children.toList (·.pkgid)
+  let some sorted := childrenInOrder opts.ranks children.toList |
+    throw ⟨"", "Incomplete listing ranks"⟩
   sorted.foldlM (fun s c => State.add s tree opts idx depth c) {state with invalid}
 
 def State.visit (state : State) (tree : Tree) (extra : Map (List Node)) (opts : Options)

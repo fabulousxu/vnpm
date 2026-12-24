@@ -223,7 +223,22 @@ private def checkSlotNames : IO Unit := do
           (edited.share (some e)).key == name.toLower do
         throw (IO.userError "renamed edge kept a stale key")
 
+private def checkWorkspaceMap : IO Unit := do
+  let assignments := [("a","/one"), ("z","/z"), ("Ａ","/two")]
+  let options : Graph.Options := {root := "/p", home := "/home"}
+  let root := Node.create "/p" "" (.obj [("dependencies",.obj [("a",.str "^1")])])
+  let .ok t := Tree.build (options.withWorkspaceMap assignments) [root] |
+    throw (IO.userError "assigned workspace edges")
+  unless t.opts.workspaces == assignments && (t.edgesOut "").map (·.name) == ["z","Ａ"] &&
+      (Resolver.edge? t "" "a").map (·.spec) == some "file:/two" do
+    throw (IO.userError "workspace assignment order or lookup")
+  let .error bad := Tree.build (options.withWorkspaceMap (("A","bad.tgz") :: assignments)) [root]
+      .null (some t) | throw (IO.userError "ignored superseded workspace error")
+  unless bad.message == "workspace edges must be a symlink" do
+    throw (IO.userError "unexpected workspace path error")
+
 def run : IO Unit := do
+  checkWorkspaceMap
   checkSlotNames
   checkValidationCache
   checkSlotSearch

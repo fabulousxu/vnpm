@@ -4,6 +4,7 @@ import Vnpm.Runtime.Virtual
 import Vnpm.Graph.Overrides
 import Vnpm.Graph.Flags
 import Vnpm.Graph.Tree
+import Vnpm.Resolver.Relations
 import Tests.GraphProbe
 
 namespace Tests.TreeProbe
@@ -31,8 +32,8 @@ def render (tree : Tree) (withFlags := false) (includePackage := false)
 def assemble (d : Json) (root := "/p") : Except Graph.Error Tree := do
   let opts : Graph.Options := {
     root, home := "/home", legacyPeerDeps := GraphProbe.flag d "legacy"
-    installLinks := GraphProbe.flag d "install"
-    workspaces := (d.get "ws").fields.map fun (name, path) => (name, path.string?.getD "") }
+    installLinks := GraphProbe.flag d "install" }
+  let opts := opts.withWorkspaceMap ((d.get "ws").fields.map fun (name,path) => (name,path.string?.getD ""))
   let mut nodes := #[]
   for (loc, pkg) in (d.get "nodes").fields do
     let n := Node.create opts.root loc (Package.Normalize.common pkg true)
@@ -42,6 +43,16 @@ def assemble (d : Json) (root := "/p") : Except Graph.Error Tree := do
     let pkg := (d.get "nodes").get dst
     nodes := nodes.push (Node.create opts.root loc (Package.Normalize.common pkg true) (some dst))
   Tree.build opts nodes.toList
+
+/-- case-insensitive-map.js constructor, get and key order using the
+    real workspace assignment, graph lookup and declaration paths. -/
+def slotPair (text : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str a,.str b,_]) := Json.parse text | return .null
+  let opts : Graph.Options := {root := "/p", home := "/home"}
+  let opts := opts.withWorkspaceMap [(a,"/p/one"),("spacer","/p/two"),(b,"/p/three")]
+  let .ok tree := Tree.build opts [Node.create "/p" "" (.obj [])] | return .null
+  let get := fun key => Lean.toJson ((Resolver.edge? tree "" key).map (·.spec))
+  return .arr #[get a, get b, Lean.toJson ((tree.edgesOut "").map (·.name))]
 
 def check (text : String) : Lean.Json := Id.run do
   let .ok d := Json.parse text | return .null

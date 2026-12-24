@@ -7,7 +7,7 @@ open Graph
 theorem selected_source (t : Tree) (seen : Locations) (n : Node) (h : selected t seen n = true) :
     n.isRoot = false ∧ ∃ e ∈ t.edgesIn n.location, e.dest = some n.location ∧
       e.src ∈ seen ∧ e.kind.isPeer = false ∧ e.kind ≠ .dev ∧
-      ∃ src, t.node? e.src = some src ∧ ∃ name ∈ names src, name.toLower = e.key := by
+      ∃ src, t.node? e.src = some src ∧ ∃ name ∈ names src, (slotKey name) = e.indexKey := by
   simpa [selected, eligible, Option.any_eq_true, and_assoc] using h
 
 theorem bundle_edge (t : Tree) (nodes : List Node) (ok : plan t = .ok nodes)

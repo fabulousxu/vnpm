@@ -275,6 +275,8 @@ def main (args : List String) : IO Unit := do
       let .ok d := Vnpm.Json.parse text | return .null
       return Lean.toJson [(Vnpm.Package.Normalize.common d true).render,
         (Vnpm.Package.Normalize.withBins d).render]
+    | ["nfkdBlock"] => pure Tests.SpecProbe.nfkdBlock
+    | ["nfkdText"] => pure Tests.SpecProbe.nfkdText
     | ["lowerBlock"] => pure Tests.SpecProbe.lowerBlock
     | ["lowerText"] => pure (Lean.Json.str ∘ Vnpm.JS.lower)
     | ["packageName"] => pure Tests.SpecProbe.name
@@ -283,6 +285,7 @@ def main (args : List String) : IO Unit := do
       return .arr #[.str (Vnpm.Graph.Funding.normalize j).render, .bool (Vnpm.Graph.Funding.valid j)]
     | ["declarations"] => pure Tests.GraphProbe.dependencies
     | ["depValid"] => pure Tests.GraphProbe.valid
+    | ["slotPair"] => pure Tests.TreeProbe.slotPair
     | ["tree"] => pure Tests.TreeProbe.check
     | ["placement"] => pure Tests.Placement.check
     | ["place"] => pure Tests.Place.check

@@ -4,7 +4,26 @@ namespace Tests.Listing
 
 open Vnpm Vnpm.Graph Vnpm.Graph.Listing
 
+private def ranking : IO Unit := do
+  let items : List Item := [{name := "first", pkgid := "É@1"}, {name := "next", pkgid := "e\u0301@1"},
+    {name := "a", pkgid := "a@*"}]
+  let ids := items.map (·.pkgid)
+  let parse := fun raw => (Json.parse raw).toOption.bind (rankTable ids)
+  for invalid in ["null","{}","[]","[[0,0,0]]","[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]",
+      "[[0,0,0],[0,0,1],[0,0,3]]", "[[0,0,0],[0,0,1],[1,0,2]]",
+      "[[0,0,0],[0,0,1],[0,1,2]]", "[[0,0,0],[0,0,1],[0,0,-1]]",
+      "[[0,0,0],[0,0,1],[0,0,0.5]]", "[[0,0,0],[0,0,1],[0,0,\"2\"]]",
+      "[[0,0,0],[0,0,1],null]", "[[0,0,0],[0,0,1],[0,2]]"] do
+    let .ok data := Json.parse invalid | throw (IO.userError "malformed rank fixture")
+    unless (rankTable ids data).isNone do throw (IO.userError "accepted malformed listing ranks")
+  let some ranks := parse "[[0,0,1],[0,0,1],[0,0,0]]" | throw (IO.userError "missing valid ranks")
+  let some ordered := childrenInOrder (some ranks) items | throw (IO.userError "ranked order")
+  unless ordered.map (·.name) == ["a","first","next"] &&
+      (childrenInOrder (some (ranks.erase "É@1")) items).isNone do
+    throw (IO.userError "rank tie order or missing lookup")
+
 def run : IO Unit := do
+  ranking
   -- test/lib/commands/ls.js: dedupe logical cycles, missing optional packages,
   -- filtering, and the depth of an explicitly selected package.
   let make := Node.create "/p"

@@ -14,7 +14,7 @@ structure Entry (idx : Index) where
 
 variable {idx : Index} {rows : Map (List Edge)}
 
-def Entry.key (e : Entry idx) := e.node.name.toLower
+def Entry.key (e : Entry idx) := (slotKey e.node.name)
 
 def Entry.add (e : Entry idx) : Index :=
   {idx with
@@ -48,7 +48,7 @@ theorem search_other (s : AppendState idx rows) (e : Entry idx) (key : String)
     simp [distinct]
 
 theorem bind_other (s : AppendState idx rows) (e : Entry idx) (n : Node) (d : Dependency)
-    (other : d.key ≠ e.key) : e.add.bind n d = idx.bind n d := by
+    (other : d.indexKey ≠ e.key) : e.add.bind n d = idx.bind n d := by
   unfold Index.bind Index.bindWith Index.resolve
   rw [search_other s e _ other]
   rfl
@@ -61,8 +61,8 @@ theorem declaration_of_bind (index : Index) (n : Node) (d : Dependency) :
 /-- A newly available slot can only affect declarations of its own name.
     The prior edge still contains the entire original declaration. -/
 def refresh (next : Index) (key : String) (n : Node) (old : List Edge) :=
-  if old.any (fun edge => edge.key == key) then
-    old.map fun edge => if edge.key == key then next.bind n edge.toDependency else edge
+  if old.any (fun edge => edge.indexKey == key) then
+    old.map fun edge => if edge.indexKey == key then next.bind n edge.toDependency else edge
   else old
 
 theorem refresh_eq (s : AppendState idx rows) (e : Entry idx) (n : Node) :
@@ -73,13 +73,13 @@ theorem refresh_eq (s : AppendState idx rows) (e : Entry idx) (n : Node) :
     apply List.map_congr_left
     intro d _
     simp only [Function.comp_apply, declaration_of_bind]
-    by_cases h : d.key = e.key
+    by_cases h : d.indexKey = e.key
     · simp [h]
     · simp [h, bind_other s e n d h]
   · rename_i no
     apply List.map_congr_left
     intro d mem
-    have ne : d.key ≠ e.key := by
+    have ne : d.indexKey ≠ e.key := by
       intro eq
       apply no
       exact List.any_eq_true.mpr ⟨idx.bind n d, List.mem_map_of_mem mem, by simp [declaration_of_bind, eq]⟩
@@ -96,7 +96,7 @@ theorem requests_old (s : AppendState idx rows) (e : Entry idx) (loc : String)
   simp [Entry.add, Index.requests, Std.HashMap.getElem?_insert, ne]
 
 def requestIndex (s : AppendState idx rows) (e : Entry idx) :=
-  register s.owners e.node.location (e.node.deps.map Dependency.key)
+  register s.owners e.node.location (e.node.deps.map Dependency.indexKey)
 
 theorem requestIndex_eq (s : AppendState idx rows) (e : Entry idx) (key : String) :
     (requestIndex s e)[key]?.getD [] =
@@ -106,7 +106,7 @@ theorem requestIndex_eq (s : AppendState idx rows) (e : Entry idx) (key : String
     apply List.filter_congr
     intro loc mem
     rw [requests_old s e loc mem]
-  have own : e.add.requests e.node.location = e.node.deps.map Dependency.key := by
+  have own : e.add.requests e.node.location = e.node.deps.map Dependency.indexKey := by
     simp [Entry.add, Index.requests]
   rw [requestIndex, register_get, s.exactOwners]
   change _ = ((idx.order ++ [_]).filter _).reverse
@@ -115,7 +115,7 @@ theorem requestIndex_eq (s : AppendState idx rows) (e : Entry idx) (key : String
 
 theorem registered (s : AppendState idx rows) (loc : String) (n : Node)
     (found : idx.nodes[loc]? = some n) (d : Dependency) (declared : d ∈ n.deps) :
-    loc ∈ s.owners[d.key]?.getD [] := by
+    loc ∈ s.owners[d.indexKey]?.getD [] := by
   rw [s.exactOwners, List.mem_reverse, List.mem_filter]
   refine ⟨(s.listed loc).mp (Std.HashMap.getElem?_eq_some_iff.mp found).choose, ?_⟩
   simp only [Index.requests, found, Option.map_some, Option.getD_some, List.contains_iff_mem]
@@ -213,7 +213,7 @@ def providers (old : Stored idx rows) (e : Entry idx) :=
 
 theorem providers_get (old : Stored idx rows) (e : Entry idx) (key loc : String) :
     loc ∈ (providers old e)[key]?.getD [] ↔
-    ∃ n, e.add.nodes[loc]? = some n ∧ n.name.toLower = key := by
+    ∃ n, e.add.nodes[loc]? = some n ∧ (slotKey n.name) = key := by
   rw [providers, register_get]
   simp only [List.contains_iff_mem, List.mem_singleton, Entry.add, Std.HashMap.getElem?_insert, beq_iff_eq]
   by_cases same : e.node.location = loc
@@ -231,7 +231,7 @@ theorem select_other (s : AppendState idx rows) (old : Stored idx rows) (e : Ent
   | cons d deps ih =>
     simp only [select, List.map_cons, List.filter_cons] at ih ⊢
     rw [ih]
-    by_cases same : d.key = e.key
+    by_cases same : d.indexKey = e.key
     · have next : (e.add.bind src d).dest ≠ some dest := by
         intro hit
         apply other
@@ -397,7 +397,7 @@ def prepare (index : Index) (previous : Map Index.Prior) (out : Map (List Edge))
     constructor, preserving its error ordering and override processing. -/
 def entry? (s : AppendState idx rows) (target : String) (fresh : Node) :
     Option {e : Entry idx // e.node.location ∉ s.parents ∧ e.node.location = fresh.location} := do
-  guard (!fresh.isRoot && !fresh.isLink && !idx.slots.contains (target, fresh.name.toLower))
+  guard (!fresh.isRoot && !fresh.isLink && !idx.slots.contains (target, (slotKey fresh.name)))
   let raw := idx.nodes.insert fresh.location fresh
   let (placed, dirs) := fresh.placeCached idx.opts raw idx.directories idx.directories
   let (.ok n, some saved) := placed.declareCached idx.opts none | none

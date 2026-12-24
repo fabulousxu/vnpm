@@ -21,10 +21,14 @@ structure Options where
   legacyPeerDeps : Bool := false
   global : Bool := false
   workspaces : List (String × String) := []
+  workspaceOrder : WorkspaceOrder := .priority
   extension : Extension.Settings := {}
   extensionHost : Option Extension.Host := none
   linked : Bool := false
   deriving Repr
+
+def Options.withWorkspaceMap (opts : Options) (items : List (String × String)) : Options :=
+  {opts with workspaces := items, workspaceOrder := .insertion}
 
 structure Node where
   location : String
@@ -129,7 +133,8 @@ def withDeclarations (n : Node) (deps : List Dependency) : Node :=
 
 def scope (n : Node) (opts : Options) : Scope :=
   { top := n.isTop, globalTop := n.globalTop, inStore := n.inStore
-    legacyPeerDeps := opts.legacyPeerDeps, workspaces := if n.isRoot then opts.workspaces else [] }
+    legacyPeerDeps := opts.legacyPeerDeps, workspaces := if n.isRoot then opts.workspaces else []
+    workspaceOrder := opts.workspaceOrder }
 
 def declared (n : Node) (result : Except String (List Dependency)) : Except Error Node :=
   match result with
@@ -209,15 +214,15 @@ def build (opts : Options) (records : List Node) (locked : Json := .null)
     if let some hit := saved then declarations := declarations.insert n.location hit
     nodes := nodes.insert n.location n
     if let some parent := n.parent then
-      slots := Std.HashMap.insert slots (parent, n.name.toLower) n.location
+      slots := Std.HashMap.insert slots (parent, (slotKey n.name)) n.location
   let mut members : Std.HashSet String := {}
   for (name, _) in opts.workspaces do
-    if let some slot := slots[("", name.toLower)]? then
+    if let some slot := slots[("", (slotKey name))]? then
       if let some child := nodes[slot]? then
-        if name.toLower == child.packageName.toLower then
+        if (slotKey name) == (slotKey child.packageName) then
           members := members.insert slot
         if let some dest := nodes[child.target]? then
-          if name.toLower == dest.packageName.toLower then members := members.insert child.target
+          if (slotKey name) == (slotKey dest.packageName) then members := members.insert child.target
   let targets := nodes
   nodes := nodes.map fun loc n =>
     let linkVersion := n.link.bind fun target => targets[target]?.map Node.version
@@ -225,7 +230,7 @@ def build (opts : Options) (records : List Node) (locked : Json := .null)
   return { opts, nodes, slots, directories, declarations, order := records.map (·.location), lock := Std.HashMap.ofList locked.fields }
 
 def candidates (idx : Index) (src : Node) (d : Dependency) :=
-  src.search.filterMap fun parent => idx.slots[(parent, d.key)]?
+  src.search.filterMap fun parent => idx.slots[(parent, d.indexKey)]?
 
 /-- Search the parents in resolution order. A slot may be stale, so only
     a successful inventory lookup terminates the search. -/
@@ -236,7 +241,7 @@ def searchSlots (idx : Index) (key : String) (parents : List String) : Option (S
     return (loc, child)
 
 def resolve (idx : Index) (src : Node) (d : Dependency) : Option (String × Node) :=
-  idx.searchSlots d.key src.search
+  idx.searchSlots d.indexKey src.search
 
 def bindWith (idx : Index) (src : Node) (d : Dependency)
     (check : Origin → Candidate → Validation × Option Validation.Saved) :
@@ -276,7 +281,7 @@ structure Flags where
 /-- A dependency may have a declaration but no current provider. Index
     requests independently of whether an edge currently resolves. -/
 def Index.requests (idx : Index) (loc : String) :=
-  (idx.nodes[loc]?.map fun n => n.deps.map Dependency.key).getD []
+  (idx.nodes[loc]?.map fun n => n.deps.map Dependency.indexKey).getD []
 
 namespace Incoming
 
@@ -296,13 +301,13 @@ def collect (order : List String) (rows : Rows) (dest : String) :=
     coincide with the package name in an aliased manifest. -/
 def Named (idx : Index) : Prop :=
   ∀ (slot : String × String) (loc : String) (n : Node),
-    idx.slots[slot]? = some loc → idx.nodes[loc]? = some n → n.name.toLower = slot.2
+    idx.slots[slot]? = some loc → idx.nodes[loc]? = some n → (slotKey n.name) = slot.2
 
 structure Stored (idx : Index) (rows : Rows) where
   entries : Rows
   providers : Map (List String)
   groups : ∀ (key loc : String), loc ∈ providers[key]?.getD [] ↔
-    ∃ n, idx.nodes[loc]? = some n ∧ n.name.toLower = key
+    ∃ n, idx.nodes[loc]? = some n ∧ (slotKey n.name) = key
   named : Named idx
   inverse : ∀ dest : String, entries[dest]? = present (collect idx.order rows dest)
 

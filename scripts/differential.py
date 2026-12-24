@@ -143,6 +143,8 @@ from check_create import check_create, unsupported_initializers
 from check_lock import check_lock
 from check_hidden import check_hidden
 from check_lock_save import check_save
+from check_slot_names import check_slot_names, slot_cli
+from check_graph import DECLARATION_ORACLE, NODE_ORACLE as GRAPH_ORACLE
 from check_graph import check_declarations, check_validity, check_tree, check_flags, check_overrides
 from check_virtual import check_virtual
 from check_actual import check_actual
@@ -742,6 +744,7 @@ def main():
         check_declarations(npm, env, BIN / "dataProbe")
         check_validity(npm, env, BIN / "dataProbe")
         check_tree(npm, env, BIN / "dataProbe")
+        check_slot_names(npm, env, BIN / "dataProbe", DECLARATION_ORACLE, GRAPH_ORACLE)
         check_flags(npm, env, BIN / "dataProbe")
         check_overrides(npm, env, BIN / "dataProbe")
         check_override_sets(npm, env, BIN / "dataProbe")
@@ -818,6 +821,10 @@ def main():
         check_cases("prefix / root", path_cases(), npm, local_bin, isolated_env)
         check_cases("prefix / root (build)", build_path_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
+        spellings = list(slot_cli())
+        if len(spellings) != 384:
+            raise AssertionError(("slot CLI coverage", len(spellings)))
+        check_cases("Graph name spellings", spellings, npm, local_bin, isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
         check_catalog(npm, env)

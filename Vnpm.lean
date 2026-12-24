@@ -166,6 +166,8 @@ import Vnpm.Proofs.Export
 import Vnpm.Proofs.Lifecycle
 import Vnpm.Proofs.Range
 import Vnpm.Proofs.Lower
+import Vnpm.Proofs.Nfkd
+import Vnpm.Proofs.KeyCompatibility
 import Vnpm.Proofs.RegistrySpec
 import Vnpm.Proofs.Spec
 import Vnpm.Proofs.Normalize

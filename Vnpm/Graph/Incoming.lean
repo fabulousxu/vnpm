@@ -63,16 +63,16 @@ theorem reverseEdges_get (idx : Index) (rows : Rows) (dest : String) :
 open Vnpm.Graph.Append
 
 def indexProviders (nodes : List (String × Node)) (m : Map (List String)) :=
-  nodes.foldl (fun acc pair => register acc pair.1 [pair.2.name.toLower]) m
+  nodes.foldl (fun acc pair => register acc pair.1 [(slotKey pair.2.name)]) m
 
 theorem mem_indexProviders (nodes : List (String × Node)) (m : Map (List String))
     (key loc : String) : loc ∈ (indexProviders nodes m)[key]?.getD [] ↔
-    (∃ n, (loc, n) ∈ nodes ∧ n.name.toLower = key) ∨ loc ∈ m[key]?.getD [] := by
+    (∃ n, (loc, n) ∈ nodes ∧ (slotKey n.name) = key) ∨ loc ∈ m[key]?.getD [] := by
   induction nodes generalizing m with
   | nil => simp [indexProviders]
   | cons pair nodes ih =>
     obtain ⟨pos, n⟩ := pair
-    change loc ∈ (indexProviders nodes (register m pos [n.name.toLower]))[key]?.getD [] ↔ _
+    change loc ∈ (indexProviders nodes (register m pos [(slotKey n.name)]))[key]?.getD [] ↔ _
     rw [ih, register_get]
     simp only [List.contains_iff_mem, List.mem_cons, Prod.mk.injEq]
     split <;> grind
@@ -81,7 +81,7 @@ theorem mem_indexProviders (nodes : List (String × Node)) (m : Map (List String
     names. Full reversal is always available for such input. -/
 def capture (idx : Index) (rows entries : Rows) (eq : entries = Tree.reverseEdges idx rows) :
     Option (Stored idx rows) :=
-  if ok : idx.slots.all (fun slot loc => idx.nodes[loc]?.all fun n => n.name.toLower == slot.2) then
+  if ok : idx.slots.all (fun slot loc => idx.nodes[loc]?.all fun n => (slotKey n.name) == slot.2) then
     some {
       entries
       providers := indexProviders idx.nodes.toList {}
@@ -100,7 +100,7 @@ variable {idx : Index} {rows : Rows}
 
 theorem bound_name (named : Named idx) (src : Node) (d : Dependency) (loc : String)
     (dest : (idx.bind src d).dest = some loc) :
-    ∃ n, idx.nodes[loc]? = some n ∧ n.name.toLower = d.key := by
+    ∃ n, idx.nodes[loc]? = some n ∧ (slotKey n.name) = d.indexKey := by
   unfold Index.bind Index.bindWith at dest
   cases he : idx.resolve src d with
   | none => simp [he] at dest
@@ -111,11 +111,11 @@ theorem bound_name (named : Named idx) (src : Node) (d : Dependency) (loc : Stri
     obtain ⟨hit, before, after, order, _⟩ := (idx.resolve_iff src d loc child).mp he
     have mem : loc ∈ idx.candidates src d := by simp [order]
     obtain ⟨parent, _, slot⟩ := List.mem_filterMap.mp mem
-    exact ⟨child, hit, named (parent, d.key) loc child slot hit⟩
+    exact ⟨child, hit, named (parent, d.indexKey) loc child slot hit⟩
 
 theorem unrequested (s : AppendState idx rows) (named : Named idx)
     (dest : String) (n : Node) (found : idx.nodes[dest]? = some n)
-    (loc : String) (absent : ¬(idx.requests loc).contains n.name.toLower) :
+    (loc : String) (absent : ¬(idx.requests loc).contains (slotKey n.name)) :
     select dest (rows[loc]?.getD []) = [] := by
   rw [s.bound]
   cases src : idx.nodes[loc]? with
@@ -134,7 +134,7 @@ theorem unrequested (s : AppendState idx rows) (named : Named idx)
 
 theorem collect_owners (s : AppendState idx rows) (named : Named idx)
     (dest : String) (n : Node) (found : idx.nodes[dest]? = some n) :
-    collect (s.owners[n.name.toLower]?.getD []).reverse rows dest = collect idx.order rows dest := by
+    collect (s.owners[(slotKey n.name)]?.getD []).reverse rows dest = collect idx.order rows dest := by
   rw [s.exactOwners, List.reverse_reverse]
   generalize idx.order = order
   induction order with

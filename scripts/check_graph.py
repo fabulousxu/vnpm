@@ -4,9 +4,11 @@ from itertools import product
 import json
 
 from check_data import check_values
+from check_nfkd import check_nfkd
 
 
 def check_declarations(npm, env, binary):
+    check_nfkd(npm, env, binary)
     groups = ["peerDependencies", "dependencies", "optionalDependencies", "devDependencies"]
     packages = []
     for mask in range(16):
@@ -28,7 +30,10 @@ def check_declarations(npm, env, binary):
               for pkg, (nested, store), legacy, ws in product(
                   packages, [(False, False), (True, False), (False, True)], [True, False],
                   [None, {}, {"x": "/a/x", "a": "/a/a"}, {"z": "/a/z.tgz"}])]
-    check_values(npm, env, binary, "declarations", inputs, """
+    check_values(npm, env, binary, "declarations", inputs, DECLARATION_ORACLE)
+
+
+DECLARATION_ORACLE = """
         const {Node} = require('@npmcli/arborist')
         console.log(JSON.stringify(inputs.map(text => {
           const {pkg,nested,store,legacy,ws} = JSON.parse(text)
@@ -40,7 +45,7 @@ def check_declarations(npm, env, binary):
               [e.name, e.type, e.rawSpec, e.accept, e.peer, e.optional])
           } catch (e) { return e.message }
         })))
-    """)
+    """
 
 
 def check_validity(npm, env, binary):

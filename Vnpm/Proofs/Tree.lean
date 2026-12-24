@@ -132,20 +132,32 @@ theorem Index.row_eq (idx : Index) (src : Node) (prior : Prior) (edges : Array E
     · exact ih (fun i => f (i + 1)) (fun i => g (i + 1))
 
 theorem Index.resolve_by_name (idx : Index) (src : Node) (d : Dependency) :
-    idx.resolve src d = idx.searchSlots d.name.toLower src.search := by
-  rw [Index.resolve,Dependency.key_eq]
+    idx.resolve src d = idx.searchSlots (slotKey d.name) src.search := by
+  rw [Index.resolve,Dependency.indexKey_eq]
 
 theorem Index.bind_slot (idx : Index) (src : Node) (d : Dependency) :
+    (idx.bind src d).indexKey = (slotKey d.name) := by
+  unfold Index.bind Index.bindWith
+  split <;> exact d.indexKey_eq
+
+theorem Index.row_slots (idx : Index) (src : Node) (prior : Prior) (edges : Array Edge) :
+    ((idx.row src prior edges).map Prod.fst).map (fun e => e.indexKey) =
+      src.deps.map (fun d => (slotKey d.name)) := by
+  rw [Index.row_eq, List.map_map]
+  apply List.map_congr_left
+  exact fun d _ => bind_slot idx src d
+
+theorem Index.bind_cached_name (idx : Index) (src : Node) (d : Dependency) :
     (idx.bind src d).key = d.name.toLower := by
   unfold Index.bind Index.bindWith
   split <;> exact d.key_eq
 
-theorem Index.row_slots (idx : Index) (src : Node) (prior : Prior) (edges : Array Edge) :
+theorem Index.row_cached_names (idx : Index) (src : Node) (prior : Prior) (edges : Array Edge) :
     ((idx.row src prior edges).map Prod.fst).map (fun e => e.key) =
       src.deps.map (fun d => d.name.toLower) := by
   rw [Index.row_eq, List.map_map]
   apply List.map_congr_left
-  exact fun d _ => bind_slot idx src d
+  exact fun d _ => bind_cached_name idx src d
 
 theorem Tree.reconnect_outgoing (idx : Index) (previous : Map Index.Prior)
     (edges : Map (List Edge)) (loc : String) :
@@ -173,7 +185,7 @@ theorem Index.searchSlots_first (idx : Index) (key : String) (parents : List Str
 
 theorem Index.resolve_first (idx : Index) (src : Node) (d : Dependency) :
     idx.resolve src d = Location.first? (fun loc => idx.nodes[loc]?) (idx.candidates src d) :=
-  idx.searchSlots_first d.key src.search
+  idx.searchSlots_first d.indexKey src.search
 
 theorem Index.resolve_iff (idx : Index) (src : Node) (d : Dependency) (loc : String) (child : Node) :
     idx.resolve src d = some (loc, child) ↔

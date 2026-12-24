@@ -93,7 +93,7 @@ def Context.canMove (ctx : Context) (a : Attempt) (cur : Node) : Except Graph.Er
   let ignored := ((ctx.proposed.all.filter (·.parent == a.dep.parent)).map (·.name))
   for entry in ← peerEntries t cur.location do
     let e := entry.edge
-    if e.src == ctx.entry.src && e.key == ctx.entry.key then continue
+    if e.src == ctx.entry.src && e.indexKey == ctx.entry.indexKey then continue
     let some node := e.dest.bind t.node? | throw ⟨"", "peer entry target missing"⟩
     if let some rep := ctx.sibling? a node.name then
       if ← canReplace t node rep ignored (ctx.policy.sameRules node rep) then continue

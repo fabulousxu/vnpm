@@ -106,7 +106,7 @@ def assignBundles (tree : Tree) : Tree := Id.run do
     if n.target.isEmpty || !truthy (n.pkg.get "inBundle") then continue
     let some loc := n.parent | continue
     let some parent := nodes[loc]? | continue
-    if truthy (parent.pkg.get "inBundle") || !parent.deps.any (·.key == n.name.toLower) then continue
+    if truthy (parent.pkg.get "inBundle") || !parent.deps.any (·.indexKey == (slotKey n.name)) then continue
     let old := (parent.pkg.get "bundleDependencies").items
     let pkg := parent.pkg.set "bundleDependencies" (.arr (old ++ [.str n.name]))
     nodes := nodes.insert loc {parent with pkg}

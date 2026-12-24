@@ -13,6 +13,7 @@ def dependencies (text : String) : Lean.Json := Id.run do
   let pkg := Package.Normalize.common (d.get "pkg") true
   let scope : Scope := {
     top := !flag d "nested", inStore := flag d "store", legacyPeerDeps := flag d "legacy"
+    workspaceOrder := .insertion
     workspaces := (d.get "ws").fields.map fun (name, path) => (name, path.string?.getD "") }
   match Dependency.collect pkg scope with
   | .error msg => return .str msg

@@ -1,4 +1,5 @@
 import Vnpm.Package.Spec
+import Vnpm.Data.Nfkd
 
 namespace Tests.Spec
 
@@ -8,6 +9,18 @@ def run : IO Unit := do
   unless Name.validNew "@team/tool" && Name.validOld "Old-Pkg" && !Name.validNew "Old-Pkg" &&
       Name.validOld "http" && !Name.validNew "http" && !Name.validOld "@org/.private" do
     throw (IO.userError "new and existing name validation")
+  -- workspaces/arborist/test/case-insensitive-map.js
+  let full := "각"
+  for (original, form, key) in [
+      ("é", "e\u0301", "e\u0301"), ("ⓐﬂ", "afl", "afl"),
+      ("@ＦOO/Kİ", "@FOO/KI\u0307", "@foo/ki\u0307"),
+      ("각", full, full), ("힣", "힣", "힣"),
+      ("𐐀Σ", "𐐀Σ", "𐐨ς"), ("𝑨Σ", "AΣ", "aς"),
+      ("Á\u0327", "A\u0327\u0301", "a\u0327\u0301"),
+      ("\u0301\u0300\u0327B\u0315\u0300", "\u0327\u0301\u0300B\u0300\u0315",
+        "\u0327\u0301\u0300b\u0300\u0315")] do
+    unless Vnpm.JS.Nfkd.normalize original == form && Vnpm.JS.Nfkd.mapKey original == key do
+      throw (IO.userError s!"invalid NFKD or map key for {original}")
   -- validate-npm-package-name/lib/index.js, case warnings survive URL errors.
   let capitals := "name can no longer contain capital letters"
   unless Name.warnings "async_hooKs" == ["async_hooKs is a core module name", capitals] &&

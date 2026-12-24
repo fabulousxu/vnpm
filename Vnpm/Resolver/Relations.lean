@@ -5,15 +5,15 @@ namespace Vnpm.Resolver
 open Graph
 
 def edge? (t : Tree) (parent name : String) : Option Edge :=
-  let key := name.toLower
-  (t.edgesOut parent).find? (·.key == key)
+  let key := (slotKey name)
+  (t.edgesOut parent).find? (·.indexKey == key)
 
 def child? (t : Tree) (parent name : String) : Option Node :=
-  t.slots[(parent, name.toLower)]?.bind t.node?
+  t.slots[(parent, (slotKey name))]?.bind t.node?
 
 def resolve? (t : Tree) (parent name : String) : Option Node := do
   let n ← t.node? parent
-  (t.searchSlots name.toLower n.search).map Prod.snd
+  (t.searchSlots (slotKey name) n.search).map Prod.snd
 
 def descendant (t : Tree) (loc ancestor : String) : Bool :=
   (t.node? loc).any (·.search.contains ancestor)

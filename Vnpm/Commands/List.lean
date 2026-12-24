@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Trees
+import Vnpm.Runtime.PackageOrder
 import Vnpm.CLI.Listing
 
 namespace Vnpm.ListCommand
@@ -42,12 +43,24 @@ def output (cfg : Layers) (tree : Tree) (s : Graph.Listing.State)
   let message := paint color "0" "0" (branch.render (cfg.flag "unicode"))
   return {err with stdout := message ++ "\n", exitCode := status visible filter err}
 
+def rankedOptions (node : String) (tree : Tree) (opts : Graph.Listing.Options) :
+    IO (Except String Graph.Listing.Options) := do
+  let names := Graph.Listing.orderInputs tree
+  if !names.any (Archive.PackageOrder.needed .workspace) then return .ok opts
+  let reply ← match ← Runtime.PackageOrder.request node .workspace names id with
+    | .error msg => return .error msg
+    | .ok reply => pure reply
+  let some ranks := Graph.Listing.rankTable names reply | return .error "Invalid listing rank count or bounds"
+  return .ok {opts with ranks := some ranks}
+
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Result := do
   let cfg := loaded.config
   let project ← match ← projectTree loaded doc.path true with
     | .error e => return e
     | .ok project => pure project
-  let opts := options cfg args project.selected
+  let opts ← match ← rankedOptions loaded.ctx.nodeExe project.tree (options cfg args project.selected) with
+    | .error msg => return commandError cfg "" msg
+    | .ok opts => pure opts
   match Graph.Listing.collect project.tree opts with
   | .error e => return graphError cfg doc.path project.tree.opts.root e
   | .ok s => return output cfg project.tree s (doc.path == "ll" || cfg.flag "long") (!args.isEmpty)
