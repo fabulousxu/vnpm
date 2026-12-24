@@ -193,11 +193,78 @@ def timed_file_case(npm, binary, case, trace):
     return results
 
 
-def check_file_options(npm, binary, configs):
-    known = {key for key, _ in configs}
-    if not set(SWITCHES) <= known:
-        raise AssertionError(set(SWITCHES) - known)
-    cases = [*file_options(SWITCHES), *switch_options()]
+PATH_OPTIONS = ("edit-dir", "init-module", "init.module", "prefix", "provenance-file", "userconfig")
+CHECKED = (*PATH_OPTIONS, "registry", "replace-registry-host")
+
+
+def checked_options():
+    # Path.validate checks the type before nopt resolves a string. Raw
+    # array elements did not go through parse-field at load time.
+    for key in PATH_OPTIONS:
+        for value in ("~/folder", "../relative", "path/../a", "${HOME}/literal",
+                      "false", "null", "word with space", '""'):
+            for args in file_commands(key):
+                yield key, Case(args, files={"home/.npmrc": f"{key}[]={value}\n"})
+    for key, values in (("registry", ("https://EXAMPLE.invalid", "bad", "null", "false")),
+                        ("replace-registry-host", ("never", "false", "null", "https://EXAMPLE.invalid"))):
+        for value in values:
+            for field in (key, key + "[]"):
+                for args in file_commands(key):
+                    yield key, Case(args, files={"home/.npmrc": f"{field}={value}\n"}, env={"TZ": "UTC"})
+    for key in CHECKED:
+        for path in ("project/.npmrc", "prefix/npmrc"):
+            for args in file_commands(key):
+                yield key, Case(args, files={path: f"[{key}]\nx=sample\n"})
+
+
+def checked_dates():
+    # parse-field makes a Date for a scalar and preserves arrays.
+    # nopt separately parses the array members during validation.
+    for value in ("not-a-date", "2024-11-03", "Jan 1, 1970", "null", "true",
+                  "2024-01-03T01:00Z", "-000001-01-02T00:00:00Z"):
+        for field in ("before", "before[]"):
+            for args in file_commands("before"):
+                yield "before", Case(args, files={"home/.npmrc": f"{field}={value}\n"}, env={"TZ": "UTC"})
+    for path in ("project/.npmrc", "prefix/npmrc"):
+        for args in file_commands("before"):
+            yield "before", Case(args, files={path: "[before]\nx=sample\n"})
+    for value in ("not-a-date", "June 31 2024", "2025-12-31", "2025-13-43", "unix"):
+        for args in file_commands("before"):
+            yield "before", Case(args, env={"npm_config_before": value, "TZ": "UTC"})
+        yield "before", Case(["config", "set", "before=" + value], env={"TZ": "UTC"})
+    for tz in ("UTC", "America/New_York", "Asia/Kathmandu"):
+        for values in (("2024-03-10T02:30", "bad", "2020-12-01"), ("2024-11-03T01:30",),
+                       ("-000001-01-02T00:00:00Z", "0000-01-01"), ("null", "false"),
+                       ("   Jan 1, 1970   ", "2024-01-03T01:00Z"), ("2024-02-29", "2024-02-29"),
+                       ("13", '"   invalid    "'), ("null", "2024-02-29", "true")):
+            form = "".join(f"before[]={value}\n" for value in values)
+            for args in (*file_commands("before"), ["config", "get", "before"],
+                         ["get", "before", "tag", "before"], ["get"], ["config", "list"]):
+                yield "before", Case(args, files={"home/.npmrc": form}, env={"TZ": tz})
+        for value in ("13", "2025-13-43", "-000001-01-02T00:00:00Z", "0000-01-01T00:00:00Z"):
+            for args in (["config", "get", "before"], ["get", "before", "tag"], ["config", "list"]):
+                yield "before", Case(args, files={"home/.npmrc": f"before={value}\n"}, env={"TZ": tz})
+    for zone in ("UTC", "America/New_York"):
+        env = {"TZ": zone}
+        for raw in ("before=not-a-date\n", "before[]=nope\nbefore[]=Jun 1, 2024\n",
+                    "before[]=2024-11-03T01:30\nbefore[]=null\nbefore[]=2024-01-03T01:00Z\n",
+                    "before[]=-000001-01-02T00:00:00Z\nbefore[]=2020-01-01\n"):
+            for args in (["config", "set", "before=2024-01-01", "tag=new"],
+                         ["config", "set", "before=bad", "tag=new"],
+                         ["config", "set", "tag=old", "before=bad"],
+                         ["config", "set", "tag=one", "tag=two"],
+                         ["config", "delete", "before"],
+                         ["config", "get", "before", "tag", "before"],
+                         ["get", "before", "--before=2020-01-01"],
+                         ["get", "before"]):
+                yield "before", Case(args, files={"home/.npmrc": raw, "prefix/npmrc": "before=2000-01-01\n"},
+                                     env=env)
+    for count in (1, 64, 257):
+        raw = "before[]=2024-02-29\n" * count
+        yield "before", Case(["get", "before"], files={"project/.npmrc": raw}, env={"TZ": "UTC"})
+
+
+def check_option_group(npm, binary, label, cases, expected):
     evidence = Path(tempfile.mkdtemp(prefix="config-files-", dir=BIN.parent))
 
     def compare(plan):
@@ -208,14 +275,27 @@ def check_file_options(npm, binary, configs):
             a, b = timed_file_case(npm, binary, case, trace)
         else:
             a, b = offline_pair(npm, binary, isolated_env, case, i)
-        compare_results(f"file option {i} {case}", (*a, []), (*b, []))
+        compare_results(f"{label} {i} {case}", (*a, []), (*b, []))
         return a[0]
 
     with ThreadPoolExecutor(worker_count()) as pool:
         statuses = Counter(pool.map(compare, enumerate(cases)))
-    if len(cases) != 408 or statuses != {0: 298, 1: 110}:
-        raise AssertionError(("file option exits", statuses))
-    print(f"Config input types: {statuses} across {len(cases)} CLI pairs.")
+    if statuses != expected or len(cases) != sum(expected.values()):
+        raise AssertionError((label, "file option exits", statuses))
+    print(f"{label}: {statuses} across {len(cases)} CLI pairs.")
+
+
+def check_file_options(npm, binary, configs):
+    known = {key for key, _ in configs}
+    selected = set(SWITCHES) | set(CHECKED) | {"before"}
+    if not selected <= known:
+        raise AssertionError(selected - known)
+    check_option_group(npm, binary, "Config switches", [*file_options(SWITCHES), *switch_options()],
+                       {0: 298, 1: 110})
+    check_option_group(npm, binary, "Config path and URL validation",
+                       [*file_options(CHECKED), *checked_options()], {0: 386, 1: 30})
+    check_option_group(npm, binary, "Config date values", [*file_options(("before",)), *checked_dates()],
+                       {0: 389, 1: 7})
 
 
 def check_projection(npm, env, binary):

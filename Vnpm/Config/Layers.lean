@@ -24,6 +24,9 @@ structure Layer where
   path : Option String := none
   raw : Option String := none
   pendingScope : Option String := none
+  /-- The raw array remains observable until a command validates the layer.
+      Date values depend on the host timezone, resolved once at load. -/
+  dateItems : Option (List (Option Json) × List Value) := none
 
 /-- This is the result of opening a file, never a config binding. -/
 inductive LogTarget where

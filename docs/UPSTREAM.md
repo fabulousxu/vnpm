@@ -1251,3 +1251,15 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 对应上游 `lib/npm.js` 的 load、execCommandClass、global 和 `lib/base-cmd.js` 的 constructor。配置命令允许查看未验证的值，其他命令验证时可能改变它们。计时在载入期启用，例如文件中 `timing=0` 是非空字符串，后续 `get timing` 输出 false 仍须保留 command:config 计时。`workspace=null` 的长度读取失败可在构造期或执行期发生，短路和帮助优先级不同。
 
 `scripts/check_config_roundtrip.py` 中 6 个开关各 3 种文件形态、10 个边界值、3 种带覆盖的形态，各 4 个命令，另有 24 个空值、帮助和工作区开关的组合。首次 191 键诊断的 2292 组有 141 组不同，分批归入各节。此处 408 组已匹配退出码、双流和文件，计时样例单独保存原文，仅在核对时间戳、耗时范围后替换动态字段。另复核原 307 组路径。
+
+### P2.10c 路径数组与地址转换
+
+对照 `workspaces/config/lib/type-defs.js`、`node_modules/nopt/lib/type-defs.js` 的 validatePath，以及 `workspaces/config/lib/index.js` 逐层 validate。文件的标量路径在 parseField 时展开，原始数组在 nopt 验证时才逐项处理，相对路径按调用目录补全，波浪线使用 home，数组中的 `${HOME}` 保留字面量。路径分节直接判类型错误，URL 先做字符串转换。
+
+`scripts/check_config_roundtrip.py` 比较 6 个路径键、registry 和 replace-registry-host，含 3 层分节、数组、无效选择、原始与验证后查询、编辑和 prefix。首轮 517 组另含日期，出现 98 处不同。本节修正其中 76 组，8 个键的 416 组全匹配。复查 URL 720、校验 191、日期 384、路径 307、读取 353、写入 67 和 2015、分节 668、作用域 432、写入位置 393、未定义值 320 组。
+
+### P2.10d 日期字段和数组
+
+上游 `workspaces/config/lib/parse-field.js` 对标量执行 new Date，即使无效也有 Date 对象，JSON 表示为 null。命令行参数和数组字符串在 `node_modules/nopt/lib/nopt-lib.js` 的 clean 中先去空白，仅可解析的值会变成 Date，更早的文件数组在 config get 仍显示原字符串。nopt 的日期验证还会重新读本地时间表示，负年份可被拒绝，诊断保留 ISO。
+
+`scripts/check_config_roundtrip.py` 的 checked_dates 与 before 基本用例首轮 329 组有 125 处差异。修正后延伸至 396 组均匹配，覆盖 UTC、纽约与加德满都、时钟跳变、重复选择和覆盖、空值、原始拼写、负年份、连续写入与删除、最多 257 项。复核了上一节 416 组、408 组开关及列出的原有配置套件。时区转本地文本依赖本机 Node 和 ICU，脚本固定，仅接收毫秒数与 null，未把未经检查的日期文本传给格式化进程。

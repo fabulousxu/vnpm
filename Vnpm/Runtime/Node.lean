@@ -15,18 +15,36 @@ def nodeVersion (ctx : Config.Context) : IO (Except String String) := do
     return .ok output.stdout.trimAscii.toString
   catch e => return .error e.toString
 
-/-- Date.toString uses the Node runtime's timezone database and ICU names.
-    Only a parsed epoch millisecond integer is passed to the fixed script. -/
-def nodeLocalDate (ctx : Config.Context) (ms : Int) : IO (Except String String) := do
+def localDateSlots : List (Option Int) → List Json → Option (List String)
+  | [], [] => some []
+  | none :: times, .null :: values => (localDateSlots times values).map ("" :: ·)
+  | some _ :: times, .str s :: values => (localDateSlots times values).map (s :: ·)
+  | _, _ => none
+
+def localDateText (times : List (Option Int)) (values : List Json) : Option String :=
+  (localDateSlots times values).map (String.intercalate ",")
+
+/-- Date.toString depends on the installed timezone database and ICU names.
+    Pass only epoch milliseconds or nulls in one batch, with no npm modules.
+    Lean checks the resulting slots and joins the array. -/
+def nodeLocalDates (ctx : Config.Context) (slots : List (Option Int)) : IO (Except String String) := do
   if ctx.nodeExe == (← IO.appPath).toString then return .error "Node executable not found"
+  let input := Json.arr (slots.map fun v => (v.map (fun ms => Json.num ms)).getD .null)
+  let script := "const times=JSON.parse(require('node:fs').readFileSync(0,'utf8'));" ++
+    "process.stdout.write(JSON.stringify(times.map(t=>t===null?null:new Date(t).toString())))"
   try
-    let output ← IO.Process.output {
+    let output ← IO.Process.binOutput {
       cmd := ctx.nodeExe, inheritEnv := false
-      args := #["--no-global-search-paths", "--print",
-        "new Date(Number(process.argv[1])).toString()", "--", toString ms]
+      args := #["--no-global-search-paths", "-e", script]
       env := #[("NODE_DISABLE_COMPILE_CACHE", some "1"), ("TZ", ctx.env.lookup "TZ")] }
-    if output.exitCode != 0 then return .error output.stderr.trimAscii.toString
-    return .ok output.stdout.trimAscii.toString
+      (some input.render.toUTF8)
+    if output.exitCode != 0 then
+      let detail := (String.fromUTF8? output.stderr).getD "Date conversion failed"
+      return .error detail.trimAscii.toString
+    let some text := String.fromUTF8? output.stdout | return .error "Invalid date response"
+    let .ok (.arr values) := Json.parse text 2 | return .error "Invalid date response"
+    let some joined := localDateText slots values | return .error "Invalid date response"
+    return .ok joined
   catch e => return .error e.toString
 
 structure NodeInfo where

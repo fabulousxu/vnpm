@@ -163,6 +163,16 @@ def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Opti
   return (messages, if sections.isEmpty then none else
     some (commandError cfg "EUNKNOWNCONFIG" (String.intercalate "\n\n" sections)))
 
+/-- Construct the registry scope even when an unvalidated higher layer
+    supplies the value. URL reads array values through their string form. -/
+def registryScope (cfg : Layers) : Except Result String := do
+  let some registry := cfg.get "registry" |
+    throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
+  if registry.noPrimitive then throw (commandError cfg "" Validation.conversionError)
+  let some scope := Auth.scope? registry.render |
+    throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
+  return scope
+
 /-- Validate in load order. npm constructs a registry scope after each file,
     before cleaning higher-priority sources. Keep all intervening diagnostics. -/
 def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layers := Id.run do
@@ -170,13 +180,13 @@ def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layer
   let mut messages := ""
   for src in [Source.global, .user, .project, .env] do
     let input := cfg.atSource src
-    let (ready, failed) := Validation.prepareFile input
+    let (ready, failed) := Validation.prepareFile (Validation.dateView input)
     let (layer, lines) := Validation.clean ctx src ready
     messages := messages ++ String.join (lines.map (configWarning cfg))
     if failed then return (messages, .error (commandError cfg "" Validation.conversionError))
     cfg := cfg.set src (Validation.restoreArrays input (Validation.commandLayer layer))
-    if src != .env && (Auth.scope? (cfg.string "registry")).isNone then
-      return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
+    if src != .env then
+      if let .error err := registryScope cfg then return (messages, .error err)
   return (messages, .ok cfg)
 
 /-- The config command can inspect a broken configuration. Legacy commands
@@ -185,8 +195,9 @@ def validateCommand (loaded : Loaded) (doc : CommandDoc) : String × Except Resu
   if doc.skipConfigValidation then return ("", .ok loaded.config)
   let (messages, result) := validateFiles loaded.ctx loaded.config
   let .ok cfg := result | return (messages, result)
-  let some scope := Auth.scope? (cfg.string "registry") |
-    return (messages, .error (commandError cfg "ERR_INVALID_URL" "Invalid URL"))
+  let scope ← match registryScope cfg with
+    | .ok name => pure name
+    | .error err => return (messages, .error err)
   let issues := Auth.problems cfg scope
   if !issues.isEmpty then
     return (messages, .error (commandError cfg "ERR_INVALID_AUTH" (Auth.invalidMessage issues)))

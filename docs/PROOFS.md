@@ -340,3 +340,11 @@
 ### P2.10b 选项开关
 
 [ConfigSwitches](../Vnpm/Proofs/ConfigSwitches.lean) 的 11 条定理关联真实层查询、可见性和工作区错误函数。任意数组和分节可触发 force 警告但不能满足显式布尔真，非空筛选数组（含空槽）触发工作区，缺 length 的分节不增加筛选。证明了 false 与 null 同时出现时的构造错误、执行时的空值错误和启用全部工作区时的短路。实际命令嵌套计时及文件写入由差分验证。
+
+### P2.10c 路径与地址
+
+[ConfigFileTypes](../Vnpm/Proofs/ConfigFileTypes.lean) 新增 9 条结论，覆盖类型比较、CLI 字段与非路径保留、两类路径补全、路径对象的拒绝、替换地址转换失败、地址作用域成功回溯和分节报错。作用域建立复用现有 URL 子集，未声称实现完整 WHATWG URL。
+
+### P2.10d 文件日期与本地显示
+
+[ConfigDateInput](../Vnpm/Proofs/ConfigDateInput.lean) 的 13 条定理涉及无效日期和负年份诊断、日期数组转换只应用一次、原始文本和位置保留、替换及其他键不受影响、未验证数组不触发时间显示、空槽和错误日期、返回列表长度及类型错配。输入时间值由 [Before](../Vnpm/Config/Before.lean) 和本地时区规则产生。ICU 字符串内容、时区数据库和进程传输仍属于信任边界。

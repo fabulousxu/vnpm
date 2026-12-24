@@ -136,6 +136,8 @@ import Vnpm.Proofs.DependencyRules
 import Vnpm.Proofs.DependencyLayers
 import Vnpm.Proofs.ConfigDerived
 import Vnpm.Proofs.ConfigSwitches
+import Vnpm.Proofs.ConfigFileTypes
+import Vnpm.Proofs.ConfigDateInput
 import Vnpm.Proofs.Options
 import Vnpm.Proofs.LegacyDate
 import Vnpm.Proofs.Url

@@ -95,7 +95,9 @@ inductive Value where
   | undefined
   | record (isSection : Bool) (entries : Json.Fields)
   | infinity | negativeInfinity
-  | invalidDate (iso : String)
+  /-- A Date that nopt rejects. A finite instant with a negative local
+      year keeps its ISO spelling. An invalid instant serializes as null. -/
+  | invalidDate (iso : Option String)
   | null
   deriving Repr, DecidableEq, Inhabited
 
@@ -116,7 +118,7 @@ def Value.render : Value → String
   | .record _ _ => "[object Object]"
   | .infinity => "Infinity"
   | .negativeInfinity => "-Infinity"
-  | .invalidDate iso => iso
+  | .invalidDate iso => iso.getD "Invalid Date"
   | .null => "null"
 
 def Value.ofJson : Json → Value
@@ -129,7 +131,7 @@ def Value.ofJson : Json → Value
 
 def Value.json : Value → Json
   | .null | .undefined | .infinity | .negativeInfinity => .null
-  | .invalidDate iso => .str iso
+  | .invalidDate iso => (iso.map Json.str).getD .null
   | .number n => .num n
   | .flag b => .bool b
   | .text s => .str s

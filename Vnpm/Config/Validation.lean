@@ -72,7 +72,8 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Valid
 def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : ValidationMessage) :
     List (List Value) :=
   let quoted := match value with
-    | .text s | .invalidDate s => Json.quote s
+    | .text s => Json.quote s
+    | .invalidDate _ => value.json.render
     | .record .. | .sequence _ | .infinity | .negativeInfinity => value.json.render
     | _ => value.render
   [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
@@ -151,6 +152,15 @@ def browserValue (src : Source) (key : String) (val : Value) : Value :=
 def commandLayer (layer : Layer) : Layer :=
   { layer with bindings := layer.bindings.map fun (k,v) => (k,if k == "browser" then validateBrowser v else v) }
 
+/-- Scalar path arrays reach nopt as raw strings. Resolve each accepted
+    string against cwd or home, without a second environment expansion. -/
+def checkedField (ctx : Context) (src : Source) (key : String) (value : Value) : Value := Id.run do
+  if src == .cli then return field ctx key value
+  if !(kinds.lookup key).any (fun k => k == .path || k == .nullablePath) then return value
+  let .text s := value | return value
+  return .text (if System.Platform.isWindows then WinPath.resolveField ctx.cwd ctx.home ctx.env s
+                else Path.resolveField ctx.cwd ctx.home s false)
+
 def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except ValidationMessage Value :=
   let val := browserValue src key (coerce (kinds.lookup key) key v)
   match invalidReason? ctx key val with
@@ -159,7 +169,7 @@ def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except Val
     let result := (checkedUrl? key val).getD val
     let result := if ["init-version", "init.version"].contains key then
         ((SemVer.valid result.render).map Value.text).getD result else result
-    .ok (if src == .cli then field ctx key result else result)
+    .ok (checkedField ctx src key result)
 
 /-- nopt keeps insertion order even if a later scalar replaces a previous value. -/
 def cliEntries (entries : Bindings) : Bindings :=
@@ -192,13 +202,23 @@ def validationEntries (bindings : Bindings) : Bindings :=
 
 def conversionError := "Cannot convert object to primitive value"
 
-/-- String, path, numeric, date and URL checks ask JS for a primitive
-    representation. A section without a prototype cannot supply one. -/
+/-- String, numeric, date and URL checks can invoke primitive conversion.
+    Config's path validator instead rejects non-strings before calling nopt. -/
 def primitiveFailure (key : String) (v : Value) : Bool :=
-  v.noPrimitive && (urlKeys.contains key || key == "before" ||
+  v.noPrimitive && (urlKeys.contains key || key == "before" || key == "replace-registry-host" ||
     (kinds.lookup key).any fun k =>
-      [.text, .nullableText, .strings, .nullableStrings, .path, .nullablePath,
-       .number, .nullableNumber].contains k)
+      [.text, .nullableText, .strings, .nullableStrings, .number, .nullableNumber].contains k)
+
+/-- Expand the prepared date slots only for the original, unchanged array.
+    Edits may replace the key before validation. Consume this view once. -/
+def dateView (layer : Layer) : Layer :=
+  match layer.dateItems with
+  | none => layer
+  | some (xs, dates) =>
+    let bindings := layer.bindings.flatMap fun (key,v) =>
+      if key == "before" && v == .sequence xs then dates.reverse.map (key,·)
+      else [(key,v)]
+    { layer with bindings, dateItems := none }
 
 /-- Keep diagnostics emitted before a conversion fails, in source order. -/
 def prepareFile (layer : Layer) : Layer × Bool :=

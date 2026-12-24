@@ -92,11 +92,35 @@ private def checkSwitches : IO Unit := do
       (Vnpm.CLI.workspaceConflict? noneSelected).isSome do
     throw (IO.userError "workspace null short-circuit")
 
+/-- workspaces/config/lib/type-defs.js validatePath and nopt's validatePath. -/
+private def checkFileTypes (ctx : Context) : IO Unit := do
+  let sectionValue : Value := .record true [("x",.str "sample")]
+  for k in ["edit-dir","init-module","prefix","provenance-file","userconfig"] do
+    let .error message := Validation.check ctx .user k sectionValue |
+      throw (IO.userError s!"accepted path section {k}")
+    unless message.description == .text "valid filesystem path" &&
+        !Validation.primitiveFailure k sectionValue do
+      throw (IO.userError s!"path section conversion {k}")
+    for path in ["~/folder", "../sibling", "a/../b", "${HOME}/literal", ""] do
+      let .ok (.text resolved) := Validation.check ctx .user k (.text path) |
+        throw (IO.userError s!"rejected path spelling {path}")
+      let expected := if System.Platform.isWindows then WinPath.resolveField ctx.cwd ctx.home ctx.env path
+                      else Path.resolveField ctx.cwd ctx.home path false
+      unless resolved == expected do throw (IO.userError s!"array path {path} became {resolved}")
+  let cfg := fun v => ({} : Layers).set .user {bindings := [("registry",v)]}
+  let .ok scope := Vnpm.CLI.registryScope (cfg (.array [.str "https://EXAMPLE.invalid/p/"])) |
+    throw (IO.userError "URL string conversion from single-element array")
+  unless scope == "//example.invalid/p/" && Validation.primitiveFailure "replace-registry-host" sectionValue &&
+      (Vnpm.CLI.registryScope (cfg sectionValue)).toOption.isNone &&
+      (Vnpm.CLI.registryScope {}).toOption.isNone do
+    throw (IO.userError "registry scope and primitive errors")
+
 def run : IO Unit := do
   checkSwitches
   checkNumbers
   checkDates
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
+  checkFileTypes {ctx with env := [("HOME",ctx.home)]}
   -- workspaces/config/lib/definitions/definitions.js getLocalAddresses.
   for value in [Value.null, .text "127.0.0.1", .text "::1"] do
     unless (Validation.check ctx .cli "local-address" value).toOption == some value do

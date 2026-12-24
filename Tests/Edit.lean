@@ -5,7 +5,34 @@ namespace Tests.Edit
 
 open Vnpm Vnpm.Config
 
+/-- parse-field, nopt.clean and config.get read a file in that order. -/
+private def fileDates : IO Unit := do
+  let invalid ← Runtime.fileDates [("before",.text "bad")]
+  unless invalid.bindings.lookup "before" == some (.invalidDate none) &&
+      invalid.asJson "before" .user == .null &&
+      (Value.invalidDate none).render == "Invalid Date" do
+    throw (IO.userError "Invalid Date must survive until validation")
+  let array := Value.array [.str "1970-01-01", .str "  bad  ", .null]
+  let input ← Runtime.fileDates [("before",array), ("tag",.text "sample")]
+  let iso := "1970-01-01T00:00:00.000Z"
+  let prepared := Validation.dateView input
+  unless input.bindings.lookup "before" == some array &&
+      prepared.bindings == [("before",.null), ("before",.text "bad"), ("before",.text iso),
+        ("tag",.text "sample")] &&
+      prepared.dateItems.isNone &&
+      (Validation.dateView (ConfigCommand.editBinding input "before" (some (.text "new")))).bindings.lookup
+        "before" == some (.text "new") do
+    throw (IO.userError "date slot order, raw spelling or replacement")
+  unless (ConfigCommand.dateSlots false array).isNone &&
+      ConfigCommand.dateSlots true (.array [.str iso,.null,.str iso]) == some [some 0,none,some 0] &&
+      Runtime.localDateText [some 0,none,some 0] [.str "a",.null,.str "b"] == some "a,,b" &&
+      (Runtime.localDateText [some 1] [.null]).isNone &&
+      (Runtime.localDateText [] [.str "extra"]).isNone &&
+      (Runtime.localDateText [none] []).isNone do
+    throw (IO.userError "local date reply validation")
+
 def run : IO Unit := do
+  fileDates
   -- test/lib/commands/config.js "config set key1 value1 key2=value2 key3".
   let rawScope := "tag=${TAG}\nscope=${TEAM}\n"
   let user : Layer := {

@@ -9,7 +9,21 @@ namespace Vnpm.ConfigCommand
 
 open CLI Config Vnpm.Runtime
 
-def get (loaded : Loaded) (keys : List String) : IO Result := do
+/-- A raw config query can see unconverted array strings. The validating
+    get command sees a Date or null at each surviving position. -/
+def dateSlots (validated : Bool) (value : Value) : Option (List (Option Int)) :=
+  match value with
+  | .text iso | .invalidDate (some iso) =>
+    (Registry.ReleaseTime.millis iso).map fun t => [some t]
+  | .sequence slots =>
+    if !validated then none else
+      slots.mapM fun slot => match slot with
+        | some (.str s) => (Registry.ReleaseTime.millis s).map some
+        | some .null | none => some none
+        | _ => none
+  | _ => none
+
+def get (loaded : Loaded) (keys : List String) (validated := false) : IO Result := do
   let cfg := loaded.config
   let lines ← match cfg.getLines keys with
     | .ok lines => pure lines
@@ -18,12 +32,10 @@ def get (loaded : Loaded) (keys : List String) : IO Result := do
         return commandError cfg "" s!"The {key} option is protected, and cannot be retrieved in this way"
       return commandError cfg "" Validation.conversionError
   if keys.contains "before" then
-    if let some (.text value) := cfg.get "before" then
-      let date ← match Registry.ReleaseTime.millis value with
-        | none => pure "Invalid Date"
-        | some ms => match ← nodeLocalDate loaded.ctx ms with
-          | .ok text => pure text
-          | .error why => return commandError cfg "" why
+    if let some times := (cfg.get "before").bind (dateSlots validated) then
+      let date ← match ← nodeLocalDates loaded.ctx times with
+        | .ok text => pure text
+        | .error why => return commandError cfg "" why
       let label := if keys.length > 1 then "before=" else ""
       return .output (String.intercalate "\n" (keys.zipWith (fun key line =>
         if key == "before" then label ++ date else line) lines))
@@ -126,7 +138,7 @@ def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : E
     if (Edit.keyError? key).isSome then break
     let parsed ← if value.isEmpty then pure none else some <$> prepareValue key (.text value)
     let input := editBinding copy key parsed
-    let (ready, failed) := Validation.prepareFile input
+    let (ready, failed) := Validation.prepareFile (Validation.dateView input)
     let (cleaned, lines) := Validation.clean loaded.ctx src ready
     warnings := warnings ++ String.join (lines.map (logLines loaded.config "warn"))
     if failed then return (warnings, some Validation.conversionError)
@@ -192,7 +204,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   let actions := if ["get", "set"].contains doc.name then doc.name :: args else args
   match actions with
   | ["get"] => list loaded false
-  | "get" :: keys => get loaded keys
+  | "get" :: keys => get loaded keys (!doc.skipConfigValidation)
   | "ls" :: _ | "list" :: _ => list loaded true
   | ["set"] | ["delete"] | ["del"] | ["rm"] => return usageError cfg doc
   | "set" :: rest => mutate loaded (.set (Edit.keyValues rest))

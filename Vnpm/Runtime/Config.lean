@@ -19,23 +19,34 @@ open Vnpm.Config
 
 /-- Query the timezone database only for a date with a local clock. Do
     not reinterpret a local time as UTC when the database is unavailable. -/
-def prepareValue (key : String) (value : Value) : IO Value := do
+def prepareValue (key : String) (value : Value) (fromField := false) : IO Value := do
   if key != "before" then return value
   let .text raw := value | return value
-  let some moment := Before.parse raw | return value
+  let invalid := if fromField then Value.invalidDate none else value
+  let some moment := Before.parse raw | return invalid
   let ms ← match moment with
     | .utc ms => pure ms
     | .wall _ => pure (moment.resolve (← Std.Time.Database.defaultGetLocalZoneRules))
-  let some ms := Before.clip ms | return value
+  let some ms := Before.clip ms | return invalid
   let iso := Registry.ReleaseTime.iso ms
   if (Registry.ReleaseTime.fromMillis ms).year ≤ 0 then
     if Before.localYear (← Std.Time.Database.defaultGetLocalZoneRules) ms < 0 then
-      return .invalidDate iso
+      return .invalidDate (some iso)
   return .text iso
 
-def prepareDates (values : Bindings) : IO Bindings := do
+def prepareDates (values : Bindings) (fromField := false) : IO Bindings := do
   if (values.lookup "before").isNone then return values
-  values.mapM fun (k,v) => return (k, ← prepareValue k v)
+  values.mapM fun (k,v) => return (k, ← prepareValue k v fromField)
+
+/-- File scalars go through parse-field, which creates even an invalid Date.
+    Array strings are trimmed and converted only if nopt can parse them. -/
+def fileDates (bindings : Bindings) : IO Layer := do
+  let bindings ← prepareDates bindings true
+  let some (.sequence xs) := bindings.lookup "before" | return {bindings}
+  let dates ← xs.mapM fun slot => do
+    let .text raw := Value.ofSlot slot | return Value.ofSlot slot
+    prepareValue "before" (.text (JS.trim raw))
+  return {bindings, dateItems := some (xs, dates)}
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
@@ -43,8 +54,8 @@ def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
     if let .ok contents ← (IO.FS.readFile path).toBaseIO then
       let doc := Ini.decode contents
       if let some error := doc.sparse.error then return .error error
-      let bindings ← prepareDates (parseDocument ctx doc)
-      return .ok { bindings, path := some path, raw := some contents }
+      let layer ← fileDates (parseDocument ctx doc)
+      return .ok { layer with path := some path, raw := some contents }
   return .ok { path := some path }
 
 /-- Node groups the addresses of each interface together, in first-seen
@@ -101,7 +112,7 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
   | .ok layer => cfg := loadLayer cfg .builtin layer
   let options ← prepareDates args.options
   let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
-  let env := Validation.visibleEnv cli { bindings := ← prepareDates (fromEnvironment ctx) }
+  let env := Validation.visibleEnv cli { bindings := ← prepareDates (fromEnvironment ctx) true }
   cfg := loadLayer (loadLayer cfg .cli cli) .env env
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
