@@ -124,6 +124,7 @@ from check_config import date_cases, numeric_cases as numeric_config_cases, url_
 from check_config_roundtrip import check_projection
 from check_config_names import check_config_names
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
+from check_env_views import spelling_cases
 from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
 from check_pkg import edit_cases, fix_cases, get_cases
@@ -891,6 +892,10 @@ def main():
         check_cases("Local address sources", list(local_address_cases()), npm, local_bin, isolated_env)
         check_no_addresses(npm, local_bin, env)
         check_cases("Config order", list(ordered_config_cases()), npm, local_bin, isolated_env)
+        spellings = list(spelling_cases())
+        if len(spellings) != 208:
+            raise AssertionError(("environment key coverage", len(spellings)))
+        check_cases("Environment key spellings", spellings, npm, local_bin, isolated_env)
         check_cases("User agent inputs", list(agent_input_cases()), npm, local_bin, isolated_env)
         check_cases("Config writes", write_cases(), npm, local_bin, isolated_env)
         check_cases("Trimmed configuration writes", list(trimmed_writes()), npm, local_bin, isolated_env)

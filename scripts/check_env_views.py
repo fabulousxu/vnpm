@@ -31,7 +31,7 @@ const definitions = require('@npmcli/config/lib/definitions')
       argv: [process.execPath, root + '/bin/npm-cli.js', ...args], cwd, env})
     await config.load()
     const strings = Object.fromEntries(Object.entries(env).map(([k,v]) => [k,String(v)]))
-    out.push([env, strings])
+    out.push([env, strings, Object.entries(config.data.get('env').raw)])
   }
   console.log(JSON.stringify(out))
 })().catch(e => {console.error(e); process.exitCode = 1})
@@ -92,6 +92,51 @@ def locale_cases():
                 yield "unicode", file, args, {}
 
 
+def spelling_keys():
+    return ("AΣ", "Α_Σ", "Α.Σ", "A_\u0345Σ", "AΣ\u0345Β", "𐐀Σ", "İΣ", "İFoo", "KEY",
+            "ΣΣΣ", "ⓐΣ", "U_Ħ", "Ö_Å", "Ŋ__Ê", "É-K", "Ŋ", "𐐀", "K①Ĳ", "ẞ", "ⅧΣ",
+            "_İFoo", "__IΣ", "@UK:NAME", "//TEST.invalid/:FOO_Ι", "/AΣ", "İ__K_",
+            "pacKage_locK", "pacKage_locK_only", "bin_linKs", "linKs", "worKspaces", "worKspace")
+
+
+def spelling_environment():
+    for key in spelling_keys():
+        file_key = key.replace("_", "-")
+        field = "npm_config_" + key
+        alias = "NPM_CONFIG_" + key.lower()
+        yield key, "", [], {field: "true"}
+        yield key, "", [], {"NpM_CoNfIg_" + key: "false"}
+        yield key, "", [], {field: "", alias: "false"}
+        yield key, "", [], {field: "true", alias: "false"}
+        yield key, "", [], {alias: "false", field: "true"}
+        yield key, f"{file_key}=true\n", [], {}
+        yield key, f"{file_key}=true\n", [], {field: "false"}
+        yield key, f"{file_key}[]=a\n{file_key}[]=b\n", [], {}
+
+
+def spelling_cases():
+    # Configuration reads must expose normalized names even when the raw env
+    # passed on to a lifecycle script still carries a mixed-case spelling.
+    from check_cli import Case
+    for key in spelling_keys():
+        normalized = key if key.startswith("//") else (key[:1] + key[1:].replace("_", "-")).lower()
+        raw = "NpM_cOnFiG_" + key
+        other = "npm_config_" + key.lower()
+        for values in ({raw: "true"}, {raw: "true", other: "false"},
+                       {other: "false", raw: "true"}, {raw: "", other: "true"}):
+            yield Case(["config", "get", normalized, "--json"], env=values)
+        yield Case(["config", "list", "--json"], env={raw: "true"})
+        yield Case(["config", "get", normalized], files={"project/.npmrc": key + "=true\n"})
+    for key in ("pacKage_locK", "pacKage_locK_only", "bin_linKs", "linKs"):
+        target = "npm_config_" + key.lower()
+        manifest = {"name": "settings", "scripts": {"show": f"""printf '%s\\n' "${target}" """}}
+        for value in ("true", "false"):
+            for override in ([], ["--" + key.lower().replace("_", "-") + "=true"]):
+                yield Case(["run", "show", "--silent", *override],
+                           files={"project/package.json": json.dumps(manifest)},
+                           env={"npm_config_" + key: value})
+
+
 def check_views(npm, env, binary):
     node = str(Path(shutil.which("node", path=env["PATH"])).resolve())
     configs = entries(npm, env)
@@ -104,8 +149,12 @@ def check_views(npm, env, binary):
         raise AssertionError((len(inherited), len(arrays)))
     locales = [{}, {"LC_ALL": "C"}, {"LC_ALL": "C.UTF-8"}, {"LANG": "en_US.utf8"},
                {"LC_CTYPE": "C", "LANG": "C.UTF-8"}, {"LC_ALL": "C", "LC_CTYPE": "C.UTF-8"}]
+    spellings = list(spelling_environment())
+    if len(spellings) != 256 or len(set(spelling_keys())) != 32:
+        raise AssertionError("incomplete environment key matrix")
     batches = [(env, arrays), (env, inherited)]
     batches.extend(({**env, **locale}, list(locale_cases())) for locale in locales)
+    batches.append((env, spellings))
     count = 0
     for base, plans in batches:
         for start in range(0, len(plans), 192):
@@ -120,6 +169,6 @@ def check_views(npm, env, binary):
                                                  args=args, env={**base, **extra})))
                 check_values(npm, base, binary, "envViews", cases, ORACLE, deny_tcp=True)
                 count += len(cases)
-    if count != 3027:
+    if count - len(spellings) != 3027 or count != 3283:
         raise AssertionError(("environment view count", count))
-    print(f"Environment export: {count} pairs of typed objects and process strings.")
+    print(f"Environment export: {count} typed objects, process strings and ordered input fields.")

@@ -1,4 +1,5 @@
 import Vnpm.Config.Input
+import Vnpm.Config.Export
 
 open Vnpm.Config
 
@@ -82,6 +83,17 @@ def run : IO Unit := do
       ("${baz?}", ""), ("\\${baz?}", "${baz?}"), ("\\\\${baz?}", "\\"),
       ("${more}", "${foo}"), ("${slash}${foo}", "\\bar"), ("${", "${")] do
     check "env replacement" (interpolate env s) want
+  -- workspaces/config/lib/index.js loadEnv and set-envs.js
+  check "Unicode contextual suffix" (envKey? "NpM_cOnFiG__İΣ") (some "_i\u0307ς")
+  check "non-BMP and separators" (envKey? "npm_config_𐐀_Σ") (some "𐐨-σ")
+  check "preserve scoped spelling" (envKey? "npm_config_//Ex.invalid/:İ_Σ") (some "//Ex.invalid/:İ_Σ")
+  check "mixed case export" (Export.envName "İΣ-AΣ") "npm_config_i\u0307ς_aς"
+  check "mismatched prefix" (envKey? "npm_confİg_foo") none
+  check "empty key" (envKey? "NPM_CONFIG_") (some "")
+  check "merged normalized environment keys"
+    (environmentFields [("npm_config_PACKAGE_LOCK","false"),("npm_config_TAG","latest"),
+      ("NPM_CONFIG_package_lock","true"),("npm_config_package_locK","")])
+    [("package-lock",.str "true"),("tag",.str "latest")]
   check "env key normalization" (envKey? "Npm_CONFIG__AUTH_TOKEN") (some "_auth-token")
   check "scoped key" (envKey? "npm_config_//r/:_authToken") (some "//r/:_authToken")
   check "project walk" (Path.ancestors "/a/b/../c") ["/a/c", "/a", "/"]

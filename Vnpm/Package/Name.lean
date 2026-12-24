@@ -1,4 +1,5 @@
 import Vnpm.Package.NameData
+import Vnpm.Data.Lower
 import Vnpm.SemVer.Version
 
 namespace Vnpm.Package.Name
@@ -27,8 +28,9 @@ def errors (name : String) : List String := Id.run do
   if name.startsWith "-" then issues := issues.push "name cannot start with a hyphen"
   if name.startsWith "_" then issues := issues.push "name cannot start with an underscore"
   if SemVer.trim name != name then issues := issues.push "name cannot contain leading or trailing spaces"
-  if ["node_modules", "favicon.ico"].contains name.toLower then
-    issues := issues.push (name.toLower ++ " is not a valid package name")
+  let lower := JS.lower name
+  if ["node_modules", "favicon.ico"].contains lower then
+    issues := issues.push (lower ++ " is not a valid package name")
   if !urlSafe name then
     if let some (scope, pkg) := urlParts? name then
       if pkg.startsWith "." then issues := issues.push "name cannot start with a period"
@@ -38,9 +40,10 @@ def errors (name : String) : List String := Id.run do
 
 def warnings (name : String) : List String := Id.run do
   let mut notes := #[]
-  if builtins.contains name.toLower then notes := notes.push (name ++ " is a core module name")
+  let lower := JS.lower name
+  if builtins.contains lower then notes := notes.push (name ++ " is a core module name")
   if Utf16.length name > 214 then notes := notes.push "name can no longer contain more than 214 characters"
-  if name.toLower != name then notes := notes.push "name can no longer contain capital letters"
+  if lower != name then notes := notes.push "name can no longer contain capital letters"
   let base := (name.splitOn "/").getLast?.getD ""
   if base.toList.any ("~'!()*".contains ·) then
     notes := notes.push "name can no longer contain special characters (\"~'!()*\")"

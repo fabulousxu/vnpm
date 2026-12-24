@@ -2,9 +2,11 @@
 
 from itertools import product
 from check_data import check_values
+from check_lowercase import check_lowercase
 
 
 def check_registry(npm, env, binary):
+    check_lowercase(npm, env, binary)
     names = ["", "-", ".", "..", "_", "fs", "FS", "Node_Modules", "favicon.ico", "punycode",
              "node:sqlite", "fs/promises", "x/y", "@scope/pkg", "@scope/.pkg", "@_scope/-pkg",
              "@team/_lib", "@x/a/b", "@@/x", "@team", "@/x", "@scope/", "foo@bar", "🌊", "中文",

@@ -3,6 +3,7 @@ import Vnpm.Config.Paths
 import Vnpm.Config.Umask
 import Vnpm.Config.Ini
 import Vnpm.Data.Space
+import Vnpm.Data.Lower
 
 namespace Vnpm.Config
 
@@ -94,11 +95,15 @@ def Context.windowsPrefix (ctx : Context) : String :=
 def Context.defaultPrefix (ctx : Context) : String :=
   if System.Platform.isWindows then ctx.windowsPrefix else ctx.prefixFor false
 
+/-- The first underscore is significant. Names scoped to a registry keep
+    their original case and separators. -/
+def importName (key : String) : String :=
+  if key.startsWith "//" then key
+  else JS.lower ((key.take 1).copy ++ (key.drop 1).copy.replace "_" "-")
+
 def envKey? (raw : String) : Option String := do
   guard (raw.toLower.startsWith "npm_config_")
-  let key := (raw.drop 11).toString
-  if key.startsWith "//" then return key
-  return ((key.take 1).toString ++ (key.drop 1).toString.replace "_" "-").toLower
+  return importName (raw.drop 11).copy
 
 def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   let .text input := raw | return raw

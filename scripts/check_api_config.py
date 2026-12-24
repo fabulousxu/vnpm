@@ -28,7 +28,7 @@ def check_config_notice_api(npm):
 
 
 def check_config_load_api(npm):
-    private_api_check(npm, "config-load", "config-load.jsonl", {"direct": 187, "protection": 10})
+    private_api_check(npm, "config-load", "config-load.jsonl", {"direct": 187 + 16 * 5, "protection": 10})
 
 
 def check_config_project_api(npm):
@@ -36,7 +36,7 @@ def check_config_project_api(npm):
 
 
 def check_config_env_api(npm):
-    private_api_check(npm, "config-env", "config-env.jsonl", {"direct": 755, "protection": 5})
+    private_api_check(npm, "config-env", "config-env.jsonl", {"direct": 755 + 16 * 14 * 4, "protection": 5})
 
 
 def check_config_credential_api(npm):

@@ -5,6 +5,23 @@ namespace Tests.SpecProbe
 
 open Vnpm.Package Vnpm.Package.Spec
 
+-- Fixed-size blocks keep the scalar comparison input small. The third
+-- string records the number of output scalars for each input character.
+def lowerBlock (start : String) : Lean.Json := Id.run do
+  let some first := start.toNat? | return .null
+  let mut mapped := ""
+  let mut context := ""
+  let mut widths := ""
+  for n in [first:first+4096] do
+    if n ≥ 0x110000 || (0xd800 ≤ n && n < 0xe000) then continue
+    let c := Char.ofNat n
+    let lower := Vnpm.JS.lower (String.singleton c)
+    mapped := mapped ++ lower
+    widths := widths.push (Char.ofNat (48 + lower.length))
+    context := context.push (match Vnpm.JS.Lower.classify c with
+      | .other => '0' | .cased => '1' | .skip => '2')
+  return .arr #[.str mapped,.str context,.str widths]
+
 def name (text : String) : Lean.Json :=
   .arr #[Lean.toJson (Name.validOld text), Lean.toJson (Name.validNew text),
     Lean.toJson (Name.errors text), Lean.toJson (Name.warnings text)]

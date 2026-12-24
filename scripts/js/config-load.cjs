@@ -71,6 +71,15 @@ const tests = async (compare, protect) => {
     writeFileSync(resolve('broken/package.json'), '{')
     await compare(tag, invoke(['loadDefaults', 'loadDefaults'], {}, [], extra))
   }
+  for (const key of ['AΣ', 'Α_Σ', 'Α.Σ', 'A_\u0345Σ', 'AΣ\u0345Β', '𐐀Σ', 'İΣ', 'İFoo',
+    'KEY', 'ΣΣΣ', 'ẞ', 'İ__K_', '_İFoo', '__IΣ', '@UK:NAME', '//TEST.invalid/:FOO_Ι']) {
+    const raw = 'NpM_cOnFiG_' + key
+    const alias = 'npm_config_' + key.toLowerCase()
+    for (const env of [{ [raw]: 'a' }, { [raw]: 'a', [alias]: 'b' },
+      { [alias]: 'b', [raw]: 'a' }, { [raw]: '', [alias]: 'b' }, { [raw]: 'a', [alias]: '' }]) {
+      await compare(tag, invoke(steps, env, []))
+    }
+  }
   for (const env of [{ npm_config_tag: 'z', NPM_CONFIG_TAG: 'y', npm_config_n: '0xff' },
     { NpM_CoNfIg_FoO: '${X}', npm_config_mode: 'name', npm_config_other: ' a ' },
     { 'npm_config_//HOST:123/p:Token_Test': 'fixture', npm_config__Foo_Bar: 'item' },

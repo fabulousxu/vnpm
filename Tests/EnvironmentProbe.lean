@@ -66,7 +66,9 @@ def views (input : String) : IO Lean.Json := do
     if v == .undefined then none else some (k,v.json)
   let .ok data := Lean.Json.parse (Json.obj fields).render |
     throw (IO.userError "invalid exported environment")
-  return .arr #[data,processEnv ctx cfg paths npmBin]
+  let raw := (environmentFields ctx.env).map fun (k,v) =>
+    Lean.Json.arr #[.str k,.str (v.string?.getD "")]
+  return .arr #[data,processEnv ctx cfg paths npmBin,.arr raw.toArray]
 
 def run (input : String) : IO Lean.Json := do
   let (ctx,cfg,paths,npmBin) ← loadEnvironment input

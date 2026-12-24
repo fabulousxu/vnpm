@@ -83,7 +83,9 @@ const invoke = (argv, env, settings) => async (Config, options, effects) => {
 
 const tests = async (compare, protect) => {
   for (const key of ['tag', 'with-Dash', '_secret', '/scope/:k', '//reg/:_authToken', '@org:registry',
-    'editor', 'node-options', 'node-gyp', 'npm-version', 'İ', 'private-值']) {
+    'editor', 'node-options', 'node-gyp', 'npm-version', 'İ', 'private-值',
+    'AΣ', 'Α_Σ', 'Α.Σ', 'A_\u0345Σ', 'AΣ\u0345Β', '𐐀Σ', 'İΣ', 'İFoo',
+    'KEY', 'ΣΣΣ', 'ẞ', 'İ__K_', '_İFoo', '__IΣ', '@UK:NAME', '//TEST.invalid/:FOO_Ι']) {
     for (const [def, value, prior] of [['d', 'x', 'p'], ['d', 'd', 'x'], ['d', 'd', 'd'],
       [false, true, null], [undefined, null, false], [true, false, 0], [1, 0, -1], [null, undefined, 'x'],
       [[], [], ['a']], [['a'], ['a'], []], [[], ['a', false, 'x', null, , [1, 2]], []],

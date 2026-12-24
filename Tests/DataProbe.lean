@@ -275,6 +275,8 @@ def main (args : List String) : IO Unit := do
       let .ok d := Vnpm.Json.parse text | return .null
       return Lean.toJson [(Vnpm.Package.Normalize.common d true).render,
         (Vnpm.Package.Normalize.withBins d).render]
+    | ["lowerBlock"] => pure Tests.SpecProbe.lowerBlock
+    | ["lowerText"] => pure (Lean.Json.str ∘ Vnpm.JS.lower)
     | ["packageName"] => pure Tests.SpecProbe.name
     | ["funding"] => pure fun text => Id.run do
       let .ok j := Vnpm.Json.parse text | return .null

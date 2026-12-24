@@ -125,7 +125,7 @@ const environment = config => {
   const data = Object.create(null)
   for (const [i, key] of names.entries()) {
     if (key !== null) {
-      data[key.startsWith('//') ? key : key.toLowerCase()] = pairs[i][1]
+      data[key] = pairs[i][1]
     }
   }
   install(config, data, 'env', 'environment')

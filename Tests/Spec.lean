@@ -8,6 +8,22 @@ def run : IO Unit := do
   unless Name.validNew "@team/tool" && Name.validOld "Old-Pkg" && !Name.validNew "Old-Pkg" &&
       Name.validOld "http" && !Name.validNew "http" && !Name.validOld "@org/.private" do
     throw (IO.userError "new and existing name validation")
+  -- validate-npm-package-name/lib/index.js, case warnings survive URL errors.
+  let capitals := "name can no longer contain capital letters"
+  unless Name.warnings "async_hooKs" == ["async_hooKs is a core module name", capitals] &&
+      !Name.validOld "async_hooKs" && Name.warnings "𐐀" == [capitals] &&
+      Name.warnings "𐐨" == [] && Name.warnings "i\u0307" == [] &&
+      Name.warnings ("İ" ++ String.ofList (List.replicate 107 '𐐨') ++ "!") ==
+        ["name can no longer contain more than 214 characters", capitals,
+         "name can no longer contain special characters (\"~'!()*\")"] do
+    throw (IO.userError "Unicode package warnings, UTF-16 limit and order")
+  let marks := String.ofList (List.replicate 8192 '\u0301')
+  for (raw, expected) in [
+      ("Σ", "σ"), ("İΣ", "i\u0307ς"), ("Α.Σ", "α.ς"), ("Α-Σ", "α-σ"),
+      ("ΑΣ'Β", "ασ'β"), ("A" ++ marks ++ "Σ" ++ marks, "a" ++ marks ++ "ς" ++ marks),
+      ("𐐀Σ" ++ marks ++ "Ⅷ", "𐐨σ" ++ marks ++ "ⅷ")] do
+    unless Vnpm.JS.lower raw == expected do
+      throw (IO.userError "contextual Unicode lowercase")
   for (raw, name, fetch, kind) in [
       ("1.2.3", some "1.2.3", "*", "range"), ("foo@next", some "foo", "next", "tag"),
       ("@team/x@01.02.03", some "@team/x", "01.02.03", "version"),

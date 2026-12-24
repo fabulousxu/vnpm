@@ -50,7 +50,7 @@ const setEnvs = config => {
     if (table[bits]) {
       const value = encode(cli[key])
       if (targets[i] !== null && value !== null) {
-        env[targets[i].toLowerCase()] = value
+        env[targets[i]] = value
       }
     }
   }

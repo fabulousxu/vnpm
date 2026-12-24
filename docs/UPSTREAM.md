@@ -1410,3 +1410,13 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 - 对照 `workspaces/arborist/lib/diff.js` 和 `lib/commands/install.js`。标准版与扩展版都在 Linux x64 上各构建两次，归档逐字节相同，分别验证 1,240 和 2,440 个文件。每版各 6 对安装变更、204 项启动器检查和 52 对项目命令通过。扩展版的 8 组 API 使用方各验证 462 项，另有 72 对 Arborist 命令。重建的两种归档均留在忽略目录，摘要见[性能记录](PERFORMANCE.md)。
 - 扩展版回归新增项目和全局两条流程。各流程先装标准版，换成扩展版，分别在临时目录移除一个 vnpx、vnpm-arborist 链接并重装修复，退回标准版，再切回扩展版并卸载。从第二步开始由刚安装的程序替换自身。两端在相同绝对路径上轮换独立的项目、配置、缓存和全局前缀。每步逐字节比较标准流、核对退出码以及含权限和符号链接的目录快照。缓存仅沿用已有的时间戳校验。独立核查同版本 change、安装清单、旧版专有文件与卸载结果。14 对通过。
 - P5 扩展 glob 的完整快照中，原版 `labels-k9e9c9lk/preview/registry-4/js` 的 audit 30,706,166 ns 和 reify 14,278,791 ns 合计比外层 44,915,079 ns 多 69,878 ns。在处理器 58–59 的复跑中，另一项 `labels-cpdhhq8l/preview/registry-32/js` 的 36,087,184 与 19,195,160 ns 合计也超过 54,465,615 ns。上游 `workspaces/arborist/lib/arborist/index.js` 在结束 audit 计时前调用 reify，事件顺序可用现有 `check_arborist_overlap.py` 复核。两次原始失败均保留。处理器 64–71 的同快照完整 labels 入口通过并重新排入全量回归，未改计时标准。
+
+### P3 包名的默认小写映射
+
+对照固定导出的 `node_modules/validate-npm-package-name/lib/index.js` 和同目录内置模块列表。原实现在新增 6,099 个包名中有 5,851 个比较不一致。例如 `async_hooKs` 因 URL 字符非法而被拒绝，仍须依次给出内置模块与大写警告。修正后上面所有包名及既有 670 个包名和 949 个注册表规格均一致，按顺序比较全部错误、警告及两种有效性标志。
+
+`scripts/check_spec.py` 调用 `check_lowercase.py`，在固定 Node 运行时重建并逐字比较 `Vnpm/Data/LowerData.lean`。单独复核可把 `python3 scripts/lowercase_data.py` 的标准输出与该文件比较。由 Node 的默认小写和 Unicode 属性得到区间表，保留运行时版本检查。272 批核对所有标量的输出、码点个数、Cased 与 Case_Ignorable 合成状态，跳过 UTF-16 代理码位。另测 5,188 条含双属性字符、跨多个忽略字符、连续 Σ 和长展开的文本。升级 Node 时应审查 Unicode 数据差异。
+
+### P2.13b 环境键的导入与再导出
+
+固定 `workspaces/config/lib/index.js` 的 `loadEnv` 和 `lib/set-envs.js`。例如 `npm_config_PACKAGE_LOCK` 与 `NPM_CONFIG_package_lock` 解析为同一键，原来使用的 ASCII 小写遗漏了 Kelvin 符号。初步 256 组导出试验定位到 87 个差异，修正后清零。默认差分把 32 种拼写各组合八种来源和覆盖情形，固定两种前缀避免测试生成器提前合并同名属性。保留原 3,027 组环境对象和进程字符串比较，并对全部 3,283 组逐项比较 `Object.entries(config.data.get('env').raw)`。新增 208 组 CLI 覆盖读取、列表、文件来源和固定 printf 脚本，比较输出、退出和文件。配置库在原 187 和 755 个直接对照之外增加 80 个载入对照和 896 个导出对照，保留 10 和 5 个错误路径检查。

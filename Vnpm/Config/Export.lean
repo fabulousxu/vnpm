@@ -1,4 +1,5 @@
 import Vnpm.Config.Defaults
+import Vnpm.Data.Lower
 import Vnpm.Config.Display
 
 namespace Vnpm.Config
@@ -21,7 +22,7 @@ def publicKey (key : String) : Bool :=
 def eligible (key : String) : Bool :=
   publicKey key && !(deprecated.lookup key).isSome && !noEnvExport.contains key
 
-def envName (key : String) : String := "npm_config_" ++ (key.replace "-" "_").toLower
+def envName (key : String) : String := "npm_config_" ++ JS.lower (key.replace "-" "_")
 
 def encodeItem (v : Json) : String :=
   match v with
