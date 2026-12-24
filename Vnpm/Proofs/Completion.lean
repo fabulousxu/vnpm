@@ -191,4 +191,88 @@ theorem projected_overlap (word : String) (text : List Nat) :
   · rename_i n cut
     exact Utf16.take_split word part hp n cut
 
+theorem folder_web (word : String) (web : word.startsWith "http://" ∨ word.startsWith "https://") :
+    folder? word = none := by
+  simp only [folder?,Bool.or_eq_true,web,ite_true]
+
+theorem folder_split (word : String) (q : FolderQuery) (found : folder? word = some q) :
+    ∃ base rest, (word.splitOn "/").reverse = q.leaf :: base :: rest ∧
+      q.dir = (if (String.intercalate "/" (base :: rest).reverse).isEmpty then "/"
+        else String.intercalate "/" (base :: rest).reverse) := by
+  unfold folder? at found
+  split at found
+  · contradiction
+  · split at found
+    · rename_i leaf base rest shape
+      obtain rfl := Option.some.inj found
+      exact ⟨base,rest,shape,rfl⟩
+    · contradiction
+
+theorem siblings_subset (q : FolderQuery) (cursor : Cursor) (entries : List String) :
+    List.Sublist (q.siblings cursor entries) entries :=
+  suggestions_subset _ _
+
+theorem siblings_full (q : FolderQuery) (cursor : Cursor) (whole : cursor.high? = none)
+    (entries : List String) (name : String) :
+    name ∈ q.siblings cursor entries ↔ name ∈ entries ∧ name.startsWith q.leaf :=
+  suggestions_full { cursor with fragment := q.leaf } whole _ _
+
+theorem is_package_iff (entries : List String) :
+    isPackage entries = true ↔ "package.json" ∈ entries := by
+  simp [isPackage]
+
+theorem unique_folder_iff (path : String) (paths : List String) :
+    path ∈ uniqueFolder paths ↔ paths = [path] := by
+  cases paths with
+  | nil => simp [uniqueFolder]
+  | cons x xs => cases xs <;> simp [uniqueFolder,eq_comm]
+
+theorem link_names_iff (name : String) (entries : List String) :
+    name ∈ linkNames entries ↔ name ∈ entries ∧
+      ¬ name.startsWith "." ∧ ¬ name.startsWith "_" ∧ ¬ name.startsWith "-" := by
+  simp [linkNames,and_assoc]
+
+theorem link_names_order (entries : List String) :
+    List.Sublist (linkNames entries) entries := List.filter_sublist
+
+theorem multiline_iff (word : String) :
+    multiline word = true ↔ ∃ c ∈ word.toList, c = '\n' ∨ c = '\r' ∨ c = '\u2028' ∨ c = '\u2029' := by
+  simp [multiline]
+
+theorem option_key_first (opts : List CLI.OptionDoc) (key : String) (d : CLI.OptionDoc)
+    (direct : opts.find? (·.key == key) = some d) :
+    option? opts key = some d := by
+  simp [option?,direct]
+
+theorem option_fallback (opts : List CLI.OptionDoc) (key : String)
+    (missing : opts.find? (·.key == key) = none) :
+    option? opts key = opts.find? (·.aliases.contains key) := by
+  simp [option?,missing]
+
+theorem option_barrier (cursor : Cursor) (defs : Option (List CLI.OptionDoc))
+    (barrier : "--" ∈ cursor.prior) : optionSource cursor defs = none := by
+  simp [optionSource,barrier]
+
+theorem option_bad_current (cursor : Cursor) (defs : Option (List CLI.OptionDoc))
+    (active : "--" ∉ cursor.prior) (dash : cursor.word.startsWith "-")
+    (bad : multiline cursor.word) :
+    optionSource cursor defs = some (.error "Cannot read properties of null (reading '1')") := by
+  simp only [optionSource, List.contains_iff_mem, active, dash, bad, ite_false, ite_true]
+  rfl
+
+theorem option_bad_previous (cursor : Cursor) (defs : Option (List CLI.OptionDoc))
+    (active : "--" ∉ cursor.prior) (plain : cursor.word.startsWith "-" = false)
+    (dash : (previousWord cursor.prior cursor.index).startsWith "-")
+    (bad : multiline (previousWord cursor.prior cursor.index)) :
+    optionSource cursor defs = some (.error "Cannot read properties of null (reading '2')") := by
+  simp only [optionSource,List.contains_iff_mem,active,plain,Bool.false_eq_true,dash,bad,ite_true,ite_false]
+  rfl
+
+theorem option_current (cursor : Cursor) (opts : List CLI.OptionDoc)
+    (active : "--" ∉ cursor.prior) (dash : cursor.word.startsWith "-")
+    (good : multiline cursor.word = false) :
+    optionSource cursor (some opts) = some (.ready (flags opts cursor.word)) := by
+  simp only [optionSource,List.contains_iff_mem,active,dash,good,Bool.false_eq_true,ite_true,ite_false]
+  rfl
+
 end Vnpm.Completion

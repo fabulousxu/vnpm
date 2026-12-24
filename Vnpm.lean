@@ -117,6 +117,7 @@ import Vnpm.Proofs.HelpSearch
 import Vnpm.Proofs.Help
 import Vnpm.Proofs.Viewer
 import Vnpm.Proofs.Completion
+import Vnpm.Proofs.InstalledCompletion
 import Vnpm.Proofs.Workspaces
 import Vnpm.Proofs.WorkspaceError
 import Vnpm.Proofs.WorkspaceKey

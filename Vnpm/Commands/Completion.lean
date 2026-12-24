@@ -112,7 +112,7 @@ private def custom (name child : String) : Option (List OptionDoc) := Id.run do
   let some doc := lookupDoc? "" name | return some []
   return some (if doc.ownDefinitions then Usage.flags doc else [])
 
-private def splitFlag (word : String) : String × String × String :=
+def splitFlag (word : String) : String × String × String :=
   let dashes := (word.takeWhile (· == '-')).toString
   let flag := (word.drop dashes.length).toString
   let pieces := flag.splitOn "no-"
@@ -120,9 +120,12 @@ private def splitFlag (word : String) : String × String × String :=
   let neg := String.join (List.replicate count "no-")
   (dashes, neg, (flag.drop neg.length).toString)
 
-private def isFlag (opts : List OptionDoc) (word : String) : Bool :=
+def option? (opts : List OptionDoc) (key : String) : Option OptionDoc :=
+  opts.find? (·.key == key) <|> opts.find? (·.aliases.contains key)
+
+def isFlag (opts : List OptionDoc) (word : String) : Bool :=
   let (_, neg, key) := splitFlag word
-  opts.any fun d => (d.key == key || d.aliases.contains key) && (d.boolean || !neg.isEmpty)
+  (option? opts key).any fun d => d.boolean || !neg.isEmpty
 
 def flags (opts : List OptionDoc) (word : String) : List String :=
   let (dashes, neg, _) := splitFlag word
@@ -170,32 +173,47 @@ inductive Source where
   | error (message : String)
   | scripts
   | installed
+  | installedDeep
+  | installFolder
+  | linkNames
   | owners
   | packages
   | pages
   | shells
   deriving Repr, BEq
 
+/-- Both JavaScript flag patterns use a dot without the dotAll flag. -/
+def multiline (word : String) : Bool :=
+  word.toList.any fun c => ['\n','\r','\u2028','\u2029'].contains c
+
+def optionSource (cursor : Cursor) (defs : Option (List OptionDoc)) : Option Source := Id.run do
+  if cursor.prior.contains "--" then return none
+  if cursor.word.startsWith "-" then
+    if multiline cursor.word then return some (.error "Cannot read properties of null (reading '1')")
+    let some opts := defs | return some (.error "customDefs is not iterable")
+    return some (.ready (flags opts cursor.word))
+  let previous := previousWord cursor.prior cursor.index
+  if previous.startsWith "-" then
+    if multiline previous then return some (.error "Cannot read properties of null (reading '2')")
+    let some opts := defs | return some (.error "Cannot read properties of null (reading 'find')")
+    if !isFlag opts previous then return some (.ready [])
+  return none
+
 def plan (cursor : Cursor) : Source := Id.run do
   let raw := cursor.positional[1]?.getD ""
   let args := cursor.positional.drop 2
   let name := (resolve? raw).getD ""
-  if !cursor.prior.contains "--" then
-    let defs := custom name (args.headD "")
-    if cursor.word.startsWith "-" then
-      let some opts := defs | return .error "customDefs is not iterable"
-      return .ready (flags opts cursor.word)
-    let previous := previousWord cursor.prior cursor.index
-    if previous.startsWith "-" then
-      let some opts := defs | return .error "Cannot read properties of null (reading 'find')"
-      if !isFlag opts previous then return .ready []
+  if let some result := optionSource cursor (custom name (args.headD "")) then return result
   if raw.isEmpty then return .ready (commands cursor.fragment)
   if name == "completion" && shellPosition cursor.index && cursor.fragment.isEmpty then return .shells
   if name == "help" && args.isEmpty then return .pages
   if name == "run" && args.isEmpty then return .scripts
+  if name == "install" || name == "install-test" then return .installFolder
+  if name == "link" then return .linkNames
   if raw == "owner" && args.isEmpty then return .ready ["add","rm","ls"]
   if raw == "owner" && args == ["rm"] then return .owners
   if name == "unpublish" && args.isEmpty then return .packages
+  if ["ls","ll","fund","rebuild","explain","update"].contains name then return .installedDeep
   if ["explore","edit","uninstall"].contains name && cursor.positional.length <= 3 then
     return .installed
   if ["config", "get", "set"].contains name then
@@ -244,5 +262,37 @@ def Cursor.suggestions (cursor : Cursor) (values : List String) : List String :=
 
 def Cursor.output (cursor : Cursor) (values : List String) : Result :=
   render (cursor.suggestions values)
+
+structure FolderQuery where
+  dir : String
+  leaf : String
+  deriving BEq, Repr
+
+/-- The slash belongs to the input word. Normalize only when joining a candidate. -/
+def folder? (word : String) : Option FolderQuery :=
+  if word.startsWith "http://" || word.startsWith "https://" then none
+  else match (word.splitOn "/").reverse with
+  | leaf :: base :: rest =>
+    let dir := String.intercalate "/" (base :: rest).reverse
+    some ⟨if dir.isEmpty then "/" else dir, leaf⟩
+  | _ => none
+
+def FolderQuery.path (q : FolderQuery) (sibling : String) : String :=
+  Config.Path.staged q.dir sibling
+
+def FolderQuery.siblings (q : FolderQuery) (cursor : Cursor) (entries : List String) : List String :=
+  { cursor with fragment := q.leaf }.suggestions entries
+
+/-- npm only checks the name of the directory entry. -/
+def isPackage (entries : List String) : Bool :=
+  entries.contains "package.json"
+
+def uniqueFolder : List String → List String
+  | [path] => [path]
+  | _ => []
+
+def linkNames (entries : List String) : List String :=
+  entries.filter fun name =>
+    !(name.startsWith "." || name.startsWith "_" || name.startsWith "-")
 
 end Vnpm.Completion

@@ -1489,3 +1489,23 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### Fish 描述的第 30 个单元
 
 以 `lib/commands/run.js` 的描述截取为准，在 `scripts/check_completion.py` 的 `fish_description_cases` 中组合 4 类填充和 12 种长度、每包 10 个脚本，在普通模式和 Fish 模式下比较 96 对真实命令。正文含 U+10000 与 U+10FFFF、换行、制表符、实际 U+FFFD 和双单元字符，不执行这些脚本。
+
+### install 和 link 的补全
+
+`test/lib/commands/install.js` 的 `completion to folder - has a match` 调用静态方法，输入 `./ar` 时结果为 `arborist`。真实命令还会经 `lib/commands/completion.js` 的 `wrap` 检查原始前缀，此时没有输出。Lean 单测分别断言这两步，并覆盖无效目录、多匹配、空前缀和 URL。对照 `test/lib/commands/link.js` 的 `completion`，保留普通文件、顶层作用域及悬空链接。`scripts/check_completion.py` 在项目和临时全局目录中比较 216 对真实命令，涵盖别名、负例、链接、隐藏条目和半个代理对，修复前 104 组差异，修复后全部一致。
+
+### 已安装树与补全的继承
+
+对应 `lib/utils/installed-deep.js`、`test/lib/commands/ls.js` 的 `completion` 以及 `lib/commands/ll.js` 与 `install-test.js`。先取全局树。若其父目录缺失导致加载失败，整个补全无输出。全局包从深度 0 开始，普通本地直接依赖从 1 开始。对照空片段时全局数组的逗号拼接、重复项保留和带片段时数组没有 `startsWith` 引起的空结果。普通字符串按首次出现去重。
+
+`scripts/check_completion.py` 新增 528 组命令和别名、285 组 CLI 及环境选择、162 组实体树和链接布局，涵盖缺少全局目录、作用域、工作区、损坏清单、嵌套同名包和不同深度。原行为分别在前两组有 44、120 处差异。补齐继承后全部通过，安装和链接组另增 68 组。检查的是原命令的输出、退出状态和文件系统，未触发生命周期。
+
+### 分发基准所在批次的计时复核
+
+2026-12-24 的完整差分中 `scripts/check_arborist_fix.py` 的 `reify inside audit` 断言失败。原始耗时为 125,829,789 ns 总计、100,377,745 ns audit、25,523,010 ns reify，后二者之和超出总计 70,966 ns。同一候选和同一基线在逻辑处理器 68–71 单独运行原 `check_fix` 通过，含 80 组并发及 224 组直接用例。完整套件另行从头运行，保留失败记录和原计时断言。
+
+### 补全目录与选项查找
+
+`lib/commands/completion.js` 的 `configCompl`、`isFlag` 使用没有 dotAll 的模式。失败时当前词读取第 1 项，前一个词读取第 2 项，错误先于空定义集合。换行包括 LF、CR、U+2028 和 U+2029，水平或垂直制表符不属于此类。查找先匹配正式名，再按定义顺序匹配别名。
+
+`scripts/check_completion.py` 通过 `help_data.metadata` 获取命令描述，固定生成数量。992 组涵盖每个不同命令前缀、所有别名和各级子命令，536 组含自定义选项与否定前缀，112 组检查终止符和错误优先级。选项组首轮有 80 处差异，修复后与全部在先补全用例一起通过，目录只在基线的隔离导出中读取。

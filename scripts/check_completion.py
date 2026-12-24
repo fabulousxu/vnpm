@@ -1,5 +1,6 @@
 """Check completion as a protocol and as an isolated Bash callback."""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import tempfile
 
 from check_cli import Case, check_cases
+from help_data import metadata
 from reference import ROOT
 
 
@@ -103,6 +105,163 @@ def fish_description_cases():
                 yield candidate(["npm", "run", "task"], files=files, fish=fish)
 
 
+def directory_cases():
+    # test/lib/commands/{install,link}.js, including the final Completion.wrap filter.
+    files = {"project/package.json": '{"name":"root","version":"1.0.0"}',
+             "project/arborist/package.json": "{}", "project/arborist.txt": "",
+             "project/not-a-pkg/other": "", "project/pkgs/foo/package.json": "not json",
+             "project/pkgs/fork/package.json": "{}", "project/pkgs/file": "",
+             "project/pkgs/foo.txt": "", "project/pkgs/nonempty/other": "",
+             "project/pkgs/bar baz/package.json": "{}", "project/pkgs/after\\slash/package.json": "",
+             "project/pkgs/💡test/package.json":"{}", "project/pkgs/🪟test/package.json":"{}",
+             "project/pkgs/中/package.json": "{}", "project/pkgs/.hidden/package.json":"{}",
+             "project/@scope/name/package.json": "{}", "other/pkg/package.json": "{}"}
+    links = {"project/pkgs/alias":"foo", "project/pkgs/dangling":"missing",
+             "project/pkgs/linked/package.json":"no-target"}
+    dirs = ("project/pkgs/dir/package.json", "project/pkgs/empty")
+    for name in ("install", "i", "add", "ins", "install-test", "it"):
+        for word in ("pkgs/", "pkgs/f", "pkgs/fo", "pkgs/foo", "pkgs/fork", "pkgs/bar",
+                     "pkgs/bar\\ b", "'pkgs/bar b'", "pkgs/after\\s", "pkgs/中", "pkgs/💡",
+                     "pkgs/.", "pkgs/n", "pkgs/a", "pkgs/ali", "pkgs/dangling", "pkgs/linked",
+                     "pkgs/dir", "pkgs/file", "pkgs/empty", "missing/no", "ar", "./ar", "./pkgs/fo",
+                     "../other/p", "pkgs//foo", "pkgs/./foo", "pkgs/../pkgs/fo", "@scope/n",
+                     "http://packages.invalid/demo", "https://packages.invalid/demo"):
+            yield replace(candidate(["npm",name,word], files=files), dirs=dirs, links=links)
+        for word in ("pkgs/💡", "pkgs/😀", "pkgs/🪟"):
+            yield replace(candidate(["npm",name,word], files=files,
+                                    point=len("npm " + name + " pkgs/") + 1), dirs=dirs, links=links)
+    modules = "prefix/lib/node_modules/"
+    names = ["abc", "abc2", ".bin", ".cache", "_temp", "-foo", "a-b", "bar", "@scope/thing",
+             "x/y", "δ", "e\u0301", "é", "💡", "🪟", "𝕏", "😀", "a b", "a\\b"]
+    for name in ("link", "ln"):
+        for prior in ([], ["--global"], ["another"]):
+            for word in ("", "a", "ab", "@", "@scope/", "b", "δ", "'", "💡", "-", "x/", "a\\ ", "missing"):
+                yield replace(candidate(["npm",name,*prior,word], files={**files,modules+"file":"x"}),
+                              dirs=tuple(modules+n for n in names),
+                              links={modules+"broken":"nofile", modules+"sym":"abc"})
+        yield candidate(["npm",name,""])
+
+
+def tree_inputs():
+    def project(root, names):
+        def manifest(name):
+            return json.dumps({"name":name, "version":"1.0.0"})
+        files = {root+"/package.json":manifest("root")}
+        for key in names:
+            files[root+"/node_modules/"+key+"/package.json"] = manifest(key.split("/node_modules/")[-1])
+        return files
+
+    here = project("project", ["here", "abc", "here/node_modules/abc", "here/node_modules/dep",
+                               "here/node_modules/dep/node_modules/third", "@scope/pkg"])
+    prefix = project("prefix", ["other", "a", "other/node_modules/b"])
+    shared = project("prefix/lib", ["g", "alpha", "g/node_modules/dep", "g/node_modules/alpha",
+                                    "alpha/node_modules/dep", "alpha/node_modules/dep/node_modules/last"])
+    return here, prefix, shared
+
+
+def installed_deep_cases():
+    here, prefix, shared = tree_inputs()
+    for command in ["ls","list","la","ll","update","up","explain","why","fund","rebuild","rb"]:
+        for files in (here,{**here,**prefix},{**here,**shared},{**here,**prefix,**shared}):
+            for before,word in [([], ""), ([], "a"), ([], "d"), (["one"], ""), (["--global"], ""),
+                                (["--global"], "a"), (["--depth=0"], ""), (["--depth=1"], ""),
+                                (["--depth=2"], ""), (["-g","--depth=1"], ""), (["--all"], ""),
+                                (["--location=global"], "")]:
+                yield candidate(["npm", command, *before, word], files=files)
+
+
+def tree_selection_cases():
+    here, prefix, shared = tree_inputs()
+    for here_files in [here, {**here, "prefix/lib/package.json": "{}"},
+                       {**here, "prefix/lib/node_modules/.keep":""},
+                       {**here, **shared}, {**here, **prefix, **shared}]:
+        for args in [[], ["-g"], ["--location=global"], ["--depth=-1"], ["--depth=0"], ["--depth=1"],
+                     ["--depth=2"], ["--depth=12"], ["--all"], ["--global","--depth=0"],
+                     ["--global","--depth=1"], ["--global","--depth=2"], ["--prefix=."],
+                     ["--depth=0","--depth=2"], ["--depth=0.5"]]:
+            for word in ["", "a", "d"]:
+                yield candidate(["npm",*args,"ls",word], files=here_files)
+        for extra in [{"global":"true"}, {"depth":"1"}, {"location":"global"}, {"depth":"-1"},
+                      {"all":"true"}, {"global":"true","depth":"4"}]:
+            for word in ["","a"]:
+                case = candidate(["npm","ls",word], files=here_files)
+                yield replace(case,env={**case.env, **{"npm_config_"+k:v for k,v in extra.items()}})
+
+
+def tree_layout_cases():
+
+    def pkg(name, **extra):
+        return json.dumps(dict(name=name, version="1.0.0", **extra))
+
+    common = {"project/package.json":pkg("main"), "prefix/lib/package.json":pkg("shared")}
+    for modules, links in [
+        ({"project/node_modules/abc/package.json":pkg("ABC"),
+          "project/node_modules/abc/node_modules/a/package.json":pkg("a"),
+          "project/node_modules/abc/node_modules/abc/package.json":pkg("inner"),
+          "project/node_modules/@public/name/package.json":pkg("@public/name")}, {}),
+        ({"project/package.json":pkg("app",workspaces=["pkgs/*"]),
+          "project/pkgs/a/package.json":pkg("@box/a"), "project/pkgs/b/package.json":pkg("workspace-b"),
+          "project/pkgs/a/node_modules/c/package.json":pkg("c")},
+         {"project/node_modules/@box/a":"../../pkgs/a", "project/node_modules/workspace-b":"../pkgs/b"}),
+        ({"project/package.json":pkg("app",workspaces=["pkgs/*"]),
+          "project/pkgs/c/package.json":pkg("c"), "project/pkgs/d/package.json":pkg("other-d")}, {}),
+        ({"project/node_modules/bad/package.json":"invalid", "project/node_modules/empty/README":"",
+          "project/node_modules/README":"file"}, {"project/node_modules/lost":"../gone"}),
+        ({"project/a/package.json":pkg("a"), "project/a/node_modules/b/package.json":pkg("b")},
+         {"project/node_modules/direct":"../a", "project/node_modules/alias":"../a"}),
+        ({"project/node_modules/"+key+"/package.json":pkg(key) for key in
+          ["_z", "k-2","K-1","k-11","a","b-c","@company/item","@company/Z","@company/zz","z"]}, {}),
+    ]:
+        for args in [[],["--depth=-1"],["--depth=0"],["--depth=1"],["--all"],["--global"],
+                     ["--workspaces=false"],["--workspaces"],["--workspace=@box/a"]]:
+            for word in ["","a","@"]:
+                yield replace(candidate(["npm",*args,"ls",word], files={**common,**modules}),links=links)
+
+
+def catalog_cases(raw):
+    files = {"home/.bashrc":"", "home/.zshrc":"",
+             "project/package.json":json.dumps({"name":"commands","scripts":{"a":"example"}}),
+             "prefix/lib/package.json":"{}","project/node_modules/local/package.json":"{}"}
+    commands = [name for parent, name, *_ in raw["docs"] if not parent] + raw["aliasOrder"]
+    for fragment in sorted({name[:i] for name in commands for i in range(len(name)+1)}):
+        yield candidate(["npm", fragment])
+    for spelling in commands:
+        for suffix in ["","a","--","--no-"]:
+            yield candidate(["npm", spelling, suffix], files=files)
+    for parent,name,*_ in raw["docs"]:
+        if parent:
+            for suffix in ["", "a", "-", "--", "--no-", "---no-no-"]:
+                yield candidate(["npm",*parent.split(),name,suffix], files=files)
+
+
+def flag_cases(raw):
+    flags = {row[0]: row for row in raw["flags"]}
+    for parent, name, _, _, refs, _, _, _, local, _ in raw["docs"]:
+        if local:
+            for ref in refs:
+                _, key, _, _, _, aliases, _, _, _ = flags[ref]
+                for spelling in [key, *aliases]:
+                    words = ["npm", *parent.split(), name]
+                    for word in ["--"+spelling, "--no-"+spelling, "-"+spelling, "--no-no-"+spelling]:
+                        yield candidate([*words, word])
+                    for prior in ["--"+spelling, "--no-"+spelling, "--"+spelling+"=value"]:
+                        yield candidate([*words, prior, ""])
+    for words in [["npm"], ["npm","abc"], ["npm","ls"], ["npm","config"], ["npm","run"],
+                  ["npm","stage","list"], ["npm","trust","github"], ["npm","install","test"]]:
+        for word in ["-","--","---","--no","--no--","---no-no-no-", "--no-no-", "--foo=bar", "--no-yes",
+                     "--a\nb", "--yes\n", "--\r", "--\u2028","--\u2029", "--\t", "--\v"]:
+            yield candidate([*words, word])
+            yield candidate([*words, word, ""])
+
+
+def flow_cases():
+    for words in [["npm","config"], ["npm","run"], ["npm","trust","github"], ["npm","stage","list"]]:
+        for broken in ["--a\nb", "--x\r", "--a\u2028", "-\u2029b"]:
+            for suffix in (["--", broken], ["--", broken, ""], [broken, "--"], [broken, "--no-"],
+                           [broken, "--", ""], [broken, "normal", "a"], ["--yes", broken]):
+                yield candidate([*words, *suffix])
+
+
 def check_completion(npm, binary, isolated_env):
     asset = ROOT / "resources/completion.sh"
     if asset.read_bytes() != (npm / "lib/utils/completion.sh").read_bytes():
@@ -111,10 +270,23 @@ def check_completion(npm, binary, isolated_env):
     check_cases("Completion positions", list(position_cases()), npm, binary, isolated_env)
     check_cases("Completion spelling", list(spelling_cases()), npm, binary, isolated_env)
     check_cases("Fish descriptions", list(fish_description_cases()), npm, binary, isolated_env)
+    check_cases("Completion directories", list(directory_cases()), npm, binary, isolated_env)
+    check_cases("Completion installed", list(installed_deep_cases()), npm, binary, isolated_env)
+    check_cases("Completion depth", list(tree_selection_cases()), npm, binary, isolated_env)
+    check_cases("Completion tree", list(tree_layout_cases()), npm, binary, isolated_env)
     with tempfile.TemporaryDirectory(prefix="shell-", dir=npm.parent) as tmp:
         fixture = Path(tmp)
         env = isolated_env(fixture)
         env["npm_config_logs_max"] = "0"
+        raw = metadata(npm, env)
+        for label, generated, expected in (
+            ("catalog", catalog_cases(raw), 992), ("options", flag_cases(raw), 536),
+            ("terminators", flow_cases(), 112),
+        ):
+            rows = list(generated)
+            if len(rows) != expected:
+                raise AssertionError(f"completion {label} inputs: {len(rows)} != {expected}")
+            check_cases("Completion " + label, rows, npm, binary, isolated_env)
         # The callback targets the public name "npm". Here it can only resolve to vnpm.
         (fixture / "npm").symlink_to(binary)
         env["PATH"] = str(fixture)

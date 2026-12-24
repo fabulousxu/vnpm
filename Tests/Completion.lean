@@ -1,4 +1,4 @@
-import Vnpm.Commands.Completion
+import Vnpm.Commands.InstalledCompletion
 
 namespace Tests.Completion
 
@@ -67,6 +67,54 @@ def run : IO Unit := do
   unless Utf16.takeUnits (pad ++ "💡rest") 30 == pad ++ "�" &&
       Utf16.takeUnits (pad ++ "💡rest") 31 == pad ++ "💡" do
     throw <| IO.userError "Fish description width"
+  -- test/lib/commands/install.js, completion to folder - has a match.
+  let some q := folder? "./ar" | throw <| IO.userError "missing relative folder query"
+  let path := q.path "arborist"
+  let current := { cursor with fragment := "./ar" }
+  unless path == "arborist" && q.siblings current ["a","arborist","arborist.txt"] ==
+      ["arborist","arborist.txt"] && uniqueFolder [path] == ["arborist"] &&
+      current.suggestions [path] == [] && uniqueFolder [path, "arborist.txt"] == [] &&
+      uniqueFolder [] == [] do
+    throw <| IO.userError "package directory matching or final prefix check"
+  unless (folder? "/") == some ⟨"/", ""⟩ && (folder? "pkgs/a") == some ⟨"pkgs", "a"⟩ &&
+      (folder? "name").isNone && (folder? "https://host.invalid/a").isNone &&
+      (folder? "http://host.invalid/a").isNone && isPackage ["x", "package.json"] &&
+      !isPackage ["Package.json", "subpackage.json"] do
+    throw <| IO.userError "folder query parsing"
+  -- test/lib/commands/link.js, completion.
+  unless linkNames [".bin","-test","_temp","@scope","bar","foo","ipsum","lorem"] ==
+      ["@scope","bar","foo","ipsum","lorem"] do
+    throw <| IO.userError "link completion directory filter"
+  -- test/lib/commands/ls.js and lib/utils/installed-deep.js.
+  let gs := ["alpha","g","alpha","dep","dep"]
+  let ls := ["abc","here","abc"]
+  unless Deep.combine false "" gs ls ==
+      ["alpha,-g","g,-g","alpha,-g","dep,-g","dep,-g","abc","here"] &&
+      Deep.combine true "a" gs ls == ["alpha","g","dep"] &&
+      Deep.combine false "a" gs ls == [] && Deep.combine false "a" [] ls == ["abc","here"] do
+    throw <| IO.userError "array-valued global suggestions and local deduplication"
+  unless Deep.visible .null 1 && !Deep.visible .null 2 && Deep.visible (.number (-1)) 0 &&
+      !Deep.visible (.number (-1)) 1 && Deep.visible (.number 1) 2 &&
+      !Deep.visible (.number 1) 3 && !Deep.visible .negativeInfinity 0 && Deep.visible .infinity 999 do
+    throw <| IO.userError "depth filtering"
+  for name in ["ls","list","ll","la","fund","rebuild","why","explain","up","update"] do
+    let input := { cursor with positional := ["npm", name], prior := ["npm", name], word := "" }
+    unless plan input == .installedDeep do throw <| IO.userError s!"missing tree completion for {name}"
+  let formal : CLI.OptionDoc := ⟨"field","field","","","",[],[],false,false⟩
+  let alias := { formal with key := "other", aliases := ["field"], boolean := true }
+  unless !isFlag [alias, formal] "--field" && isFlag [alias] "-field" &&
+      isFlag [formal] "---no-no-field" && !isFlag [formal] "--no-missing" do
+    throw <| IO.userError "prefer option name over alias"
+  for broken in ["--a\nb", "--a\r", "--\u2028", "---\u2029"] do
+    let current := { cursor with word := broken }
+    let prev := { cursor with index := some (.number 2), word := "", prior := ["npm", broken] }
+    unless optionSource current none == some (.error "Cannot read properties of null (reading '1')") &&
+        optionSource prev none == some (.error "Cannot read properties of null (reading '2')") &&
+        optionSource { current with prior := ["npm","--"] } none == none do
+      throw <| IO.userError "flag pattern boundaries"
+  unless !multiline "--x\t" && !multiline "--\u000b" &&
+      optionSource { cursor with word := "--" } none == some (.error "customDefs is not iterable") do
+    throw <| IO.userError "only JS line terminators break a flag match"
   unless commands "conf" == ["config"] && commands "a" ==
       ["access", "approve-scripts", "audit", "author", "add"] && commands "compute" == [] do
     throw <| IO.userError "command name completion"
