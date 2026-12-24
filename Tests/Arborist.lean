@@ -167,6 +167,21 @@ def cacheRequests : IO Unit := do
       [["content-v2","sha512","00","00",String.ofList (List.replicate 124 '0')]] &&
       (Runtime.Unpack.candidates (Integrity.parse (weaker ++ " sha512-short"))).isEmpty &&
       (Runtime.Unpack.candidates []).isEmpty do throw (IO.userError "Content address selection")
+  let paths := Runtime.Unpack.probePaths
+  unless paths true (some (weaker ++ " " ++ sri)) == Runtime.Unpack.candidates options &&
+      (paths false (some sri)).isEmpty && (paths true none).isEmpty &&
+      (paths true (some (weaker ++ " sha512-short"))).isEmpty do
+    throw (IO.userError "Batch cache candidates")
+  let .ok spec := Package.Spec.resolve ⟨"/root/project","/home/person"⟩ "p" "file:archive.tgz" |
+    throw (IO.userError "Local tarball spec")
+  let node : Graph.Node := {
+    location := "node_modules/p", name := "p", path := "/root/project/node_modules/p",
+    realpath := "/root/project/node_modules/p", pkg := .obj [], resolved := "file:archive.tgz", integrity := sri}
+  let request : Runtime.Unpack.Request := ⟨node, spec, true, false, some sri, true⟩
+  let cold := request.afterProbe false
+  unless (request.afterProbe true).lookup && !cold.lookup && !(cold.afterProbe true).lookup &&
+      cold.claim == some sri && cold.spec == spec && cold.node.location == node.location do
+    throw (IO.userError "A later write must not reopen a cold lookup")
   let some (h,_) := Runtime.CacheRepair.address sri | throw (IO.userError "Missing address")
   let discard := Runtime.CacheRepair.evict h
   let bad := {h with digest := "bad"}

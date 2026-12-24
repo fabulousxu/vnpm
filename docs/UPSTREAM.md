@@ -1095,3 +1095,9 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 - P2.8g 后的 Linux x64 分发包 SHA-256 为 `f5084da67df0e03214660edf84682fb11d9de899c23296533f5cbdde4cb05ca7`，114,313,730 字节，1,240 个有效负载文件。[安装测试](../scripts/check_release.py) 独立重建两次并逐字节比较。npm 和 vnpm 各自安装一次到全局和项目，移动目录再从新地址启动。每个安装与开发版各跑 [13 步](../scripts/check_release_projects.py)，共 65 组。每步比较退出或信号、两个输出流、全部文件内容、文件权限和链接目标。仅对 pacote 索引按既有规则验证时间区间、原始摘要后替换时间及对应摘要，保留原始行、命令、输出及 tgz 到 `.lake/build/release-raw/workspace-*`。关联 `test/lib/commands/{pkg,ci,ls,query,pack}.js`、`smoke-tests/test/{install-links-package-lock-only,pack-json-output,npm-replace-global}.js`。默认差分含开发和迁移两处入口。
 - `check_matrix.py` 复核 135 条路径和别名、77 个命令文件，`check_workspace_api.py` 复核 12 个包的 462 个描述符、12 个故意变更及既有 260 个描述符。`check_native.py` 复核 7 个 C 文件的 17 项签名。生成文档搜索 9 例和查看 20 例均一致。
 - `python3 scripts/smoke.py --fixture-registry` 分别传入 original、development、packed，原封不动的七个测试文件均有报告，各通过六个并退出 1。失败的 `large-install.js` 在有锁路径缺 `zod-to-json-schema@3.21.4` 的归档，无锁路径缺 `@emotion/react` 的元数据。离线本地服务记录 1,392、129、129 个 GET，请求量不同。原始输出分开保留。1,178 个目标地址中只有 109 个在 Arborist 的测试数据中找到匹配归档。并未通过该冒烟测试。
+
+### P11.13f 嵌套图安装与缓存时序
+
+- `workspaces/arborist/lib/arborist/reify.js` 的 `_unpackNewModules` 先发起整批请求，再等待结果。`node_modules/pacote/lib/fetcher.js` 的 `tarballStream` 可按已有摘要读取缓存。原有 vnpm 的 CLI 在逐次解包时再判断命中，大图 52 个共享桶各只写了一行。现复用 [Unpack.batch](../Vnpm/Runtime/Unpack.lean) 探测，并在真正读取时继续检查路径和数据。实现只固定批次内的先后关系，没有模拟实际并发调度。
+- 从 `smoke-tests/test/fixtures/large-install` 的固定 Git 对象构造独立的 [file 测试](../scripts/check_nested_install.py)。保留嵌套位置、版本、别名、平台、开发及可选标记和依赖声明。为 1,178 个地址分别生成清单和无副作用的 bin 内容，改用相应的本地地址和新摘要。原 `@emotion/react` 的 `11.10.` 是需查询注册表的标签，锁定版本为 `11.11.1`。仅在这套派生输入的两个根声明中明确使用锁定版本。原始冒烟文件、断言和 `benchmark.large_install` 的原输入不变。原标签加本地包的探测中，install 和 ci 均报 ENOTCACHED，vnpm 缺原版的 ERESOLVE 说明，尚待处理。
+- `check_nested_install` 比较完整快照、索引每一行、输出及退出状态，时间按既有规则先检查后归一化。独立核对每个包的名称与版本、隐藏锁位置、每个摘要的写入次数、已安装包的弃用提示。10 组中完整、去开发、去可选、两者都去分别安装 1,264、242、1,260、241 个包。另复测本地解包 181 组、8 组已知失败行为、可写安装 286 组、预览 253 组及原有性能用例，全部通过。

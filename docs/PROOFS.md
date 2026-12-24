@@ -254,3 +254,7 @@
 ### P2.8g 目录遍历
 
 [WorkspaceWalk](../Vnpm/Proofs/WorkspaceWalk.lean) 的 8 个定理覆盖单步来源、开头和内层双星、剩余状态长度上界、每次沿链接继续必然变短、常规匹配为空时链接也为空。均仅依赖标准逻辑基础。证明不依赖链接的目标树无环，实际遍历另有 512 层上限。目录类型与链接观测的一致性属于文件系统假设。
+
+### P11.13f 批量缓存探测
+
+[Unpack 的六个定理](../Vnpm/Proofs/Unpack.lean) 检查 [解包执行路径](../Vnpm/Runtime/Unpack.lean)。`probe_paths_iff` 刻画启用查找、存在声明摘要且候选属于最强算法的可表示内容路径。`probe_lookup` 和 `cold_stays_closed` 保证探测无法重新开启一次已经关闭的查找。`probe_preserves_request` 保留目标、来源、摘要及策略位。`probe_checked`、`probe_reject` 对命中与未命中两个分支都保留解包授权的摘要约束。逐一检查公理，只使用标准基础。磁盘观察、外部摘要实现、并发和最终字节写入不在这六条证明内。

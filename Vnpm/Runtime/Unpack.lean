@@ -124,18 +124,21 @@ def miss (client : Client) (r : Request) : IO Unit := do
   if let some emit := client.report then
     emit (.detail ("tarball no local data for " ++ r.label ++ ". Extracting by manifest."))
 
-/-- Direct Arborist starts all cache streams before falling back to HTTP.
+def probePaths (lookup : Bool) (claim : Option String) : List (List String) :=
+  if lookup then claim.toList.flatMap (fun sri => candidates (Integrity.parse sri)) else []
+
+def Request.afterProbe (r : Request) (present : Bool) : Request :=
+  if present then r else r.missed
+
+/-- Both entry points start the cache streams before any fallback writes.
     Look for candidate files without keeping the whole batch in memory.
     A positive lookup never authorizes extraction. DiskCache.read repeats
     the path checks and verifies the bytes when consuming the stream. -/
 def probe (client : Client) (r : Request) : IO Request := do
-  unless r.lookup do return r
-  let .arborist _ := client.profile | return r
-  let some sri := r.claim | return r
-  for parts in candidates (Integrity.parse sri) do
-    if (← DiskCache.pathFor client.cachePath parts).isSome then return r
-  miss client r
-  return r.missed
+  let present ← (probePaths r.lookup r.claim).anyM fun parts => do
+    return (← DiskCache.pathFor client.cachePath parts).isSome
+  if r.lookup && !present then miss client r
+  return r.afterProbe present
 
 inductive Job where
   | single (n : Node)
@@ -148,7 +151,6 @@ def Job.node : Job → Node
 
 def batch (s : Reify.Scheduled) (nodes : List Node) : IO (List Job) := do
   let client := s.ctx.session.client
-  let .arborist _ := client.profile | return nodes.map Job.single
   let queue ← nodes.mapM fun n => do
     if n.isLink then return Job.single n
     match ← (openRequest s n).run with
