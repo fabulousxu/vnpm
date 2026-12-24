@@ -23,8 +23,14 @@ const agent = {
     // Custom objects can observe the first replace before npm-version is read.
     const first = typeof value === 'string' ? value : value.replace(/\{node-version\}/gi, process.version)
     const version = obj['npm-version']
-    const result = callSync('config.agent', [text(value), text(version), process.version,
-      process.platform, process.arch, name, !!ci.GITHUB_ACTIONS, host, runner, ws])
+    const args = [text(value), text(version), process.version,
+      process.platform, process.arch, name, !!ci.GITHUB_ACTIONS, host, runner, ws]
+    // Primitive strings, including dollar replacements, have a complete Lean
+    // implementation. Observable JS conversions use the original callback path.
+    if (typeof value === 'string' && typeof version === 'string') {
+      args.unshift('render')
+    }
+    const result = callSync('config.agent', args)
     if (typeof result === 'string') {
       flat.userAgent = result
     } else {

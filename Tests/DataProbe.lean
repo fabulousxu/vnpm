@@ -216,6 +216,7 @@ def main (args : List String) : IO Unit := do
   let inspect ← match args with
     | ["json"] => pure inspectJson
     | ["spinner"] => pure Tests.Spinner.probe
+    | ["agentTemplates"] => pure Tests.EnvironmentProbe.agentTemplates
     | ["logLimit"] => pure Tests.EnvironmentProbe.logLimit
     | ["winPaths"] => pure Tests.EnvironmentProbe.winPaths
     | ["posixParents"] => pure Tests.EnvironmentProbe.posixParents

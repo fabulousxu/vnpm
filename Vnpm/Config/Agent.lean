@@ -10,9 +10,33 @@ def piece (name value rest : String) : String :=
     value ++ (rest.drop token.length).toString
   else "{" ++ rest
 
+/-- Replacement strings without capture groups, as used by the
+user-agent formatter. Offsets always refer to the input to this pass. -/
+def expand (text : String) (start : Nat) (matched : String) : String → List Char → String
+  | out, [] => out
+  | out, '$' :: '$' :: rest => expand text start matched (out.push '$') rest
+  | out, '$' :: '&' :: rest => expand text start matched (out ++ matched) rest
+  | out, '$' :: '`' :: rest =>
+    expand text start matched (out ++ (text.take start).copy) rest
+  | out, '$' :: '\'' :: rest =>
+    expand text start matched (out ++ (text.drop (start + matched.length)).copy) rest
+  | out, c :: rest => expand text start matched (out.push c) rest
+
+def step (text name value : String) (state : Nat × String) (rest : String) : Nat × String :=
+  let token := name ++ "}"
+  let raw := (rest.take token.length).copy
+  let next := state.1 + 1 + rest.length
+  if raw.toLower == token then
+    let out := expand text state.1 ("{" ++ raw) state.2 value.toList
+    (next, out ++ (rest.drop token.length).copy)
+  else (next, state.2 ++ "{" ++ rest)
+
 def replace (text name value : String) : String :=
   let parts := text.splitOn "{"
-  parts.headD "" ++ String.join (parts.tail.map (piece name value))
+  let first := parts.headD ""
+  if value.contains '$' then
+    (parts.tail.foldl (step text name value) (first.length, first)).2
+  else first ++ String.join (parts.tail.map (piece name value))
 
 def variables (node npm os arch : String) (workspace : Bool) (ci : String) := [
   ("node-version",node),("npm-version",npm),("platform",os),("arch",arch),

@@ -1,12 +1,18 @@
 import Lean.Data.Json
 import Vnpm.Lifecycle.Shell
 import Vnpm.Config.Export
+import Vnpm.Config.Agent
 import Vnpm.Config.LogLimit
 import Vnpm.Runtime.Config
 
 namespace Tests.EnvironmentProbe
 
 open Vnpm Vnpm.Config
+
+def agentTemplates (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str s, .str version, .bool ws, .str node, .str os, .str arch]) := Json.parse input |
+    return .null
+  return .str (Agent.render s (Agent.variables node version os arch ws ""))
 
 def logLimit (input : String) : Lean.Json := Id.run do
   let .ok (.arr [.str size,value]) := Json.parse input | return .null

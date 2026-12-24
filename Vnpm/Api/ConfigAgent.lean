@@ -13,8 +13,8 @@ def vendor (name : String) (github : Bool) (host runner : String) : String :=
   if label.isEmpty then ""
   else "ci/" ++ label ++ if sub.isEmpty then "" else "/" ++ sub
 
-/-- A function or a JS replacement string with dollar expansions must
-    retain native String.replace callbacks, coercions and match context. -/
+/-- The untagged protocol requests host handling for replacements with
+    dollar expansions. A tagged render request is entirely string-valued. -/
 def plain (vars : List (String × String)) : Bool := vars.all fun p => !p.2.contains '$'
 
 def response (template npm : Json) (node os arch ci : String) (workspace : Bool) : Json :=
@@ -24,6 +24,10 @@ def response (template npm : Json) (node os arch ci : String) (workspace : Bool)
   else .arr [.str ci,.bool workspace]
 
 def plan : Json → Result
+  | .arr [.str "render",.str template,.str version,.str node,.str os,.str arch,.str name,
+        .bool github,.str host,.str runner,.bool project] =>
+    let ci := vendor name github host runner
+    .ok (.str (Agent.render template (Agent.variables node version os arch project ci)))
   | .arr [value,npm,.str node,.str os,.str arch,.str name,.bool github,
         .str host,.str runner,.bool project] =>
     if (value == .null || value.string?.isSome) && (npm == .null || npm.string?.isSome) then

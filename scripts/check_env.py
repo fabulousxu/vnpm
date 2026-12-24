@@ -78,7 +78,37 @@ def check_default_paths(npm, env, binary):
     """, deny_tcp=True)
 
 
+def check_agent_templates(npm, env, binary):
+    import subprocess
+    from itertools import product
+    from test_ports import guard
+
+    node = ["node", "--no-global-search-paths", "-p",
+            "JSON.stringify([process.version, process.platform, process.arch])"]
+    facts = json.loads(subprocess.check_output(guard([], node), cwd=npm, env=env, timeout=30))
+    templates = ["{npm-version}", "a{NpM-vErSiOn}b{npm-version}c", "{{npm-version}}",
+                 "x/{node-version}/{npm-version}/{arch}/{ci}", "🚀{NPM-VERSION}/💡",
+                 "{npm-version}{npm-version}{workspaces}", " {{arch}{npm-version} {unfinished "]
+    values = ["".join(chars) for width in range(4) for chars in product("$&`'1{x", repeat=width)]
+    values.extend(["$<abc>", "$0$1$$$'&", "$$${arch}", "$`$&$'", "a{ci}/{arch}/{node-version}"])
+    inputs = [json.dumps([template, version, ws, *facts])
+              for template, version, ws in product(templates, values, [False,True])]
+    check_values(npm, env, binary, "agentTemplates", inputs, """
+      const {definitions} = require('@npmcli/config/lib/definitions')
+      console.log(JSON.stringify(inputs.map(row => {
+        const [value, version, workspaces] = JSON.parse(row)
+        const raw = {'user-agent': value, 'npm-version': version, workspaces}
+        const flat = {}
+        definitions['user-agent'].flatten('user-agent', raw, flat)
+        if (flat.userAgent !== process.env.npm_config_user_agent || raw['user-agent'] !== value)
+          throw new Error('unexpected agent side effect')
+        return flat.userAgent
+      })))
+    """, deny_tcp=True)
+
+
 def check_env(npm, env, binary):
+    check_agent_templates(npm, env, binary)
     check_windows_paths(npm, env, binary)
     check_posix_parents(npm, env, binary)
     check_windows_fields(npm, env, binary)

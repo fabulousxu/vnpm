@@ -1438,6 +1438,12 @@ def configAgent : IO Unit := do
         .arr [.str "ci/github-actions/dotcom-hosted",.bool false] &&
       !(ConfigAgent.plan .null).isOk do
     throw (IO.userError "agent substitutions")
+  let render := fun version => Json.arr ([.str "render", .str "a{Npm-version}b{npm-version}c", version] ++ host)
+  unless (← request "config.agent" (render (.str "$&"))) == .str "a{Npm-version}b{npm-version}c" &&
+      (← request "config.agent" (render (.str "$'"))) == .str "ab{npm-version}cbcc" &&
+      (← request "config.agent" (render (.str "{arch}/$$"))) == .str "ax64/$bx64/$c" &&
+      !(ConfigAgent.plan (render .null)).isOk && !(ConfigAgent.plan (render (.bool true))).isOk do
+    throw (IO.userError "typed agent protocol and replacement values")
 
 def configAuthError : IO Unit := do
   let fields := Json.arr [.arr [.str "a",.str "user"],.arr [.str "b",.str "c",.str "project"]]

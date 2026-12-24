@@ -157,7 +157,24 @@ def ci_environment():
             yield Case("run ci-agent "+flags,files=data,env=env)
 
 
+def agent_dollar_cases():
+    # A shell builtin prints the resulting value without evaluating the input strings.
+    files = {"project/package.json":json.dumps({"name":"agent","version":"1.0.0",
+        "scripts":{"probe":'printf "%s\\n" "$npm_config_user_agent" "$npm_config_npm_version"'}})}
+    versions = ["1.2", "$$", "$&", "$1", "$0", "$?", "abc$&end", "$`", "$'", "$`/$&/$'",
+                "$$$&", "$&/{platform}", "$$$&$`$'", "中文🍋/$&/$'", "{node-version}", "{arch}", "{$$}", ""]
+    for template in ["foo/{npm-version}/end", "a{NPM-VERSION}b{npm-VERSION}c",
+                     "{node-version}{{npm-version}}/{arch}/{ci}", "{npm-version}{platform}", "{incomplete"]:
+        for version in versions:
+            yield Case(["run","probe","--silent","--user-agent="+template,"--npm-version="+version], files=files)
+            yield Case(["run","probe","--silent"],files=files,
+                       env={"npm_config_user_agent":template,"npm_config_npm_version":version})
+            yield Case(["run","probe","--silent"],files={**files,"project/.npmrc":
+                       "user-agent="+template+"\nnpm-version="+version+"\n"})
+
+
 def cases():
+    yield from agent_dollar_cases()
     yield from ci_environment()
     yield from listings()
     yield from scripts()

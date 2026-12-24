@@ -1519,3 +1519,13 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### POSIX 可执行路径的父目录
 
 `workspaces/config/lib/index.js` 中的 `loadGlobalPrefix` 按平台参数决定取一层还是两层父目录，底层 `dirname` 由宿主机提供。依据 `workspaces/config/test/index.js` 的 `finding the global prefix` 扩展 `scripts/check_env.py`，组合相对可执行路径、连续分隔符、点号、原始环境变量、主目录、Unicode 与暂存目录。7,088 组新增输入中，修复前 1,721 组只差原始前缀，4,074 组同时影响解析后的配置。修复后原始前缀、prefix、globalconfig 和 global-ignore-file 在 10,784 组中一致。另有 10,129 组直接比较 Node `path.posix.dirname` 一次和两次的结果。Linux 中的 win32 平台参数和四项 `path.win32` 对照不能替代原生 Windows。
+
+### 用户代理的字符串替换
+
+按 `workspaces/config/lib/definitions/definitions.js` 的 `user-agent.flatten`，同一轮的所有匹配都相对于该轮输入，匹配原文保留大小写。无捕获的数字引用原样保留。`scripts/check_env.py` 枚举短替换串和混合模板，与固定上游的实际配置定义比较 5,670 组。`scripts/check_run.py` 新增 270 组，通过 CLI 参数、环境和项目配置分别传值。脚本只用固定 printf 输出两个加引号的环境字段，初始每种来源各 44 组差异。修复后 270 组和已有用例一起通过，合计 930 组，含双流、状态、事件顺序和文件。
+
+### P2.15b 配置库 user-agent 入口
+
+`workspaces/config-agent.cjs` 区分原始字符串与需要 JS 回调或转换的值。`Tests/Api.lean` 覆盖同轮重复匹配、后缀、下一轮变量、字面美元与非法类型。保留旧协议断言。运行 `scripts/check_api_config.py` 的 `check_config_agent_api` 与 `check_config_integrated_api`，以及 `python3 scripts/api_tap.py config`，核对 19 个 TAP 文件、195 次适配器导入和 24 份源文件摘要。
+
+完整差分 `p2trimWrites` 首次在 `scripts/check_arborist_fix.py` 的 `Repair.validate` 中止。audit 与 reify 分别为 54,269,849 和 15,710,591 ns，外层为 69,911,630 ns，合计超出 68,810 ns。沿用原断言。在同一快照 CPU 68–71 单跑 `check_fix(npm)` 通过 334 组及另 7、21、12 组。保留失败日志，完整复跑单独记录。

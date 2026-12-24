@@ -54,4 +54,24 @@ theorem literal_replacement (template version node os arch ci : String) (ws : Bo
       .str (Agent.render template (Agent.variables node version os arch ws ci)) := by
   simp [response,Json.string?,(plain_iff _).mpr literal]
 
+theorem render_success_iff (template version output : Json)
+    (node os arch name host runner : String) (github project : Bool) :
+    plan (.arr [.str "render",template,version,.str node,.str os,.str arch,.str name,
+        .bool github,.str host,.str runner,.bool project]) = .ok output ↔
+      ∃ s v, template = .str s ∧ version = .str v ∧
+        output = .str (Agent.render s (Agent.variables node v os arch project
+          (vendor name github host runner))) := by
+  cases template <;> cases version <;> simp [plan, eq_comm]
+
+theorem render_legacy_eq (template version node os arch name host runner : String)
+    (github project : Bool)
+    (literal : ∀ v ∈ Agent.variables node version os arch project (vendor name github host runner),
+      v.2.contains '$' = false) :
+    plan (.arr [.str "render",.str template,.str version,.str node,.str os,.str arch,.str name,
+        .bool github,.str host,.str runner,.bool project]) =
+    plan (.arr [.str template,.str version,.str node,.str os,.str arch,.str name,
+        .bool github,.str host,.str runner,.bool project]) := by
+  simp [plan,Json.string?,literal_replacement template version node os arch
+    (vendor name github host runner) project literal]
+
 end Vnpm.Api.ConfigAgent

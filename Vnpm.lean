@@ -333,6 +333,7 @@ import Vnpm.Proofs.ApiConfigHelp
 import Vnpm.Proofs.ApiConfigCatalog
 import Vnpm.Proofs.ApiConfigProjection
 import Vnpm.Proofs.ApiConfigSelection
+import Vnpm.Proofs.Agent
 import Vnpm.Proofs.ApiConfigAgent
 import Vnpm.Proofs.ApiConfigAuthError
 import Vnpm.Proofs.ApiConfigPure

@@ -517,3 +517,11 @@
 ### POSIX 目录名
 
 `Vnpm/Proofs/ConfigPrefix.lean` 的 `remove_component`、`trim_separators` 证明移除末段和任意尾斜杠，`dirname_component` 给出单斜杠根、双斜杠根与普通父目录的结果。`dirname_leaf`、`dirname_root`、`dirname_nonempty` 分别覆盖无目录的名字、全分隔符和任意路径。三个前缀来源定理保留原条件，把结果中的规范化父目录改为实际使用的 `Path.dirname`。9 项公理检查仅有标准三项。
+
+### 用户代理替换
+
+[Agent 证明](../Vnpm/Proofs/Agent.lean)定义无捕获匹配的归纳关系，证明 `expand` 的输出满足规格、任意推导均给出执行结果、输出唯一，及无美元串的原样展开。`consumed` 按原文片段计算下一处索引，`step_hit` 覆盖大小写保留的实际匹配，`replace_fold` 证明包括普通字符串快速路径在内的 `replace` 与逐段执行一致。9 项公理检查仅见标准逻辑基础。
+
+### P2.15b 两种工作区请求
+
+`Api.ConfigAgent.render_success_iff` 固定标记与宿主字段类型，任取两个 JSON 输入及输出，成功当且仅当两者都是字符串且返回 `Agent.render` 在对应变量和 CI 名称上的字符串结果。`render_legacy_eq` 在所有替换值不含美元时证明两条真实请求路径等价。JS 函数调用、类型转换及其可见顺序只做差分检查。

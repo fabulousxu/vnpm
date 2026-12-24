@@ -1,4 +1,5 @@
 import Vnpm.Config.Input
+import Vnpm.Config.Agent
 import Vnpm.Config.Export
 
 open Vnpm.Config
@@ -10,6 +11,16 @@ private def check [BEq α] [Repr α] (label : String) (got expected : α) : IO U
     throw <| IO.userError s!"{label}: expected {repr expected}, got {repr got}"
 
 def run : IO Unit := do
+  -- definitions.js flattens the user agent one global replacement at a time.
+  let original := "a{Npm-version}b{npm-version}c"
+  for (value, expected) in [("$$", "a$b$c"), ("$1", "a$1b$1c"), ("$&", original),
+      ("$`", "aaba{Npm-version}bc"), ("$'", "ab{npm-version}cbcc")] do
+    check s!"agent replacement {value}" (Agent.replace original "npm-version" value) expected
+  check "agent substitution order"
+    (Agent.render " {npm-version} " (Agent.variables "v1" "{node-version}/$$/{arch}" "linux" "x64" false ""))
+    "{node-version}/$/x64"
+  check "agent suffix starts after the complete token"
+    (Agent.replace "é{npm-version}🍋" "npm-version" "$'") "é🍋🍋"
   -- workspaces/config/test/index.js "finding the global prefix".
   let host : Context := {
     cwd := "/test/repo", appRoot := "/opt/npm", nodeExe := "/opt/node/bin/node"
