@@ -15,6 +15,12 @@ namespace Vnpm.Lifecycle
 
 open Config
 
+theorem path_key (k : String) : pathKey k = (k.toLower == "path") := by
+  by_cases len : k.length = 4
+  · simp [pathKey,len]
+  have ne := Runtime.TreeScripts.not_path k (by simpa only [String.length_toList] using len)
+  simp [pathKey, ne]
+
 theorem path_keys (env : Environment) (paths : List String) :
     (prependPath env paths).map Prod.fst = env.map Prod.fst := by
   simp [prependPath, Function.comp_def]
@@ -29,7 +35,7 @@ theorem prepend_lookup (env : Environment) (paths : List String) (key : String)
   | cons p rest ih =>
     rcases p with ⟨k,v⟩
     by_cases e : key = k
-    · subst k; simp [unrelated]
+    · subst k; simp [path_key, unrelated]
     · simp only [List.map_cons, List.lookup_cons, beq_eq_false_iff_ne.mpr e, ih]
 
 namespace Invocation

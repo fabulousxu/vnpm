@@ -170,10 +170,25 @@ namespace Vnpm.Runtime.Script
 
 open Lifecycle Config Config.Dependencies
 
+/-- Skipping a repeated assignment of the default gyp path preserves
+    the entire ordered environment, even with arbitrary inherited keys. -/
+theorem process_spec (inv : Invocation) (root : String) (base : Environment) (nodeGyp : String) :
+    processEnv inv root base nodeGyp =
+      if nodeGyp.isEmpty then inv.env root base else
+        Environment.ordered (inv.env root base) [("npm_config_node_gyp",nodeGyp)] := by
+  by_cases empty : nodeGyp.isEmpty
+  · simp [processEnv,empty]
+  by_cases same : nodeGyp = Path.absolute root "node_modules/node-gyp/bin/node-gyp.js"
+  · subst nodeGyp
+    have unique := inv.unique root base (binDirectories inv.dir)
+    have found := (inv.fixed root base (binDirectories inv.dir)).2.2.2
+    simp [processEnv,empty, Invocation.env,Environment.ordered_existing _ _ _ unique found]
+  · simp [processEnv,empty,same]
+
 theorem process_lookup (inv : Invocation) (root : String) (base : Environment)
     (nodeGyp key : String) (other : key ≠ "npm_config_node_gyp") :
     (processEnv inv root base nodeGyp).lookup key = (inv.env root base).lookup key := by
-  simp only [processEnv]
+  rw [process_spec]
   split
   · rfl
   rw [Environment.ordered_lookup]
@@ -184,7 +199,7 @@ theorem process_gyp (inv : Invocation) (root : String) (base : Environment) (nod
     (processEnv inv root base nodeGyp).lookup "npm_config_node_gyp" =
       some (if nodeGyp.isEmpty then Path.absolute root "node_modules/node-gyp/bin/node-gyp.js"
         else nodeGyp) := by
-  simp only [processEnv]
+  rw [process_spec]
   split
   · exact (inv.fixed root base (binDirectories inv.dir)).2.2.2
   simp [Environment.ordered_lookup]

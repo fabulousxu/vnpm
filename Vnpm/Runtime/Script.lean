@@ -124,7 +124,8 @@ def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
 def processEnv (inv : Invocation) (root : String) (base : Environment) (nodeGyp : String) :
     Environment :=
   let env := inv.env root base
-  if nodeGyp.isEmpty then env else Environment.ordered env [("npm_config_node_gyp",nodeGyp)]
+  if nodeGyp.isEmpty || nodeGyp == Path.absolute root "node_modules/node-gyp/bin/node-gyp.js"
+    then env else Environment.ordered env [("npm_config_node_gyp",nodeGyp)]
 
 /-- Lifecycle commands inherit the terminal. Flush notices before starting
     the process so child diagnostics and CLI messages retain their order. -/

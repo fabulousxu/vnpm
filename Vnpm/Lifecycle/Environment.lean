@@ -59,12 +59,16 @@ def packageEnv (pkg : Json) : Environment :=
 def binDirectories (dir : String) : List String :=
   (Path.ancestors dir).map fun path => Path.absolute path "node_modules/.bin"
 
+/-- Avoid allocating a lower-case copy of every package variable twice. -/
+def pathKey (key : String) : Bool :=
+  key.length == 4 && key.toLower == "path"
+
 def prependPath (env : Environment) (paths : List String) : Environment :=
   let legacy := env.foldl (fun prev (key, value) =>
-    if key.toLower != "path" || value.isEmpty then prev
+    if !pathKey key || value.isEmpty then prev
     else prev ++ (value.splitOn ":").filter (!prev.contains ·)) []
   let replacement := String.intercalate ":" (paths ++ [String.intercalate ":" legacy])
-  env.map fun (k, v) => (k, if k.toLower == "path" then replacement else v)
+  env.map fun (k, v) => (k, if pathKey k then replacement else v)
 
 structure Invocation where
   dir : String

@@ -96,4 +96,57 @@ theorem only_lookup (rows : List (String × α)) (key : String) (v : α)
     · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm eq)] at lookup
       simp [eq, ih unique.2 lookup]
 
+theorem distinct_unique {xs : List String} (unique : xs.Nodup) :
+    StringKeys.distinct xs = xs := by
+  rw [← List.reverse_reverse xs] at unique ⊢
+  generalize xs.reverse = items at unique ⊢
+  induction items with
+  | nil => rfl
+  | cons k ks ih =>
+    rw [List.reverse_cons, StringKeys.distinct_snoc]
+    rw [List.reverse_cons, List.nodup_append] at unique
+    have absent : k ∉ ks.reverse := fun h => unique.2.2 _ h k (by simp) rfl
+    rw [ite_eq_right absent, ih unique.1]
+
+theorem lookup_of_unique {rows : List (String × α)} {k : String} {v : α}
+    (unique : (rows.map Prod.fst).Nodup) (member : (k,v) ∈ rows) :
+    rows.lookup k = some v := by
+  induction rows with
+  | nil => contradiction
+  | cons p rest ih =>
+    obtain ⟨name,value⟩ := p
+    rw [List.map_cons, List.nodup_cons] at unique
+    rcases List.mem_cons.mp member with e | h
+    · cases e; simp
+    have ne : k ≠ name := by
+      rintro rfl
+      exact unique.1 (List.mem_map.mpr ⟨_,h,rfl⟩)
+    simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr ne, ih unique.2 h]
+
+theorem read_all (rows : List (String × α)) (tab : String → Option α)
+    (hit : ∀ k v, (k,v) ∈ rows → tab k = some v) :
+    (rows.map Prod.fst).filterMap (fun k => (tab k).map fun v => (k,v)) = rows := by
+  induction rows with
+  | nil => rfl
+  | cons p rest ih =>
+    obtain ⟨k,v⟩ := p
+    simp only [List.map_cons,List.filterMap_cons,hit k v (.head _),Option.map_some]
+    exact congrArg (List.cons (k,v)) (ih fun a b h => hit a b (.tail _ h))
+
+theorem ordered_existing (rows : List (String × α)) (key : String) (value : α)
+    (unique : (rows.map Prod.fst).Nodup) (same : rows.lookup key = some value) :
+    ordered rows [(key,value)] = rows := by
+  have present : key ∈ rows.map Prod.fst := by
+    obtain ⟨a,b,eq,_⟩ := List.lookup_eq_some_iff.mp same
+    simp [eq]
+  rw [ordered_spec, List.map_append, ← StringKeys.distinct_eq]
+  simp only [List.map_cons,List.map_nil,List.reverse_singleton]
+  rw [StringKeys.distinct_snoc, ite_eq_left present, distinct_unique unique]
+  apply read_all
+  intro k v h
+  have found := lookup_of_unique unique h
+  by_cases eq : k = key
+  · subst k; simp [← same,found]
+  · simp only [List.singleton_append,List.lookup_cons, beq_eq_false_iff_ne.mpr eq, found]
+
 end Vnpm.Config.Environment
