@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Runtime.Contents
+import Vnpm.Runtime.Config
 import Vnpm.CLI.TarLog
 
 namespace Tests.Contents
@@ -9,11 +10,41 @@ open Vnpm Vnpm.Archive.Contents
 def check (input : String) : IO Lean.Json := do
   let .ok obj := Json.parse input | throw (IO.userError "malformed tar listing case")
   let some bytes := Binary.decode64 (obj.text "bytes") | throw (IO.userError "invalid listing bytes")
-  match ← Runtime.contents (obj.get "pkg") bytes with
+  match ← Runtime.contents (obj.get "pkg") bytes (← Runtime.context).nodeExe with
   | .error msg => throw (IO.userError msg)
   | .ok r => return .str r.json.render
 
+open Vnpm.Archive.PackageOrder
+
+def ranks : IO Unit := do
+  for reply in ["null", "{}", "[null]", "[[0,0]]", "[[0,0,0,0]]", "[[0,0,-1]]",
+      "[[0,[],0]]", "[[false,0,0]]", "[[0,0,0.5]]", "[[0,0,\"0\"]]"] do
+    let .ok obj := Json.parse reply 3 | throw (IO.userError s!"bad rank fixture {reply}")
+    unless (applyReply .archive ["a"] obj).isNone do
+      throw (IO.userError s!"accepted malformed collation reply {reply}")
+  let .ok reply := Json.parse "[[0,0,1],[0,0,0]]" 3 |
+    throw (IO.userError "could not parse rank matrix")
+  unless applyReply .archive ["b","a"] reply == some ["a","b"] &&
+      (applyReply .archive ([] : List String) .null).isNone &&
+      applyReply .archive ([] : List String) (.arr []) == some [] do
+    throw (IO.userError "collation reply decoding")
+  let files := ["z","ä","a","a"]
+  let complete := [[0,2,3],[0,1,2],[0,0,1],[0,0,1]]
+  unless applyRanks .archive files complete == some ["a","a","ä","z"] &&
+      applyRanks .report files [[0,0,2],[1,0,1],[1,0,1],[1,0,0]] == some ["z","a","ä","a"] &&
+      (applyRanks .archive files complete.tail).isNone &&
+      (applyRanks .archive files (complete ++ [[0,0,0]])).isNone &&
+      (applyRanks .archive files ([0,1,4] :: complete.tail)).isNone &&
+      (applyRanks .archive files ([0,4,2] :: complete.tail)).isNone &&
+      (applyRanks .report files ([2,0,1] :: complete.tail)).isNone &&
+      (applyRanks .report ["a"] [[0,1,0]]).isNone &&
+      (applyRanks .archive ["a"] [[0,0]]).isNone do
+    throw (IO.userError "invalid collation ranks, bounds, counts or stability")
+  let .error _ ← Runtime.PackageOrder.order "" .archive ["é","a"] id |
+    throw (IO.userError "Unicode collation without Node accepted")
+
 def run : IO Unit := do
+  ranks
   unless outputName "@acme/lib" "1.0.0" == "acme-lib-1.0.0.tgz" &&
       outputName "/../lib" "\\..\\x" == "-..-lib--..-x.tgz" &&
       (destination "../lib" "a/b").toOption.any (·.parts == ["..-lib-a-b.tgz"]) &&

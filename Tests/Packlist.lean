@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import Vnpm.Runtime.Packlist
+import Vnpm.Runtime.PackageOrder
+import Vnpm.Runtime.Config
 
 namespace Tests.Packlist
 
@@ -14,7 +16,13 @@ def probe (input : String) : IO Lean.Json := do
   let result ← Runtime.Packlist.read (System.FilePath.mk (obj.text "dir")) pkg opts
   match result with
   | .error message => return .str message
-  | .ok selection => return .arr #[Lean.toJson selection.paths, Lean.toJson selection.warnings]
+  | .ok selection =>
+    let needsNode := selection.files.any (Vnpm.Archive.PackageOrder.needed .archive)
+    let node ← if needsNode then do pure (← Runtime.context).nodeExe else pure ""
+    let .ok files ← Runtime.PackageOrder.order node .archive selection.files id |
+      throw (IO.userError "packlist collation failed")
+    let ordered := {selection with files}
+    return .arr #[Lean.toJson ordered.paths, Lean.toJson selection.warnings]
 
 def patterns (input : String) : Lean.Json := Id.run do
   let rule :: names := input.splitOn "\x00" | return .null

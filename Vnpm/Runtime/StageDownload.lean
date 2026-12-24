@@ -1,5 +1,6 @@
 import Vnpm.Archive.StageDownload
 import Vnpm.Runtime.PackOutput
+import Vnpm.Runtime.Contents
 import Vnpm.Runtime.RegistryAPI
 import Vnpm.CLI.TarLog
 
@@ -38,7 +39,7 @@ def download (loaded : Loaded) (cl : HttpClient.Client) (ep : Endpoint) (id : St
   let listing ← value cfg (inspect raw)
   let sha1 := Binary.hex (← digest .sha1 data)
   let sri := (← measure .sha512 data).render
-  let r := report listing data sha1 sri
+  let r ← value cfg (← orderReport loaded.ctx.nodeExe listing.headers (report listing data sha1 sri))
   log (TarLog.render cfg (TarLog.events cfg r))
   let dest ← take ((destination r id).mapError (commandError cfg "EPACKUNSAFE"))
   let output := exportReport listing r

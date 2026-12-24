@@ -164,9 +164,9 @@ def build (c : Context) (spec : Package.Spec.Result) (dry : Bool) : Run ByteArra
       ("npm_package_integrity",tar.payload.hash.render)]
   return tar.payload.data
 
-def inspect (cfg : Layers) (pkg : Json) (data : ByteArray) : Run Vnpm.Archive.Contents.Report := do
+def inspect (cfg : Layers) (node : String) (pkg : Json) (data : ByteArray) : Run Vnpm.Archive.Contents.Report := do
   if (pkg.get "name").string?.isNone then throw (commandError cfg "" "manifest.name.replace is not a function")
-  match ← contents pkg data with
+  match ← contents pkg data node with
   | .error e => throw (commandError cfg "TAR_BAD_ARCHIVE" e)
   | .ok r => return r
 
@@ -182,7 +182,7 @@ def execute (c : Context) (args : List String) : Run Result := do
   let all ← preflight c args
   let reports ← all.mapM fun m => do
     let data ← build c m.spec (c.cfg.flag "dry-run")
-    inspect c.cfg m.pkg data
+    inspect c.cfg c.loaded.ctx.nodeExe m.pkg data
   return TarLog.output c.cfg reports
 
 def run (loaded : Loaded) (args : List String) : IO Result := do

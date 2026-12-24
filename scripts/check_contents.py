@@ -6,6 +6,7 @@ import tarfile
 
 from check_archive import encoded, samples, tar_bytes
 from check_data import check_values
+from check_pack_patterns import locale_paths
 
 
 def archives():
@@ -26,6 +27,9 @@ def archives():
                     files = {k: None if k.endswith("/") else bytes(rng.randrange(987)) for k in items}
                     yield tar_bytes(files, compressed, fmt, {"package/bin-link": "x",
                         "package/node_modules/linked": "existing", "root/link": "../unresolved"})
+    for names in locale_paths():
+        for items in [names, names[::-1]]:
+            yield tar_bytes({"package/" + name: str(i) for i, name in enumerate(items)})
 
 
 def check_contents(npm, env, binary):

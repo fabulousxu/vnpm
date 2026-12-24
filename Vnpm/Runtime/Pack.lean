@@ -1,6 +1,7 @@
 import Vnpm.Archive.Pack
 import Vnpm.Runtime.Archive
 import Vnpm.Runtime.Packlist
+import Vnpm.Runtime.PackageOrder
 import Vnpm.Runtime.Bundles
 
 namespace Vnpm.Runtime.Pack
@@ -110,6 +111,9 @@ def gzip (node : String) (bytes : ByteArray) : IO (Except String ByteArray) := d
     return .ok output.stdout
 
 def tarball (node : String) (files : Array Entry) : IO (Except String ByteArray) := do
+  let files ← match ← Vnpm.Runtime.PackageOrder.order node .archive files.toList (·.path.text) with
+    | .ok ordered => pure ordered.toArray
+    | .error why => return .error why
   match Writer.write files Runtime.Archive.limit with
   | .error e => return .error e
   | .ok data => gzip node data

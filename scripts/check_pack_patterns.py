@@ -184,6 +184,50 @@ def check_extended(npm, env, binary, isolated_env):
     git_cases(npm, env, binary, isolated_env, "extglob", extra + cases[::11])
 
 
+def locale_paths():
+    yield ["ë.txt", "e.txt", "ím.txt", "ø.txt", "ss.txt", "ß.txt", "é.TXT", "É.txt", "z.txt"]
+    yield ["a.txt", "⭐.txt", "👩‍💻.txt", "🧡.txt", "ⓐ.txt", "x.txt", "α.txt", "ω.txt", "🌱.txt"]
+    yield ["你好", "您好", "测试", "工具", "🐱", "家", "あ", "ア", "ㄱ", "차", "🦊"]
+    yield ["a.ö", "z.e", "b.É", "a.é", "c.中", "z.E", "d.🧡", "e.δ", "o"]
+    yield ["İ.txt", "I.txt", "ı.txt", "i.txt", "i2.TXT", "I1.TXT", "i11.txt", "ı02.txt"]
+    yield ["z/é.js", "z/É.js", "a/É.js", "B/É.js", "z/index.js", "Ω/index.js", "î/index.js"]
+    yield ["a-10", "a-09", "a-1", "a-2", "a-01", "á-1", "á-10", "A-1", "É-3", "É-20"]
+    yield ["a\nb", "a b", "a\tb", "a\rb", "a.b", "a;b", "ab", "a-b", "a_b", "a😃b"]
+    yield ["@a/x", "x", "foo/x", ".dot/x", "💡/x", "@scope/x", "Z/x", "é/x"]
+    yield [f"{v}-{n}.{ext}" for n in [2, 12, 1] for v in "aZçé☀💡π问" for ext in ["js", "É", "txt"]]
+
+
+def local_path_cases():
+    scenarios = [
+        (["space name", " leading", "trailing ", "line\nbreak", "tab\tchar", "a\b.txt", "abc"], {}),
+        (["a?b", "a!b", "a|b", '"quoted"', "a*b", "sub*/file", "br[ack]et", "@scope/q", "a&b"], {}),
+        (["a.e", "a.É", "á.txt", "Z.txt", "ä.txt", "a.txt", "b.txt", "ß.txt", "ss.txt", "é.txt", "é.txt"], {}),
+        (["z.txt", "中文.txt", "♥.txt", "🧡.txt", "🥝.txt", "A.txt", ".dot.txt", "👍.txt"], {}),
+        (["你.txt", "李.txt", "好.txt", "我.txt", "第.txt", "中.txt", "国.txt", "文.txt", "汉.txt"], {}),
+        (["data/f", "DATA/f", "lib/src/j.js", "lib/.hidden.js", "lib/empty.txt", "A.txt", "a.txt"], {}),
+        (["conf/test", "config", "fig", "bin/data", "lib/log.txt", "data.json", "README.md~", "README.md$", "README.mdt"], {"files": ["**", "!config/**", "!README.*"]}),
+        (["x.js", "lib/T.js", "lib/.hidden.js", "lib/yes.js", "lib/no.js"], {"files": ["lib/+(T|yes).js"]}),
+        (["lib/A", "lib/B", "lib/C", "lib/Z"], {"files": ["lib/@(A|B)"]}),
+        (["lib/aa", "lib/bb", "lib/bc", "lib/cc"], {"files": ["lib/!(aa|bb)"]}),
+        (["lib/sub/a", "lib/b", "lib/file.js"], {"files": ["lib/./sub", "lib/../lib/b"]}),
+        (["lib/filea", "lib/fileb", "lib/fileab", "lib/file", "lib/max"], {"files": ["lib/file?(a|b)"]}),
+        ([".test", "lib/file", "test/f", "dir/f", "test1", "lib/.test"], {"files": ["**/!(test)"]}),
+        (["d/a.txt", "d/b.txt", "d/cc", "d/c.txt", "d/x.txt"], {"files": ["d/{a..c}.txt"]}),
+        (["lib/test/a", "lib/test/b", "lib/test/c"], {"files": ["/lib/test/a/", "!!lib/test/c"]}),
+        (["file1", "file02", "file3", "file2", "file4"], {"files": ["file{1..3}"]}),
+    ]
+    for i,(names,spec) in enumerate(scenarios):
+        files = {name: f"payload {i} {j}\n" for j,name in enumerate(names)}
+        yield spec,files
+
+
+def check_names(npm, env, binary, isolated_env):
+    cases = list(local_path_cases())
+    more = [({}, {path: f"file {i}\n" for i, path in enumerate(names)}) for names in locale_paths()]
+    walker_cases(npm, env, cases + more)
+    git_cases(npm, env, binary, isolated_env, "paths", cases + more)
+
+
 def check_pack_patterns(npm, env, binary, isolated_env):
     cases = list(brace_cases())
     walker_cases(npm, env, cases)
@@ -194,3 +238,4 @@ def check_pack_patterns(npm, env, binary, isolated_env):
     git_cases(npm, env, binary, isolated_env, "braces", extra + cases[::9])
     check_relative(npm, env, binary, isolated_env)
     check_extended(npm, env, binary, isolated_env)
+    check_names(npm, env, binary, isolated_env)

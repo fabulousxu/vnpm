@@ -165,7 +165,7 @@ def publish (c : Context) (target : Target) : Run Unit := do
   lifecycle c source first "prepublishOnly"
   flush
   let data ← packing (PackCommand.build c.pack source true)
-  let report ← packing (PackCommand.inspect cfg first data)
+  let report ← packing (PackCommand.inspect cfg c.pack.loaded.ctx.nodeExe first data)
   let finalRead ← manifest c source true
   let pkg ← packing (Runtime.Publication.reconcile cfg source first finalRead data)
   let settings := ReleaseCheck.overlay cfg initial pkg

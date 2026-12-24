@@ -8,6 +8,7 @@ import tempfile
 
 from check_cli import snapshot
 from check_data import check_values
+from check_pack_patterns import locale_paths
 
 
 def scenarios():
@@ -34,6 +35,8 @@ def scenarios():
     yield simple, {f"dir/{i}.txt": str(i).encode() for i in range(257)}, "  "
     yield simple, {"lib/a.js": b"console", ".npmignore": b"*.tmp", "tmp/a.tmp": b"should not ship",
                    ".npmrc": b"dummy", "package-lock.json": b"{}", ".git/config": b"nothing"}, None
+    for names in locale_paths():
+        yield simple, {name: f"file {i}\n".encode() for i, name in enumerate(names)}, "  "
 
 
 def check_writer(npm, env, binary):
