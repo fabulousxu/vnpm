@@ -178,6 +178,7 @@ from check_allow_scripts import check_allow_scripts, check_install_events
 from check_script_commands import check_script_commands
 from check_run import check_run
 from check_workspace_update import check_workspace_update
+from check_release_projects import verify_projects
 from check_version import change_cases, list_cases
 from check_git_source import check_git_source
 from check_git_refs import check_complex_refs
@@ -822,6 +823,8 @@ def main():
         check_install_events(npm, env, BIN / "dataProbe")
         check_launchers(npm)
         shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")
+        if verify_projects(npm, local_bin.parent, base) != 13:
+            raise AssertionError("incomplete development workspace tests")
         check_ini_limits(npm, local_bin, isolated_env)
         check_config_documents(npm, local_bin, isolated_env)
         check_cases("Locale-sensitive help", list(launcher_help_cases()), npm, local_bin, isolated_env)

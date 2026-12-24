@@ -10,6 +10,7 @@ import time
 
 from check_cli import Case, fixture, snapshot
 from check_fetch import normalize_cache
+from check_release_projects import verify_projects
 import package_release as release
 from reference import BIN, ROOT, isolated_env, reference_command
 from test_ports import guard
@@ -109,6 +110,7 @@ def exercise(npm, archive, base, globally, raw):
              ["uninstall", "vnpm"]]
     path = base / "用例 'with space'"
     count = 0
+    projects = 0
     results = {}
     for label in ("npm", "vnpm"):
         path.mkdir()
@@ -147,12 +149,16 @@ def exercise(npm, archive, base, globally, raw):
                         (path / "prefix").rename(moved)
                         moved_env = {k: v.replace(str(path / "prefix"), str(moved)) for k, v in env.items()}
                         count += verify_launchers(npm, moved / "lib/node_modules/vnpm", moved / "bin", cwd, moved_env)
+                        projects += verify_projects(npm, moved / "bin", base)
                         moved.rename(path / "prefix")
                     else:
                         cwd.rename(moved)
                         count += verify_launchers(npm, moved / "node_modules/vnpm", moved / "node_modules/.bin", moved, env)
+                        projects += verify_projects(npm, moved / "node_modules/.bin", base)
                         moved.rename(cwd)
         shutil.rmtree(path)
+    if projects != 2 * 13:
+        raise AssertionError(("incomplete relocated workspace tests", globally, projects))
     return count
 
 

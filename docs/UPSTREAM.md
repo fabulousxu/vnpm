@@ -1088,3 +1088,10 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 ### P2.8g 工作区目录链接
 
 使用 `glob/dist/commonjs/processor.js` 的 testGlobstar 和 `pattern.js` 的 checkFollowGlobstar 作参照。[242 组目录与 95 组进程](../scripts/check_workspace_patterns.py) 只在临时树内建链接，含断链、普通文件链接、自引用、两条路径引用相同目标、开头与内层双星。原样比较逻辑路径、同名错误、`pkg` 输出、退出码、链接和写入结果。初次 104 处差异已消除。
+
+### P11.13e 迁移安装回归与第二次冒烟复查
+
+- 固定提交 7acc37758c66 的根套件由 `python3 scripts/upstream.py test` 执行，通过 129 个文件，原测按平台跳过 8 个子项，根覆盖率四项均为 100%。`python3 scripts/upstream.py --fixture-registry workspace config libnpmaccess libnpmdiff libnpmexec libnpmfund libnpmorg libnpmpack libnpmpublish libnpmsearch libnpmteam libnpmversion docs mock-globals mock-registry arborist` 另通过 104 个文件。保留各自覆盖率要求和警告，mock-globals 报告语句 97.45%、分支 89.04%、函数 97.14%、行 97.05%。这些只计原版。
+- P2.8g 后的 Linux x64 分发包 SHA-256 为 `f5084da67df0e03214660edf84682fb11d9de899c23296533f5cbdde4cb05ca7`，114,313,730 字节，1,240 个有效负载文件。[安装测试](../scripts/check_release.py) 独立重建两次并逐字节比较。npm 和 vnpm 各自安装一次到全局和项目，移动目录再从新地址启动。每个安装与开发版各跑 [13 步](../scripts/check_release_projects.py)，共 65 组。每步比较退出或信号、两个输出流、全部文件内容、文件权限和链接目标。仅对 pacote 索引按既有规则验证时间区间、原始摘要后替换时间及对应摘要，保留原始行、命令、输出及 tgz 到 `.lake/build/release-raw/workspace-*`。关联 `test/lib/commands/{pkg,ci,ls,query,pack}.js`、`smoke-tests/test/{install-links-package-lock-only,pack-json-output,npm-replace-global}.js`。默认差分含开发和迁移两处入口。
+- `check_matrix.py` 复核 135 条路径和别名、77 个命令文件，`check_workspace_api.py` 复核 12 个包的 462 个描述符、12 个故意变更及既有 260 个描述符。`check_native.py` 复核 7 个 C 文件的 17 项签名。生成文档搜索 9 例和查看 20 例均一致。
+- `python3 scripts/smoke.py --fixture-registry` 分别传入 original、development、packed，原封不动的七个测试文件均有报告，各通过六个并退出 1。失败的 `large-install.js` 在有锁路径缺 `zod-to-json-schema@3.21.4` 的归档，无锁路径缺 `@emotion/react` 的元数据。离线本地服务记录 1,392、129、129 个 GET，请求量不同。原始输出分开保留。1,178 个目标地址中只有 109 个在 Arborist 的测试数据中找到匹配归档。并未通过该冒烟测试。
