@@ -1,41 +1,12 @@
 import Vnpm.Data.Glob
+import Vnpm.Data.Brace
 
 namespace Vnpm.FilePattern
 
-/-- Expand comma alternatives before splitting the pattern into components.
-    Nested patterns are expanded from the inside, with a fixed size limit. -/
-def expandOne (s : String) : Option (List String) := Id.run do
-  let mut prior := []
-  let mut escaped := false
-  let chars := s.toList
-  for i in [:chars.length], c in chars do
-    if escaped then
-      escaped := false
-      continue
-    if c == '\\' then escaped := true
-    if c == '{' then prior := i :: prior
-    if c == '}' then
-      let j :: rest := prior | continue
-      prior := rest
-      let parts := (String.ofList ((chars.take i).drop (j+1))).splitOn ","
-      if parts.length > 1 then
-        let left := String.ofList (chars.take j)
-        let right := String.ofList (chars.drop (i+1))
-        return some (parts.map (left ++ · ++ right))
-  return none
-
-def alternatives (s : String) : List String := Id.run do
-  if !s.contains '{' then return [s]
-  let mut pending := [s]
-  let mut results := []
-  for _ in [:1024] do
-    let head :: tail := pending | return results.reverse
-    match expandOne head with
-    | none =>
-      results := head :: results
-      pending := tail
-    | some more => pending := more ++ tail
-  return if pending.isEmpty then results.reverse else [s]
+/-- Expand braces before splitting paths. Escaped separators stay in
+    their components for the segment parser. Keep the no-brace fast path. -/
+def alternatives (s : String) : List String :=
+  if s.contains '{' then Brace.expand s else [s]
 
 structure Component where
   star : Bool

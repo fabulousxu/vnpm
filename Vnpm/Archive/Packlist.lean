@@ -1,4 +1,5 @@
 import Vnpm.Archive.Ignore
+import Vnpm.Archive.PackageGlob
 import Vnpm.Archive.Tar
 import Vnpm.Data.Collate
 import Vnpm.Graph.Location
@@ -45,13 +46,13 @@ def fileRules (inv : Inventory) (entries : List Json) : Except String (List Stri
     let negative := value.startsWith "!"
     let pat := clean (value.dropWhile (· == '!')).toString
     if pat.isEmpty then continue
-    let tests := FilePattern.compile pat true
+    let tests := PackageGlob.compile inv.dirs pat
     let mark := if negative then "/" else "!/"
     for name in inv.dirs do
-      if FilePattern.test tests name then
+      if PackageGlob.test tests name true then
         rules := rules.push (mark ++ name) |>.push (mark ++ name ++ "/**")
     for name in inv.files do
-      if FilePattern.test tests name then rules := rules.push (mark ++ name)
+      if PackageGlob.test tests name false then rules := rules.push (mark ++ name)
   return rules.toList
 
 structure Plan where

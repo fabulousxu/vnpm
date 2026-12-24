@@ -104,6 +104,7 @@ from check_registry_signature import check_registry_signature
 from check_advisory import check_advisory
 from check_stage_cycle import check_stage_cycle
 from check_packlist import check_packlist
+from check_pack_patterns import check_pack_patterns
 from check_bundles import check_bundles, cases as bundle_cases
 from check_writer import check_writer
 from check_extension import cases as extension_cases
@@ -909,6 +910,7 @@ def main():
         check_utf8(npm, env, BIN / "dataProbe")
         check_diff_files(npm, env, BIN / "dataProbe")
         check_packlist(npm, env, BIN / "dataProbe")
+        check_pack_patterns(npm, env, local_bin, isolated_env)
         check_pack(npm, local_bin, isolated_env)
         check_pack_registry(npm, env, local_bin, isolated_env)
         check_pack_cycle(npm, local_bin, isolated_env)

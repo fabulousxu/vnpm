@@ -86,6 +86,8 @@ import Vnpm.Proofs.DiffPlan
 import Vnpm.Proofs.Pack
 import Vnpm.Runtime.Pack
 import Vnpm.Proofs.Extension
+import Vnpm.Proofs.Brace
+import Vnpm.Proofs.PackageGlob
 import Vnpm.Proofs.Packlist
 import Vnpm.Proofs.DiffFiles
 import Vnpm.Diff.Format
