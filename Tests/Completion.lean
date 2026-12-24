@@ -107,6 +107,22 @@ def run : IO Unit := do
       ["@scope","bar","foo","ipsum","lorem"] do
     throw <| IO.userError "link completion directory filter"
   -- test/lib/commands/ls.js and lib/utils/installed-deep.js.
+  let asciiNames := ["z", "b", "a2", "a10", "a", "A", "aa", "aA", "a", " ", "_", "@"]
+  let tagged := Collate.sortBy asciiNames.zipIdx Prod.fst
+  unless tagged.map Prod.snd == [9,10,11,4,8,5,3,2,6,7,1,0] &&
+      (Collate.sortBy ([] : List String) id).isEmpty do
+    throw <| IO.userError "ASCII English order and equal-name stability"
+  let item := fun (d : Nat) (n : String) => Deep.Entry.mk d n (Collate.key n)
+  let row := fun r => Json.arr [.num 0,.num 0,.num r]
+  let items := [item 2 "ä",item 1 "Ω",item 1 "é",item 1 "é"]
+  let ranked := Deep.ranked items (.arr [row 0,row 2,row 1,row 1])
+  unless ranked == some [item 1 "é",item 1 "é",item 1 "Ω",item 2 "ä"] &&
+      (Deep.ranked items (.arr [row 1,row 2])).isNone &&
+      (Deep.ranked items (.arr [row 1,row 2,row 0,row 4])).isNone &&
+      (Deep.ranked items (.arr [row 1,row 2,row 0,.arr [.num 1,.num 0,.num 0]])).isNone &&
+      (Deep.ranked items (.arr [row 1,row 2,row 0,row (-1)])).isNone &&
+      (Deep.ranked items (.arr [row 1,row 2,row 0,.str "1"])).isNone do
+    throw <| IO.userError "stable depth sort or invalid locale ranks"
   let gs := ["alpha","g","alpha","dep","dep"]
   let ls := ["abc","here","abc"]
   unless Deep.combine false "" gs ls ==

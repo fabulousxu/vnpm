@@ -541,3 +541,11 @@
 ### P11.14n 真实折叠中的模式查询
 
 `Kmp.Checks` 按 `advance` 的命中、停止和回退条件计一次模式查询。`Checks.bound` 证明查询次数加实际返回长度不超过旧长度加 2。`Pass` 对建表与扫描共用的折叠累加该不等式，`last_link` 将建表状态和实际返回值联系起来。`work_exists`、`work_unique` 排除不存在或任意指定的计数，`work_bound` 对两个真实折叠合计。`Completion.overlap_lookups` 代入实际截取和分支条件后得到上界，计数仅含模式查询，未计 UTF-16 转换、直接前缀比较、内存及运行时开销。
+
+### P11.14p 名称与层次排序
+
+`Completion.Deep.ranked_iff` 将结果对应到 `Archive.PackageOrder.applyReply` 验证后的条目和稳定的深度排序。`ranked_count`、`ranked_perm` 与 `ranked_names` 保证行数匹配和名称多重集不变。`ranked_depth` 证明浅层在前，`ranked_stable` 证明同深度保留先前顺序。序号是否符合 ICU 由所用 Node 决定，Lean 检查结构和范围，未证明 ICU 数据正确。
+
+### P11.14q 排序与投影
+
+`Collate.sortBy_perm`、`sortBy_ordered` 和 `sortBy_stable` 证明实际装饰、归并排序、去键过程的排列、有序与稳定性质。`original_weight` 通过可打印 ASCII 的有限核验和范围证明恢复每个字符，`recover_key` 与 `key_injective` 推广到任意长度。未主张完整 Unicode 排序等价。`Config.sortKeys_ordered` 及 `Completion.Deep.entries_ordered`、`entries_stable` 应用到配置键和安装树补全，后者同时考虑深度。

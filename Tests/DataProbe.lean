@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Vnpm.Data.Collate
 import Vnpm.Config.Ini
 import Tests.AllowScripts
 import Tests.Qr
@@ -270,6 +271,8 @@ def main (args : List String) : IO Unit := do
     | ["pick"] => pure Tests.PickProbe.check
     | ["pickOrder"] => pure Tests.PickProbe.order
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
+    | ["asciiOrder"] => pure (fun s =>
+      Lean.toJson ((Vnpm.Collate.sortBy (s.splitOn "\n").zipIdx Prod.fst).map Prod.snd))
     | ["ciInfo"] => pure Tests.Interaction.probe
     | ["ciAgent"] => pure Tests.Interaction.agentProbe
     | ["execCommand"] => pure Tests.ExecCommand.probe

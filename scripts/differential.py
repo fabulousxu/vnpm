@@ -216,7 +216,7 @@ from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
 from check_error_context import check_error_context
 from check_ini import check_config_documents, check_ini, check_ini_limits
-from check_data import check_inspect, check_json, check_json_errors, check_query, check_suggest
+from check_data import check_ascii_order, check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_workspace_errors import errors as workspace_errors, names as workspace_names
@@ -719,6 +719,7 @@ def main():
         check_arborist_repair_errors(npm)
         check_arborist_errors(npm)
         check_workspace_api(npm, env)
+        check_ascii_order(npm, env, BIN / "dataProbe")
         check_json(npm, env, BIN / "dataProbe")
         check_ini(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")

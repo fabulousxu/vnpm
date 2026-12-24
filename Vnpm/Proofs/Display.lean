@@ -1,5 +1,6 @@
 import Vnpm.Config.Display
 import Vnpm.Proofs.Json
+import Vnpm.Proofs.Collate
 
 namespace Vnpm.Config.Layers
 
@@ -32,9 +33,11 @@ end Vnpm.Config.Layers
 namespace Vnpm.Config
 
 theorem sortKeys_perm (keys : List String) : (sortKeys keys).Perm keys := by
-  have perm := (List.mergeSort_perm (keys.map fun s => (Collate.key s,s))
-    (fun a b => Collate.le a.1 b.1)).map Prod.snd
-  simpa [sortKeys,Collate.sortBy,List.map_map,Function.comp_def] using perm
+  exact Collate.sortBy_perm keys id
+
+theorem sortKeys_ordered (keys : List String) :
+    (sortKeys keys).Pairwise (fun a b => Collate.le (Collate.key a) (Collate.key b) = true) :=
+  Collate.sortBy_ordered keys id
 
 theorem sortKeys_member (keys : List String) (k : String) : k ∈ sortKeys keys ↔ k ∈ keys :=
   (sortKeys_perm keys).mem_iff

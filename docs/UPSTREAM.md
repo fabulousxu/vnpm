@@ -1551,3 +1551,11 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.14o Shell 回调
 
 使用 `python3 scripts/check_shell_completion.py` 在 Linux 上运行 80 组真实 Shell 对照。两套命令依次运行在内容相同的临时目录，PATH 中只有显式选择的 npm 包装器。比较回调注册、命令参数和光标、内部及外部退出码和输出、文件及编辑结果。Bash 检查原生和可记录参数的辅助函数。Zsh 5.9 通过 zpty 在私有终端输入 Tab 后读取缓冲区，未提交命令。compdef 固定传 0，compctl 通过等宽控制行独立读取位置值，保留多字节输入的位置差异。实测 `npm run π` 的 read -ln 给出 11，`npm run 测` 给出 13。Fish 3.6.1 无交互编辑器时 commandline -C 报错，专项用光标前的文本给出末端位置，使用自建的 COMP_FISH 适配函数及内置的 complete -C，未将它列为上游脚本。`scripts/check_completion.py` 与 `scripts/check_completion_fields.py` 复跑全部 4,503 组及原 Bash 检查和新增 32 组。
+
+### P11.14p installed-deep.js
+
+`scripts/check_completion.py` 的 `check_locale_trees` 覆盖 5 组名称、6 个命令和 6 种目录或选项组合。最初的探测缺少有效全局目录或末尾选项等待取值，双方都无输出。现在固定全局目录，相关选项置于命令前，检查 156 组有候选和 24 组过滤为空，并独立核对重音、数字与扩展字母的顺序。修复前有输出的 156 组均排序不同。修复后 180 组及原 528、285、162 组通过。支持默认 npm 英文排序的 Node 提供序号，接口只接收名称。ASCII 入口仍走纯 Lean。
+
+### P11.14q 排序稳定性
+
+`scripts/check_data.py` 的 `check_ascii_order` 对照固定导出的 `@isaacs/string-locale-compare` 英文比较器。比较原始下标，覆盖 95 个可打印 ASCII 字符的所有 9,025 个二元组合、所有二字符词的正序和逆序输入、重复项、作用域、路径、大小写与空串，累计 9,032 组。首次单测因新增局部变量遮盖命令列表而触发原有 124 项断言，重命名该变量后构建、测试及证明清单通过。

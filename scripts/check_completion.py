@@ -194,6 +194,56 @@ def tree_inputs():
     return here, prefix, shared
 
 
+def locale_tree_cases():
+    groups = [
+        ["alpha","éclair","zebra","æther","Omega","ørbit","test2","test10"],
+        ["@scope/å","@scope/z","@scope/a","@scope/測","@scope/é","@scope/k"],
+        ["ä","é","éo","eX","A","Éx","éz","e2","a01","a10","a2"],
+        ["🚀rocket","γ","a","💡idea","π","中","測","test","Ωmega"],
+        ["alpha","élan","x/node_modules/école","x/node_modules/b","a/node_modules/π",
+         "a/node_modules/測","a/node_modules/q","a/node_modules/ø","x","a"],
+    ]
+    for group in groups:
+        def project(root):
+            files = {root+"/package.json": '{"name":"root","version":"1.0.0"}'}
+            for path in group:
+                files[root+"/node_modules/"+path+"/package.json"] = json.dumps({
+                    "name":path.split("/node_modules/")[-1],"version":"1.0.0"})
+            return files
+        here = {**project("project"), "prefix/lib/package.json":'{"name":"global","version":"1.0.0"}'}
+        shared = project("prefix/lib")
+        for cmd in ["ls", "ll", "update", "why", "rebuild", "fund"]:
+            for flags, files, frag in [
+                ([], here, ""), (["--depth=1"], here, ""), (["--depth=0"], here, ""),
+                ([], here, "@scope/"), (["--global"], shared, ""),
+                (["--depth=2"], {**here,**shared}, "")]:
+                item = candidate(["npm", *flags, cmd, frag], files=files)
+                expected = not frag or any(name.startswith(frag) for name in group)
+                yield item, expected
+
+def check_locale_trees(npm, binary, isolated_env):
+    from concurrent.futures import ThreadPoolExecutor
+    from check_cli import worker_count
+    from offline_pair import pair
+
+    cases = list(locale_tree_cases())
+    if len(cases) != 180 or sum(expected for _,expected in cases) != 156:
+        raise AssertionError("incomplete nonempty locale completion fixture set")
+
+    def compare(row):
+        i,(case,expected) = row
+        a,b = pair(npm,binary,isolated_env,case,i)
+        if a != b or a[0] or a[2] or bool(a[1]) != expected:
+            raise AssertionError((i,case.args,expected,a[:3],b[:3],a[3]==b[3]))
+        if i == 0 and a[1].decode().splitlines() != [
+            "æther","alpha","éclair","Omega","ørbit","test10","test2","zebra"]:
+            raise AssertionError(("English order",a[1]))
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        list(pool.map(compare,enumerate(cases)))
+    print(f"Completion locale: {len(cases)} exact comparisons including 156 nonempty outputs.")
+
+
 def installed_deep_cases():
     here, prefix, shared = tree_inputs()
     for command in ["ls","list","la","ll","update","up","explain","why","fund","rebuild","rb"]:
@@ -309,6 +359,7 @@ def check_completion(npm, binary, isolated_env):
     check_cases("Fish descriptions", list(fish_description_cases()), npm, binary, isolated_env)
     check_cases("Completion directories", list(directory_cases()), npm, binary, isolated_env)
     check_cases("Completion installed", list(installed_deep_cases()), npm, binary, isolated_env)
+    check_locale_trees(npm, binary, isolated_env)
     check_cases("Completion depth", list(tree_selection_cases()), npm, binary, isolated_env)
     check_cases("Completion tree", list(tree_layout_cases()), npm, binary, isolated_env)
     with tempfile.TemporaryDirectory(prefix="shell-", dir=npm.parent) as tmp:

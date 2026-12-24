@@ -1,4 +1,5 @@
 import Vnpm.Commands.Completion
+import Vnpm.Archive.PackageOrder
 import Vnpm.Resolver.Requirements
 
 namespace Vnpm.Completion.Deep
@@ -35,8 +36,19 @@ def entry? (tree : Tree) (bound : Config.Value) (node : Node) : Option Entry :=
 def before (a b : Entry) : Bool :=
   if a.depth == b.depth then Collate.le a.key b.key else a.depth < b.depth
 
+def entries (tree : Tree) (bound : Config.Value) : List Entry :=
+  tree.all.filterMap (entry? tree bound)
+
 def names (tree : Tree) (bound : Config.Value) : List String :=
-  (((tree.all.filterMap (entry? tree bound)).mergeSort before).map Entry.name)
+  (((entries tree bound).mergeSort before).map Entry.name)
+
+def shallower (a b : Entry) : Bool := a.depth ≤ b.depth
+
+/-- The locale service ranks only names. A stable second sort puts the
+    primary key (installation depth) first without disturbing those ties. -/
+def ranked (items : List Entry) (reply : Json) : Option (List Entry) := do
+  let byName ← Archive.PackageOrder.applyReply .workspace items reply
+  return byName.mergeSort shallower
 
 /-- Global suggestions in a local invocation are distinct array values in
 the upstream Set. Joining them produces commas. Asking for a nonempty

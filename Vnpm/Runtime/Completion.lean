@@ -6,6 +6,7 @@ import Vnpm.Runtime.AccountCompletion
 import Vnpm.Runtime.Docs
 import Vnpm.Runtime.Manifest
 import Vnpm.Runtime.PackageFacts
+import Vnpm.Runtime.PackageOrder
 
 namespace Vnpm.Runtime
 
@@ -40,17 +41,35 @@ private def installFolder (cursor : Completion.Cursor) : IO (List String) := do
     if Completion.isPackage contents then found := path :: found
   return Completion.uniqueFolder found.reverse
 
-private def deepNames (loaded : Loaded) (cursor : Completion.Cursor) : IO (List String) := do
+private def treeNames (node : String) (tree : Graph.Tree) (bound : Config.Value) :
+    IO (Except String (List String)) := do
+  if !tree.all.any (fun n => !n.isRoot && Archive.PackageOrder.needed .workspace n.name) then
+    return .ok (Completion.Deep.names tree bound)
+  let items := Completion.Deep.entries tree bound
+  if items.length ≤ 1 then return .ok (items.map (·.name))
+  let reply ← match ← PackageOrder.request node .workspace items (·.name) with
+    | .error message => return .error message
+    | .ok reply => pure reply
+  let some ordered := Completion.Deep.ranked items reply
+    | return .error "Invalid completion collation ranks"
+  return .ok (ordered.map (·.name))
+
+private def deepNames (loaded : Loaded) (cursor : Completion.Cursor) :
+    IO (Except String (List String)) := do
   let home := loaded.ctx.home
   let global := Completion.globalSelection cursor loaded.config
   let bound := Completion.Deep.limit cursor loaded.config
   let root := Config.Path.parent (loaded.paths.modules true)
-  let .ok tree ← loadActual {root, home, global := true} (inventory := true) | return []
-  let globals := Completion.Deep.names tree bound
+  let .ok tree ← loadActual {root, home, global := true} (inventory := true) | return .ok []
+  let globals ← match ← treeNames loaded.ctx.nodeExe tree bound with
+    | .error message => return .error message
+    | .ok values => pure values
   let locals ← if global then pure [] else do
-    let .ok localTree ← loadActual {root := loaded.ctx.cwd, home} (inventory := true) | return []
-    pure (Completion.Deep.names localTree bound)
-  return Completion.Deep.combine global cursor.fragment globals locals
+    let .ok localTree ← loadActual {root := loaded.ctx.cwd, home} (inventory := true) | return .ok []
+    match ← treeNames loaded.ctx.nodeExe localTree bound with
+    | .error message => return .error message
+    | .ok values => pure values
+  return .ok (Completion.Deep.combine global cursor.fragment globals locals)
 
 /-- Complete fields of a specified package. Keep fetch notices even
 when npm's completion provider has no usable field list. -/
@@ -82,7 +101,10 @@ def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
   | .fields spec => return ← viewFields loaded cursor spec
   | .pages => return respond (Completion.pageNames (← readPages loaded.ctx.appRoot))
   | .installed => return respond (← installed loaded cursor)
-  | .installedDeep => return respond (← deepNames loaded cursor)
+  | .installedDeep =>
+    match ← deepNames loaded cursor with
+    | .ok values => return respond values
+    | .error message => return CLI.commandError loaded.config "" message
   | .owners => return ← AccountCompletion.provide loaded cursor true
   | .packages => return ← AccountCompletion.provide loaded cursor false
   | .scripts =>

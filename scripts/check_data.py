@@ -28,6 +28,30 @@ def check_values(npm, env, binary, mode, inputs, oracle, *, deny_tcp=False):
     print(f"{mode}: {len(inputs)} data cases match.")
 
 
+def check_ascii_order(npm, env, binary):
+    # Input contains printable ASCII only. Compare original indices to
+    # observe stability even if two equal names have distinct payloads.
+    alphabet = [chr(i) for i in range(32,127)]
+    pairs = [x+y for x in alphabet for y in alphabet]
+    inputs = ["\n".join([x,y,x,y]) for x in alphabet for y in alphabet]
+    inputs += ["\n".join(row) for row in [
+        ["", *alphabet, ""], pairs, pairs[::-1], [*pairs,*reversed(pairs)],
+        ["@scope/"+x+"@1.0.0" for x in pairs],
+        ["node_modules/"+x+"/lib" for x in pairs],
+        ["", "z","a","A","a","a-","a_","a0","aa","aA","AA","Aa","a2","a10","A",""],
+    ]]
+    if len(inputs) != 9032:
+        raise AssertionError("printable character combinations missing")
+    check_values(npm,env,binary,"asciiOrder",inputs,r"""
+      const compare = require("@isaacs/string-locale-compare")("en")
+      const answers = inputs.map(s => {
+        const names = s.split("\n")
+        return names.map((_,i) => i).sort((i,j) => compare(names[i],names[j]))
+      })
+      console.log(JSON.stringify(answers))
+    """,deny_tcp=True)
+
+
 def check_json(npm, env, binary):
     cases = [
         "{}", "[]", '"escaped\\ntext"', '"\\uD83D\\uDE00"', '"你好"', '["",true,null,123]',
