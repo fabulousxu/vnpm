@@ -85,8 +85,14 @@ def find (config : Layers) (key : String) : Option (Source × Value) :=
 def get (config : Layers) (key : String) : Option Value :=
   (config.find key).map Prod.snd
 
+def enabled (config : Layers) (key : String) : Bool :=
+  (config.get key).any Value.truthy
+
+/-- npm tests these routing and display switches directly, including
+    unvalidated config commands. Other flags still require Boolean true. -/
 def flag (config : Layers) (key : String) : Bool :=
-  config.get key == some (.flag true)
+  if key == "timing" || key == "usage" || key == "workspaces" then config.enabled key
+  else config.get key == some (.flag true)
 
 def string (config : Layers) (key : String) (fallback : String := "") : String :=
   match config.get key with
@@ -110,7 +116,7 @@ def showProgress (cfg : Layers) : Bool :=
     cfg.string "loglevel" != "silent"
 
 def isGlobal (config : Layers) : Bool :=
-  config.flag "global" || config.string "location" == "global"
+  config.enabled "global" || config.string "location" == "global"
 
 end Layers
 

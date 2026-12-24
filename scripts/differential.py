@@ -4,7 +4,6 @@ import ast
 import inspect
 import json
 from concurrent.futures import ThreadPoolExecutor
-from check_cli import build_path_cases
 from pathlib import Path
 import shutil
 import subprocess
@@ -121,6 +120,7 @@ from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
 from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
+from check_config_roundtrip import check_projection
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
@@ -218,7 +218,7 @@ from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
 from check_workspace_patterns import locale_cli as workspace_locale_cases, link_cli as workspace_link_cases
 from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
-from check_cli import check_cases, path_cases, startup_directories, usage_cases, unknown_cases
+from check_cli import build_path_cases, check_cases, path_cases, startup_directories, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
@@ -823,6 +823,7 @@ def main():
         # The editor must see both binaries under the same installation root.
         check_progress(npm, local_bin, isolated_env)
         check_dependency_config(npm, local_bin, isolated_env)
+        check_projection(npm, env, local_bin)
         check_config_terminals(npm, local_bin, isolated_env)
         check_registry_colors(npm, BIN / "vnpm", isolated_env)
         check_preview_colors(npm, BIN / "vnpm", isolated_env)

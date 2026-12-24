@@ -177,7 +177,8 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     let why := "`extension-file` may only be set in project config or on the command line, " ++
       s!"not from {source.label} config"
     return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
-  if cfg.flag "force" then
+  -- This early warning sees the raw value. Command policies still use the validated flag.
+  if cfg.enabled "force" then
     let key := paint cfg.logColor "94" "39" "using --force"
     messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
   let next := execute loaded args
@@ -204,6 +205,8 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
       let pkg ← readPackage loaded.paths.localPrefix
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
     | .command handler target rest cfg => do
+      -- Timers start at load time, before command validation can coerce the switch.
+      let timing := loaded.config.flag "timing"
       let loaded := {loaded with config := cfg}
       let review ← Runtime.DevEngines.before loaded
       if review.exitCode != 0 then return review.prepend decision.messages
@@ -215,7 +218,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
-      if ["get", "set"].contains target.name && cfg.flag "timing" then
+      if ["get", "set"].contains target.name && timing then
         let start ← IO.monoMsNow
         let r ← runCommand handler loaded target rest raw
         nested "command:config" start (← IO.monoMsNow)

@@ -2,6 +2,7 @@ import Vnpm.Config.Validation
 import Vnpm.Config.Before
 import Vnpm.CLI.Argv
 import Vnpm.Config.Dependencies
+import Vnpm.CLI.Diagnostics
 
 namespace Tests.Validation
 
@@ -70,7 +71,29 @@ private def checkDates : IO Unit := do
   unless (Vnpm.Registry.ReleaseTime.millis "01 Jan 1970 00:00:00 GMT").isNone do
     throw (IO.userError "registry timestamps use ISO format")
 
+/-- lib/npm.js#execCommandClass and lib/base-cmd.js#constructor. -/
+private def checkSwitches : IO Unit := do
+  let raw := fun entries => ({} : Layers).set .user {bindings := entries}
+  let cfg := raw [("usage",.sequence []), ("timing",.text "0"), ("force",.array [.bool true]),
+    ("workspace",.record true [("length",.bool false)]), ("global",.array [.bool false])]
+  unless cfg.flag "timing" && cfg.flag "usage" && cfg.enabled "force" && !cfg.flag "force" &&
+      cfg.isGlobal && !Vnpm.Workspaces.requested cfg do
+    throw (IO.userError "config switch coercion before validation")
+  for (v, requested) in [(Value.record true [("length",.str "0")],true), (.record true [],false),
+      (.sequence [none],true), (.sequence [],false), (.text "",true), (.flag true,false)] do
+    unless Vnpm.Workspaces.requested (raw [("workspace",v)]) == requested do
+      throw (IO.userError "workspace selection length")
+  let empty := raw [("workspace",.null)]
+  let all := empty.set .cli {bindings := [("workspaces",.flag true)]}
+  let noneSelected := empty.set .cli {bindings := [("workspaces",.flag false)]}
+  unless (Vnpm.CLI.workspaceConflict? empty).isNone &&
+      (Vnpm.CLI.workspaceError? empty true false).isSome &&
+      (Vnpm.CLI.workspaceError? all true false).isNone &&
+      (Vnpm.CLI.workspaceConflict? noneSelected).isSome do
+    throw (IO.userError "workspace null short-circuit")
+
 def run : IO Unit := do
+  checkSwitches
   checkNumbers
   checkDates
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
@@ -144,6 +167,28 @@ def run : IO Unit := do
   -- workspaces/config/test/definitions/definitions.js, "flatteners that populate flat.omit array".
   let flattenFile := fun entries =>
     Dependencies.flatten ((({} : Layers).set .defaults (defaults ctx)).set .user {bindings := entries})
+  -- workspaces/config/lib/definitions/definitions.js mutates only the
+  -- active source. The original file must still be available for saving.
+  let legacy := ("legacy-bundling", Value.flag true)
+  let shallow := ("global-style", Value.flag true)
+  let exact := ("save-exact", Value.flag true)
+  let user : Layer := {bindings := [legacy, shallow, exact], raw := some "save-exact=true\n"}
+  let cfg := (({} : Layers).set .user user).set .project
+    {bindings := [("install-strategy", .text "hoisted"), ("save-prefix", .text "~")]}
+  let result := Dependencies.flatten cfg
+  unless result.string "install-strategy" == "hoisted" &&
+      result.read .user "install-strategy" == some (.text "nested") &&
+      result.read .project "save-prefix" == some (.text "") &&
+      result.read .user "save-prefix" == some (.text "") &&
+      (result.atSource .user).raw == user.raw && (result.atSource .project).raw.isNone &&
+      (flattenFile [shallow, legacy]).string "install-strategy" == "shallow" do
+    throw (IO.userError "derived scalar values crossed configuration layers")
+  let extras := flattenFile [("include",.text "dev"), exact, ("otp",.text "test-only")]
+  unless (extras.atSource .user).keys ==
+      ["otp", "save-exact", "include", "auth-type", "save-prefix", "omit"] &&
+      extras.string "auth-type" == "legacy" &&
+      (flattenFile [("otp",.null)]).string "auth-type" == "web" do
+    throw (IO.userError "derived option insertion order")
   -- A bad template stops before any editor or command. The first
   -- triggering property controls which error wins in the same layer.
   let arrayAgent := ("user-agent",Value.array [.str "custom"])

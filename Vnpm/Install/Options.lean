@@ -9,8 +9,6 @@ open Config Resolver
 
 def strategy (cfg : Layers) : Place.Strategy :=
   if cfg.isGlobal then .shallow
-  else if cfg.flag "legacy-bundling" then .nested
-  else if cfg.flag "global-style" then .shallow
   else match cfg.string "install-strategy" with
     | "shallow" => .shallow
     | "nested" => .nested

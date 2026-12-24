@@ -332,3 +332,11 @@
 ### P2.9f 日志错误的可见范围
 
 - [错误事件](../Vnpm/CLI/TraceError.lean)使用实际系统异常，已知类型映射为带操作、位置和错误码的诊断，未知类型保留原生文本。[8 条定理](../Vnpm/Proofs/Trace.lean)核对失败事件的双向来源与内容、非详细级别不输出、失败记录不改变计时表、清理诊断与开关、清理记录不带终端样式、可选样式不影响落盘内容及关闭颜色的终端。traceErrAx 均只依赖 propext、Classical.choice、Quot.sound。文件系统返回的异常、平台编号、目录状态及系统时钟仍属外部假设。
+
+### P2.10a 派生配置
+
+- [ConfigDerived](../Vnpm/Proofs/ConfigDerived.lean)约束实际 `assign`、`projectKey`、`project`、`applySource` 和 `Install.strategy`。覆盖写入值与未涉及项的读回、原始 INI 字节保持、合法派生目标、精确版本前缀覆盖、后出现的两种旧策略，以及局部安装执行显式 hoisted 或 nested 的条件。配置合法性、npm 的底层对象枚举和文件系统仍需外部对照。derivedAx 核查新增 15 条公开定理及 [DependencyLayers](../Vnpm/Proofs/DependencyLayers.lean) 两条原定理，均只依赖 propext、Classical.choice、Quot.sound。
+
+### P2.10b 选项开关
+
+[ConfigSwitches](../Vnpm/Proofs/ConfigSwitches.lean) 的 11 条定理关联真实层查询、可见性和工作区错误函数。任意数组和分节可触发 force 警告但不能满足显式布尔真，非空筛选数组（含空槽）触发工作区，缺 length 的分节不增加筛选。证明了 false 与 null 同时出现时的构造错误、执行时的空值错误和启用全部工作区时的短路。实际命令嵌套计时及文件写入由差分验证。

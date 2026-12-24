@@ -11,7 +11,7 @@ theorem set_list_lookup (layer : Layer) (key : String) (values : List Value) :
     apply List.lookup_eq_none_iff.mpr
     intro p h
     exact bne_iff_ne.mpr (Ne.symm (bne_iff_ne.mp (List.mem_filter.mp (List.mem_reverse.mp h)).2))
-  simp [setList,List.lookup_append,after]
+  simp [setList,assign,List.lookup_append,after]
 
 theorem own_array (cfg : Layers) (child : Source) (key : String) (value : Value) (xs : List Value)
     (own : cfg.find key = some (child,value)) :
@@ -52,7 +52,7 @@ theorem source_production (cfg : Layers) (src : Source) (layer : Layer)
   · split
     · exact on
     · split
-      · exact (install_production (cfg.set src layer) _ _ _).mpr (.inl on)
+      · exact (install_production (cfg.set src layer) src layer _).mpr (.inl on)
       · exact on
 
 theorem production_preserved (cfg cur : Layers) (rest : List Source) (on : cur.productionEnv) :

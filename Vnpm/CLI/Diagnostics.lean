@@ -192,13 +192,23 @@ def validateCommand (loaded : Loaded) (doc : CommandDoc) : String × Except Resu
     return (messages, .error (commandError cfg "ERR_INVALID_AUTH" (Auth.invalidMessage issues)))
   return (messages, .ok cfg)
 
+/-- In base-cmd the length read is guarded by a strict false check.
+    Later npm#exec can short-circuit it on a truthy workspaces value. -/
+def filterError? (cfg : Layers) : Option Result := do
+  let v ← cfg.get "workspace"
+  guard (v == .null || v == .undefined)
+  return commandError cfg "" s!"Cannot read properties of {v.render} (reading 'length')"
+
 def workspaceConflict? (cfg : Layers) : Option Result := Id.run do
-  let explicit := !(cfg.values "workspace").isEmpty
-  if cfg.get "workspaces" == some (.flag false) && explicit then
-    return some (commandError cfg "" "Cannot use --no-workspaces and --workspace at the same time")
+  if cfg.get "workspaces" == some (.flag false) then
+    if let some err := filterError? cfg then return some err
+    if Workspaces.hasFilters cfg then
+      return some (commandError cfg "" "Cannot use --no-workspaces and --workspace at the same time")
   return none
 
 def workspaceError? (cfg : Layers) (supported ignoreImplicit : Bool) : Option Result := Id.run do
+  if !cfg.flag "workspaces" then
+    if let some err := filterError? cfg then return some err
   if Workspaces.requested cfg ignoreImplicit then
     if cfg.isGlobal then return some (commandError cfg "" "Workspaces not supported for global packages")
     if !supported then

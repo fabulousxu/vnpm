@@ -11,9 +11,18 @@ structure Selection where
   includeRoot : Bool := false
   deriving Repr
 
+/-- A repeated CLI flag or environment list has a slot even for an empty
+    string. A file section has no array length unless it declares one. -/
+def hasFilters (cfg : Layers) : Bool :=
+  match cfg.get "workspace" with
+  | some (.record _ xs) => (xs.lookup "length").any fun j => (Value.ofJson j).truthy
+  | some (.sequence xs) => !xs.isEmpty
+  | some (.text _) => true
+  | _ => false
+
 def requested (cfg : Layers) (ignoreImplicit := false) : Bool :=
   let implicitWs := (cfg.read .defaults "workspace").any (· != .emptyList)
-  (cfg.flag "workspaces" || !(cfg.values "workspace").isEmpty) && !(implicitWs && ignoreImplicit)
+  (cfg.flag "workspaces" || hasFilters cfg) && !(implicitWs && ignoreImplicit)
 
 def selection (cfg : Layers) (root cwd : String) (arborist := false) : Selection :=
   ⟨root, cwd, (cfg.values "workspace").map Value.render, !arborist && cfg.flag "include-workspace-root"⟩

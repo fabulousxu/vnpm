@@ -1239,3 +1239,15 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 
 - p5gitAttrs 首轮在 `arb-lock-save-ow214kcv` 的父目录链接用例中，递归 readdir 跟随 `node_modules -> .`，测试快照重复记录相同文件，最终 lstat 返回 ELOOP，遮住被测调用。相同构建 save363B 复跑通过。改用 [arb-tree](../scripts/js/arb-tree.cjs) 已有的递归 lstat，保存实际文件树的根、名称、模式、链接数、目标与完整内容。保留所有原用例、EUNSAFEFILE 和文件一致性断言。另检查循环链接时可见节点的完整列表，以及拒绝时原文件身份、修改时间和标记内容不变。
 - save403A 前两轮通过，第三轮第 105 项启动 vnpm-api 时与另一个构建链接重叠，收到 ENOENT。原始记录在 `arb-lock-save-s6eid3nj`。构建后单独执行 save403B 连续三轮，每轮 187 组直接对照和 9 项保护均通过。
+
+### P2.10a 配置来源的派生写入
+
+- 参考 `workspaces/config/lib/definitions/{index,definitions}.js` 和 `workspaces/config/lib/index.js` 的 flat getter。遍历对象本身的键时，`global-style`、`legacy-bundling` 会在相应层指定安装布局，`save-exact` 和 `save-prefix` 共同更新保存前缀。仅用测试值核对 `otp` 对 `auth-type` 显示的影响，无账户或远程调用。只更新内存对象，保留配置原文与环境快照。
+- roundCfgA 的 573 组有 9 处差异，涉及保存前缀、派生的配置值和时长。derivedA 的 270 对中有 223 处不一致，修复后 270 对全部通过。使用三级依赖的本地注册表固定 45 对安装，分别观察到嵌套、浅层、扁平三种布局和精确、波浪号、脱字符三种写法。逐项比较退出码、流、请求和文件树。
+- [check_projection](../scripts/check_config_roundtrip.py)从同一提交读取所有定义。按三个文件位置测试写入、查询、以 JSON 列出、prefix 触发校验、删除和再次列出。每条流程分别由 npm、vnpm 独立完成，再让两者交换读写角色。计时项沿用日志验证并保留原文件。roundCfgB 和 projectSuiteD 各验证 13,752 次调用。511 条流程全程成功，51 条首步非零，11 条后续步骤含非零。各步均比较结果，不因早期拒绝跳过其余验证。复验 2,668 组依赖配置和 286 组可写安装。分节、数组和非标准文本输入需另测。
+
+### P2.10b 配置开关和工作区路由
+
+对应上游 `lib/npm.js` 的 load、execCommandClass、global 和 `lib/base-cmd.js` 的 constructor。配置命令允许查看未验证的值，其他命令验证时可能改变它们。计时在载入期启用，例如文件中 `timing=0` 是非空字符串，后续 `get timing` 输出 false 仍须保留 command:config 计时。`workspace=null` 的长度读取失败可在构造期或执行期发生，短路和帮助优先级不同。
+
+`scripts/check_config_roundtrip.py` 中 6 个开关各 3 种文件形态、10 个边界值、3 种带覆盖的形态，各 4 个命令，另有 24 个空值、帮助和工作区开关的组合。首次 191 键诊断的 2292 组有 141 组不同，分批归入各节。此处 408 组已匹配退出码、双流和文件，计时样例单独保存原文，仅在核对时间戳、耗时范围后替换动态字段。另复核原 307 组路径。

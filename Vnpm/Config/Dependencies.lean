@@ -86,12 +86,16 @@ def failure (cfg : Layers) (steps : List Action) : Option String := Id.run do
     return some (iterableError kind)
   return none
 
-def setList (layer : Layer) (key : String) (values : List Value) : Layer :=
+/-- npm assigns onto the source object. Existing keys keep their first
+    position, new names appear after the source's own keys. -/
+def assign (layer : Layer) (key : String) (value : Value) : Layer :=
   let bindings := layer.bindings.reverse
   let before := bindings.takeWhile (·.1 != key)
   let after := (bindings.drop before.length).filter (·.1 != key)
-  let value := Value.sequence (values.map Value.slot)
   { layer with bindings := (before ++ [(key,value)] ++ after).reverse }
+
+def setList (layer : Layer) (key : String) (values : List Value) : Layer :=
+  assign layer key (.sequence (values.map Value.slot))
 
 /-- buildOmitList appends to an inherited array before rebinding that
     key on the child. A long listing exposes every append on the owner,
@@ -110,6 +114,36 @@ def install (cfg : Layers) (src : Source) (layer : Layer) (steps : List Action) 
   let next := setList (setList layer "omit" choice.omitTypes) "include" choice.includeTypes
   {parent.set src next with
     productionEnv := cfg.productionEnv || choice.omitTypes.contains (.text "dev")}
+
+/-- Only the keys originally present in this layer run flatteners.
+    Lookup still sees earlier sources. Assignment mutates this source,
+    never the raw INI text or the environment snapshot. -/
+def projection (cfg : Layers) (key : String) : Option (String × Value) :=
+  let active := (cfg.get key).any Value.truthy
+  match key with
+  | "global-style" => if active then some ("install-strategy", .text "shallow") else none
+  | "legacy-bundling" => if active then some ("install-strategy", .text "nested") else none
+  | "otp" => if active then some ("auth-type", .text "legacy") else none
+  | "save-exact" | "save-prefix" =>
+    some ("save-prefix", if (cfg.get "save-exact").any Value.truthy then .text ""
+                         else (cfg.get "save-prefix").getD .undefined)
+  | _ => none
+
+/-- Replay writes in key order, including the pair of list assignments
+    at the first dependency option. The values of those lists were
+    already computed with the inherited arrays by install. -/
+def projectKey (cfg : Layers) (prepared : Layer) (layer : Layer) (key : String) : Layer :=
+  if ("omit" :: triggers).contains key then
+    let take := fun name => (prepared.bindings.lookup name).getD .undefined
+    assign (assign layer "omit" (take "omit")) "include" (take "include")
+  else match projection cfg key with
+    | none => layer
+    | some (name,value) => assign layer name value
+
+def project (cfg : Layers) (layer prepared : Layer) (keys : List String) : Layer :=
+  if keys.any (fun k => (projection cfg k).isSome) then
+    keys.foldl (projectKey cfg prepared) layer
+  else prepared
 
 /-- The value supplied to the user-agent flattener must support
     String.replace. A workspace option refreshes this same template. -/
@@ -141,8 +175,8 @@ def applySource (cfg : Layers) (src : Source) (layer : Layer) : Layers := Id.run
   let steps := if needsDeps then actions current else []
   if let some why := sourceFailure current steps keys then
     return {current with flattenFailure := some why}
-  if needsDeps then return install current src layer steps
-  return current
+  let prepared := if needsDeps then install current src layer steps else current
+  return prepared.set src (project current layer (prepared.atSource src) keys)
 
 def flatten (cfg : Layers) : Layers :=
   let result := priority.reverse.foldl (fun cur src => applySource cur src (cfg.atSource src)) {}
