@@ -106,6 +106,38 @@ def check_entries(npm, app, *, source):
     return len(rows)
 
 
+def relative_entries(npm, app, tmp):
+    count = 0
+    odd = ["", "two words", "换行\n", "π", "$x", "a\\b", "--"]
+    for program in ("npm", "npx"):
+        actual = str(app / "bin" / program)
+        rows = [
+            ("tools/" + program, {"tools/" + program: actual}),
+            ("tools/" + program, {"tools/" + program: "../app/bin/" + program, "app": str(app)}),
+            ("./local/" + program, {"local/" + program: "../tools/name\n", "tools/name\n": actual}),
+            ("tools/" + program, {"tools/" + program: "nested/" + program,
+                                  "tools/nested/" + program: "../../dir\n/entry", "dir\n/entry": actual}),
+            ("tools/" + program, {"tools/" + program: "../lib/../entry", "entry": actual, "lib": "tools"}),
+        ]
+        for cdpath in ("", ".", "{BASE}/project", "{BASE}/empty:{BASE}/project"):
+            for entry, links in rows:
+                for args in [["--version"], ["run", "--silent", "argv", "--", *odd]
+                             if program == "npm" else ["--call=cat"]]:
+                    source = project(args)
+                    case = Case(args, files=source.files, env={"CDPATH": cdpath},
+                                links={"project/" + path: target for path, target in links.items()})
+                    raw = b"literal stdin \0 \t\nline2\n"
+                    fixture_dir = tmp / "relative project"
+                    expected = run(fixture_dir, case, command(npm, program + "-cli.js"), raw)
+                    result = run(fixture_dir, case, [entry], raw)
+                    if result != expected:
+                        raise AssertionError((program, entry, args, cdpath, expected, result))
+                    count += 1
+    if count != 80:
+        raise AssertionError(("relative entry coverage", count))
+    return count
+
+
 def prefixes(npm, app):
     cases = [
         Case([]), Case(["--prefix", "ignored", "--bad-option", "--global"]),
@@ -565,6 +597,7 @@ def check_launchers(npm):
             removed_api(npm, root)
             count += 1 + prefixes(npm, root)
             count += check_entries(npm, root, source=root == ROOT)
+        count += relative_entries(npm, app, tmp)
         count += shell_layout(npm, app, tmp)
         shell_conversion(npm, tmp)
         platform_dispatch(npm, app, tmp)

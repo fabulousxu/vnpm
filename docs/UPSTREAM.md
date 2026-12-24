@@ -1460,3 +1460,9 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P2.14b 盘符与 UNC 工作目录
 
 [check_config_windows.py](../scripts/check_config_windows.py) 的 `winDrives` 在独立 Node 进程内给 `path.win32.resolve` 提供模拟的 cwd 和盘符目录，大小写盘符读到相同的值。同步比较后恢复原对象。9 种当前目录，6 组盘符映射，每组 145 种参数。覆盖无参数、仅盘符、绝对分量、不同盘符、空记录和多个相对分量。无挂载、切目录或访问共享盘操作。原来 906 组不同，全部集中在 UNC 或设备命名空间。修复后 7,830 组及原三组 26,166 个输入匹配。尚未验证 Windows 原生进程环境与文件系统。
+
+### P11.13aa 启动器相对路径
+
+[relative_entries](../scripts/check_launchers.py)给两种 Bash 启动器提供四种 CDPATH、五种相对入口、版本和受控参数或标准输入。包括目录链接、多个相对链接、路径内的点分量和末尾换行。原来 80 组中 56 组不同。按 npm-cli.js 和 npx-cli.js 基线原样比较进程退出、双流和临时项目快照后全部匹配。另跑既有入口、信号、前缀和平台模拟，完整检查通过。未在原生 Windows、WSL 或 macOS 上运行。
+
+以 `scripts/smoke.py --fixture-registry` 重跑 original、development、packed。三者都执行全部 7 份原测并以状态 1 结束。各自仅 `test/large-install.js` 失败。有锁安装在隔离镜像缺 zod-to-json-schema@3.21.4，无锁安装缺 @emotion/react。1,178 个 URL 中有 109 份归档在固定夹具中找到相同字节。保留上游的两个失败断言，没有用合成样本替代。

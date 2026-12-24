@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 set -eu
+# Resolve links relative to their containing directory. Use an absolute
+# path for cd so CDPATH cannot redirect it or print extra output.
 source_file=$0
+[[ $source_file = /* ]] || source_file=$PWD/$source_file
 while [[ -L "$source_file" ]]; do
-  parent=$(cd -P -- "$(dirname -- "$source_file")" && pwd)
-  source_file=$(readlink -- "$source_file")
-  [[ $source_file = /* ]] || source_file=$parent/$source_file
+  # Keep trailing newlines in the target across command substitution.
+  target=$(readlink -- "$source_file" && printf .)
+  target=${target%$'\n.'}
+  [[ $target = /* ]] || target=${source_file%/*}/$target
+  source_file=$target
 done
-base=$(cd -P -- "$(dirname -- "$source_file")" && pwd)
+base=$(cd -P -- "${source_file%/*}/" && printf '%s.' "$PWD")
+base=${base%.}
 # Git Bash converts script paths for node.exe unless conversion has
 # explicitly been disabled. Cygwin always needs a native script path.
 script_base=$base
