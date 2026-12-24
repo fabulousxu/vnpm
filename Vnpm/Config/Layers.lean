@@ -50,6 +50,8 @@ def colorFor (option : Option Value) (tty : Bool) : Bool :=
 structure Layers where
   atSource : Source → Layer := fun _ => {}
   logTarget : Option LogTarget := none
+  /-- Timing and error reports use this same id, even when debug logs are disabled. -/
+  traceId : Option String := none
   streams : OutputStreams := {}
   dependencyError : Option String := none
   /-- Once a source omits dev, later sources do not undo NODE_ENV. -/

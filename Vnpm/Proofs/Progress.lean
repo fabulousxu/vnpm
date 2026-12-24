@@ -59,6 +59,10 @@ theorem output_invariant (cfg : Layers) (r : Result) :
     (finish cfg r).errorUsage = r.errorUsage ∧ (finish cfg r).resumeProgress = false := by
   exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
+theorem display_preserves_diagnostics (cfg : Layers) (r : Result) :
+    (finish cfg r).errorDetails = r.errorDetails := by
+  rfl
+
 theorem no_repaint (cfg : Layers) (r : Result)
     (off : r.resumeProgress = false ∨ cfg.showProgress = false) :
     (finish cfg r).stderr = Display.format r.stderr := by

@@ -1101,3 +1101,15 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 - `workspaces/arborist/lib/arborist/reify.js` 的 `_unpackNewModules` 先发起整批请求，再等待结果。`node_modules/pacote/lib/fetcher.js` 的 `tarballStream` 可按已有摘要读取缓存。原有 vnpm 的 CLI 在逐次解包时再判断命中，大图 52 个共享桶各只写了一行。现复用 [Unpack.batch](../Vnpm/Runtime/Unpack.lean) 探测，并在真正读取时继续检查路径和数据。实现只固定批次内的先后关系，没有模拟实际并发调度。
 - 从 `smoke-tests/test/fixtures/large-install` 的固定 Git 对象构造独立的 [file 测试](../scripts/check_nested_install.py)。保留嵌套位置、版本、别名、平台、开发及可选标记和依赖声明。为 1,178 个地址分别生成清单和无副作用的 bin 内容，改用相应的本地地址和新摘要。原 `@emotion/react` 的 `11.10.` 是需查询注册表的标签，锁定版本为 `11.11.1`。仅在这套派生输入的两个根声明中明确使用锁定版本。原始冒烟文件、断言和 `benchmark.large_install` 的原输入不变。原标签加本地包的探测中，install 和 ci 均报 ENOTCACHED，vnpm 缺原版的 ERESOLVE 说明，尚待处理。
 - `check_nested_install` 比较完整快照、索引每一行、输出及退出状态，时间按既有规则先检查后归一化。独立核对每个包的名称与版本、隐藏锁位置、每个摘要的写入次数、已安装包的弃用提示。10 组中完整、去开发、去可选、两者都去分别安装 1,264、242、1,260、241 个包。另复测本地解包 181 组、8 组已知失败行为、可写安装 286 组、预览 253 组及原有性能用例，全部通过。
+
+### P6 / P11.13g peer 覆盖警告
+
+- [check_peer_reports.py](../scripts/check_peer_reports.py) 关联 `workspaces/arborist/test/place-dep.js`、`workspaces/arborist/test/arborist/build-ideal-tree.js`、`test/lib/utils/{display,explain-dep,explain-eresolve}.js`。固定输入的 114 个安装、更新、移除和 ci 命令在两端分别启动，核对 439 次覆盖警告、退出状态、完整输出、项目和缓存。原始流与索引保存在 `.lake/build/peer-raw/reports-*`。
+- P11.13f 派生的大图仍用本地归档，在这里保留 `11.10.` 标签，七种调用包括 legacy、strict、force 和低日志级别。最初 install 在两端 stderr 分别为 5,578 与 233 字节，求解器已有完整的九个事件。现在默认 install、ci 的 5,578 字节均完全匹配，退出 1 并报告 ENOTCACHED。
+- 探测本地包升级时，把 `ci` 版本不匹配场景交给 check_reify.pair 会在原版触发 `ci cleaned before validation`。进一步检查发现，10 个场景都只在缓存中读取并写入新归档。保留 pair 和原套件的全树不变断言。本批用独立观察器逐个验证新增的 12 个路径、CACHEDIR.TAG、摘要、归档、索引和项目未变，未额外允许其他写入。首次独立检查漏列 CACHEDIR.TAG，现明确验证其权限与内容。
+
+### P6 / P11.13h ERESOLVE
+
+- [check_peer_errors.py](../scripts/check_peer_errors.py) 对应 `workspaces/arborist/lib/{place-dep,arborist/build-ideal-tree}.js`、`test/lib/utils/{explain-eresolve,error-message}.js`。73 组本地包覆盖不同依赖类型、严格模式、日志位置与写入错误。44 组回环测试逐一核对 268 个请求的顺序、方法、路径、请求头和正文。13 个已有 peer 来源时终端列两个并按字符长度缩短余项，文件列出完整来源。检查两种失败摘要及仅在放置失败时出现的冲突候选。
+- 原始流、退出码、参数、文件和索引记录在 `.lake/build/peer-raw/errors-*`。仅在指定目录和文件名格式中替换通过起止时刻验证的同一 UTC 标识。七组开启调试的用例单列 `debug.diff`。npm 的 35 组事件与 vnpm 的 24 组中，共有事件按序逐字节一致，含错误正文和报告路径。其余 11 组是原版缓存信息、取元数据记录、JavaScript 调用栈和未完成的计时，单测分别检查形状及计时范围。两端完整调试日志仍不同。
+- 重跑 108 个日志 CLI、5 组清理、4 组 ci、10 组保护性检查、32 个并发写入者，并复测 P11.13g 的 114 组警告、2,019 组放置、1,084 棵目标树、262 组求解。独立 Lean 测试核对不可用目录、链接目录、报告重名、标识无效和颜色处理。

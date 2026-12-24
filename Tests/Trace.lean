@@ -1,12 +1,51 @@
 import Vnpm.CLI.Trace
+import Vnpm.Runtime.PeerFailure
 
 namespace Tests.Trace
 
 open Vnpm.CLI Vnpm.CLI.Trace Vnpm.Config
 
+open Vnpm.Runtime
+
+private def reports (cfg : Layers) : IO Unit := IO.FS.withTempDir fun temp => do
+  -- npm/lib/utils/explain-eresolve.js and lib/utils/error-message.js
+  let id := "2026-12-21T01_30_01_004Z"
+  let dir ← IO.FS.realPath temp
+  let log := (dir / (id ++ "-debug-0.log")).toString
+  let report := (dir / (id ++ "-eresolve-report.txt")).toString
+  let draft : Vnpm.Graph.PeerReport.Report :=
+    {owner := .obj [("name",.str "garden"),("version",.str "3.4.5")], edge := .obj [], current := none}
+  let cfg := cfg.set .cli {bindings := [("json",.flag true),("color",.text "always")]}
+  let doc := PeerReport.document ⟨draft, draft, 4⟩ true (some log)
+  unless doc.startsWith ("'Log files:\n" ++ log ++ "\n\n# npm resolution error report\n\n") &&
+      doc.contains "--no-strict-peer-deps" && !doc.contains "\x1b" &&
+      PeerFailure.logId? (some log) == some id && PeerFailure.logId? (some report) == none &&
+      PeerFailure.logId? none == none do throw (IO.userError "report metadata")
+  let .saved file ← PeerFailure.publish dir id doc | throw (IO.userError "create report")
+  let .failed reason ← PeerFailure.publish dir id "replacement" | throw (IO.userError "report replaced")
+  unless reason.contains "EEXIST" && file == report && (← IO.FS.readFile report) == doc do
+    throw (IO.userError "report collision")
+  let .failed _ ← PeerFailure.publish dir ("other/" ++ id) doc | throw (IO.userError "report id")
+  let .failed _ ← PeerFailure.publish (dir / "missing") id doc | throw (IO.userError "absent log dir")
+  let link := dir / "linked"
+  let status ← IO.Process.output {
+    cmd := "/usr/bin/ln", args := #["-s","--",dir.toString,link.toString], inheritEnv := false }
+  unless status.exitCode == 0 do throw (IO.userError status.stderr)
+  let .failed why ← PeerFailure.publish link "2026-12-21T01_30_01_005Z" doc |
+    throw (IO.userError "linked report")
+  unless why.contains "ELOOP" && (← dir.readDir).size == 2 do throw (IO.userError "linked directory")
+  let saved := PeerReport.failure cfg "could not resolve" true draft (.saved file)
+  let failed := PeerReport.failure cfg "could not resolve" false draft (.failed reason)
+  unless saved.exitCode == 1 && saved.errorCode == "ERESOLVE" && saved.stderr.contains "\x1b" &&
+      saved.stdout.contains file && saved.stdout.contains "--no-strict-peer-deps" &&
+      saved.errorDetails.length == 4 && failed.errorDetails.length == 3 &&
+      failed.stderr.contains "EEXIST" && !failed.stdout.contains file &&
+      !failed.stdout.contains "--no-strict-peer-deps" do throw (IO.userError "report publication")
+
 def run : IO Unit := do
   let cfg := ({} : Layers).set .defaults { bindings := [("heading",.text "npm"),
     ("logs-max",.number 10),("loglevel",.text "verbose")] }
+  reports cfg
   for (raw,words) in [(["token","revoke","demo"],["token","revoke","demo"]),
     (["set","key","demo"],["set","key","demo"]), (["profile"],["profile"]),
     (["get","tag"],["--otp","demo"]), (["prefix"],["--//host/:_authToken","demo"]),

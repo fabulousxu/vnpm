@@ -1,0 +1,72 @@
+import Vnpm.Runtime.Reify
+
+namespace Vnpm.Graph.PeerReport
+
+theorem reasons_iff (tree : Tree) (loc : String) (e : Edge) :
+    e ∈ reasons tree loc none ↔ e ∈ tree.edgesIn loc ∧ (e.problem = none ∨ e.src = "") := by
+  simp [reasons, Explain.retained, String.isEmpty_iff]
+
+theorem explicit_only (tree : Tree) (loc : String) (via e : Edge) :
+    e ∈ reasons tree loc (some via) ↔ e = via := by
+  simp [reasons]
+
+theorem limit_positive (depth : Nat) : 0 < limit (depth + 1) ∧ limit (depth + 1) ≤ depth + 1 := by
+  unfold limit
+  omega
+
+theorem overflow_iff (tree : Tree) (loc : String) (via : Option Edge) (depth : Nat) :
+    summary tree ((reasons tree loc via).drop (limit depth)) = "" ↔
+      (reasons tree loc via).length ≤ limit depth := by
+  have empty_iff (xs : List Edge) : summary tree xs = "" ↔ xs = [] := by
+    cases xs <;> simp [summary, String.append_eq_empty_iff]
+  rw [empty_iff, ← List.length_eq_zero_iff, List.length_drop, Nat.sub_eq_zero_iff_le]
+
+theorem abbreviation_length (size : Nat) (names : List String) :
+    (abbreviateFrom size names).length ≤ names.length := by
+  induction names generalizing size with
+  | nil => simp [abbreviateFrom]
+  | cons name rest ih =>
+    rw [abbreviateFrom]
+    dsimp only
+    split
+    · simp
+    · simpa using ih (size + Utf16.length name)
+
+theorem short_unchanged (size : Nat) (names : List String)
+    (small : size + (names.map Utf16.length).sum < 50) :
+    abbreviateFrom size names = names := by
+  induction names generalizing size with
+  | nil => rfl
+  | cons name rest ih =>
+    simp only [List.map_cons, List.sum_cons] at small
+    have below : size + Utf16.length name < 50 := by omega
+    simp [abbreviateFrom, Nat.not_le.mpr below, ih (size + Utf16.length name) (by omega)]
+
+theorem boundary (size : Nat) (name next : String) (rest : List String)
+    (full : 50 ≤ size + Utf16.length name) :
+    abbreviateFrom size (name :: next :: rest) = ["..."] ∧ abbreviateFrom size [name] = [name] := by
+  simp [abbreviateFrom, full]
+
+end Vnpm.Graph.PeerReport
+
+namespace Vnpm.Runtime.Reify
+
+open Vnpm.Resolver
+
+theorem warnings_append (cfg : Config.Layers) (left right : List Place.Conflict) :
+    peerWarnings cfg (left ++ right) = peerWarnings cfg left ++ peerWarnings cfg right := by
+  simp [peerWarnings, String.join_append]
+
+theorem quiet_warnings (cfg : Config.Layers) (warnings : List Place.Conflict)
+    (level : cfg.string "loglevel" = "silent" ∨ cfg.string "loglevel" = "error") :
+    peerWarnings cfg warnings = "" := by
+  have muted (text : String) : CLI.logLines cfg "warn" text = "" := by
+    rcases level with h | h <;> simp [CLI.logLines, h]
+  induction warnings with
+  | nil => rfl
+  | cons c cs ih =>
+    change peerWarnings cfg ([c] ++ cs) = ""
+    rw [warnings_append, ih]
+    simp [peerWarnings, CLI.PeerReport.warning, muted]
+
+end Vnpm.Runtime.Reify

@@ -23,6 +23,8 @@ import Vnpm.Proofs.Scalars
 import Vnpm.Proofs.ResolverRelations
 import Vnpm.Proofs.CanPlace
 import Vnpm.Proofs.Place
+import Vnpm.Proofs.PeerReport
+import Vnpm.Proofs.PeerFailure
 import Vnpm.Proofs.OverrideSet
 import Vnpm.Proofs.Requirements
 import Vnpm.Proofs.Verify

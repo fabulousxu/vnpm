@@ -55,6 +55,8 @@ from check_install_global import check_install_global
 from check_builtin import check_builtin
 from benchmark import check_workloads
 from check_nested_install import check_nested_install
+from check_peer_reports import check_peer_reports
+from check_peer_errors import check_peer_errors
 from check_install_linked import check_install_linked
 from check_install_bundles import check_install_bundles
 from check_link import check_link
@@ -847,6 +849,8 @@ def main():
         check_builtin(npm, local_bin, isolated_env)
         check_workloads(npm, local_bin, isolated_env)
         check_nested_install(npm, local_bin, isolated_env)
+        check_peer_reports(npm, local_bin)
+        check_peer_errors(npm, local_bin)
         check_install_linked(npm, local_bin, isolated_env)
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)

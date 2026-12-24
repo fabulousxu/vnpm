@@ -9,6 +9,7 @@ import Vnpm.Audit.Repair
 import Vnpm.Runtime.Manifests
 import Vnpm.Runtime.ExtensionHash
 import Vnpm.Install.Diagnostics
+import Vnpm.Runtime.PeerFailure
 import Vnpm.Graph.Selection
 
 namespace Vnpm.Runtime.Reify
@@ -163,11 +164,19 @@ def diagnostic (ctx : Context) (e : Graph.Error) : IO Result := do
 def notes (cfg : Layers) (entries : Resolve.Notes) :=
   String.join (entries.map (fun (key, msg) => Install.Command.warning cfg key msg))
 
+def peerWarnings (cfg : Layers) (warnings : List Place.Conflict) : String :=
+  String.join (warnings.map fun w => CLI.PeerReport.warning cfg w.report)
+
 def patchNotices (cfg : Layers) (removed : List Patches.Selector) :=
   String.join (removed.map fun rule => ScriptLog.line cfg "notice" "patch" (Patches.removalNotice rule))
 
 def failed (ctx : Context) (error : Ideal.Error) : IO Result := do
   let cfg := ctx.cfg
+  if let .peer c := error then
+    return ← PeerFailure.render cfg error.reason.message ctx.settings.placement.strict c.explanation
+  if let .placement c := error then
+    if let some evidence := c.failure then
+      return ← PeerFailure.render cfg error.reason.message c.strict evidence
   if let .package f := error then
     let msg := Install.Diagnostics.engineWarnings cfg ctx.settings f.warnings
     if let some n := f.node then
@@ -214,9 +223,10 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let sol ← match proposed with
     | .error e =>
       let r ← failed ctx e.rejection.error
-      return .error (attach r (initial ++ notes cfg e.notes ++ patchNotices cfg e.dropped))
+      return .error (attach r (initial ++ notes cfg e.notes ++
+        peerWarnings cfg e.rejection.warnings ++ patchNotices cfg e.dropped))
     | .ok sol => pure sol
-  let messages := initial ++ notes cfg sol.notes ++
+  let messages := initial ++ notes cfg sol.notes ++ peerWarnings cfg sol.result.warnings ++
     Install.Diagnostics.engineWarnings cfg ctx.settings sol.result.engineWarnings ++ notes cfg sol.after ++
     patchNotices cfg sol.patches.dropped
   if ctx.access.preflight then

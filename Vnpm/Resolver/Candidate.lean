@@ -40,6 +40,7 @@ structure Conflict where
   parent : Option Edge
   current : Node
   source : Node
+  explanation : PeerReport.Evidence
   deriving Repr
 
 inductive Error where

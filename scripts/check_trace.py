@@ -56,9 +56,9 @@ def cases():
         yield logged(f"get tag --logs-max={limit}", files, dirs=(f"{LOGS}{OLD}0Z-debug-3.log",))
 
 
-def execute(command, args, cwd, env, raw):
+def execute(command, args, cwd, env, raw, *, ports=()):
     start = time.time()
-    p = subprocess.run(guard([], [*command, *args]), cwd=cwd, env=env,
+    p = subprocess.run(guard(ports, [*command, *args]), cwd=cwd, env=env,
                        capture_output=True, timeout=40)
     end = time.time()
     files = snapshot(cwd.parent)

@@ -70,8 +70,16 @@ def outstanding (g : Group) (node : Node) :=
 def sameNode (g : Group) (n : Node) :=
   (g.tree.node? n.location).any (fun current => current.pkg == n.pkg && current.name == n.name)
 
+def explanation (g : Group) (e : Edge) (parent : Option Edge) (current : Node)
+    (depth : Nat) : PeerReport.Report :=
+  { owner := PeerReport.owner g.tree
+    edge := PeerReport.edge g.tree e depth
+    current := some (PeerReport.node g.tree current none {} depth)
+    currentEdge := parent.map (fun edge => PeerReport.edge g.tree edge depth) }
+
 def reject (g : Group) (e : Edge) (parent : Option Edge) (current : Node) : Error :=
-  .conflict ⟨e, parent, current, g.source⟩
+  .conflict ⟨e, parent, current, g.source,
+    PeerReport.evidence [g.tree] (explanation g e parent current)⟩
 
 /-- Build one virtual peer group. If a peer is already present and
     incompatible, try its own independent group before allowing a replacement.

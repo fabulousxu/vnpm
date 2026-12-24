@@ -133,14 +133,14 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
         event .verbose "logfile" ((file? dest.target).getD "no logfile created")]
   else if enabled && badExtension then
     dest := {dest with target := some (.failed dir.toString)}
-  let cfg := {cfg with logTarget := dest.target}
+  let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
   if timing then events := events ++ [timed "npm:load" start (← IO.monoMsNow)]
   if !early && !completion && hasCommand then
     let cleaned ← cleanup cfg dir
     events := events ++ cleaned ++ [event .silly "logfile" "done cleaning log files"]
   if !(← writeRecords dest 0 events) then
     dest := {id := dest.id, target := some (.failed dir.toString)}
-  let cfg := {cfg with logTarget := dest.target}
+  let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
   let text := String.join (events.map (terminal cfg))
   if !text.isEmpty then
     let stream ← IO.getStderr
@@ -183,6 +183,7 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
     failure := [event .error "code" code]
   if session.args != hidden then
     if let some why := result.errorUsage then failure := failure ++ [event .error "" (redact why)]
+    failure := failure ++ result.errorDetails.map (fun (title, text) => event .error title (redact text))
   let showFooter := printed || (cfg.string "loglevel" == "silent" && !code.isEmpty)
   let extra := if showFooter then [event .error "" (exitMessage cfg)] else []
   let records := timers ++ failure ++ done ++ last ++ extra

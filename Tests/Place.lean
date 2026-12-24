@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Tests.Placement
 import Vnpm.Resolver.Place
+import Vnpm.CLI.PeerReport
 
 namespace Tests.Place
 
@@ -80,6 +81,16 @@ def run : IO Unit := do
   unless (result.tree.node? plugin.location).isSome && result.placements.length == 2 &&
       result.warnings.length == 1 && result.conflicts.contains (plugin.location, "bar") do
     throw (IO.userError "forced placement must retain conflict")
+  let some conflict := result.warnings.head? | throw (IO.userError "missing warning")
+  let explanation := Vnpm.CLI.PeerReport.explain conflict.report false 2
+  unless explanation.contains "Could not resolve dependency:" &&
+      explanation.contains "peer bar@\"2\" from foo@1.0.0" &&
+      explanation.contains "node_modules/foo" do throw (IO.userError explanation)
+  let large := String.ofList (List.replicate 25 '🍎')
+  unless PeerReport.abbreviated [large, "next"] == ["..."] &&
+      PeerReport.abbreviated ["before", large] == ["before", large] &&
+      PeerReport.abbreviated ["x", "y"] == ["x","y"] do
+    throw (IO.userError "Peer summary must count UTF-16 units and keep the last name")
   let .ok clean := Tree.build opts [root, plugin, bar "2.0.0"] | throw (IO.userError "placed tree")
   let some edge := edge? clean "" "foo" | throw (IO.userError "placed edge")
   let .ok kept := Resolver.Place.run {ctx with tree := clean, entry := edge} dep |

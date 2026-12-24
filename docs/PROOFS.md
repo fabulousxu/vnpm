@@ -258,3 +258,11 @@
 ### P11.13f 批量缓存探测
 
 [Unpack 的六个定理](../Vnpm/Proofs/Unpack.lean) 检查 [解包执行路径](../Vnpm/Runtime/Unpack.lean)。`probe_paths_iff` 刻画启用查找、存在声明摘要且候选属于最强算法的可表示内容路径。`probe_lookup` 和 `cold_stays_closed` 保证探测无法重新开启一次已经关闭的查找。`probe_preserves_request` 保留目标、来源、摘要及策略位。`probe_checked`、`probe_reject` 对命中与未命中两个分支都保留解包授权的摘要约束。逐一检查公理，只使用标准基础。磁盘观察、外部摘要实现、并发和最终字节写入不在这六条证明内。
+
+### P6 / P11.13g peer 警告
+
+[PeerReport](../Vnpm/Proofs/PeerReport.lean) 中九个定理涉及放置时的入边来源、指定入边、正深度可见数量、实际剩余条目提示的充要条件、UTF-16 名单的长度与截断边界，以及 [Reify.peerWarnings](../Vnpm/Runtime/Reify.lean) 对列表拼接和 error、silent 日志级别的处理。公理检查只见标准基础。这些定理不保证跨文件系统的日志行为或整个依赖图的最优性。
+
+### P6 / P11.13h 冲突来源与拒绝
+
+[PeerFailure](../Vnpm/Proofs/PeerFailure.lean) 以 `Tree.edgesIn` 的实际哈希表查找及两次折叠为依据，证明每棵树的节点数与最大入边数受完整报告深度约束。每条分支至多消耗节点总数的前提下，所有保留的入边和显式见证均能显示，不会产生剩余摘要。另证候选拒绝保留原请求与当前节点、错误码和退出值恒定、静默时无 stderr、保存失败时 JSON 仍有正文、成功时追加经处理的路径。[Progress](../Vnpm/Proofs/Progress.lean) 保留诊断记录。九个公开定理的传递公理只见标准基础。路径稳定性、文件系统独占创建语义、时钟与整个递归渲染等价性仍在证明范围之外。

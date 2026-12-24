@@ -10,6 +10,8 @@ structure Result where
   errorCode : String := ""
   /-- Retain command usage also for silent diagnostics, without capturing child streams. -/
   errorUsage : Option String := none
+  /-- Typed diagnostic records for the debug log, without terminal color sequences. -/
+  errorDetails : List (String × String) := []
   /-- An interactive child has released the display. -/
   resumeProgress : Bool := false
   deriving BEq, Repr
