@@ -48,6 +48,7 @@ structure Client where
   /-- A library caller may supply a read-only transport. The cache and
       offline policy still run here. The flag requires anonymous access. -/
   relay : Option (Request → Bool → IO Outcome) := none
+  parallelism : Nat := 1
 
 def Client.started (cl : Client) : IO Nat :=
   if cl.report.isSome then IO.monoMsNow else pure 0
@@ -68,7 +69,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none, none⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none, none, facts.parallelism⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let headers := if let .arborist _ := cl.profile then

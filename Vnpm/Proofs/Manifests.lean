@@ -26,6 +26,65 @@ theorem alias_cutoff (c : HttpClient.Client) (target : Package.Spec.Request) (no
     (options c target now).before = ReleasePolicy.cutoff c.cfg now := by
   simp [options, ReleasePolicy.options, foreignName]
 
+theorem enqueue_order {α : Type} (cores : Nat) (pending : List α) (job : α) :
+    (enqueue cores pending job).1.toList ++ (enqueue cores pending job).2 = pending ++ [job] := by
+  unfold enqueue
+  dsimp only
+  split
+  · rfl
+  · cases pending <;> rfl
+
+theorem enqueue_refill {α : Type} (cores : Nat) (pending : List α) (job : α) :
+    (enqueue cores pending job).1 = none ↔
+      pending.length + 1 < Api.ArbIdealTasks.capacity cores := by
+  unfold enqueue
+  dsimp only
+  split
+  · simpa using ‹(pending ++ [job]).length < _›
+  · rename_i full
+    simp only [List.length_append, List.length_cons, List.length_nil] at full
+    cases pending <;> simp_all
+
+theorem enqueue_bounds {α : Type} (cores : Nat) (pending : List α) (job : α)
+    (room : pending.length < Api.ArbIdealTasks.capacity cores) :
+    (enqueue cores pending job).2.length < Api.ArbIdealTasks.capacity cores ∧
+      (enqueue cores pending job).2.length + (enqueue cores pending job).1.toList.length =
+        pending.length + 1 := by
+  constructor
+  · unfold enqueue
+    dsimp only
+    split
+    · assumption
+    · simpa using room
+  · have preserved := congrArg List.length (enqueue_order cores pending job)
+    simpa [Nat.add_comm] using preserved
+
+theorem enqueue_serial {α : Type} (cores : Nat) (single : cores ≤ 2) (job : α) :
+    enqueue cores [] job = (some job, []) := by
+  have one : Api.ArbIdealTasks.capacity cores = 1 := by unfold Api.ArbIdealTasks.capacity; omega
+  simp [enqueue, one]
+
+theorem cold_only (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
+    (wait : waiting cfg q j = true) :
+    SourcePolicy.check cfg q.spec q.root = none ∧ action cfg (pinned q) j = .load := by
+  unfold waiting at wait
+  dsimp only at wait
+  cases h : SourcePolicy.check cfg q.spec q.root <;>
+    cases a : action cfg (pinned q) j <;> simp_all
+
+theorem registry_wait_iff (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
+    (target : Package.Spec.Request) (constraint : Package.Spec.Constraint)
+    (ok : SourcePolicy.check cfg q.spec q.root = none) (load : action cfg (pinned q) j = .load)
+    (reg : (pinned q).spec.registryTarget? = some (target, constraint))
+    (full : (pinned q).full = true) :
+    waiting cfg q j = true ↔ j.documents[documentKey cfg target true]? = none := by
+  simp [waiting, ok, load, reg, full, Std.HashMap.contains_eq_isSome_getElem?, -Std.HashMap.isSome_getElem?_eq_contains]
+
+theorem refused_no_slot (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
+    (denial : SourcePolicy.Denial) (denied : SourcePolicy.check cfg q.spec q.root = some denial) :
+    waiting cfg q j = false := by
+  simp [waiting, denied]
+
 end Vnpm.Runtime.Manifests
 
 namespace Vnpm.Install

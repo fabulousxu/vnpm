@@ -57,6 +57,31 @@ def run : IO Unit := do
     let .refuse denied := Manifests.action cfg {req with root := false, link} cached |
       throw (IO.userError "policy bypass with cached directory")
     unless denied.code == "EALLOWDIRECTORY" do throw (IO.userError "wrong policy code")
+  unless !Manifests.waiting cfg req cached &&
+      !Manifests.waiting cfg {req with root := false} ({} : Manifests.Journal) &&
+      Manifests.waiting cfg req {} do throw (IO.userError "fetch turn for local package")
+  let .ok web := Package.Spec.parse ⟨"/app", "/home/u"⟩ "compat@npm:@lib/widget@^1" |
+    throw (IO.userError "alias spec")
+  let some (target,_) := web.registryTarget? | throw (IO.userError "alias target")
+  let query := {req with spec := web}
+  let cfg := cfg.set .cli {bindings := [("registry",.text "https://example.invalid/")]}
+  let sample : Vnpm.Json := .obj [("name",.str "@lib/widget")]
+  let docs : Vnpm.Graph.Map Vnpm.Json :=
+    ({} : Vnpm.Graph.Map Vnpm.Json).insert (Manifests.documentKey cfg target true) sample
+  let partialDocs : Vnpm.Graph.Map Vnpm.Json :=
+    ({} : Vnpm.Graph.Map Vnpm.Json).insert (Manifests.documentKey cfg target false) sample
+  unless Manifests.waiting cfg query {} && !Manifests.waiting cfg query {documents := docs} &&
+      Manifests.waiting cfg query {documents := partialDocs} do
+    throw (IO.userError "alias cache, metadata kind")
+  for (cores, front, rest) in [(1,[1,2,3,4],[]), (2,[1,2,3,4],[]), (3,[1,2,3],[4]),
+      (4,[1,2],[3,4]), (6,[],[1,2,3,4])] do
+    let mut queue := []
+    let mut complete := []
+    for job in [1,2,3,4] do
+      let (ready, pending) := Manifests.enqueue cores queue job
+      complete := complete ++ ready.toList
+      queue := pending
+    unless complete == front && queue == rest do throw (IO.userError "manifest refill")
   IO.println "Manifest cache use and denial on transitive edges passed."
 
 end Tests.Solve

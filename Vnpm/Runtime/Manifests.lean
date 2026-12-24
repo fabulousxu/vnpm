@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Resolve
+import Vnpm.Api.ArbIdealTasks
 import Vnpm.Registry.PickDetail
 import Vnpm.Runtime.RegistryManifest
 import Vnpm.Runtime.GitSource
@@ -55,14 +56,16 @@ def Session.diagnostic? (s : Session) (e : Graph.Error) : IO (Option Diagnostic)
 def options (c : Client) (target : Package.Spec.Request) (now : Int) : Registry.Pick.Options :=
   Registry.ReleasePolicy.options c.cfg (target.name.getD "") now c.platform.node
 
+def documentKey (cfg : Layers) (target : Package.Spec.Request) (full : Bool) : String :=
+  (if full then "full:" else "corgi:") ++ (packumentRequest cfg target full).url
+
 def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal) :
     IO (Except Graph.Error Json) := do
   let c := s.client
   let opts ← localCutoff (options c target s.now)
   let opts := {opts with avoid := s.avoid[target.name.getD ""]?.getD ""}
   let full := full || opts.before.isSome
-  let req := packumentRequest c.cfg target full
-  let key := (if full then "full:" else "corgi:") ++ req.url
+  let key := documentKey c.cfg target full
   let cached := snapshot.documents[key]?
   if let some emit := c.report then emit (Registry.FetchLog.lookup key cached.isSome)
   let doc ← match cached with
@@ -166,11 +169,14 @@ def action (cfg : Layers) (q : Candidate.Request) (j : Journal) : Action :=
       | some doc => .reuse doc
       | none => .load
 
+def pinned (q : Candidate.Request) : Candidate.Request :=
+  if let some hint := q.hint then {q with spec := hint.spec} else q
+
 def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := fun q => do
   let cfg := s.client.cfg
   if let some d := Registry.SourcePolicy.check cfg q.spec q.root then
     return ← s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
-  let q := if let some hint := q.hint then {q with spec := hint.spec} else q
+  let q := pinned q
   match action cfg q snapshot with
   | .refuse d => s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
   | .reuse doc => return .ok doc
@@ -187,12 +193,45 @@ def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := f
 def Session.fetch (s : Session) : Candidate.Fetch IO := fun q => do
   s.fetchAt (← s.journal.get) q
 
-/-- Arborist schedules the new children's requests together. Read the
-    initial memory cache for the batch and keep successful results for
-    subsequent lookups. A failed prefetch must be retried when needed. -/
+/-- Cached results and policy errors do not wait for a transport turn.
+    This selects the schedule only. Every request still goes through
+    fetchAt, including both source checks and any hint validation. -/
+def waiting (cfg : Layers) (q : Candidate.Request) (j : Journal) : Bool :=
+  if (Registry.SourcePolicy.check cfg q.spec q.root).isSome then false else
+  let q := pinned q
+  match action cfg q j with
+  | .refuse _ | .reuse _ => false
+  | .load =>
+    match q.spec.registryTarget? with
+    | some (target, _) => !(q.full && j.documents.contains (documentKey cfg target true))
+    | none => true
+
+/-- The host starts up to capacity requests together, admitting another
+    after one finishes. A serial provider serves pending reads in start
+    order, with each read bound to the cache it saw on admission. -/
+def enqueue {α : Type} (parallelism : Nat) (pending : List α) (job : α) : Option α × List α :=
+  let queue := pending ++ [job]
+  if queue.length < Api.ArbIdealTasks.capacity parallelism then (none, queue)
+  else (queue.head?, queue.tail)
+
 def Session.prefetch (s : Session) (requests : List Candidate.Request) : IO Unit := do
-  let snapshot ← s.journal.get
+  let cores := s.client.parallelism
+  if requests.length ≤ Api.ArbIdealTasks.capacity cores then
+    let snapshot ← s.journal.get
+    for q in requests do
+      let _ ← s.fetchAt snapshot q
+    return
+  let mut pending := []
   for q in requests do
-    let _ ← s.fetchAt snapshot q
+    let snapshot ← s.journal.get
+    if !waiting s.client.cfg q snapshot then
+      let _ ← s.fetchAt snapshot q
+      continue
+    let (ready, rest) := enqueue cores pending (snapshot, q)
+    pending := rest
+    if let some (initial, request) := ready then
+      let _ ← s.fetchAt initial request
+  for (initial, request) in pending do
+    let _ ← s.fetchAt initial request
 
 end Vnpm.Runtime.Manifests
