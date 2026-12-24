@@ -1,4 +1,5 @@
 import Vnpm.Commands.Help
+import Vnpm.Runtime.OpenUrl
 import Vnpm.CLI.Diagnostics
 import Vnpm.Commands.HelpSearch
 
@@ -51,15 +52,6 @@ def view (cfg : Config.Layers) (action : Help.Viewer) : IO CLI.Result := do
       | .permissionDenied .. => return viewerError cfg "EACCES"
       | _ => return CLI.commandError cfg "" err.toString
   | .browser program url =>
-    try
-      let out ← IO.Process.output { cmd := program, args := #[url] }
-      if out.exitCode == 0 then return {}
-      if out.exitCode == 127 then return Help.printURL (cfg.flag "json") url
-      let result := CLI.commandError cfg (toString out.exitCode) "command failed"
-      return { result with exitCode := out.exitCode }
-    catch err =>
-      match err with
-      | .noFileOrDirectory .. => return Help.printURL (cfg.flag "json") url
-      | _ => return CLI.commandError cfg "" err.toString
+    launchURL cfg "help available at the following URL" program url
 
 end Vnpm.Runtime

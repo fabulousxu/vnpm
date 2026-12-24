@@ -164,3 +164,15 @@
 ### P2.6e 查询与预览终端
 
 - [RegistryColors](../Vnpm/Proofs/RegistryColors.lean) 证明 view 的 JSON 投影与错误分支，outdated 的退出条件和机器输出，search 的 JSON 与分隔字段，安装摘要、安装警告、归档重试及 exec 提示的流依赖。基于定义相等的互不干扰仅断言修改另一路终端不会影响指定函数。额外通过 [Lean 测试](../Tests/RegistryColors.lean) 检查相关颜色、控制序列和报错。14 项 #print axioms 仅含 propext、Classical.choice 和 Quot.sound。
+
+### P2.6f 进度计时
+
+- [Spinner](../Vnpm/Proofs/Spinner.lean) 证明首帧与启动延迟、索引和字符范围、更新期限、定时回调维持不变量、输出时提前或到期的行为、回绕、暂停恢复和关闭，另证明编辑器即时重画字节保持一致。18 项中 2 项无公理，13 项只用 propext 和 Classical.choice，另 3 项也用 Quot.sound。时钟、调度与实际终端设备不在证明范围。
+
+### P2.6g 终端写入
+
+- [DisplayWrites](../Vnpm/Proofs/DisplayWrites.lean) 通过换行拆分和重组证明 messages 的连接等于原串，再证明输出计划的日志总和、标准输出和退出码不变，普通输出保持格式化语义，没有匹配尾注时不会移动日志。5 项 #print axioms 均只含 propext、Classical.choice 和 Quot.sound。定时任务、互斥锁、前台进程和终端设备依赖 Lean 运行时与宿主。
+
+### P2.6h 查看器输出
+
+- [Viewer](../Vnpm/Proofs/Viewer.lean) 对实际 viewerResult 证明成功、不可用时的地址回退、帮助显示一致性、非 127 状态传递、错误内容和普通输出。另证浏览器选项接受下一个长参数的词法分支。7 项 #print axioms 仅含 propext、Classical.choice、Quot.sound。外部程序行为由受控测试观测。

@@ -194,7 +194,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
       | .error err => pure err
     return { result with stderr := messages ++ result.stderr }
   | "edit" :: _ =>
-    match ← (openEditor loaded.ctx cfg).toBaseIO with
+    match ← (openEditor loaded.ctx cfg loaded.terminal).toBaseIO with
     | .error err => return commandError cfg "" err.toString
     | .ok code => return editorResult cfg code
   | _ => return usageError cfg doc

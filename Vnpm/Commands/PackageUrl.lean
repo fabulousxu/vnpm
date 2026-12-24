@@ -12,7 +12,8 @@ def input (loaded : Loaded) (args : List String) : Run (List String) :=
     let members ← take (← targets loaded)
     return members.map Target.path
 
-def display (cfg : Config.Layers) (page : Page) (arg : String) (pkg : Json) : Run Unit := do
+def display (cfg : Config.Layers) (page : Page) (arg : String) (pkg : Json)
+    (terminal : Vnpm.Runtime.Progress.Input) : Run Unit := do
   let url ← take ((resolve page arg pkg).mapError fun e => commandError cfg "" e.message)
   if Config.publicIds url != url then
     throw (commandError cfg "EUNSAFEURL" "Refusing to open a package URL containing credentials")
@@ -21,7 +22,7 @@ def display (cfg : Config.Layers) (page : Page) (arg : String) (pkg : Json) : Ru
   let result ← routeURL cfg url label fun program encoded => do
     let fields ← takeQueued
     if !fields.isEmpty then emit ((Json.object fields).render "  ")
-    launchURL cfg label program encoded
+    terminal.during (launchURL cfg label program encoded)
   if result.exitCode != 0 then throw result
   if result.stdout.isEmpty then return
   if cfg.flag "json" then
@@ -39,7 +40,7 @@ def execute (loaded : Loaded) (page : Page) (args : List String) : Run Result :=
     let (packet,notes) ← (DiffSource.manifest cl req true).run.run ""
     log notes
     let data ← take packet
-    display cl.cfg page arg data.pkg
+    display cl.cfg page arg data.pkg loaded.terminal
   return {}
 
 def run (loaded : Loaded) (page : Page) (args : List String) : IO Result :=

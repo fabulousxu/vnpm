@@ -26,11 +26,10 @@ def baseData (data : Json) : Except String Json :=
   | .arr _ => .ok (.obj (Update.entries data))
   | _ => .error ("Cannot use 'in' operator to search for 'bundleDependencies' in " ++ Inspect.asString data)
 
-def initOne (cfg : Layers) (dir : String) : IO Result := do
+private def template (cfg : Layers) (dir : String) : IO Result := do
   let path := System.FilePath.mk dir / "package.json"
   let fail := fun msg => failure cfg (commandError cfg "" msg)
   let interactive := !(cfg.flag "yes" || cfg.flag "force")
-  if interactive then Script.standard Init.Prompt.introduction
   try
     let existing ← match ← path.symlinkMetadata.toBaseIO with
       | .error (.noFileOrDirectory ..) => pure none
@@ -71,6 +70,11 @@ def initOne (cfg : Layers) (dir : String) : IO Result := do
     write path existing pkg
     return { stdout := "Wrote to " ++ message }
   catch e => return fail e.toString
+
+def initOne (loaded : Loaded) (dir : String) : IO Result := do
+  let cfg := loaded.config
+  unless cfg.flag "yes" || cfg.flag "force" do Script.standard Init.Prompt.introduction
+  loaded.terminal.during (template cfg dir)
 
 private def register (cfg : Layers) (root : String) (original : Json) (dir : String) : IO Result := do
   let members ← match ← workspaceMap root original with
@@ -113,7 +117,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     | .ok policy => pure policy
   let mut output := ""
   if includeRoot then
-    let result ← initOne cfg loaded.ctx.cwd
+    let result ← initOne loaded loaded.ctx.cwd
     if result.exitCode != 0 then return result
     output := result.stdout
   let pkg ← match ← workspaceRoot loaded with
@@ -122,7 +126,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   for dir in dirs do
     try
       IO.FS.createDirAll dir
-      let result ← initOne cfg dir
+      let result ← initOne loaded dir
       if result.exitCode != 0 then return afterOutput output result
       output := output ++ result.stdout
       let registered ← register cfg root pkg dir
@@ -162,6 +166,6 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   if let name :: rest := args then return ← external loaded doc name rest
   if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
   if Workspaces.requested cfg then return ← workspaces loaded doc
-  initOne cfg loaded.ctx.cwd
+  initOne loaded loaded.ctx.cwd
 
 end Vnpm.InitCommand

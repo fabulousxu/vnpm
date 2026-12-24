@@ -65,6 +65,7 @@ import Vnpm.Package.License
 import Vnpm.Package.Normalize
 import Tests.SpecProbe
 import Tests.EnvironmentProbe
+import Tests.Spinner
 import Tests.SemVerProbe
 import Vnpm.Data.Inspect
 import Vnpm.Data.JsonError
@@ -202,6 +203,7 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["spinner"] => pure Tests.Spinner.probe
     | ["winPaths"] => pure Tests.EnvironmentProbe.winPaths
     | ["winFields"] => pure Tests.EnvironmentProbe.winFields
     | ["defaultPaths"] => pure Tests.EnvironmentProbe.defaultPaths

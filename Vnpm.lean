@@ -103,6 +103,7 @@ import Vnpm.Proofs.Json
 import Vnpm.Proofs.Suggest
 import Vnpm.Proofs.HelpSearch
 import Vnpm.Proofs.Help
+import Vnpm.Proofs.Viewer
 import Vnpm.Proofs.Completion
 import Vnpm.Proofs.Workspaces
 import Vnpm.Proofs.Display
@@ -110,6 +111,8 @@ import Vnpm.Proofs.Edit
 import Vnpm.Proofs.Auth
 import Vnpm.Proofs.Editor
 import Vnpm.Proofs.Progress
+import Vnpm.Proofs.Spinner
+import Vnpm.Proofs.DisplayWrites
 import Vnpm.Proofs.CommandColors
 import Vnpm.Proofs.RegistryColors
 import Vnpm.Proofs.Validation

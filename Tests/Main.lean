@@ -120,6 +120,8 @@ import Tests.Edit
 import Tests.Auth
 import Tests.Editor
 import Tests.RegistryColors
+import Tests.Spinner
+import Tests.DisplayWrites
 import Tests.Validation
 import Tests.Launcher
 import Tests.Trace
@@ -224,6 +226,8 @@ def main : IO Unit := do
   Tests.Auth.run
   Tests.Editor.run
   Tests.RegistryColors.run
+  Tests.Spinner.run
+  Tests.DisplayWrites.run
   Tests.Validation.run
   Tests.Launcher.run
   Tests.Trace.run

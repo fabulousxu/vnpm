@@ -20,7 +20,7 @@ from reference import BIN
 from test_ports import guard
 
 
-def capture(args, cwd, env, tty, *, ports=()):
+def capture(args, cwd, env, tty, *, ports=(), observe=None):
     # Keep TTY output processing enabled and compare the resulting bytes.
     readers = {}
     writers = []
@@ -51,6 +51,8 @@ def capture(args, cwd, env, tty, *, ports=()):
                     chunk = b""
                 if chunk:
                     data[idx].extend(chunk)
+                    if observe is not None:
+                        observe(idx, bytes(data[idx]))
                 else:
                     readers.pop(fd)
                     os.close(fd)

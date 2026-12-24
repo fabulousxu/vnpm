@@ -27,13 +27,14 @@ def choose (sources : List Json) (which : Option Nat) : Option Json :=
   | some 0 => none
   | none => if sources.length == 1 then sources.head? else none
 
-def present (cfg : Layers) (arg : String) (which : Option Nat) (pkg : Json) (notice : String) :
+def present (loaded : Loaded) (arg : String) (which : Option Nat) (pkg : Json) (notice : String) :
     IO CLI.Result := do
+  let cfg := loaded.config
   let urls := sources (pkg.get "funding")
   let result ← if urls.isEmpty then
       pure (commandError cfg "ENOFUND" ("No valid funding method available for: " ++ arg))
     else if let some selected := choose urls which then
-      openURL cfg (selected.text "url") (title selected)
+      openURL cfg (selected.text "url") (title selected) loaded.terminal
     else pure (.output (ambiguous urls which))
   return {result with stderr := notice ++ result.stderr}
 
@@ -52,7 +53,7 @@ def showSpec (loaded : Loaded) (tree : Tree) (arg : String) (which : Option Nat)
         let text := jsonError denied.code denied.summary denied.detail
         return {error with stdout := if cfg.flag "json" then text else ""}
       if let .path dir := spec.source then
-        if !dir.archive then return ← present cfg arg which ((← readPackage dir.fetch).toOption.getD .null) ""
+        if !dir.archive then return ← present loaded arg which ((← readPackage dir.fetch).toOption.getD .null) ""
       let cl ← match ← HttpClient.client loaded "fund" with
         | .error e => return commandError cfg e.code e.message
         | .ok cl => pure cl
@@ -64,7 +65,7 @@ def showSpec (loaded : Loaded) (tree : Tree) (arg : String) (which : Option Nat)
       match result with
       | .ok packet => pure (packet.data, packet.notice)
       | .error err => pure (.null, err.notice)
-  present cfg arg which pkg notice
+  present loaded arg which pkg notice
 
 def run (loaded : Loaded) (args : List String) : IO CLI.Result := do
   let cfg := loaded.config

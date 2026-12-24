@@ -126,7 +126,10 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
     if let [raw] := topics then
       let pages ← readPages loaded.ctx.appRoot
       if let some page := Help.select sect raw pages then
-        return ← view cfg (Help.viewer cfg loaded.ctx.appRoot page)
+        let action := Help.viewer cfg loaded.ctx.appRoot page
+        match action with
+        | .print _ => return ← view cfg action
+        | _ => return ← loaded.terminal.during (view cfg action)
     search loaded topics
 
 inductive Action where

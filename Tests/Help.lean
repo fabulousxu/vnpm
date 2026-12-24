@@ -1,4 +1,5 @@
 import Vnpm.Commands.Help
+import Vnpm.Runtime.OpenUrl
 
 namespace Tests.Help
 
@@ -25,6 +26,24 @@ def run : IO Unit := do
       ("{ab,cd}*", "abc", true), ("a\\*", "a*", true), ("[", "[", true)] do
     unless Glob.segment pattern name == want do
       throw <| IO.userError s!"glob {pattern}, name {name}"
+  -- lib/utils/open-url.js and lib/commands/help.js. The HTML viewer
+  -- shares the same command failure details as package URLs.
+  let url := "file:////tmp/examples/help.html"
+  let title := "help available at the following URL"
+  let cfg : Config.Layers := {streams := ⟨false,true,none⟩}
+  let cfg := cfg.set .cli {bindings := [("json",.flag true)]}
+  let plain := Runtime.viewerResult cfg title "local-viewer" url 3
+  unless plain.exitCode == 3 && plain.stderr.startsWith "npm error code 3\n" &&
+      !plain.stderr.contains "\x1b[" do
+    throw <| IO.userError "colored HTML viewer diagnostic without a color option"
+  let cfg := cfg.set .defaults {bindings := [("color",.flag true)]}
+  let showPage := Runtime.viewerResult cfg title "local-viewer" url
+  let failed := showPage 3
+  unless showPage 0 == {} && showPage 127 == printURL true url &&
+      failed.exitCode == 3 && failed.stderr.contains "\x1b[33m3\x1b[39m" &&
+      failed.stderr.contains ("sh -c local-viewer " ++ url) &&
+      failed.stdout.contains ("\"detail\": \"sh -c local-viewer " ++ url ++ "\"") do
+    throw <| IO.userError "unexpected HTML viewer error or fallback"
   IO.println "Manual page, viewer URI and path component tests passed."
 
 end Tests.Help

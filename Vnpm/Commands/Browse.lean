@@ -43,7 +43,7 @@ def edit (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :
   let env ← match ← Script.environment loaded session with
     | .error e => return e
     | .ok env => pure env
-  let outcome ← Posix.run loaded.ctx.cwd invocation.program invocation.args env
+  let outcome ← loaded.terminal.during <| Posix.run loaded.ctx.cwd invocation.program invocation.args env
   if rebuild outcome then return ← RebuildCommand.run loaded doc [dir]
   match outcome with
   | .exited code => return commandError cfg "" s!"editor process exited with code: {code}"

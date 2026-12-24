@@ -187,6 +187,9 @@ from check_git_hosted import check_git_hosted
 from check_git import check_git
 from check_env import check_env
 from check_config_terminals import check_config_terminals
+from check_spinner import check_spinner
+from check_progress import check_progress
+from check_viewer_terminals import check_viewer_terminals
 from check_registry_colors import check_preview_colors, check_registry_colors
 from check_spec import check_registry, check_specs
 from package_data import check_names_data
@@ -785,6 +788,10 @@ def main():
         check_catalog(npm, env)
         check_vendors(npm)
         check_env(npm, env, BIN / "dataProbe")
+        check_spinner(npm, env, BIN / "dataProbe")
+        # config edit writes the absolute node-gyp default into the template.
+        # The editor must see both binaries under the same installation root.
+        check_progress(npm, local_bin, isolated_env)
         check_config_terminals(npm, local_bin, isolated_env)
         check_registry_colors(npm, BIN / "vnpm", isolated_env)
         check_preview_colors(npm, BIN / "vnpm", isolated_env)
@@ -829,6 +836,7 @@ def main():
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
         check_search(npm, env, local_bin, isolated_env)
         check_manual(npm, local_bin, isolated_env)
+        check_viewer_terminals(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
         check_trace(npm, local_bin, isolated_env)
         check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)

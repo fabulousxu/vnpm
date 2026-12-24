@@ -136,11 +136,12 @@ def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
   let inv : Invocation := { dir, pkg, event, script, args, extra, bins }
   let env := inv.env loaded.ctx.appRoot env
   let env := if nodeGyp.isEmpty then env else env.set "npm_config_node_gyp" nodeGyp
-  let result ← spawn cfg inv env restart state.delayed
-  -- input.end flushes pending JSON output at the end of the first
-  -- foreground script (including a failed one) in install-test.
-  standard (← state.pending.swap "")
-  return result
+  loaded.terminal.during do
+    let result ← spawn cfg inv env restart state.delayed
+    -- input.end flushes pending JSON output at the end of the first
+    -- foreground script before resuming the progress interval.
+    standard (← state.pending.swap "")
+    return result
 
 def run (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
     (event : String) (cmd : Json) (args : List String := []) (extra : Environment := []) :

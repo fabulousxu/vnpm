@@ -968,3 +968,19 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 对照 lib/npm.js、lib/utils/display.js、lib/commands/{view,search,outdated,doctor,install,update,pack}.js 与相应的 test/lib/commands 测试。首次 [只读查询对照](../scripts/check_registry_colors.py) 有 24/260 组输出不同。改用各自的流后通过。仅允许本组临时服务端口，核对完整 GET 请求记录、退出码、原始双流和磁盘快照。
 - 同文件 176 组预览和本地检查中，最初 32 组 pack 索引因毫秒时间戳而异。只接受 cwd 对应的唯一 tarball 键，索引校验与时间边界沿用上一节。安装和更新以 [checked_time](../scripts/check_install_cli.py) 核对唯一耗时行，PTY 换行必须可逐字节还原。原始流、退出码、原始索引和区间留在 .lake/build/terminal-preview-raw。另检查项目文件未变。连同环境和此前的终端专项共 1,856 组通过。其余命令共用颜色选择，未逐个新增终端场景。
+
+### P2.6f 进度帧
+
+- [check_spinner.py](../scripts/check_spinner.py) 在固定导出内读取 lib/utils/display.js，在同一词法作用域取出 Progress，传入可控时钟和定时器。保留原实现，逐步比对每次 tick、write、off、resume 后的字节和下一截止时刻。覆盖 3,718 组序列，其中 800 组带固定种子的交错事件。不会用真实进程的执行速度判定定时器边界。
+- 构建、测试和证明清单通过。证明清单首次拒绝文件中以完整命名空间起首的定理位置，改在对应 namespace 内声明。另一个 Arborist 脚本策略快照完整回归在 check_writer 的原版 pacote 端超过 40 秒。原快照同一 1+65 项单测通过，保持原超时和全量回归入口重跑。
+
+### P2.6g 进度调度和终端交接
+
+- [check_progress.py](../scripts/check_progress.py) 对照 lib/utils/display.js、lib/cli/exit-handler.js、lib/commands/{init,config}.js 和 @npmcli/run-script/lib/run-script-pkg.js。28 组前台测试仅运行临时脚本，比较退出码、完整原始流、文件与模式。14 组延迟查询中 8 组启用进度，本地服务必须观察到至少四帧才回复，6 组验证禁用。初次调试发现 init --yes 缺少恢复、view missing 的多行诊断没有逐条重画，现已修复。
+- 动态帧数取决于进程调度。保留 .lake/build/progress-raw 中的双流、退出码、读事件时间及临时服务放行位置。核查完整帧序、每帧清屏、重复和前进次数界限、各行及 JSON 前后的重画，再比较其余双流字节、文件及完整请求。精确边界另用 3,718 组确定性序列复核。联合复跑 1,856+42+114 组命令全部通过。
+- p11apiArbIdealAdd 的 selection-9ez6v4r1/registry-262 首次出现原版 reify:save 在本地服务回包后、vnpm 在回包前的日志次序差异。原树 picker253A 的 483+72+6 项复跑通过，保留原始比较和整套复跑。另有一组 reify 验证和三项待调度任务随宿主进程结束，记录 143 并重新排队。
+
+### P2.6h 受控查看器
+
+- 对照 lib/utils/open-url.js、lib/commands/{help,docs,bugs,repo,fund,edit,explore,exec}.js。临时 PATH 仅含记录参数的查看器替身、sh 和固定 Node。第一批 132 项原始流有 53 项差异，涉及查看器恢复、help 非零退出时缺失命令、数字着色和时钟。查看器切换前允许延迟首帧，恢复时必从第一个显示字符开始。按实际调用记录、日志条数、标准输出、周期与总时长验证每段帧序和清屏。保留 .lake/build/viewer-raw 内原始流与计时，再比较其他字节、状态和完整目录。
+- 最初假设只要参数中出现 --no-progress 就禁用进度。第 129 项原版实际启用了进度且调用查看器。对照 nopt 和独立 config get 确认 --no-browser 紧接长参数会消费该词。保留原顺序并新增反向顺序的 9 项，另对两个实现各断言 6 项开关值以及查看器调用。141 项连续复测四轮。Lean 测试第一次只设置终端，未加载颜色默认值，补全默认层并另外检查未设置颜色时的纯文本。

@@ -1,6 +1,7 @@
 import Vnpm.Config.Dependencies
 import Vnpm.Config.Before
 import Vnpm.Runtime.Files
+import Vnpm.Runtime.Progress
 import Vnpm.Runtime.Launcher
 import Vnpm.Runtime.Workspaces
 import Std.Internal.UV.System
@@ -88,6 +89,8 @@ structure Loaded where
   /-- Monotonic boundaries bracketing the actual config flattening step. -/
   flattenStart : Nat := 0
   flattenEnd : Nat := 0
+  /-- The foreground CLI pauses progress during terminal input. -/
+  terminal : Progress.Input := {}
 
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)

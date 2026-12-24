@@ -13,8 +13,10 @@ def confirm (c : Context) (add : List String) (yes : Option Bool) : Run Unit := 
   | .cancel => throw (commandError c.cfg "" (cancellation add))
   | .warn => Script.diagnostic (Install.Command.warning c.cfg "exec" (notice add))
   | .ask =>
-    Script.standard (Exec.prompt add ++ "(y) ")
-    let answer ← (← IO.getStdin).getLine
+    let readAnswer : IO String := c.loaded.terminal.during do
+      Script.standard (Exec.prompt add ++ "(y) ")
+      (← IO.getStdin).getLine
+    let answer ← readAnswer
     unless accepts answer do throw (commandError c.cfg "" "canceled")
 
 def cacheDir (c : Context) (request : InstallRequest) : IO System.FilePath := do
