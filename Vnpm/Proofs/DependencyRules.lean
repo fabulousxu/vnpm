@@ -61,14 +61,73 @@ theorem failure_filter (cfg : Layers) (steps : List Action) (kind : String)
     failure cfg steps = some "include.includes is not a function" := by
   simp [failure,ok,good,bad,nonempty]
 
+theorem agent_text_iff (v : Value) : agentFailure v = none ↔ ∃ s, v = .text s := by
+  cases v <;> simp [agentFailure]
+
+theorem null_agent_iff (v : Value) :
+    agentFailure v = some "Cannot read properties of null (reading 'replace')" ↔ v = .null := by
+  cases v <;> simp [agentFailure]
+
+theorem first_failure_at (cfg : Layers) (steps : List Action) (keys : List String) (why : String) :
+    sourceFailure cfg steps keys = some why ↔
+      ∃ left k right, keys = left ++ k :: right ∧
+        (∀ earlier ∈ left, optionFailure ((cfg.get "user-agent").bind agentFailure)
+          (failure cfg steps) earlier = none) ∧
+        optionFailure ((cfg.get "user-agent").bind agentFailure) (failure cfg steps) k = some why := by
+  unfold sourceFailure
+  generalize optionFailure _ _ = f
+  induction keys with
+  | nil => simp
+  | cons k ks ih =>
+    constructor
+    · intro found
+      cases head : f k with
+      | some msg =>
+        simp [head] at found
+        exact ⟨[],k,ks,rfl,by simp,found ▸ head⟩
+      | none =>
+        have next : ks.findSome? f = some why := by simpa [head] using found
+        obtain ⟨left,name,right,rfl,before,atKey⟩ := ih.mp next
+        exact ⟨k :: left,name,right,rfl,by simpa [head] using before,atKey⟩
+    · rintro ⟨left,name,right,eq,before,atKey⟩
+      cases left with
+      | nil =>
+        simp at eq
+        obtain ⟨rfl,rfl⟩ := eq
+        simp [atKey]
+      | cons x rest =>
+        simp at eq
+        obtain ⟨rfl,rfl⟩ := eq
+        have none := before k (by simp)
+        simpa [none] using ih.mpr ⟨rest,name,right,rfl,fun p h =>
+          before p (List.mem_cons_of_mem _ h),atKey⟩
+
+theorem workspace_refresh (cfg : Layers) (steps : List Action) (k why : String)
+    (rest : List String) (workspace : k ∈ ["workspace","workspaces","user-agent"])
+    (invalid : (cfg.get "user-agent").bind agentFailure = some why) :
+    sourceFailure cfg steps (k :: rest) = some why := by
+  apply (first_failure_at ..).mpr
+  exact ⟨[],k,rest,rfl,by simp,by simp [optionFailure,workspace,invalid]⟩
+
+theorem apply_failure (cfg : Layers) (src : Source) (layer : Layer) (why : String)
+    (prior : cfg.flattenFailure = none) (user : src ≠ .defaults)
+    (failed : sourceFailure (cfg.set src layer)
+      (if layer.keys.any (("omit" :: triggers).contains ·) then actions (cfg.set src layer) else [])
+      layer.keys = some why) :
+    (applySource cfg src layer).flattenFailure = some why := by
+  have skip : (src == .defaults) = false := by cases src <;> first | rfl | contradiction
+  simp only [applySource,prior,skip,Option.isSome_none,Bool.or_false,
+    Bool.false_eq_true,ite_false,failed]
+  rfl
+
 theorem error_preserved (cfg : Layers) (src : Source) (layer : Layer) (why : String)
-    (h : cfg.dependencyError = some why) :
-    (applySource cfg src layer).dependencyError = some why := by
+    (h : cfg.flattenFailure = some why) :
+    (applySource cfg src layer).flattenFailure = some why := by
   simp [applySource,h,Layers.set]
 
 theorem first_error (cfg cur : Layers) (rest : List Source) (why : String)
-    (h : cur.dependencyError = some why) :
-    (rest.foldl (fun acc src => applySource acc src (cfg.atSource src)) cur).dependencyError =
+    (h : cur.flattenFailure = some why) :
+    (rest.foldl (fun acc src => applySource acc src (cfg.atSource src)) cur).flattenFailure =
       some why := by
   induction rest generalizing cur with
   | nil => exact h

@@ -176,7 +176,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
       return flattenError cfg "Cannot read properties of undefined (reading 'index')"
   if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
     return flattenError cfg Config.Validation.conversionError
-  if let some why := cfg.dependencyError then
+  if let some why := cfg.flattenFailure then
     return flattenError cfg why
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩
@@ -190,6 +190,27 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
   let next := execute loaded args
   return { next with messages := messages ++ next.messages }
+
+/-- A configuration flattening failure cannot enter a command, including
+    a version shortcut. A display or conversion error can take precedence. -/
+theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
+    (failed : loaded.config.flattenFailure = some why) :
+    ∃ msg, prepare loaded args =
+      { action := .done { exitCode := 1, stdout :=
+          if loaded.config.flag "json" then jsonError "" msg else "" } } := by
+  cases level : loaded.config.get "loglevel" with
+  | none =>
+    cases scope : Config.priority.any (fun src =>
+        (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) <;>
+      simp only [prepare,level,scope,failed,Bool.false_eq_true,ite_false,ite_true,flattenError] <;>
+      exact ⟨_,rfl⟩
+  | some v =>
+    cases valid : ((domains.lookup "loglevel").getD []).contains v.render <;>
+      cases scope : Config.priority.any (fun src =>
+        (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) <;>
+      simp only [prepare,level,scope,valid,failed,Bool.not_false,Bool.not_true,
+        Bool.false_eq_true,ite_false,ite_true,flattenError] <;>
+      exact ⟨_,rfl⟩
 
 def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
     (nested : String → Nat → Nat → IO Unit := fun _ _ _ => pure ()) : IO Result := do

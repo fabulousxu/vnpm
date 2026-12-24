@@ -1,4 +1,5 @@
 import Vnpm.Api.Protocol
+import Vnpm.Config.Notice
 import Vnpm.Data.Utf16
 import Vnpm.CLI.Argv
 
@@ -6,8 +7,7 @@ namespace Vnpm.Api.ConfigNotice
 
 def warnings := ["env","publishConfig"]
 
-def base (key : String) : Option String :=
-  if key.contains ':' then (key.splitOn ":").getLast? else none
+abbrev base := Vnpm.Config.Notice.base
 
 def known (key : String) (exact matchedBase : Bool) : Bool :=
   exact || ["npm-version","global-prefix","local-prefix"].contains key ||
@@ -15,13 +15,7 @@ def known (key : String) (exact matchedBase : Bool) : Bool :=
 
 def warning (source key : String) : Option (String × String) := do
   guard (warnings.contains source)
-  let short := base key
-  let label := short.getD key
-  let suffix := if short.isSome then s!" ({key})" else ""
-  let change := if source == "env" then "error in a future major version" else
-    "stop working in the next major version"
-  return (label,s!"Unknown {source} config \"{label}\"{suffix}. This will {change} of npm. " ++
-    "See `npm help npmrc` for supported config options.")
+  return Vnpm.Config.Notice.message source key
 
 def classify (source key : String) (exact matchedBase : Bool) : Json :=
   if known key exact matchedBase then .null

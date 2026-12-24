@@ -1,5 +1,6 @@
 import Vnpm.Proofs.IniLayer
 import Vnpm.Proofs.Config
+import Vnpm.Proofs.Json
 
 namespace Vnpm.Config.Edit
 
@@ -87,7 +88,7 @@ theorem Layers.hidden_undefined (cfg : Layers) (key : String) (src : Source)
   have chosen : cfg.get key = some .undefined := by simp [get, found]
   refine ⟨chosen, by simp [render, chosen, scalar, Value.render], ?_⟩
   intro v mem
-  obtain ⟨k, member, repr⟩ := List.mem_filterMap.mp mem
+  obtain ⟨k, member, repr⟩ := List.mem_filterMap.mp (Json.object_member mem)
   have equal : k = key := by
     cases h : cfg.find k <;> simp [h] at repr
     exact repr.1

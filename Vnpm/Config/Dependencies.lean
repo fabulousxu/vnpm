@@ -111,22 +111,42 @@ def install (cfg : Layers) (src : Source) (layer : Layer) (steps : List Action) 
   {parent.set src next with
     productionEnv := cfg.productionEnv || choice.omitTypes.contains (.text "dev")}
 
+/-- The value supplied to the user-agent flattener must support
+    String.replace. A workspace option refreshes this same template. -/
+def agentFailure : Value → Option String
+  | .text _ => none
+  | .null => some "Cannot read properties of null (reading 'replace')"
+  | .undefined => some "Cannot read properties of undefined (reading 'replace')"
+  | _ => some "value.replace is not a function"
+
+def optionFailure (template deps : Option String) (key : String) : Option String :=
+  if ["workspace", "workspaces", "user-agent"].contains key then template
+  else if ("omit" :: triggers).contains key then deps
+  else none
+
+/-- npm visits each layer in insertion order. An error in a lower layer
+    stops the flatteners even if a later source overrides that field. -/
+def sourceFailure (cfg : Layers) (steps : List Action) (keys : List String) : Option String :=
+  keys.findSome? (optionFailure ((cfg.get "user-agent").bind agentFailure) (failure cfg steps))
+
 /-- A source which mentions an omission-related option gets its own lists.
     Lower-priority, already flattened sources supply its inherited values.
     Retain the first error while loading the remaining configuration so the
     CLI can choose its output mode even for a failure in the global file. -/
 def applySource (cfg : Layers) (src : Source) (layer : Layer) : Layers := Id.run do
   let current := cfg.set src layer
-  if cfg.dependencyError.isSome || src == .defaults ||
-      !layer.keys.any (("omit" :: triggers).contains ·) then return current
-  let steps := actions current
-  if let some why := failure current steps then
-    return {current with dependencyError := some why}
-  return install current src layer steps
+  if cfg.flattenFailure.isSome || src == .defaults then return current
+  let keys := layer.keys
+  let needsDeps := keys.any (("omit" :: triggers).contains ·)
+  let steps := if needsDeps then actions current else []
+  if let some why := sourceFailure current steps keys then
+    return {current with flattenFailure := some why}
+  if needsDeps then return install current src layer steps
+  return current
 
 def flatten (cfg : Layers) : Layers :=
   let result := priority.reverse.foldl (fun cur src => applySource cur src (cfg.atSource src)) {}
-  {cfg with atSource := result.atSource, dependencyError := result.dependencyError
+  {cfg with atSource := result.atSource, flattenFailure := result.flattenFailure
             productionEnv := result.productionEnv}
 
 end Vnpm.Config.Dependencies

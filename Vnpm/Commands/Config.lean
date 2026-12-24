@@ -43,10 +43,8 @@ def sourcePath (src : Source) (layer : Layer) : String :=
   | .cli => "command line options"
   | _ => layer.path.getD ""
 
-private def layerLines (cfg : Layers) (src : Source) : List String :=
+private def layerLines (cfg : Layers) (src : Source) (keys : List String) : List String :=
   let layer := cfg.atSource src
-  let keys := if src == .defaults then displayOrder.filter (layer.keys.contains ·)
-    else sortKeys layer.keys
   if keys.isEmpty then [] else
     let lines := keys.map fun key =>
       let text := if !protectedKey key && undefinedField key (layer.bindings.lookup key) then
@@ -66,12 +64,18 @@ private def proxyLines (env : Environment) : List String := Id.run do
   if lines.isEmpty then return []
   return ["; environment-related config", ""] ++ lines.reverse ++ [""]
 
-def listText (loaded : Loaded) (version : String) (pkg : Json) : String := Id.run do
+def listText (loaded : Loaded) (version : String) (pkg : Json) : IO Result := do
   let cfg := loaded.config
   let long := cfg.flag "long"
   let mut lines := []
   for src in priority.reverse do
-    if src != .defaults || long then lines := lines ++ layerLines cfg src
+    if src != .defaults || long then
+      let raw := (cfg.atSource src).keys
+      let keys ← if src == .defaults then pure (displayOrder.filter raw.contains)
+        else match ← configOrder loaded.ctx raw with
+          | .ok ks => pure ks
+          | .error msg => return commandError cfg "" msg
+      lines := lines ++ layerLines cfg src keys
   if !long then
     let ctx := loaded.ctx
     lines := lines ++ proxyLines ctx.env ++ [
@@ -79,13 +83,19 @@ def listText (loaded : Loaded) (version : String) (pkg : Json) : String := Id.ru
       "; npm local prefix = " ++ loaded.paths.localPrefix, "; npm version = " ++ cfg.toolVersion,
       "; cwd = " ++ ctx.cwd, "; HOME = " ++ (ctx.env.lookup "HOME").getD "undefined",
       "; Run `npm config ls -l` to show all defaults.", ""]
+  let mut warnings := ""
   if let .obj fields := pkg.get "publishConfig" then
-    let entries := (sortKeys (fields.map Prod.fst)).map fun key =>
+    let raw := fields.map Prod.fst
+    warnings := String.join (raw.map (publishUnknown cfg))
+    let keys ← match ← configOrder loaded.ctx raw with
+      | .ok ks => pure ks
+      | .error msg => return commandError cfg "" msg
+    let entries := keys.map fun key =>
       displayValue key ((fields.lookup key).getD .null)
     let path := Path.absolute loaded.paths.localPrefix "package.json"
     lines := lines ++ [s!"; \"publishConfig\" from {path}",
       "; This set of config values will be used at publish-time.", ""] ++ entries
-  return (String.intercalate "\n" lines).trimAscii.toString
+  return { Result.output (JS.trim (String.intercalate "\n" lines)) with stderr := warnings }
 
 def list (loaded : Loaded) (allowJson : Bool) : IO Result := do
   let cfg := loaded.config
@@ -96,7 +106,7 @@ def list (loaded : Loaded) (allowJson : Bool) : IO Result := do
     | .error msg => return commandError cfg "" msg
   let pkg ← if cfg.isGlobal then pure Json.null else
     pure ((← readPackage loaded.paths.localPrefix).toOption.getD .null)
-  return .output (listText loaded version pkg)
+  listText loaded version pkg
 
 /-- Replace a validation binding in its original position. The unexpanded
     document is kept separately and is the only source for persistence. -/

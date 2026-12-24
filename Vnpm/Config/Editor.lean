@@ -8,9 +8,13 @@ structure Invocation where
   args : List String
   deriving Repr, BEq
 
+/-- The config loader trims the command string. A sequence of ECMAScript
+    whitespace separates words. Quotes and backslashes remain literal. -/
+def words (text : List Char) : List String :=
+  ((text.splitOnP JS.whitespace).filter (!·.isEmpty)).map String.ofList
+
 def invocation (editor path : String) : Option Invocation := do
-  let fields := (editor.split Char.isWhitespace).toStringList.filter (!·.isEmpty)
-  let program :: args := fields | none
+  let program :: args := words editor.toList | none
   return ⟨program, args ++ [path]⟩
 
 /-- The template uses definition defaults, not the loaded values. Only the
@@ -32,8 +36,12 @@ def optionLines (ctx : Context) (progress := false) : List String :=
     let line := Ini.encodeFields [(key, value)]
     "; " ++ line.replace "\n" "\n; "
 
-def template (ctx : Context) (location : Edit.Location) (path contents : String) (progress := false) : String :=
-  let sorted := String.intercalate "\n" (sortKeys (contents.trimAscii.toString.splitOn "\n"))
+def rows (contents : String) : List String :=
+  (contents.replace "\r\n" "\n").splitOn "\n"
+
+def templateRows (ctx : Context) (location : Edit.Location) (path : String)
+    (ordered : List String) (progress : Bool) : String :=
+  let sorted := JS.trim (String.intercalate "\n" ordered)
   String.intercalate "\n" [
     ";;;;",
     s!"; npm {location.source.label}config file: {path}",
@@ -45,8 +53,11 @@ def template (ctx : Context) (location : Edit.Location) (path contents : String)
     ";",
     "; Configs like `//<hostname>/:_authToken` are auth that is restricted",
     "; to the registry host specified.",
-    "", sorted.trimAscii.toString, "", ";;;;",
+    "", sorted, "", ";;;;",
     "; all available options shown below with default values",
     ";;;;", "", "", String.intercalate "\n" (optionLines ctx progress), ""]
+
+def template (ctx : Context) (location : Edit.Location) (path contents : String) (progress := false) : String :=
+  templateRows ctx location path (sortKeys (rows contents)) progress
 
 end Vnpm.Config.Editor

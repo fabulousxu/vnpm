@@ -118,6 +118,21 @@ def run : IO Unit := do
   unless url? "HTTPS://EXAMPLE.ORG:443" == some "https://example.org/" &&
       url? "http://host:8080/p" == some "http://host:8080/p" &&
       (url? "invalid").isNone do throw <| IO.userError "registry URL"
+  -- test/lib/commands/config.js list and listJson use different key orders.
+  let printed := ["a+","A","AA","a","aA","a.1","a/","a1","a_","a-","aa","Aa","a:","a*","a|","a0"]
+  unless sortKeys printed == ["a","A","a_","a-","a:","a.1","a*","a/",
+      "a+","a|","a0","a1","aa","aA","Aa","AA"] do
+    throw (IO.userError "English punctuation and case order")
+  let numeric := (({} : Layers).set .user {
+    bindings := [("2",.text "two"),("name",.text "before"),("4294967294",.text "last")] }).set .cli {
+    bindings := [("11",.text "eleven"),("name",.text "after"),("01",.text "one")] }
+  unless numeric.publicJson.fields.map Prod.fst == ["2","11","4294967294","01","name"] &&
+      numeric.publicJson.get "name" == .str "after" do
+    throw (IO.userError "numeric indices across configuration layers")
+  let warning := Notice.message "publishConfig" "key:"
+  unless warning.1 == "" && warning.2.startsWith "Unknown publishConfig config \"\" (key:)." &&
+      (Notice.message "env" "a:b:c").1 == "c" do
+    throw (IO.userError "scoped key in queued config warning")
   IO.println "Configuration defaults, retrieval and protected field tests passed."
 
 end Tests.ConfigRead

@@ -1199,3 +1199,14 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 
 - 参考 `lib/commands/config.js` 的 `keyValues` 及 V8 `JSON.parse`、`JSON.stringify`。直接构造 JSON 文本，避免 Python 字典在输入时提前合并。16 类键三重组合，加上转义文本同名与 5 个大小边界，新增 4,103 组。最长一组有 16,384 个键值对，覆盖最后值为 `null`、数字下标上限、前导零、组合音标及重复键。
 - [check_data.py](../scripts/check_data.py) 逐一核对紧凑和两空格缩进输出字符串。11,857 组 JSON、102 组错误、2,998 组配置比较通过。Lean 另外检查每组的缺失键与原始列表倒序查找。
+
+### P2.9d 两个编辑入口的空白处理
+
+- 对照 `lib/commands/config.js` 和 `lib/commands/edit.js` 的 `split(/\s+/)`。初次 240 组出现 138 组参数差异，包括垂直制表符、换页及多种 Unicode 空白。调整后 240 组通过，另加 108 组直接分隔程序名、引号与反斜线的对照。
+- 测试在临时目录创建可执行文件，将各参数用 NUL 隔开写入临时 HOME。分别返回 0 和 5 以核对成功及失败路径。348 组通过，另对照原编辑器 13 组、去空白写入 218 组、explore 和 edit 647 组及原 6 项路径保护。
+
+### P2.9e 配置显示、模板和分层错误
+
+- `lib/commands/config.js` 的 `list`、`listJson` 与 `edit`。初次 176 组里有 112 组差异。文本键和完整 INI 行按英文比较，JSON 以数组下标优先，`publishConfig` 按原次序触发未知键告警。前两项与告警补齐后还有 6 个空后缀显示为完整键。参照 `workspaces/config/lib/index.js` 的 `checkUnknown`，环境与清单保留空后缀，普通文件诊断仍回退完整键。又加入 114 组，发现彩色环境告警缺失和两个编辑器误写。
+- `workspaces/config/lib/definitions/{definitions,index}.js`。触发用户代理模板的三个键为 `user-agent`、`workspace`、`workspaces`。早期 336 组探查有 216 处差异，混合依赖字段和跨层的另 106 组有 60 处。文本、布尔、空值、数组和节对象按实际输入区分，读取各层的顺序和层内先后决定首错。写操作同样比较退出后文件的有无、字节和权限。
+- [check_config.py](../scripts/check_config.py) 排序 290、模板 442、读取 353、写入 67、校验 191、编辑 13、编辑参数 348、空白赋值 218，共 1,922 组。另过 2,668 组分层依赖配置和工作区告警 418 次直接调用、10 项边界检查。上述是本地隔离对照。

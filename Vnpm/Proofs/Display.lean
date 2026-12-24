@@ -1,4 +1,5 @@
 import Vnpm.Config.Display
+import Vnpm.Proofs.Json
 
 namespace Vnpm.Config.Layers
 
@@ -17,7 +18,7 @@ theorem getLines_public {cfg : Layers} {keys lines : List String}
 theorem publicJson_excludes {cfg : Layers} {key : String} {value : Json}
     (h : (key, value) ∈ cfg.publicJson.fields) :
     protectedKey key = false ∧ cfg.privateField key = false := by
-  obtain ⟨k, hk, result⟩ := List.mem_filterMap.mp h
+  obtain ⟨k, hk, result⟩ := List.mem_filterMap.mp (Json.object_member h)
   have safe : cfg.privateField k = false := by
     simpa using (Bool.and_eq_true_iff.mp (List.mem_filter.mp hk).2).1
   have keyEq : k = key := by
@@ -27,3 +28,31 @@ theorem publicJson_excludes {cfg : Layers} {key : String} {value : Json}
   exact ⟨(Bool.or_eq_false_iff.mp safe).1, safe⟩
 
 end Vnpm.Config.Layers
+
+namespace Vnpm.Config
+
+theorem sortKeys_perm (keys : List String) : (sortKeys keys).Perm keys := by
+  have perm := (List.mergeSort_perm (keys.map fun s => (Collate.key s,s))
+    (fun a b => Collate.le a.1 b.1)).map Prod.snd
+  simpa [sortKeys,Collate.sortBy,List.map_map,Function.comp_def] using perm
+
+theorem sortKeys_member (keys : List String) (k : String) : k ∈ sortKeys keys ↔ k ∈ keys :=
+  (sortKeys_perm keys).mem_iff
+
+theorem Layers.publicJson_unique (cfg : Layers) : (cfg.publicJson.fields.map Prod.fst).Nodup :=
+  Json.object_unique _
+
+theorem Layers.publicJson_indexed (cfg : Layers) :
+    ∃ nums : List (Nat × String), ∃ names : List String,
+      cfg.publicJson.fields.map Prod.fst = nums.map Prod.snd ++ names ∧
+      (∀ p ∈ nums, Json.index? p.2 = some p.1) ∧
+      nums.Pairwise (fun a b => a.1 ≤ b.1) ∧
+      (∀ k ∈ names, Json.index? k = none) := by
+  unfold publicJson
+  generalize List.filterMap _ _ = entries
+  obtain ⟨nums,seq,numeric,increasing⟩ := Json.object_order entries
+  refine ⟨nums,_,seq,numeric,increasing,?_⟩
+  intro k h
+  simpa [Json.numeric] using (List.mem_filter.mp h).2
+
+end Vnpm.Config

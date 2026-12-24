@@ -1,6 +1,7 @@
 import Vnpm.Config.Redact
 import Vnpm.Config.Layers
 import Vnpm.Data.Json
+import Vnpm.Data.Collate
 import Vnpm.Registry.ReleaseTime
 
 namespace Vnpm.Config
@@ -60,13 +61,12 @@ def Layers.publicKeys (cfg : Layers) : List String :=
   keys.eraseDups.filter (fun key => !cfg.privateField key && !undefinedField key (cfg.get key))
 
 def Layers.publicJson (cfg : Layers) : Json :=
-  .obj <| cfg.publicKeys.filterMap fun k => do
+  Json.object <| cfg.publicKeys.filterMap fun k => do
     let (src, _) ← cfg.find k
     return (k, (cfg.atSource src).asJson k src)
 
-def sortKeys (keys : List String) : List String :=
-  let order := fun (s : String) => if s.startsWith "_" then "0" ++ s else
-    if s.startsWith "/" || s.startsWith "@" then "1" ++ s else "2" ++ s.toLower
-  keys.mergeSort fun a b => order a <= order b
+/-- English ordering for printable ASCII. Non-ASCII inputs are ranked
+    with the node runtime's ICU tables before formatting. -/
+def sortKeys (keys : List String) : List String := Collate.sortBy keys id
 
 end Vnpm.Config

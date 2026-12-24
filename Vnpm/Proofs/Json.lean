@@ -203,4 +203,20 @@ theorem object_order (xs : Fields) :
       (fun a b c => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
       (fun a b => by simp [Nat.le_total]) ((firstKeys xs).filterMap numericLabel).reverse
 
+/-- Enumerating a Json object cannot fabricate a key/value pair,
+    including when two inputs have the same key. -/
+theorem object_member {xs : Fields} {p : String × Json} (mem : p ∈ (object xs).fields) :
+    p ∈ xs := by
+  obtain ⟨k,hk,rfl⟩ := List.mem_map.mp mem
+  have stored : (objectIndex xs).values[k]?.isSome = true := by
+    rw [Std.HashMap.isSome_getElem?_eq_contains, objectIndex_seen]
+    exact List.mem_eraseDups.mp ((objectIndex_perm xs).mem_iff.mp hk)
+  obtain ⟨v,atKey⟩ := Option.isSome_iff_exists.mp stored
+  rw [Std.HashMap.getD_eq_getD_getElem?, atKey]
+  rw [objectIndex_value] at atKey
+  obtain ⟨left,right,eq,_⟩ := List.lookup_eq_some_iff.mp atKey
+  apply List.mem_reverse.mp
+  rw [eq]
+  exact List.mem_append_right _ (List.mem_cons_self ..)
+
 end Vnpm.Json

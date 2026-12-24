@@ -3,6 +3,7 @@ import Vnpm.Runtime.Config
 import Vnpm.Data.Json
 import Vnpm.CLI.Usage
 import Vnpm.Config.Auth
+import Vnpm.Config.Notice
 
 namespace Vnpm.CLI
 
@@ -83,10 +84,7 @@ def warnText (cfg : Layers) (text : String) : String :=
 
 def publishUnknown (cfg : Layers) (key : String) : String :=
   if known key then "" else
-  let msg := s!"Unknown publishConfig config {displayKey key}. " ++
-    "This will stop working in the next major version of npm. " ++
-    "See `npm help npmrc` for supported config options."
-  warnText cfg msg
+  warnText cfg (Notice.message "publishConfig" key).2
 
 private def configWarning (cfg : Layers) (text : String) : String :=
   let key := "invalid config"
@@ -106,8 +104,7 @@ def configMessages (loaded : Loaded) : String := Id.run do
 def optionMessages (cfg : Layers) (args : Argv) : String := Id.run do
   let mut out := String.join (args.warnings.map (configWarning cfg))
   for key in unknown cfg .env do
-    out := out ++ logLines cfg "warn" (s!"Unknown env config {displayKey key}. " ++
-      "This will error in a future major version of npm. See `npm help npmrc` for supported config options.")
+    out := out ++ warnText cfg (Notice.message "env" key).2
   return out
 
 def unknownConfigs (cfg : Layers) (allowed : List String := []) : String × Option Result := Id.run do

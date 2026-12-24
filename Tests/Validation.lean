@@ -144,19 +144,40 @@ def run : IO Unit := do
   -- workspaces/config/test/definitions/definitions.js, "flatteners that populate flat.omit array".
   let flattenFile := fun entries =>
     Dependencies.flatten ((({} : Layers).set .defaults (defaults ctx)).set .user {bindings := entries})
+  -- A bad template stops before any editor or command. The first
+  -- triggering property controls which error wins in the same layer.
+  let arrayAgent := ("user-agent",Value.array [.str "custom"])
+  let badOmit := ("omit",Value.flag true)
+  let invalidAgent := some "value.replace is not a function"
+  let invalidOmit := some (Dependencies.iterableError "boolean true")
+  for v in [Value.flag true,.flag false,.number (.fromInt 3),.record true [],
+      .sequence [],.array [.str "value"],.emptyList] do
+    unless (flattenFile [("user-agent", v)]).flattenFailure == invalidAgent do
+      throw (IO.userError "accepted nonstring template")
+  unless (flattenFile [badOmit,arrayAgent]).flattenFailure == invalidAgent &&
+      (flattenFile [arrayAgent,badOmit]).flattenFailure == invalidOmit &&
+      (flattenFile [arrayAgent,badOmit,("workspaces",.flag false)]).flattenFailure == invalidAgent &&
+      (flattenFile [("user-agent",.text "null")]).flattenFailure.isNone &&
+      (flattenFile [("user-agent",.null)]).flattenFailure ==
+        some "Cannot read properties of null (reading 'replace')" do
+    throw (IO.userError "configuration failure order")
+  let files := (({} : Layers).set .global {bindings := [arrayAgent]}).set .user
+    {bindings := [("user-agent",.text "ok")]}
+  unless (Dependencies.flatten files).flattenFailure == invalidAgent do
+    throw (IO.userError "a higher agent cleared a lower error")
   let aliases := flattenFile [("only", .array [.str "prod"]), ("also", .array [.str "development"]),
     ("optional", .array [.bool false]), ("dev", .flag true)]
   unless aliases.values "include" == [.text "dev"] && aliases.values "omit" == [] do
     throw (IO.userError "array alias coercion and strict optional comparison")
   let invalid := flattenFile [("production", .text "0"),("omit", .flag true)]
-  unless invalid.dependencyError == some "omit.push is not a function" do
+  unless invalid.flattenFailure == some "omit.push is not a function" do
     throw (IO.userError "truthy production should attempt push before Set")
   let filtered := flattenFile [("omit", .text "peer"),("include", .record true [])]
-  unless filtered.dependencyError == some "include.includes is not a function" do
+  unless filtered.flattenFailure == some "include.includes is not a function" do
     throw (IO.userError "includes should precede conversion of include to Set")
   let cleared := flattenFile [("omit", .flag false),("include", .array [.null])]
   unless cleared.values "omit" == [] && cleared.values "include" == [.null] &&
-      cleared.render "include" == "" && cleared.dependencyError.isNone do
+      cleared.render "include" == "" && cleared.flattenFailure.isNone do
     throw (IO.userError "scalar fallback vs singleton null array")
   let parent := (({} : Layers).set .defaults (defaults ctx)).set .user
     {bindings := [("omit", .array [.str "dev"]), ("include", .array [.str "peer"])]}

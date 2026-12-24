@@ -53,7 +53,7 @@ structure Layers where
   /-- Timing and error reports use this same id, even when debug logs are disabled. -/
   traceId : Option String := none
   streams : OutputStreams := {}
-  dependencyError : Option String := none
+  flattenFailure : Option String := none
   /-- Once a source omits dev, later sources do not undo NODE_ENV. -/
   productionEnv : Bool := false
 

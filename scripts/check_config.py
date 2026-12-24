@@ -6,6 +6,12 @@ import subprocess
 from check_cli import Case
 
 
+JS_SPACES = "".join(map(chr, [*range(9, 14), 32, 160, 0x1680, *range(0x2000, 0x200b),
+                                 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff]))
+SEPARATORS = (*JS_SPACES, JS_SPACES, "\u00a0 \t\ufeff")
+GAPS = (*SEPARATORS, "\u200b", "\u180e", "\u0085")
+
+
 def numeric_cases():
     # npm config get/list/set and config/lib/parse-field.js. Text, JSON, raw
     # spellings on disk and warnings for invalid values are separate oracles.
@@ -89,9 +95,7 @@ def mask_cases():
 def trimmed_writes():
     # npm/lib/commands/config.js keyValues trims both sides of '=' and
     # the two-argument form with String.trim. Keep internal text verbatim.
-    spaces = "".join(map(chr, [*range(9, 14), 32, 160, 0x1680, *range(0x2000, 0x200b),
-                               0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff]))
-    for gap in [*spaces, spaces, "\u00a0 \t\ufeff", "\u200b", "\u180e", "\u0085"]:
+    for gap in GAPS:
         key = gap + "tag" + gap
         value = gap + "beta=2" + gap
         for args in ([key + "=" + value], [key, value],
@@ -185,6 +189,90 @@ def read_cases(npm, env):
                 cases.append(Case(args, files={"home/.npmrc": "registry=" + url + ending}))
         cases.append(Case(["config", "get", "registry", "--registry=" + url]))
     return cases
+
+
+def ordered_config_cases():
+    # lib/commands/config.js edit, list and publishConfig all use English
+    # collation. Include duplicates after Unicode normalization and case ties.
+    groups = [
+        ["a","A","aa","Aa","aA","Z","z","a_x","a-y","a.y","a/y","a@y","a0"],
+        ["test","test2","test10","test.1","Test","TEST","test-flag","test_flag","test/flag"],
+        ["a!","a_","a$","a%","a*","a@","a+","a.","a?","a-","a:","a/","a|","a&"],
+        ["x","X","xé","xe\u0301","xÄ","xÀ","x中","x🐳","xø","xß","xss","XK"],
+        ["中文","全局","保存","压缩","版本","包","依赖","测试","路径","abc"],
+        ["Å","A\u030a","a\u030a","å","𝕒","a","ä","Ä","ŏ","🍐","δ","😄"],
+        ["👥","🧑","🥗","Á","a","A","z","Ç","ç","zö","ZÉ","ô"],
+        ["1","12","001","02","2","3","4294967294","4294967295","a","z"],
+        ["@scope:registry","@Scope:registry","@team:registry","@a:registry","@A:registry"],
+        ["@中:registry","@A:registry","@ä:registry","@x:registry","@Ω:registry"],
+        ["tag","tag-version-prefix","access","message","description","save","save-prefix"],
+    ]
+    for keys in groups:
+        for order in (keys, list(reversed(keys))):
+            values = {key: ("https://example.test/" if key.endswith(":registry")
+                            else "true" if key in ("description", "save")
+                            else "public" if key == "access" else f"k{i}")
+                      for i, key in enumerate(order)}
+            data = "".join(f"{key}={value}\n" for key, value in values.items())
+            manifest = json.dumps({"name": "project", "version": "1.0.0", "publishConfig": values})
+            for args in ("config list", "config list -l", "config list --json",
+                         "config edit --editor=/bin/true"):
+                yield Case(args, files={"home/.npmrc": data})
+            for args in ("config list", "config list -l", "config list --json"):
+                yield Case(args, files={"project/package.json": manifest})
+            yield Case("config list", files={"home/.npmrc": data, "project/.npmrc": data,
+                                              "project/package.json": manifest})
+
+    # Queued warnings use the final segment even for an empty suffix.
+    # File and CLI diagnostics use the complete name in the latter case.
+    for key in ("a:", "a:b:", "a:x", "@s:x", "a:tag", "a:b:tag", "x", "中文", ""):
+        manifest = json.dumps({"name": "project", "version": "1.0.0",
+                               "publishConfig": {key: "test", "tag": "next"}})
+        for flags in ("", " --color=always", " --silent", " -l", " --json", " --global"):
+            yield Case("config list" + flags, files={"project/package.json": manifest})
+        if key:
+            for flags in ("", " --color=always", " --strict-npmrc"):
+                yield Case("config list" + flags, env={"npm_config_" + key: "demo"})
+                yield Case("config list" + flags, files={"home/.npmrc": key + "=dummy\n"})
+    for key in ("noproxy", "ca", "cidr", "user-agent", "message", "tag"):
+        for suffix in ("\n", "\r\n"):
+            data = "".join(f"{key}[]={x}{suffix}" for x in
+                           ["汉字", "a-", "e\u0301", "É", "é", "Z", "0", "😀"])
+            yield Case("config edit --editor=/bin/true", files={"home/.npmrc": data})
+
+
+def agent_input_cases():
+    # workspaces/config/lib/definitions/definitions.js flattens user-agent
+    # before commands run, even if a later layer could override its value.
+    for data in ("user-agent[]=test\n", "user-agent[]=a\nuser-agent[]=b\n", "user-agent[]=\n",
+                 "user-agent[]=null\n", "user-agent[]=true\n", "user-agent[]=3.5\n",
+                 "user-agent=false\n", "user-agent=null\n", "user-agent=true\n", "user-agent=7\n",
+                 "user-agent=\n", "user-agent=undefined\n", "user-agent='null'\n",
+                 "[user-agent]\nkey=txt\n", "user-agent=custom/{node-version}\n", "[user-agent]\n"):
+        for name in ("home/.npmrc","project/.npmrc","prefix/npmrc"):
+            for cmd in ("--version", "root", "root --json", "config list --json",
+                        "config edit --editor=/bin/true", "root --json --user-agent=override"):
+                yield Case(cmd, files={name: data})
+    for value in ("", "true", "false", "null", "undefined", "3", "smoke/{arch}", "  "):
+        for args in (["get", "user-agent"], ["root", "--json"], ["--version"]):
+            yield Case([*args, "--user-agent=" + value])
+            yield Case(args, env={"npm_config_user_agent": value})
+    for agent in ("user-agent=null\n", "user-agent[]=test\n", "user-agent=ok\n"):
+        for other in ("omit=true\n", "include=true\n", "production=true\nomit=true\n",
+                      "workspace[]=p\nomit=true\n", "workspaces=false\ninclude=true\n"):
+            for data in (agent + other, other + agent):
+                yield Case("root --json", files={"home/.npmrc": data})
+            for first, second in ((agent, other), (other, agent)):
+                yield Case("root --json", files={"home/.npmrc": first, "project/.npmrc": second})
+    for value in ("--no-user-agent", "--user-agent", "--user-agent=false",
+                  "--user-agent=foo --user-agent=bar", "--user-agent true"):
+        yield Case("root --json " + value)
+        yield Case("config list --json " + value)
+    for file in ("home/.npmrc", "project/.npmrc"):
+        for key in ("user-agent[]", "user-agent"):
+            for value in ("null", "true", "false"):
+                for cmd in ("config set tag=next", "root --json --silent", "root --json --color=always"):
+                    yield Case(cmd, files={file: key + "=" + value + "\n"})
 
 
 def write_cases():
@@ -288,6 +376,24 @@ exit "$1"
         "EDITOR": "/bin/false", "SHELL": "/bin/bash", "NODE_ENV": "production",
         "LC_ALL": "en_US.UTF-8", "NO_COLOR": "1"}))
     return cases
+
+
+def editor_words():
+    # config.js edit and edit.js spawn share split(/\s+/). The fixed local
+    # program reports argv with NUL separators, including any trailing field.
+    for gap in GAPS:
+        suffixes = [" --wait" + gap + gap + "file", " --wait" + gap,
+                    " --arg=" + gap + "x" + gap + "y", " " + gap + " --two"]
+        if gap in SEPARATORS:
+            suffixes.extend([gap + "--first", gap + "'a b'" + gap + r"c\d"])
+        for suffix in suffixes:
+            for cmd, code in [(["config", "edit"], 0), (["edit", "p", "--ignore-scripts"], 5)]:
+                editor = "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$HOME/args\"\nexit " + str(code) + "\n"
+                files = {"editor": editor, "home/.npmrc": "tag=beta\ncolor=false\n"}
+                if cmd[0] == "edit":
+                    files["project/node_modules/p/package.json"] = '{"name":"p","version":"1.0.0"}'
+                yield Case(cmd, files=files, executable=("editor",),
+                           env={"EDITOR": "{BASE}/editor" + suffix})
 
 
 def validation_cases(npm, env):

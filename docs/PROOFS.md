@@ -315,3 +315,12 @@
 
 - [Json](../Vnpm/Proofs/Json.lean) 对产品 `objectIndex` 从右端追加输入归纳。证明哈希表的可见键和最后值、两个桶与首次出现列表的对应、排序前后排列、唯一性和数值次序。`object_lookup` 允许查询不存在的键，也区分值为 JSON null 的键。索引分类以 `Json.index?` 为准，未在这里证明该字符解析器与 JS 的全部等价性。
 - [Edit](../Vnpm/Proofs/Edit.lean) 将唯一性与倒序查找传递给 `keyValues`，再应用实际 `edit` 的成功分支推导 `edit_lookup`。未出现的键取原值，末次空赋值删除，非空赋值保留原文。共 22 条定理的公理依赖仅为标准逻辑基础。文件替换和解析失败不在成功分支结论内。
+
+### P2.9d 编辑器分词
+
+[Editor](../Vnpm/Proofs/Editor.lean) 对任意分隔位置证明两侧分词结果拼接，推出任意长度连续空白不产生额外参数。全为空白的命令不会生成调用，非空无分隔符的词保留原字符，含首个分隔符的调用精确保留程序名和末路径。新增 6 条及原路径定理只依赖标准逻辑基础。进程执行和退出状态由隔离差分检验。
+
+### P2.9e 显示顺序和配置首错
+
+- [Json.object_member](../Vnpm/Proofs/Json.lean) 给出输出键值对来自输入的证明，依此重新验证 [公开字段过滤](../Vnpm/Proofs/Display.lean) 和 [未定义值隐藏](../Vnpm/Proofs/ConfigLocation.lean)。补充 JSON 数字索引有序和唯一、ASCII 排序保持排列和成员。Unicode 文本使用原顺序的键或待编辑行，通过标准输入交给无继承环境的本地 Node 计算排名，返回的行数、索引范围与重排由现有 `PackageOrder` 检查。ICU 与 ASCII 权重表的一致性由测试覆盖，未证明所有 Unicode 版本的排序。
+- [分层错误](../Vnpm/Proofs/DependencyRules.lean) 证明字符串模板判定、空值诊断、首个失败字段及工作区刷新，复核错误与生产模式保持。首次构建暴露 `source_production` 漏掉无须修改依赖列表的分支，保持原命题补证。[prepare](../Vnpm/CLI/Dispatch.lean) 的 `failed_flatten_stops` 证明合并错误时调度结束、退出码 1，允许更早的日志等级或类型错误决定消息。20 条定理复核通过。

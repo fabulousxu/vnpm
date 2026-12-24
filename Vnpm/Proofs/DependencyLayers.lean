@@ -51,7 +51,9 @@ theorem source_production (cfg : Layers) (src : Source) (layer : Layer)
   · exact on
   · split
     · exact on
-    · exact (install_production _ _ _ _).mpr (.inl on)
+    · split
+      · exact (install_production (cfg.set src layer) _ _ _).mpr (.inl on)
+      · exact on
 
 theorem production_preserved (cfg cur : Layers) (rest : List Source) (on : cur.productionEnv) :
     (rest.foldl (fun acc src => applySource acc src (cfg.atSource src)) cur).productionEnv := by
