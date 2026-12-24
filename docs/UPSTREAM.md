@@ -1611,3 +1611,21 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.14y 规模复核
 
 [规模基准](../scripts/benchmark_pkg.py) 复用原有测量顺序和隔离驱动。写入命令要求成功并且两个输出流均为空，逐轮对照全部文件及权限。额外检查每组的键次序和版本。核对三个程序的轮换顺序、预热标记、使用量和 420 份保存结果，数据见[性能记录](PERFORMANCE.md#p1114y-大清单编辑)。
+
+### P2.16d 多入口脚本环境
+
+对照 `workspaces/config/lib/definitions/definitions.js` 的 buildOmitList、`lib/set-envs.js` 和根项目的 install、ci、install-test、install-ci-test、version 及 run。76 种配置乘 8 个入口，含显式选中工作区、根与工作区全部选中及工作区子目录隐式选择。夹具只用 shell 内建 printf 记录九个指定变量，双换行的配置值原样保留，字段以 NUL 分隔。608 组比对状态、双流及文件树，并独立检查事件顺序、命令、项目与环境。208 组 production、各 192 组 development 与 test、各 8 组空值和未设置。原有 P2.7b 套件保留。
+
+CLI 配置名快照的全量差分在上游 JS 默认 VM 的 registry-1 失败。audit 与 reify 两项分别 152,681,691 和 45,833,837 ns，外层 196,844,708 ns。限 CPU 60–63 复测原快照 334 组、默认 VM 7 组、开关 21 组及编辑竞争 12 组通过，保留断言与两次日志后重排完整差分。
+
+### P2.16e 脚本解释器直接读取环境
+
+参见 `test/lib/commands/run.js` 的 `non-default env script` 以及 `@npmcli/run-script/lib/{package-envs,make-spawn-args,set-path}.js`。shell 会重排键并可能丢弃无效标识符。固定参考导出下，最初的临时解释器因缩进出错而退出，未计为通过。修正后 26 组直接读取在改动前均取值相等、顺序不同，改动后全部匹配。常规 shell 与 Bash 原先的 52 组已匹配。
+
+新增 `scripts/check_package_environment.py`，18 种包 × 三个事件 × 三种解释器。临时项目自带只输出选定键的程序，直连用 `--script-shell=./reader`，另外两种用默认 shell 和 Bash。比较原始流、退出码和文件快照，独立检查成功启动、事件数据、排除无关字段和键唯一性。162 组通过。包括数组索引和下划线冲突、非标识符键、继承值、空串、数字键、不同 PATH 拼写和同一列表里的重复目录。
+
+P11 工作区发行快照的再次全量复测在 `scripts/check_arborist_labels.py` 的 `registry-61/js` 保留原计时断言失败。上游的 124587026 + 42304579 超过 164712755 纳秒，共 2178850 纳秒。相同树上 `taskset --cpu-list 60-63` 单独复测 `check_labels` 通过，含 141 直接、51 并发、48 预览保存、6 默认 VM、18 拒绝，原失败与重跑分开保存。
+
+### P2.16f 包字段和调用方覆盖
+
+在 `scripts/check_package_environment.py` 的 `check_package_boundaries` 中增加 4 种 NODE_ENV 初态、3 种 omit/include 选择、2 种 node-gyp 和两种同名赋值顺序，共 48 组。检查退出码、原始流、文件快照，并独立断言最终包路径、配置前缀、脚本命令、PATH、生产环境和覆盖值。初版临时预期把 `--node-gyp=custom` 当普通字符串。上游 `@npmcli/config/lib/definitions/definitions.js` 定义其类型为路径，`parse-field.js` 调用 resolve，实测双方也都解析相对路径。现按项目目录断言完整绝对路径，两端原始比较保持不变。48 + 162 + 608 组复核通过。

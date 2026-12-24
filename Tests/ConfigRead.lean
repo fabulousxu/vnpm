@@ -170,7 +170,30 @@ private def checkNumeric (ctx : Context) : IO Unit := do
     let .error _ := Validation.check envCtx .user key raw |
       throw (IO.userError "validation repeated environment expansion")
 
+private def checkProduction : IO Unit := do
+  let omitDev := Dependencies.setList {} "omit" [.text "dev"]
+  let includeDev := Dependencies.setList {} "include" [.text "dev"]
+  let first := ({} : Layers).set .global omitDev
+  let late := Dependencies.flatten (first.set .cli includeDev)
+  unless late.productionEnv && !(late.values "omit").contains (.text "dev") do
+    throw (IO.userError "later include lost the production environment")
+  let same := Dependencies.flatten (({} : Layers).set .cli
+    (Dependencies.setList includeDev "omit" [.text "dev"]))
+  unless !same.productionEnv && !(same.values "omit").contains (.text "dev") do
+    throw (IO.userError "inclusion at the same source lost precedence")
+  let broken : Layer := {bindings := [("user-agent",.flag false)]}
+  let stopped := Dependencies.flatten ((({} : Layers).set .user broken).set .project omitDev)
+  let after := Dependencies.flatten (first.set .user broken)
+  unless stopped.flattenFailure == some "value.replace is not a function" &&
+      after.flattenFailure == stopped.flattenFailure && !stopped.productionEnv &&
+      after.productionEnv do
+    throw (IO.userError "production state did not stop at the first setup failure")
+  let defaultsOnly := Dependencies.flatten (({} : Layers).set .defaults omitDev)
+  unless !defaultsOnly.productionEnv && defaultsOnly.values "omit" == [.text "dev"] do
+    throw (IO.userError "default omission was treated as a flattener")
+
 def run : IO Unit := do
+  checkProduction
   checkUrls
   checkDomainTable
   -- test/lib/commands/config.js "config get private key", "config redacted values".

@@ -1,4 +1,5 @@
 import Vnpm.Config.Export
+import Vnpm.Config.OrderedEnv
 import Vnpm.Config.WorkspaceSelection
 import Vnpm.Config.Agent
 import Vnpm.Data.Inspect
@@ -71,13 +72,15 @@ structure Invocation where
   bins : List String := []
   deriving BEq, Repr
 
+def Invocation.assignments (inv : Invocation) (root : String) : Environment :=
+  inv.extra ++ packageEnv inv.pkg ++
+    [("npm_package_json", Path.absolute inv.dir "package.json"),
+     ("npm_lifecycle_event", inv.event), ("npm_lifecycle_script", inv.script),
+     ("npm_config_node_gyp", Path.absolute root "node_modules/node-gyp/bin/node-gyp.js")]
+
 def Invocation.withPaths (inv : Invocation) (root : String) (base : Environment)
     (dirs : List String) : Environment :=
-  let env := base.overlay (inv.extra ++ packageEnv inv.pkg)
-  let gyp := Path.absolute root "node_modules/node-gyp/bin/node-gyp.js"
-  let env := env.overlay [("npm_config_node_gyp", gyp),
-    ("npm_package_json", Path.absolute inv.dir "package.json"),
-    ("npm_lifecycle_event", inv.event), ("npm_lifecycle_script", inv.script)]
+  let env := Environment.ordered base (inv.assignments root)
   let shim := Path.absolute root "node_modules/@npmcli/run-script/lib/node-gyp-bin"
   prependPath env (inv.bins ++ dirs ++ [shim])
 

@@ -119,6 +119,13 @@ def spawn (cfg : Layers) (inv : Invocation) (env : Environment)
       | some pending => pending.set (some number)
     return .error (.signal inv.dir shell inv.command (Lifecycle.Process.signalName number))
 
+/-- The run command may supply a validated node-gyp path. Updating this
+    field retains its original position in the environment. -/
+def processEnv (inv : Invocation) (root : String) (base : Environment) (nodeGyp : String) :
+    Environment :=
+  let env := inv.env root base
+  if nodeGyp.isEmpty then env else Environment.ordered env [("npm_config_node_gyp",nodeGyp)]
+
 /-- Lifecycle commands inherit the terminal. Flush notices before starting
     the process so child diagnostics and CLI messages retain their order. -/
 def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
@@ -134,8 +141,7 @@ def invoke (loaded : Loaded) (state : Session) (dir : String) (pkg : Json)
     | .ok env => pure env
     | .error err => return .error (.internal err)
   let inv : Invocation := { dir, pkg, event, script, args, extra, bins }
-  let env := inv.env loaded.ctx.appRoot env
-  let env := if nodeGyp.isEmpty then env else env.set "npm_config_node_gyp" nodeGyp
+  let env := processEnv inv loaded.ctx.appRoot env nodeGyp
   loaded.terminal.during do
     let result ← spawn cfg inv env restart state.delayed
     -- input.end flushes pending JSON output at the end of the first

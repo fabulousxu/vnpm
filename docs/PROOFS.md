@@ -589,3 +589,19 @@
 ### P11.14x 依赖重叠
 
 [DependencyGroups](../Vnpm/Proofs/DependencyGroups.lean) 证明索引筛选等价于逐键查找，保留原有相对顺序。批量更新包含某一键值当且仅当该键同时属于原普通和 peer 声明且与新 peer 有效值相同。另证无重合时不重写、无关字段不变、写回后取值公式、键无重复与普通键首现顺序。复核 15 条声明，只依赖标准逻辑基础。
+
+### P2.16d 生产环境的来源
+
+[ProductionEnv](../Vnpm/Proofs/ProductionEnv.lean) 描述在任意已处理前缀上，单层未报错、声明触发键且有效省略 dev 的条件。证明对全部来源折叠与实际 flatten 的充要关系。配置导出的通用名称、显式字段和附加赋值均保留原 NODE_ENV。对使用该配置的脚本，production 的来源是某个已处理层启用、最终省略 dev 或初始值已为 production。无前两项时保留初始值，包括缺失。直接 Arborist 路径保留原环境。复核 17 条新声明，其中一条无公理依赖，其余仅依赖标准逻辑基础。命题前提将加载对象的配置绑定到真实 flatten 结果，未覆盖操作系统传递环境的实现。
+
+### P2.16e 有序环境
+
+`Config.Environment.ordered_table` 把哈希表读值化为反向更新列表接原始继承列表的首次查找。`ordered_spec`、`ordered_keys`、`ordered_nodup`、`ordered_lookup` 分别给出完整列表、键序列、唯一性和覆盖公式。即使输入关联表含重复继承键，也使用继承表的首个值。更新按出现顺序以后者为准。
+
+`Lifecycle.Invocation.keys/unique/value/fixed` 覆盖实际 `withPaths`，包括 PATH 拼写以外的查值、包路径、事件、命令及默认 node-gyp。命令路径显式提供 node-gyp 时再经同一个合并器替换。已有 `Runtime.TreeScripts.event` 和 `Api.Hook.fixed_fields` 从该结论推导。新增 14 条，连同 4 条复核定理，公理依赖均限于标准基础。此处不证明系统调用与子进程保留顺序。
+
+### P2.16f 递归投影与最终脚本环境
+
+`PackageLeaf.emitted` 和 `flatten_leaf` 分别证明路径到赋值、赋值到路径。数组要求实际下标取值成功，标量包括 false/null 映空串和数值按 Decimal 输出。对象按关联列表的成员解释，重名路径都可能产生赋值。`package_member` 以 pkg.get? 选择五个入口，`package_separate` 证明所有生成键均与保留变量和 PATH 的任意大小写拼写分离。`last_package` 用列表后缀无同名键刻画最后一次赋值。
+
+`Runtime.Script.processEnv` 从前台脚本启动代码中提取，`process_package`、`process_has_leaf` 把最终值连回对应叶子，`process_gyp` 处理显式和默认路径。`script_production` 在 P2.16d 上再覆盖任意额外环境，`Build.no_node_env`、`version_no_node_env` 排除这两个调用者额外覆盖。17 条新增定理已查公理依赖。边界止于交给 spawn 的关联表，未证明外部解释器保留变量或数值转换与所有 JS Number 表示相同。

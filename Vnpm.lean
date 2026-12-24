@@ -137,6 +137,10 @@ import Vnpm.Proofs.RegistryColors
 import Vnpm.Proofs.Validation
 import Vnpm.Proofs.DependencyRules
 import Vnpm.Proofs.DependencyLayers
+import Vnpm.Proofs.ProductionEnv
+import Vnpm.Proofs.OrderedEnv
+import Vnpm.Proofs.InvocationEnv
+import Vnpm.Proofs.PackageEnv
 import Vnpm.Proofs.ConfigDerived
 import Vnpm.Proofs.ConfigSwitches
 import Vnpm.Proofs.ConfigFileTypes

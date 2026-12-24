@@ -38,17 +38,13 @@ theorem fixed_fields (root cwd : String) (parents : List String) (inherited : Js
     actual.lookup "npm_package_json" = some (Path.absolute inv.dir "package.json") ∧
     actual.lookup "npm_config_node_gyp" =
       some (Path.absolute root "node_modules/node-gyp/bin/node-gyp.js") := by
-  have a : "npm_lifecycle_event".toLower ≠ "path" := Runtime.TreeScripts.not_path _ (by decide)
-  have b : "npm_lifecycle_script".toLower ≠ "path" := Runtime.TreeScripts.not_path _ (by decide)
-  have c : "npm_package_json".toLower ≠ "path" := Runtime.TreeScripts.not_path _ (by decide)
-  have d : "npm_config_node_gyp".toLower ≠ "path" := Runtime.TreeScripts.not_path _ (by decide)
-  simp [build, Invocation.withPaths, prependPath,Environment.overlay,Environment.set,List.lookup,a,b,c,d]
+  exact inv.fixed root (pathEnv inherited) (directories cwd parents)
 
 theorem package_projection (root cwd : String) (parents : List String) (inherited : Json.Fields)
     (inv : Invocation) (other : Json) (h : ∀ key ∈ packageKeys, inv.pkg.get? key = other.get? key) :
     build root cwd parents inherited inv =
       build root cwd parents inherited {inv with pkg := other} := by
-  simp [build,Invocation.withPaths,package_fields h]
+  simp [build, Invocation.withPaths, Invocation.assignments, package_fields h]
 
 theorem resolve_twice (cwd base path : String) :
     Path.absolute cwd (Path.absolute base path) = Path.absolute base path := by

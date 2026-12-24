@@ -3,6 +3,7 @@ import Vnpm.Lifecycle.LinkedBuild
 import Vnpm.Lifecycle.Reify
 import Vnpm.Proofs.ArboristSwitches
 import Vnpm.Proofs.Process
+import Vnpm.Proofs.InvocationEnv
 
 namespace Vnpm.Runtime.TreeScripts
 
@@ -20,20 +21,12 @@ theorem direct (loaded : Loaded) (notify : String → IO Unit) (bin cmd : String
     (Script.Caller.direct notify).environment loaded bin cmd p = loaded.ctx.env := by
   rfl
 
-theorem not_path (s : String) (length : s.toList.length ≠ 4) : s.toLower ≠ "path" := by
-  intro eq
-  have h := congrArg (fun v => v.toList.length) eq
-  simp only [String.toLower, String.toList_map, List.length_map] at h
-  exact length h
-
 theorem event (i : Invocation) (root : String) (base : Environment) :
     (i.env root base).lookup "npm_lifecycle_event" = some i.event ∧
     (i.env root base).lookup "npm_lifecycle_script" = some i.script ∧
     (i.env root base).lookup "npm_package_json" = some (Path.absolute i.dir "package.json") := by
-  have a : "npm_lifecycle_event".toLower ≠ "path" := not_path _ (by decide)
-  have b : "npm_lifecycle_script".toLower ≠ "path" := not_path _ (by decide)
-  have c : "npm_package_json".toLower ≠ "path" := not_path _ (by decide)
-  simp [Invocation.env, Invocation.withPaths, prependPath, Environment.overlay, Environment.set, List.lookup, a, b, c]
+  obtain ⟨event, script, json, _⟩ := i.fixed root base (binDirectories i.dir)
+  exact ⟨event, script, json⟩
 
 theorem link_location (h : Build.Hook) (notRoot : h.item.node.isRoot = false)
     (link : h.item.node.isLink = true) : location h = h.item.target.location := by
