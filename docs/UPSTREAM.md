@@ -1002,3 +1002,11 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 对应 `test/lib/commands/view.js` 的 package from git、package with semver range 和随附 `@npmcli/git/lib/{lines-to-revs,clone}.js`。首次 54 项有 11 处差异。修正 pull 短名和同名 latest 后，根与子目录合计 98 组退出、原始流、文件树一致。[额外 10 组](../scripts/check_git_refs.py)覆盖同名分支、完整标签名及固定提交。原版把标签指向的提交写进 _resolved，实际清单却对应同名分支。两边分别以 Git 对象独立断言，未计为等价。临时仓库包括未提交的文件，执行前后完整快照相同。
 
 同时复跑原有 144 组版本目录、129 组 CLI、9 组直接库调用、96 组本地库接口、3 组子模块和 4 组已知摘要。原版 CLI 临时目录残留仍单独核验，原有 12 个子目录差异及 4 个错误摘要、10 个拒绝也保留。
+
+### Git 的换行属性
+
+[Git 属性测试](../scripts/check_git_attributes.py)对应 `@npmcli/git/lib/clone.js` 检出和 `workspaces/libnpmpack/lib/index.js` 重新解析 _resolved。临时仓库用 Git 写入原始 blob，比较 checkout-index 和 Lean 的字节及容量。932 个样本覆盖 256 种单字节值、混合换行、二进制和转换阈值。48 组端到端检查有 24 组直接一致，另 24 组核对原版清理残留后完全一致。历史版本 12 组直接一致。初次将 `old::path:src` 认为只包子目录，原版实际丢掉了未固定的路径。保留对子文件的原始字节断言，另逐项检查根、子目录、完整归档路径和固定提交，未提交属性与 .git/info/attributes 均与提交冲突。
+
+只在存在 .gitattributes 文件时使用系统 Git 的 `check-attr --source`。已验证 Git 2.43 的空临时裸库和所选对象路径。信任 Git 的属性匹配、属性宏与路径解析，不执行外部过滤器。当前采用 POSIX 原生 LF。check-attr 把字面字符串 text=unset 和 -text 都显示为 unset，二者存在歧义，已观察到前者与 eol=crlf 同用时 Git 会转换。后续需区分。
+
+早期完整快照 p11apiArbReifySweep 在 `libnpmexec/test/registry.js` 运行 30100.068ms 触发原 30 秒超时，随后缺少两个分支。同一树重新执行 `python3 scripts/api_tap.py libnpmexec` 的 26 个文件通过，四列覆盖率均为 100%。超时、断言和覆盖率要求保留，另行复跑完整检查。

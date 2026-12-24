@@ -69,6 +69,7 @@ import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.GitRemote
 import Vnpm.Proofs.GitRefs
+import Vnpm.Proofs.GitAttributes
 import Vnpm.Proofs.GitModules
 import Vnpm.Proofs.GitBins
 import Vnpm.Proofs.GitHosted

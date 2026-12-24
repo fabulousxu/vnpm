@@ -1,4 +1,5 @@
 import Vnpm.Archive.GitModules
+import Vnpm.Archive.GitAttributes
 import Vnpm.Archive.GitBins
 import Vnpm.Runtime.Pack
 import Vnpm.Runtime.Tarball
@@ -32,12 +33,14 @@ structure Observer where
 /-- Use the local object store only. No network transport, worktree checkout,
     filter, submodule update, replace objects, or inherited Git environment. -/
 private def runGit (cfg : Layers) (dir : String) (args : Array String)
-    (input : Option ByteArray := none) (refName : Option String := none) (o : Observer := {}) : Run ByteArray := do
+    (input : Option ByteArray := none) (refName : Option String := none) (o : Observer := {})
+    (objects : Option String := none) : Run ByteArray := do
   let args := #["--no-optional-locks", "--no-replace-objects", "--no-pager",
     "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"] ++ args
   let output ← IO.Process.binOutput {
     cmd := "/usr/bin/git", args, cwd := some dir, inheritEnv := false
     env := #[("GIT_CONFIG_NOSYSTEM", some "1"), ("GIT_CONFIG_GLOBAL", some "/dev/null"),
+      ("GIT_OBJECT_DIRECTORY", objects), ("GIT_ATTR_NOSYSTEM", some "1"),
       ("GIT_NO_LAZY_FETCH", some "1"), ("GIT_ALLOW_PROTOCOL", some ""),
       ("GIT_TERMINAL_PROMPT", some "0"), ("LC_ALL", some "C")]} input
   if output.exitCode != 0 then
@@ -101,20 +104,48 @@ private def childPlan (cfg : Layers) (dir : String) (origin : Origin) (mount : S
     let some child := plan origin mount urls item | throw (commandError cfg "EGIT" "Unsafe or missing submodule")
     return child
 
+/-- A source repository's info/attributes, worktree and index can differ
+    from the requested tree. Use a private, empty administration directory
+    with the matching object format, and read only the selected commit.
+    No files are checked out and no filter command is requested. -/
+private def checkout (cfg : Layers) (dir : String) (revision : Package.GitSource.Id)
+    (paths : Array String) (entries : Array Blob) (files : Files) (left : Balance) :
+    Run (Files × Balance) := do
+  let raw ← text cfg (← runGit cfg dir #["rev-parse","--path-format=absolute","--git-path","objects"])
+  unless raw.startsWith "/" && raw.endsWith "\n" && !raw.contains '\x00' do
+    throw (commandError cfg "EGIT" "Invalid Git object directory")
+  let objects := (raw.dropEnd 1).toString
+  let response ← ExceptT.mk <| IO.FS.withTempDir fun temp => do
+    let work : Run ByteArray := do
+      let format := if revision.text.length == 64 then "sha256" else "sha1"
+      let _ ← runGit cfg temp.toString #["init","--bare","--template=","-q","--object-format=" ++ format]
+      let args := #["-c","core.attributesFile=/dev/null","check-attr","--source=" ++ revision.text,
+        "--stdin","-z"] ++ Vnpm.Archive.GitAttributes.attributes
+      runGit cfg temp.toString args (some (Vnpm.Archive.GitAttributes.request paths))
+        (objects := some objects)
+    work.run
+  let fields ← gitResult cfg (Vnpm.Archive.GitAttributes.decodeFields paths (← text cfg response))
+  gitResult cfg (Vnpm.Archive.GitAttributes.checkout entries fields files left)
+
 private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
     (prior : Vnpm.Archive.GitModules.Bundle) (dir : String) (node : Child) :
     Run Vnpm.Archive.GitModules.Bundle := do
   let cfg := cl.cfg
   let data ← text cfg (← runGit cfg dir #["ls-tree", "-rlz", "--full-tree", node.commit.text, "--"])
   let tree ← gitResult cfg (layout data)
-  let entries := tree.regular.filterMap (select subdir node.mount pack)
+  let selected := tree.regular.filterMap fun b =>
+    (select subdir node.mount pack b).map (b.name, ·)
+  let entries := selected.map Prod.snd
   let paths := if pack then entries.map (·.name) else tree.regular.filterMap fun b =>
     relative subdir (Graph.Location.join node.mount b.name)
   let config := tree.regular.find? (·.name == ".gitmodules")
   let size := if tree.links.isEmpty then 0 else (config.map (·.size)).getD 0
   let some left := prior.balance.reserve (batchSize entries + size) tree.links.size |
     throw (commandError cfg "EFBIG" "Git object or submodule limit exceeded")
-  let files ← readBatch cfg dir entries
+  let rawFiles ← readBatch cfg dir entries
+  let (files,left) ← if !entries.isEmpty && Vnpm.Archive.GitAttributes.present tree then
+      checkout cfg dir node.commit (selected.map Prod.fst) entries rawFiles left
+    else pure (rawFiles,left)
   let mut next ← gitResult cfg (Vnpm.Archive.GitModules.append
     {prior with balance := left, paths := prior.paths ++ paths} entries files)
   if tree.links.isEmpty then return next

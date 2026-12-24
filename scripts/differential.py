@@ -180,6 +180,7 @@ from check_workspace_update import check_workspace_update
 from check_version import change_cases, list_cases
 from check_git_source import check_git_source
 from check_git_refs import check_complex_refs
+from check_git_attributes import check_git_attributes
 from check_git_remote import check_git_remote
 from check_git_modules import check_git_modules
 from check_git_prepare import check_git_prepare
@@ -868,6 +869,7 @@ def main():
         doctor_tls.result()
         git_source.result()
         check_complex_refs(npm, env, local_bin, isolated_env)
+        check_git_attributes(npm, env, local_bin, isolated_env)
         check_git_remote(npm, env, local_bin, isolated_env)
         check_git_modules(npm, env, local_bin, isolated_env)
         check_git_prepare(npm, env, local_bin, isolated_env)

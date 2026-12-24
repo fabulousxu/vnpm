@@ -30,6 +30,7 @@ import Tests.LockTree
 import Tests.Dependencies
 import Vnpm.CLI.Display
 import Tests.GitSource
+import Tests.GitAttributes
 import Tests.GitHosted
 import Tests.Paths
 import Tests.Arborist
@@ -236,6 +237,7 @@ def main (args : List String) : IO Unit := do
     | ["gitHosted"] => pure Tests.GitHosted.probe
     | ["gitRefs"] => pure Tests.GitSource.probe
     | ["gitNames"] => pure Tests.GitSource.names
+    | ["gitCheckout"] => pure Tests.GitAttributes.probe
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules
