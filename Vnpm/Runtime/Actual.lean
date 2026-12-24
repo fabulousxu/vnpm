@@ -133,10 +133,10 @@ namespace Actual
 
 def forDiff (tree : Tree) : Tree :=
   let ordered := tree.all.mergeSort (fun a b => scanRank a <= scanRank b)
-  {tree with order := ordered.map (·.location)}
+  {tree with order := ordered.map (·.location), appendState := none}
 
 def inventoryOrder (tree : Tree) : Tree :=
-  {tree with order := (inventory tree.all).map (·.location)}
+  {tree with order := (inventory tree.all).map (·.location), appendState := none}
 
 end Actual
 

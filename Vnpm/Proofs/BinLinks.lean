@@ -88,6 +88,6 @@ theorem normalize_other (t : Tree) (queue : List Node) (loc : String)
   | nil => rfl
   | cons x xs ih =>
     rw [List.foldl_cons]
-    exact (ih {t with nodes := normalizeAt t.nodes x}).trans (normalizeAt_other t.nodes x loc h)
+    exact (ih {t with nodes := normalizeAt t.nodes x, appendState := none}).trans (normalizeAt_other t.nodes x loc h)
 
 end Vnpm.Install.BinLinks

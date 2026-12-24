@@ -73,6 +73,6 @@ def build (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : Pla
   for task in todo ++ retained do
     let e := task.item
     if active staged e && (drop.contains e.origin || drop.contains e.owner) then tx.retire e.path
-  return .ok ⟨drop,{l with view.tree.nodes := nodes},{tree with nodes := logical}⟩
+  return .ok ⟨drop,{l with view.tree := {l.view.tree with nodes, appendState := none}},{tree with nodes := logical, appendState := none}⟩
 
 end Vnpm.Runtime.Linked

@@ -112,7 +112,7 @@ def refresh (tree : Tree) (items : List Item) : Option Tree := Id.run do
       if n.pkg.get "scripts" == scripts then continue
       changed := true
       nodes := nodes.insert loc (remember n scripts)
-  return if changed then some {tree with nodes} else none
+  return if changed then some {tree with nodes, appendState := none} else none
 
 def scriptFlags (f : Flags) : Environment :=
   let flag := fun (b : Bool) => if b then "1" else ""

@@ -1,3 +1,4 @@
+import Vnpm.Graph.Append
 import Vnpm.Resolver.CanPlace
 import Vnpm.Graph.Overrides
 import Vnpm.Data.Collate
@@ -24,7 +25,10 @@ def reconnect (t : Tree) (records : List Node) (fresh : List String := [])
     else match t.node? loc with
       | some prev => {n with deps := prev.deps}
       | none => n
-  Overrides.applyProject (Tree.reconnect {idx with nodes, opts := t.opts} t.checks t.outgoing) true
+  let idx := {idx with nodes, opts := t.opts}
+  let rebuilt := if legacy && !t.opts.legacyPeerDeps then Tree.reconnect idx t.checks t.outgoing
+    else Graph.Append.prepare idx t.checks t.outgoing
+  Overrides.applyProject rebuilt true
 
 def retained (drop : Locations) (n : Node) : Bool :=
   !n.search.any drop.contains
@@ -128,6 +132,9 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
     Except Graph.Error Change := do
   let fresh := clone t target dep
   let old := child? t target fresh.name
+  if old.isNone then
+    if let some (tree, installed) := Graph.Append.tryInsert? t target fresh legacy then
+      return {tree, installed}
   let mut records := t.all
   if let some prev := old then
     if prev.location != fresh.location then

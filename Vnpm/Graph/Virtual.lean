@@ -110,7 +110,7 @@ def assignBundles (tree : Tree) : Tree := Id.run do
     let old := (parent.pkg.get "bundleDependencies").items
     let pkg := parent.pkg.set "bundleDependencies" (.arr (old ++ [.str n.name]))
     nodes := nodes.insert loc {parent with pkg}
-  return {tree with nodes}
+  return {tree with nodes, appendState := none}
 
 def build (opts : Options) (state : Lockfile.State) (pkg : Json) (localPkgs : Map Json) :
     Except Error Tree := do

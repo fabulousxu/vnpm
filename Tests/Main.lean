@@ -104,6 +104,7 @@ import Tests.Funding
 import Tests.Api
 import Tests.Listing
 import Tests.Graph
+import Tests.Append
 import Tests.Lockfile
 import Lean
 import Vnpm
@@ -258,6 +259,7 @@ def main : IO Unit := do
   Tests.ExternalInit.run
   Tests.Lockfile.run
   Tests.Graph.run
+  Tests.Append.run
   Tests.Listing.run
   Tests.Funding.run
   Tests.Api.run

@@ -273,11 +273,31 @@ structure Flags where
   peer : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
+/-- A dependency may have a declaration but no current provider. Index
+    requests independently of whether an edge currently resolves. -/
+def Index.requests (idx : Index) (loc : String) :=
+  (idx.nodes[loc]?.map fun n => n.deps.map Dependency.key).getD []
+
+/-- Evidence needed to reuse outgoing edges during an ordinary insertion.
+    Index and row updates invalidate this evidence at the type level. -/
+structure AppendState (idx : Index) (rows : Map (List Edge)) where
+  parents : Std.HashSet String
+  owners : Map (List String)
+  listed : ∀ loc : String, loc ∈ idx.nodes ↔ loc ∈ idx.order
+  exactOwners : ∀ key : String, owners[key]?.getD [] =
+    (idx.order.filter fun loc => (idx.requests loc).contains key).reverse
+  covered : ∀ (loc : String) (n : Node), idx.nodes[loc]? = some n →
+    ∀ dir ∈ Node.directories (idx.opts.root, n.path), dir ∈ parents
+  regular : ∀ (loc : String) (n : Node), idx.nodes[loc]? = some n → n.isLink = false
+  live : ∀ (slot : String × String) (loc : String), idx.slots[slot]? = some loc → loc ∈ idx.nodes
+  bound : ∀ loc : String, rows[loc]? = idx.nodes[loc]?.map fun n => n.deps.map (idx.bind n)
+
 structure Tree extends Index where
   outgoing : Map (List Edge)
   incoming : Map (List Edge)
   flags : Map Flags := {}
   checks : Map Index.Prior := {}
+  appendState : Option (AppendState toIndex outgoing) := none
 
 namespace Tree
 

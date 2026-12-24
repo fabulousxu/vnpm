@@ -109,7 +109,7 @@ def applyTable (tree : Tree) (t : OverrideSet.Table) (root : Json)
       n with deps := edges.map Edge.toDependency, overridePath := known[n.location]?, overridden := marked}
     outgoing := outgoing.insert n.location edges
   let incoming := Tree.reverseEdges tree.toIndex outgoing
-  return {tree with nodes, outgoing, incoming}
+  return {tree with nodes, outgoing, incoming, appendState := none}
 
 def applyProject (tree : Tree) (forward : Bool) : Except Error Tree := do
   let some root := tree.node? "" | throw ⟨"", "missing graph root"⟩

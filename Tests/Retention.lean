@@ -61,8 +61,8 @@ def priorFlags : IO Unit := do
   let flags := (t.flags.insert "" {optional := true}).insert parent {optional := true}
   let bad := {t with flags := flags.insert child {optional := true}}
   let set : Locations := .ofList ["",parent,child]
-  let linked := {bad with nodes := bad.nodes.insert child {q with workspace := true}}
-  let stale := {bad with nodes := bad.nodes.insert parent q}
+  let linked := {bad with nodes := bad.nodes.insert child {q with workspace := true}, appendState := none}
+  let stale := {bad with nodes := bad.nodes.insert parent q, appendState := none}
   unless (Install.Retention.dropOnError bad {} "").isNone &&
       (Install.Retention.dropOnError bad set child).isNone &&
       (Install.Retention.dropOnError stale {} parent).isNone &&

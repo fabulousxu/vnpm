@@ -10,7 +10,7 @@ def strings (d : Json) (key : String) := (d.get key).items.filterMap Json.string
 
 def load (d : Json) : Except Graph.Error Tree := do
   let t ← TreeProbe.assemble d
-  Flags.calculate {t with lock := Std.HashMap.ofList (d.get "nodes").fields}
+  Flags.calculate {t with lock := Std.HashMap.ofList (d.get "nodes").fields, appendState := none}
 
 def options (d : Json) : Diff.Options := Id.run do
   let mut p : Resolver.Patches.Plan := {}

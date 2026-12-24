@@ -39,7 +39,7 @@ def context (d : Json) (root := "/p") : Except Graph.Error (Context × Node) := 
   let failed := (d.get "failed").items
   let nodes := proposed.nodes.map fun loc n =>
     if failed.contains (.str loc) then {n with error := some ⟨"", "broken dependency"⟩} else n
-  let proposed := {proposed with nodes}
+  let proposed := {proposed with nodes, appendState := none}
   let some dep := proposed.node? (d.text "dep") | throw ⟨"", "missing dep"⟩
   let some entry := edge? tree (d.text "nodeLoc") dep.name | throw ⟨"", "missing request"⟩
   let policy : Policy := {

@@ -46,7 +46,7 @@ def run : IO Unit := do
   let .ok accepted := Verify.check ⟨t, s, report.inert, []⟩ | throw (IO.userError "expected live tree")
   unless accepted.exceptions.length == 3 do throw (IO.userError "exception accounting")
   let stale := {shared with pkg := manifest "p" "2.0.0"}
-  let wrong := {t with nodes := t.nodes.insert stale.location stale}
+  let wrong := {t with nodes := t.nodes.insert stale.location stale, appendState := none}
   unless !(Verify.check ⟨wrong, s, report.inert, []⟩).isOk do
     throw (IO.userError "accepted stale validity after manifest substitution")
   let .ok missing := (Tree.build opts [root]).bind Flags.calculate | throw (IO.userError "root")

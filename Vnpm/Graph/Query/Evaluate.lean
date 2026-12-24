@@ -41,7 +41,7 @@ def context (tree : Tree) (virtual := false) : Context := Id.run do
       incoming := incoming.insert loc [edge]
       flags := flags.insert loc {extraneous := true, dev := true, peer := true, optional := true, devOptional := true}
       missing := missing.push loc
-  return {tree := {tree with nodes, flags, incoming}, missing := missing.toList, links, children, virtual}
+  return {tree := {tree with nodes, flags, incoming, appendState := none}, missing := missing.toList, links, children, virtual}
 
 def synthetic (loc : String) := loc.startsWith "\x00"
 

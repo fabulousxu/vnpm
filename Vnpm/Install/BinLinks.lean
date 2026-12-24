@@ -48,7 +48,7 @@ def normalizeAt (nodes : Graph.Map Node) (queued : Node) : Graph.Map Node :=
     else nodes
 
 def normalize (t : Tree) (queue : List Node) : Tree :=
-  {t with nodes := queue.foldl normalizeAt t.nodes}
+  {t with nodes := queue.foldl normalizeAt t.nodes, appendState := none}
 
 def mode (current mask : Nat) : Nat :=
   let desired := 0o777 ^^^ (mask % 512)
