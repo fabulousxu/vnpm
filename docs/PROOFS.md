@@ -525,3 +525,11 @@
 ### P2.15b 两种工作区请求
 
 `Api.ConfigAgent.render_success_iff` 固定标记与宿主字段类型，任取两个 JSON 输入及输出，成功当且仅当两者都是字符串且返回 `Agent.render` 在对应变量和 CI 名称上的字符串结果。`render_legacy_eq` 在所有替换值不含美元时证明两条真实请求路径等价。JS 函数调用、类型转换及其可见顺序只做差分检查。
+
+### P2.15c 服务器信息
+
+`Config.CI.server_absent_iff` 对任意字符串刻画空后缀，涵盖解析失败和成功结果中没有主机两种情况。`no_authority` 排除普通路径内嵌的双斜杠。`server_hosted_iff` 给出 dotcom-hosted 与规范化主机、执行器的双向条件，`agent_github_hosted` 将其用于最终用户代理。依赖 `Url.option` 的实际输出，未证明该解析器与完整 WHATWG 规范等价。
+
+### P2.15d CI 快速路径的充要条件
+
+`Config.CI.vendor_table` 在内核中检查所有固定规则。多变量规则至少一项属于通用列表，等值规则要求非空通用值，子串规则与实际检查的路径一致且存在，所有名称非空。其余规则由 `simpleMarkers` 提取。`simple_hit`、`node_hit`、`matched_marker` 双向连接快捷条件与规则命中。`vendor_iff` 关联逆序扫描。`detect_iff` 对任意输入环境证明实际 `detect` 的充要条件。`defaults_vendor` 和 `Exec.vendor_disabled` 应用到真实配置与交互选择。供应商表提取由独立检查覆盖，未形式化 JS 源码求值。

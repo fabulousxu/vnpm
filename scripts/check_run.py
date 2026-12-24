@@ -155,6 +155,13 @@ def ci_environment():
                 {"BUILD_ID":"x","JENKINS_URL":"https://example.invalid"},{"TF_BUILD":"1"}]:
         for flags in ("","--silent","--user-agent='⟦{CI}⟧ {ci}'"):
             yield Case("run ci-agent "+flags,files=data,env=env)
+    for server, runner in product(
+            ["\uFEFFhttps://GitHub.com\uFEFF", "wss:/ghe.com", "file://localhost/readme",
+             "data:notes://github.com", "http://ghe\n.com", "https://GitHub。CoM",
+             "https://git%68ub.com", "https://example．ghe．com", "http://[::1"],
+            ["github-hosted", " self-hosted "]):
+        env = {"GITHUB_ACTIONS":"true", "GITHUB_SERVER_URL":server, "RUNNER_ENVIRONMENT":runner}
+        yield Case("run ci-agent --user-agent='⟦{CI}⟧ {ci}'", files=data, env=env)
 
 
 def agent_dollar_cases():

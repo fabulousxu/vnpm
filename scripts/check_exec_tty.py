@@ -83,6 +83,53 @@ def check_exec_tty(npm,binary,isolated_env):
     print(f"Exec terminal: {len(rows)} prompts, CI decisions and interactive invocations match.")
 
 
+def ci_servers():
+    # Text only. The reference invokes new URL, without resolving any name.
+    servers = ["\uFEFFhttps://GitHub.com\uFEFF", "https://GITHUB.COM.",
+               "https:github.com", "http:/github.com", "http:////github.com/hello",
+               "https:\\github.com\\something", "https://github.com\\",
+               "ftp:github.com#/", "wss:/ghe.com", "ws:\\test.ghe.com",
+               "file:///docs", "file://localhost/readme", "file://github.com/repo",
+               "file://C:/repo", "file:C|/src", "file://ghe.com:2",
+               "data:notes://github.com", "text:path//ghe.com", "file:/github.com",
+               "example:////github.com", "example://github.com:33?q",
+               "example://GITHUB.COM", "example://", "file://[::1]/",
+               " https://gi\tthub.com ", "http://ghe\n.com",
+               "https://gitｈub.com", "https://GitHub。CoM", "https://git%68ub.com",
+               "https://%67he.com", "example://%67he.com", "https://示例.ghe.com",
+               "https://example．ghe．com", "https://github.com:32323",
+               "https://github.com:65536", "https://github.com:ports",
+               "https://in valid/", "http://[::1", "http://[::1]:8080",
+               "1https://github.com", "https://", " ////", "github.com",
+               "http://github.com?x=://", "https://ghe.com#section"]
+    for server, runner in product(servers, ("", "github-hosted", "self-hosted", "\ufeffgithub-hosted\u00a0", "other")):
+        yield {"GITHUB_ACTIONS":"true","GITHUB_SERVER_URL":server,"RUNNER_ENVIRONMENT":runner}
+
+
+def paired_vendors(npm):
+    from itertools import combinations
+    import json
+
+    rows = []
+    for vendor in json.loads((npm/"node_modules/ci-info/vendors.json").read_text()):
+        rule = vendor["env"]
+        if isinstance(rule,str):
+            rows.append({rule:"1"})
+        elif isinstance(rule,list):
+            rows.append(dict.fromkeys(rule,"1"))
+        elif "any" in rule:
+            rows.append({rule["any"][0]:"1"})
+        elif "env" in rule:
+            rows.append({rule["env"]:"before"+rule["includes"]+"after"})
+        else:
+            rows.append(rule)
+    # Keep both orders where two exact-value rules share the same key.
+    for left, right in combinations(rows, 2):
+        yield {**left, **right}
+        if left.keys() & right.keys():
+            yield {**right, **left}
+
+
 def check_ci_info(npm,env,binary):
     import json
     from check_data import check_values
@@ -104,6 +151,7 @@ def check_ci_info(npm,env,binary):
         else:
             samples.append(rule)
     samples.extend({k:v} for k,v in product(sorted(keys),["","false","true","0"]))
+    samples.extend(paired_vendors(npm))
     samples.extend({**sample,"CI":"false"} for sample in samples[:])
     inputs=[json.dumps(row) for row in samples]
     check_values(npm,env,binary,"ciInfo",inputs,r"""
@@ -124,6 +172,7 @@ def check_ci_info(npm,env,binary):
               for runner in ("","other"," github-hosted ","self-hosted")]
     combos += [{"GITHUB_ACTIONS":"true","GITLAB_CI":"true","GITHUB_SERVER_URL":"https://github.com"},
                {"GITLAB_CI":"true","CIRCLECI":"yes","CI":"woodpecker"}]
+    combos.extend(ci_servers())
     check_values(npm,env,binary,"ciAgent",inputs+[json.dumps(s) for s in combos],r"""
       const original = process.env
       const ci = require.resolve("ci-info")

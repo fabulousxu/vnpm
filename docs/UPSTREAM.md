@@ -1529,3 +1529,13 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 `workspaces/config-agent.cjs` 区分原始字符串与需要 JS 回调或转换的值。`Tests/Api.lean` 覆盖同轮重复匹配、后缀、下一轮变量、字面美元与非法类型。保留旧协议断言。运行 `scripts/check_api_config.py` 的 `check_config_agent_api` 与 `check_config_integrated_api`，以及 `python3 scripts/api_tap.py config`，核对 19 个 TAP 文件、195 次适配器导入和 24 份源文件摘要。
 
 完整差分 `p2trimWrites` 首次在 `scripts/check_arborist_fix.py` 的 `Repair.validate` 中止。audit 与 reify 分别为 54,269,849 和 15,710,591 ns，外层为 69,911,630 ns，合计超出 68,810 ns。沿用原断言。在同一快照 CPU 68–71 单跑 `check_fix(npm)` 通过 334 组及另 7、21、12 组。保留失败日志，完整复跑单独记录。
+
+### P2.15c CI 服务器与执行器
+
+`workspaces/config/lib/definitions/definitions.js` 的 `user-agent.flatten` 用 URL.hostname 区分 github.com、ghe.com、其他主机与无主机。`scripts/check_exec_tty.py` 新增 45 种地址各配 5 种执行器，修复前 75/225 不同，修复后 506 组 ciInfo 与 773 组 ciAgent 对照通过。覆盖 Unicode 分隔符、空白、规范化、文件盘符、无主机路径、端口和方括号。全程只处理文本。`scripts/check_run.py` 另将 9 种地址配两种执行器传到临时项目中由 printf 打印最终变量，948 组 run 与生命周期对照通过。
+
+`p11workspaceKit` 首轮在 `check_arborist_overlap.py` 调用的原计时断言失败，69,179,862 与 21,367,733 ns 之和超过 87,287,734 ns 共 3,259,861 ns。原快照 CPU 62–65 单跑 `check_overlap(npm)` 两种模式各 9 例通过，保留原断言和失败记录，完整套件独立复跑。
+
+### P2.15d ci-info 规则组合
+
+`scripts/ci_data.py` 只比较已固定的供应商表和许可证。`scripts/check_exec_tty.py` 按 `node_modules/ci-info/vendors.json` 的顺序组合任意两家环境，变量重叠时补反向覆盖，另测 CI=false。新增 1,379 组及相同数量的退出组合，累计 3,264 组 ciInfo 和 3,531 组 ciAgent 通过。`scripts/js/config-agent.cjs` 把 P2.15c 选入脚本的 9 种地址扩展到 4 组名称和标志、3 种执行器及 3 个入口。配置库直接对照 618 组、保护 3 组、集成 55 组通过。

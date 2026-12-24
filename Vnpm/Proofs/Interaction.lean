@@ -1,4 +1,5 @@
 import Vnpm.Exec.Interaction
+import Vnpm.Proofs.CI
 import Vnpm.Proofs.ExecCache
 
 namespace Vnpm.Exec
@@ -25,5 +26,10 @@ theorem ci_never_prompts (add : List String) (yes : Option Bool) (tty : Bool)
     consent add yes tty (ci env) ≠ .ask := by
   intro asked
   simpa [server] using (ask_iff _ _ _ _).mp asked
+
+theorem vendor_disabled (shell : String) {env : Config.Environment} {name : String}
+    (named : Config.CI.vendor env = some name) :
+    interaction shell shell true env = .disabled :=
+  (disabled_iff _ _ _ _).mpr ⟨rfl, rfl, Config.CI.detected_vendor named⟩
 
 end Vnpm.Exec

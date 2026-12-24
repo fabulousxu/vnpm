@@ -45,7 +45,10 @@ const tests = async (compare, protect) => {
       ref.GITHUB_ACTIONS = hosted
     }
     for (const server of ['https://GitHub.com/ ', 'https://a.GHE.com:444/path',
-      'http://ghe.com/', 'https://x.example.org/', 'broken', 'urn:invalid']) {
+      'http://ghe.com/', 'https://x.example.org/', 'broken', 'urn:invalid',
+      '\uFEFFhttps://GitHub.com\uFEFF', 'wss:/ghe.com', 'file://localhost/readme', 'data:notes://github.com',
+      'http://ghe\n.com', 'https://GitHub。CoM', 'https://git%68ub.com', 'https://example．ghe．com',
+      'http://[::1']) {
       process.env.GITHUB_SERVER_URL = server
       for (const runner of ['github-hosted', ' self-hosted\n', 'other']) {
         process.env.RUNNER_ENVIRONMENT = runner

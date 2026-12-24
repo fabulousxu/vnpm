@@ -1,4 +1,5 @@
 import Vnpm.CLI.Progress
+import Vnpm.Proofs.CI
 
 namespace Vnpm.Config
 
@@ -37,6 +38,11 @@ theorem defaults_ci (ctx : Context) (version : String) (streams : OutputStreams)
     (ci : CI.detect ctx.env) :
     (defaults ctx version streams).bindings.lookup "progress" = some (.flag false) := by
   simp [defaults_progress, OutputStreams.progressDefault, ci]
+
+theorem defaults_vendor (ctx : Context) (version : String) (streams : OutputStreams)
+    {name : String} (named : CI.vendor ctx.env = some name) :
+    (defaults ctx version streams).bindings.lookup "progress" = some (.flag false) :=
+  defaults_ci ctx version streams (CI.detected_vendor named)
 
 end Vnpm.Config
 

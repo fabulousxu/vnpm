@@ -4,16 +4,18 @@ import Vnpm.Config.Vendors
 
 namespace Vnpm.Config.CI
 
-/-- Nonempty environment variables recognized by ci-info in the pinned
-    CLI. Vendor predicates which also require BUILD_ID, RUN_ID, CI_NAME
-    or CI are implied by the respective general check. -/
-def markers := [
+def generalMarkers := [
   "BUILD_ID","BUILD_NUMBER","CI","CI_APP_ID","CI_BUILD_ID","CI_BUILD_NUMBER","CI_NAME",
-  "CONTINUOUS_INTEGRATION","RUN_ID"] ++ vendors.flatMap fun (_,rule) =>
-    match rule with
-    | .present k => [k]
-    | .either keys => keys
-    | _ => []
+  "CONTINUOUS_INTEGRATION","RUN_ID"]
+
+def simpleMarkers : Predicate → List String
+  | .present k => [k]
+  | .either keys => keys
+  | _ => []
+
+/-- The remaining rules are covered by a general variable or by the
+    Heroku check in detect. See detect_iff for the pinned vendor table. -/
+def markers := generalMarkers ++ vendors.flatMap fun v => simpleMarkers v.2
 
 def detect (env : Environment) : Bool :=
   env.lookup "CI" != some "false" &&
@@ -51,12 +53,22 @@ def serverName (host runner : String) : String :=
   else if host == "ghe.com" || host.endsWith ".ghe.com" then "ghecom"
   else "ghes"
 
-def server (raw runner : String) : String := Id.run do
-  let some url := url? raw | return ""
-  let _ :: body :: _ := url.splitOn "://" | return ""
-  let authority := (body.takeWhile fun (c : Char) => !"/?#".contains c).toString
-  let host := (((authority.splitOn "@").getLast?.getD "").splitOn ":").headD "" |>.toLower
-  return serverName host (JS.trim runner)
+/-- Read only the authority of a validated href. Special schemes have
+    already gone through IDNA, port validation and path normalization.
+    An opaque path containing a later "://" has no authority. -/
+def serializedHost (href : String) : String :=
+  let after := (Url.cut href ':').2.getD ""
+  if !after.startsWith "//" then ""
+  else
+    let authority := ((after.drop 2).takeWhile (fun c : Char => !"/?#".contains c)).toString
+    let endpoint := (authority.splitOn "@").getLast?.getD ""
+    if endpoint.startsWith "[" then (Url.cut endpoint ']').1 ++ "]"
+    else (Url.cut endpoint ':').1
+
+def server (raw runner : String) : String :=
+  match Url.option (JS.trim raw) with
+  | none => ""
+  | some href => serverName (serializedHost href).toLower (JS.trim runner)
 
 def agent (env : Environment) : String := Id.run do
   let some name := vendor env | return ""
