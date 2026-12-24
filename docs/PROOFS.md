@@ -230,3 +230,11 @@
 ### P2.8a 虚拟工作区
 
 [WorkspacePattern](../Vnpm/Proofs/WorkspacePattern.lean) 在执行所用的路径状态与锁文件过滤器上证明逐段来源、字面匹配、双星对隐藏和普通名字的转移、空状态不复活、完成条件、相邻排除的保留、虚拟成员充要条件和否定规则的排除性。证明追加的最后一个键值一定入表且同键返回值唯一。与 [Arborist 重纳入](../Vnpm/Proofs/ApiArbWorkspaceMap.lean) 共享执行函数。11 条新定理与 3 条复查定理仅用标准逻辑基础。未证明 JavaScript 正则和完整锁文件装载等价。
+
+### P2.8b 目录优先级
+
+[工作区定理](../Vnpm/Proofs/Workspaces.lean) 保留原 `order_sound`，新增最终分组的充要条件、路径来源、禁止父段与依赖目录、负向规则排除、无双星时的前缀条件、可见尾部、下一层目录的转移来源和空状态剪枝。复查路径步进公理，15 个检查仅依赖标准逻辑基础。文件系统返回内容和上游 partial 算法的完整等价仍为外部证据。
+
+### P2.8c 英文名次
+
+[PackageOrder](../Vnpm/Proofs/PackageOrder.lean) 新证工作区名次只接受两个零和合法路径名次，比较等价于末列的非严格排序。[grouped_ranked](../Vnpm/Proofs/Workspaces.lean) 由 `ranked_perm` 与分组充要条件推出任意通过校验的名次不会改变输出成员集合。10 条定理仅依赖标准逻辑基础。排序表的区域正确性依据差分，未在 Lean 中验证 ICU。

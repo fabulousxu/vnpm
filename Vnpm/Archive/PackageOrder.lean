@@ -3,7 +3,7 @@ import Vnpm.Data.Json
 namespace Vnpm.Archive.PackageOrder
 
 inductive Mode where
-  | archive | report
+  | archive | report | workspace
   deriving Repr, BEq, DecidableEq
 
 /-- The fast collation table covers printable ASCII. A long numeric run
@@ -20,7 +20,7 @@ def components (mode : Mode) (name : String) : List String :=
     let base := (name.splitOn "/").getLast?.getD ""
     let ext := if (base.drop 1).contains '.' then "." ++ ((base.splitOn ".").getLast?.getD "") else ""
     [ext,base,if name.startsWith "@" then "./" ++ name else name]
-  | .report => [name]
+  | .report | .workspace => [name]
 
 structure Rank where
   group : Nat
@@ -33,6 +33,7 @@ def decode (mode : Mode) (n : Nat) : List Nat → Option Rank
     let valid := match mode with
       | .archive => decide (a < n) && b < n
       | .report => decide (a < 2) && b == 0
+      | .workspace => a == 0 && b == 0
     if valid && c < n then some ⟨a,b,c⟩ else none
   | _ => none
 

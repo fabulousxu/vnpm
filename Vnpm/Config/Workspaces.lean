@@ -1,5 +1,5 @@
 import Vnpm.Config.Paths
-import Vnpm.Config.WorkspacePattern
+import Vnpm.Config.WorkspaceDisk
 import Vnpm.Data.PathGlob
 import Vnpm.Data.Json
 
@@ -68,14 +68,31 @@ def byName (members : List (String × String)) : List (String × String) :=
   let paths := Std.HashMap.ofList members
   (members.map Prod.fst).eraseDups.filterMap fun name => paths[name]?.map (name, ·)
 
-def Patterns.includes (p : Patterns) (target : String) : Bool :=
-  let components := Glob.pathParts target
+structure DiskPlan where
+  initial : List Pattern.State
+  negative : List Pattern.State
+  groups : List (List Pattern.State)
+
+def Patterns.plan (rules : Patterns) : DiskPlan :=
+  ⟨rules.positive.flatMap Pattern.walk, rules.negative.flatMap Pattern.compile,
+    rules.positive.map Pattern.orderStates⟩
+
+def DiskPlan.includes (plan : DiskPlan) (target : String) : Bool :=
+  let components := Pattern.split target
   !components.contains "node_modules" && !components.contains ".." &&
-    p.positive.any (Glob.path · target) && !p.negative.any (Glob.path · target)
+    Pattern.directory plan.initial target && !Pattern.ignores plan.negative target
+
+def Patterns.includes (p : Patterns) (target : String) : Bool :=
+  p.plan.includes target
+
+/-- Glob sorts all candidates before declaration priorities are applied.
+    A candidate can be placed early by a partial match on an earlier rule. -/
+def DiskPlan.grouped (plan : DiskPlan) (sorted : List String) : List String :=
+  let allowed := sorted.filter plan.includes
+  (plan.groups.flatMap fun rules => allowed.filter (Pattern.orderedBy rules ·)).eraseDups
 
 def Patterns.order (p : Patterns) (paths : List String) : List String :=
-  let sorted := (paths.filter p.includes).mergeSort (fun x y => x.toLower <= y.toLower)
-  (p.positive.flatMap (fun pattern => sorted.filter (Glob.path pattern ·))).eraseDups
+  p.plan.grouped (Collate.sortBy paths id)
 
 structure Member where
   name : String

@@ -32,6 +32,11 @@ def ranks : IO Unit := do
   let complete := [[0,2,3],[0,1,2],[0,0,1],[0,0,1]]
   unless applyRanks .archive files complete == some ["a","a","ä","z"] &&
       applyRanks .report files [[0,0,2],[1,0,1],[1,0,1],[1,0,0]] == some ["z","a","ä","a"] &&
+      applyRanks .workspace files [[0,0,2],[0,0,1],[0,0,0],[0,0,0]] == some ["a","a","ä","z"] &&
+      (applyRanks .workspace files complete).isNone &&
+      (applyRanks .workspace ["a"] [[1,0,0]]).isNone &&
+      (applyRanks .workspace ["a"] [[0,0,1]]).isNone &&
+      (applyRanks .workspace ["a"] []).isNone &&
       (applyRanks .archive files complete.tail).isNone &&
       (applyRanks .archive files (complete ++ [[0,0,0]])).isNone &&
       (applyRanks .archive files ([0,1,4] :: complete.tail)).isNone &&
@@ -42,6 +47,8 @@ def ranks : IO Unit := do
     throw (IO.userError "invalid collation ranks, bounds, counts or stability")
   let .error _ ← Runtime.PackageOrder.order "" .archive ["é","a"] id |
     throw (IO.userError "Unicode collation without Node accepted")
+  let .error _ ← Runtime.PackageOrder.order "" .workspace ["p/ñ","p/a"] id |
+    throw (IO.userError "Unicode workspace collation without Node accepted")
 
 def run : IO Unit := do
   ranks

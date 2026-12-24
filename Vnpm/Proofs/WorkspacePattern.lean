@@ -17,16 +17,16 @@ theorem step_iff (states : List State) (name : String) (tail : State) :
 
 theorem literal_steps (name expected : String) (rest : State) :
     advance name (.literal expected :: rest) = if expected = name then [rest] else [] := by
-  simp [advance, Part.accepts]
+  simp [advance, advanceWith, Part.accepts]
 
 theorem recursive_hidden {name : String} (h : name.startsWith ".") (rest : State) :
     advance name (.recursive :: rest) = advance name rest := by
-  simp [advance, visible, h]
+  simp [advance, advanceWith, Part.accepts, visible, h]
 
 theorem recursive_visible {name : String} (h : name.startsWith "." = false) (rest : State) :
     rest ∈ advance name (.recursive :: rest) ∧
       (.recursive :: rest) ∈ advance name (.recursive :: rest) := by
-  simp [advance, visible, h]
+  simp [advance, advanceWith, Part.accepts, visible, h]
 
 theorem no_resurrection (segments : List String) :
     segments.foldl step [] = [] := by

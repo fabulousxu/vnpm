@@ -85,11 +85,13 @@ abbrev State := List Part
 
 /-- A final globstar must consume at least one component. When there is
     another component after it, the zero-length transition is available. -/
-def advance (name : String) : State → List State
+def advanceWith (accept : String → Part → Bool) (name : String) : State → List State
   | [] => []
   | .recursive :: rest =>
-    (if visible name then [.recursive :: rest, rest] else []) ++ advance name rest
-  | p :: rest => if p.accepts name then [rest] else []
+    (if accept name .recursive then [.recursive :: rest, rest] else []) ++ advanceWith accept name rest
+  | p :: rest => if accept name p then [rest] else []
+
+abbrev advance := advanceWith Part.accepts
 
 def step (states : List State) (name : String) : List State :=
   (states.flatMap (advance name)).eraseDups

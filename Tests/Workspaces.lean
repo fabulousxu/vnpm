@@ -27,6 +27,12 @@ def run : IO Unit := do
   let ordered := compile ["packages/b", "packages/*", "!packages/c"]
   unless ordered.order ["packages/a", "packages/b", "packages/b", "packages/c"] ==
       ["packages/b", "packages/a"] do throw <| IO.userError "pattern order or deduplication"
+  let priority := compile ["p/a/j", "q/*", "p/*", "p"]
+  unless priority.order ["p/c","p","p/a","q/b","p/a/j","p/b"] ==
+      ["p","p/a","p/a/j","q/b","p/b","p/c"] &&
+      (compile ["p/**","!p/a/**"]).order ["p","p/a","p/a/j","p/b"] == ["p","p/b"] &&
+      (compile ["p/.*","!p/*/"]).order ["p/.e","p/b"] == [] do
+    throw (IO.userError "disk prefix priorities, hidden and recursive exclusions")
   unless folderName "/proj/packages/@scope/one" == "@scope/one" &&
       folderName "/proj/packages/two" == "two" do throw <| IO.userError "fallback package name"
   let members : List Member := [⟨"foo", "/proj/a"⟩, ⟨"bar", "/proj/b"⟩]

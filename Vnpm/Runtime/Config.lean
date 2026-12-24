@@ -1,6 +1,7 @@
 import Vnpm.Config.Dependencies
 import Vnpm.Config.Before
 import Vnpm.Runtime.Files
+import Vnpm.Runtime.NodePath
 import Vnpm.Runtime.Progress
 import Vnpm.Runtime.Launcher
 import Vnpm.Runtime.Workspaces
@@ -45,15 +46,6 @@ def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
       let bindings ← prepareDates (parseDocument ctx doc)
       return .ok { bindings, path := some path, raw := some contents }
   return .ok { path := some path }
-
-private def findNode (env : Environment) (cwd : String) : IO String := do
-  let windows := System.Platform.isWindows
-  let var := if windows then env.find? (fun p => p.1.toLower == "path") |>.map Prod.snd else env.lookup "PATH"
-  for dir in (var.getD "").splitOn (if windows then ";" else ":") do
-    let candidate := Path.systemAbsolute (Path.systemAbsolute cwd dir) (if windows then "node.exe" else "node")
-    if ← isFile candidate then
-      if let .ok path ← (IO.FS.realPath candidate).toBaseIO then return path.toString
-  return (← IO.appPath).toString
 
 /-- Node groups the addresses of each interface together, in first-seen
     order. Both runtimes use libuv. Failure leaves only the null choice. -/

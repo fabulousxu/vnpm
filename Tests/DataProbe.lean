@@ -200,6 +200,9 @@ def main (args : List String) : IO Unit := do
   if args == ["env"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.EnvironmentProbe.run)).compress
     return
+  if args == ["workspaceDisk"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.WorkspaceProbe.disk)).compress
+    return
   if args == ["workspaces"] then
     IO.println (Lean.Json.arr (← inputs.mapM workspaceSelection)).compress
     return

@@ -1061,3 +1061,12 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 
 - [固定源差分](../scripts/check_workspace_patterns.py) 对照 `node_modules/minimatch/dist/commonjs/index.js` 的默认 match，以及 `@npmcli/map-workspaces/lib/index.js` 的 `appendNegatedPatterns` 和 `virtual`。直接比较 292 条规则 × 117 个原始路径、825 个有序结果或错误消息。含重复排除、同名包、无名作用域文件夹、空根键、空段、反斜线、隐藏名、多个字符集和损坏声明。
 - 实测 `p/**` 不匹配锁键 `p`，但磁盘 `glob` 会返回目录 `p`。两域需分开处理。最初 262 条规则中四条在整段备选 `*` 上允许了空串，扩至 292 条后另有五条可选组后缀的隐藏名差异。修正后全量重建 dataProbe 再跑两矩阵均一致。未穷尽嵌套可空组和所有 Unicode 类。
+
+### P2.8b 目录匹配顺序
+
+[磁盘对照](../scripts/check_workspace_patterns.py) 调用固定版 `mapWorkspaces`，在同一临时根比较 540 份有序成员列表或完整错误消息。包含父包、重复包名、无名作用域包、普通文件、空目录与隐藏分支。再运行 24 份声明各三条 `pkg get name --workspaces`、`prefix` 和 `root`，对比输出流、退出状态及目录快照。全部一致。候选目录先按英文顺序，再按 `minimatch` 的 partial 匹配分组。例如先声明 `p/a/j` 再声明 `p/*`，会先输出后者也选中的 `p/a`。显式根 `.` 与通配双星行为不同。
+
+### P2.8c 英文工作区排序
+
+- [混排用例](../scripts/check_workspace_patterns.py) 对照 `map-workspaces` 的 `matches.sort`，包括大小写、标点、拉丁扩展、组合字符、非拉丁字母、汉字、表情、同名冲突。实际比较有序键值对和错误中的全路径顺序，随后运行 27 条 `pkg get` 与 `prefix`。全部一致。
+- 默认以 Node 的 `Intl.Collator('en')` 为非 ASCII 字符串的区域排序基础。重跑共享打包接口，52 个 Git 样例直接一致，另 26 个在上游清理临时克隆后复比一致。

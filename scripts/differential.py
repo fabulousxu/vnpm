@@ -204,6 +204,8 @@ from check_data import check_inspect, check_json, check_json_errors, check_query
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_workspace_patterns import check_virtual as check_workspace_virtual
+from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
+from check_workspace_patterns import locale_cli as workspace_locale_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
@@ -763,6 +765,9 @@ def main():
         check_suggest(npm, env, BIN / "dataProbe")
         check_selection(npm, env, BIN / "dataProbe")
         check_workspace_virtual(npm, env, BIN / "dataProbe")
+        check_workspace_disk(npm, env, BIN / "dataProbe")
+        check_cases("Workspace disk patterns", workspace_disk_cases(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace collation", workspace_locale_cases(), npm, BIN / "vnpm", isolated_env)
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):

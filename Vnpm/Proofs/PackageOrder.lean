@@ -15,6 +15,16 @@ theorem report_bounds (n a b c : Nat) (rank : Rank) :
   simp [decode]
   grind
 
+theorem workspace_bounds (n a b c : Nat) (rank : Rank) :
+    decode .workspace n [a,b,c] = some rank ↔
+      a = 0 ∧ b = 0 ∧ c < n ∧ rank = ⟨0,0,c⟩ := by
+  simp [decode]
+  grind
+
+theorem workspace_before (a b : Nat) :
+    before ⟨0,0,a⟩ ⟨0,0,b⟩ ↔ a ≤ b := by
+  simp [before]
+
 theorem before_trans (a b c : Rank) (ab : before a b) (bc : before b c) : before a c := by
   simp [before] at *
   grind
