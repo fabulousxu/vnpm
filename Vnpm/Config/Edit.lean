@@ -56,13 +56,16 @@ def Location.permissions (whereTo : Location) : IO.FileRight :=
   let rw : IO.AccessRight := { read := true, write := true }
   if whereTo == .user then { user := rw } else { user := rw, group := rw, other := rw }
 
-private def pairs : List String → List (String × String)
+/-- Split only the first '=' of an inline assignment. A separate value
+    consumes one argument even when that argument also contains '='.
+    Trim both fields before grouping duplicate keys. -/
+def pairs : List String → List (String × String)
   | [] => []
   | arg :: rest =>
     match arg.splitOn "=" with
     | key :: v :: vs =>
-      (key.trimAscii.toString, (String.intercalate "=" (v :: vs)).trimAscii.toString) :: pairs rest
-    | _ => (arg.trimAscii.toString, (rest.headD "").trimAscii.toString) :: pairs rest.tail
+      (JS.trim key, JS.trim (String.intercalate "=" (v :: vs))) :: pairs rest
+    | _ => (JS.trim arg, JS.trim (rest.headD "")) :: pairs rest.tail
 termination_by args => args.length
 decreasing_by all_goals simp <;> omega
 

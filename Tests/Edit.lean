@@ -54,6 +54,37 @@ def run : IO Unit := do
         let result ← ConfigCommand.mutate loaded operation
         unless result.exitCode == 1 && (← IO.FS.readFile path) == raw do
           throw (IO.userError "invalid destination wrote the fallback file")
+  -- lib/commands/config.js keyValues uses the ECMAScript whitespace set.
+  for cp in [9,10,11,12,13,32,160,0x1680,0x2000,0x2001,0x2002,0x2003,0x2004,0x2005,
+      0x2006,0x2007,0x2008,0x2009,0x200a,0x2028,0x2029,0x202f,0x205f,0x3000,0xfeff] do
+    let gap := String.singleton (Char.ofNat cp)
+    let key := gap ++ "tag" ++ gap
+    let message := "left" ++ gap ++ "right=="
+    let value := gap ++ message ++ gap
+    let inlineKey := key ++ "=" ++ value
+    unless Edit.keyValues [inlineKey] == [("tag", message)] &&
+        Edit.keyValues [key, value] == [("tag", message)] &&
+        Edit.keyValues ["tag=one", "all=true", inlineKey] == [("tag", message),("all","true")] &&
+        Edit.keyValues [key] == [("tag","")] do
+      throw (IO.userError s!"config argument whitespace {cp}")
+    let initial := Ini.decode "tag=before\nall=true\n"
+    let change := Edit.Operation.set (Edit.keyValues ["tag=two", key, gap])
+    let .ok onDisk := Edit.edit initial change
+      | throw (IO.userError "rejected a whitespace deletion from disk")
+    unless initial.entries.lookup "all" == some (.bool true) &&
+        onDisk.entries == [("all",.bool true)] && Ini.encode onDisk == "all=true\n" do
+      throw (IO.userError "whitespace deletion changed a decoded boolean")
+    -- An unsaved assignment still contains the user's raw string.
+    let .ok pending := Edit.edit initial (.set [("all","true")])
+      | throw (IO.userError "rejected a pending edit")
+    let .ok after := Edit.edit pending change
+      | throw (IO.userError "rejected a whitespace deletion")
+    unless after.entries.lookup "tag" == none && after.entries.lookup "all" == some (.str "true") do
+      throw (IO.userError "whitespace deletion changed an unrelated field")
+  for cp in [0x180e,0x200b,0x85] do
+    let ch := String.singleton (Char.ofNat cp)
+    unless Edit.keyValues [ch ++ "tag= " ++ ch ++ " "] == [(ch ++ "tag",ch)] do
+      throw (IO.userError s!"trimmed non-whitespace {cp}")
   let changes := Edit.keyValues ["access", "restricted", "all=false", "audit"]
   let raw := "# comment\r\naccess=public\nall=true\naudit=true\nuser-agent=${HOME}\n"
   let doc := Ini.decode raw

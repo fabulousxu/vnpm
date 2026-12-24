@@ -71,6 +71,42 @@ def mask_cases():
             yield Case(args, files={"home/.npmrc": "umask=" + value + "\n"})
             yield Case(args, files={"project/.npmrc": "umask=${MASK}\n"}, env={"MASK": value})
 
+    # parseInt rounds after reading the entire radix-specific spelling.
+    # Keep successful lookup, warning text, JSON and file writes separate.
+    for value in ("01", "0o01", "0o777", "0o1000", "511", "512", "9007199254740991", "9007199254740993",
+                  "9007199254740995", "1000000000000000128", "1" + "0" * 21, "1" + "0" * 405,
+                  "0o" + "7" * 24, "0" + "7" * 405, "00" + "7" * 18 + "1",
+                  "0O17", "3.6", "false", "\t010", "${MASK}", " 0o20 ",
+                  "0o" + "7" * 405 + "8", "1" + "0" * 400 + "x"):
+        env = {"MASK": "07"}
+        for args in (["get", "umask"], ["config", "list", "--json"]):
+            yield Case([*args, "--umask=" + value], env=env)
+            yield Case(args, files={"home/.npmrc": "umask=" + value + "\n"}, env=env)
+            yield Case(args, env={**env, "npm_config_umask": value})
+        yield Case(["config", "set", "umask=" + value], env=env)
+
+
+def trimmed_writes():
+    # npm/lib/commands/config.js keyValues trims both sides of '=' and
+    # the two-argument form with String.trim. Keep internal text verbatim.
+    spaces = "".join(map(chr, [*range(9, 14), 32, 160, 0x1680, *range(0x2000, 0x200b),
+                               0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff]))
+    for gap in [*spaces, spaces, "\u00a0 \t\ufeff", "\u200b", "\u180e", "\u0085"]:
+        key = gap + "tag" + gap
+        value = gap + "beta=2" + gap
+        for args in ([key + "=" + value], [key, value],
+                     ["tag=alpha", key + "=" + gap + "beta", "tag=omega"],
+                     ["tag=" + gap], ["tag", gap], ["umask=00" + gap],
+                     ["message=" + gap + "left" + gap + "right" + gap]):
+            yield Case(["config", "set", *args],
+                       files={"home/.npmrc": "tag=before\nmessage=old\n"})
+    for args in (["\u2003tag\u3000", "x=y=z"], ["\u00a0tag\ufeff"],
+                 ["tag=x", "\u00a0tag ", " final\u202f"], ["\u00a0", "x"],
+                 ["\u3000=\u3000"], ["message=  a= b=c==\u3000"],
+                 ["tag=\u180einner\u200b\u3000", "message=\ufeffm=1"],
+                 ["umask=00\u2003"]):
+        yield Case(["config", "set", *args])
+
 
 def option_cases():
     for value in ("2019-03-14T12:34:56.0999+03:00", "2024-02-29", "2022-04-30T23:59:59.900Z",

@@ -1,7 +1,22 @@
 import Vnpm.Config.Dependencies
 import Vnpm.Config.Validation
+import Vnpm.Proofs.Umask
 
 namespace Vnpm.Config.Validation
+
+theorem nonfinite_events (key source : String) (reason : ValidationMessage) (value : Value)
+    (nonfinite : value = .infinity ∨ value = .negativeInfinity) :
+    invalidEvents key value source reason =
+      [[.text "invalid config", .text (key ++ "=null"), .text ("set in " ++ source)],
+       [.text "invalid config", .text reason.message, reason.description]] := by
+  rcases nonfinite with rfl | rfl <;> simp [invalidEvents, Value.json, Json.render, String.append_assoc] <;> rfl
+
+theorem mask_overflow_events (s source : String) (n : Nat) (parsed : Umask.parse s = some n)
+    (large : Binary64.decimal n 0 = none) (reason : ValidationMessage) :
+    invalidEvents "umask" (Umask.read s) source reason =
+      [[.text "invalid config", .text "umask=null", .text ("set in " ++ source)],
+       [.text "invalid config", .text reason.message, reason.description]] := by
+  exact nonfinite_events _ _ _ _ (.inl ((Umask.read_overflow s).mpr ⟨n, parsed, large⟩))
 
 theorem visible_no_shadow {cli env : Layer} {entry : String × Value}
     (h : entry ∈ (visibleEnv cli env).bindings) :

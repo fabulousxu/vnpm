@@ -45,6 +45,17 @@ def run : IO Unit := do
     check ("valid mask " ++ s) (Umask.parse s) (some n)
   for n in [0:1025] do
     check ("mask range " ++ toString n) (Umask.inRange n) (n < 512 : Bool)
+  -- Text crosses the JavaScript Number boundary after base selection.
+  for (s, expected) in [("9007199254740991","9007199254740991"),
+      ("9007199254740993","9007199254740992"), ("9007199254740995","9007199254740996"),
+      ("1000000000000000128","1000000000000000100"), ("0o777777777777777777777777","4.722366482869645e+21"),
+      ("007777777777777777771","144115188075855870")] do
+    check ("mask conversion " ++ s) (field host "umask" (.text s)).render expected
+  for s in ["1" ++ String.ofList (List.replicate 405 '0'), "0o" ++ String.ofList (List.replicate 400 '7')] do
+    check "mask overflow" (field host "umask" (.text s)) .infinity
+    check "mask malformed suffix" (field host "umask" (.text (s ++ "!"))) (.text (s ++ "!"))
+  for n in [:512] do
+    check "permission value" (Umask.read (if n == 0 then "00" else toString n)) (.number (.fromInt n))
   -- Exhaust every presence pattern independently of the loader's discovery order.
   let sources := [Source.defaults, .builtin, .global, .user, .project, .env, .cli]
   for mask in [0:128] do

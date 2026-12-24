@@ -3,6 +3,45 @@ import Vnpm.Proofs.Json
 
 namespace Vnpm.Config.Edit
 
+theorem trim_blank (s : String) (blank : ∀ c ∈ s.toList, JS.whitespace c = true) :
+    JS.trim s = "" := by
+  have noPrefix : (s.dropWhile JS.whitespace).copy = "" := by
+    rw [String.Slice.copy_eq_empty_iff]
+    simpa using blank
+  change ((s.dropWhile JS.whitespace).dropEndWhile JS.whitespace).copy = ""
+  rw [String.Slice.copy_eq_empty_iff]
+  simp [noPrefix]
+
+theorem trim_stable (s : String) (left : s.toSlice.startsWith JS.whitespace = false)
+    (right : s.toSlice.endsWith JS.whitespace = false) : JS.trim s = s := by
+  change ((s.toSlice.dropWhile JS.whitespace).dropEndWhile JS.whitespace).copy = s
+  rw [String.Slice.dropWhile_eq_self left, String.Slice.dropEndWhile_eq_self right]
+  simp
+
+theorem inline_assignment (arg key value : String) (more tail : List String)
+    (splitAt : arg.splitOn "=" = key :: value :: more) :
+    pairs (arg :: tail) = (JS.trim key, JS.trim (String.intercalate "=" (value :: more))) ::
+      pairs tail := by
+  rw [pairs, splitAt]
+
+theorem separate_assignment (key value : String) (tail : List String)
+    (whole : key.splitOn "=" = [key]) :
+    pairs (key :: value :: tail) = (JS.trim key, JS.trim value) :: pairs tail := by
+  rw [pairs, whole]
+  rfl
+
+theorem trailing_assignment (key : String) (whole : key.splitOn "=" = [key]) :
+    pairs [key] = [(JS.trim key, "")] := by
+  rw [pairs, whole]
+  simp [pairs]
+  exact trim_blank _ (by simp)
+
+/-- Every raw key consumes one or two arguments. -/
+theorem pairs_length (args : List String) :
+    (pairs args).length ≤ args.length ∧ args.length ≤ 2 * (pairs args).length := by
+  fun_induction pairs args <;> simp only [List.length_cons, List.length_nil,
+    List.length_tail] at * <;> omega
+
 theorem remove_absent {key : String} {keys : List String} (h : key ∈ keys)
     (entries : Json.Fields) : (remove entries keys).lookup key = none := by
   apply List.lookup_eq_none_iff.mpr
@@ -20,6 +59,12 @@ theorem assign_value (entries : Json.Fields) (key value : String) :
   split
   · exact remove_absent (List.mem_singleton_self _) _
   · exact Json.lookup_put _ _ _
+
+theorem assign_blank (entries : Json.Fields) (rawKey rawValue : String)
+    (blank : ∀ c ∈ rawValue.toList, JS.whitespace c = true) :
+    (assign entries (JS.trim rawKey) (JS.trim rawValue)).lookup (JS.trim rawKey) = none := by
+  rw [assign_value, trim_blank _ blank]
+  rfl
 
 theorem remove_unlisted {key : String} {keys : List String} (h : key ∉ keys)
     (entries : Json.Fields) : (remove entries keys).lookup key = entries.lookup key := by

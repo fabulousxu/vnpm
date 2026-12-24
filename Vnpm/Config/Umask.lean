@@ -1,3 +1,5 @@
+import Vnpm.Config.Numeric
+
 namespace Vnpm.Config.Umask
 
 inductive Token where
@@ -23,6 +25,13 @@ def number : Token → Nat
   | .decimal cs => cs.foldl (fun n c => n * 10 + (c.toNat - 48)) 0
 
 def parse (s : String) : Option Nat := (classify s.toList).map number
+
+/-- Text is parsed as an exact integer, then crosses the same Number
+    boundary as parseInt. Keep a failed spelling for nopt's diagnostic. -/
+def read (s : String) : Value :=
+  match parse s with
+  | none => .text s
+  | some n => Numeric.convert false n 0
 
 /-- Text is checked for syntax, while an already numeric field is
     checked against the permission bits when nopt cleans a layer. -/

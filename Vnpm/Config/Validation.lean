@@ -73,7 +73,7 @@ def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : 
     List (List Value) :=
   let quoted := match value with
     | .text s | .invalidDate s => Json.quote s
-    | .record .. | .sequence _ => value.json.render
+    | .record .. | .sequence _ | .infinity | .negativeInfinity => value.json.render
     | _ => value.render
   [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
    [.text "invalid config", .text reason.message, reason.description]]

@@ -1184,3 +1184,13 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 
 - `p11apiArbReifyMkdirB` 的 `repair-errors-p4rdrvsy/registry-174` 中，上游链接节点的计时结束晚于归档 GET 日志，vnpm 顺序相反。保留请求、文件、输出与日志次序断言。对同一快照分配 CPU 64–71 复跑，`repair-errors-4o7xi0ms/registry-174` 两边均先出现计时结束。224 组主例、两类各 24 组额外对照和 27 组必需脚本失败检查通过。另排完整复测。
 - `p11apiArbIdealDamagedB` 的 `labels-2v38vkwl/registry-135/js` 中，原版两个阶段分别用 96,006,427 和 29,643,330 ns，总和比外层 123,375,508 ns 多 2,274,249 ns。保留计时约束。同一快照在 CPU 54–57 上复跑 `labels-r65ar7kn`，192 组主例、48 组预览、6 组默认运行和 18 组替换失败检查通过，另排完整复测。
+
+### P2.9a 大整数权限掩码
+
+- 参考 `workspaces/config/lib/{umask,parse-field,index}.js` 和 `test/lib/commands/config.js`。命令行文本先过语法判断，环境或文件里的数字字段在清理配置层时还会验证范围。单个 `0` 缺少八进制数字，`00` 可用。语法通过后，保留大整数的全部低位会导致读取、序列化和警告与 JavaScript 有别。溢出的非有限数在无效配置警告里按 JSON 显示为 `null`。
+- 初次 154 组探查有 43 处差异，包括 42 处数值处理和一处 `config set umask=00\u2003` 的首尾空白。调整精度后仍发现 4 处文件或环境的警告差异，现已修正。扩展 [mask_cases](../scripts/check_config.py) 161 组，合计 369 组，加上原数字和校验共 812 组对照通过。原始空白输入留在写入专项复测。
+
+### P2.9b config set 参数
+
+- `lib/commands/config.js` 的 `keyValues` 只消费第一个等号，独立值即使含等号也只作为值使用。`String.trim` 作用于对象赋值之前。初次 218 组里 169 组有差异，包括 `umask=00\u2003`。切换到 ECMAScript 空白谓词后 218 组全部通过。其余 67 次普通写、2,015 次类型化写、353 次读、191 次校验和 154 次原始掩码探查也通过。
+- [Tests/Edit.lean](../Tests/Edit.lean) 逐字检查 U+200B、U+180E、U+0085、内嵌空白、重复键顺序、无值与覆盖删除。新增测试最初用字符串检查解码后的 `all=true`，复现后分别验证解码为布尔值、写回字节及尚未保存的字符串赋值。

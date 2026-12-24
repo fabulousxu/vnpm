@@ -25,6 +25,12 @@ private def checkNumbers : IO Unit := do
       throw (IO.userError s!"numeric coercion of {input} expected {expected}")
   unless ["1e","1.e-",".e2","1e1e1","1e99999999999999x","--1","0x+1","0o89","0b2","..."].all
       (Numeric.parse? · |>.isNone) do throw (IO.userError "accepted malformed numeric syntax")
+  -- npm config/lib/index.js quotes invalid values with JSON.stringify.
+  for value in [Value.infinity, Value.negativeInfinity] do
+    let reason := ValidationMessage.single "expected finite"
+    unless invalidLines "umask" value "environment" reason ==
+        ["invalid config umask=null set in environment", "invalid config Must be expected finite"] do
+      throw (IO.userError "invalid number did not use JSON spelling")
   let .ok (.num exact) := Vnpm.Json.parse "9007199254740993" |
     throw (IO.userError "exact decimal parsing")
   unless toString exact == "9007199254740993" do throw (IO.userError "lockfile rounding")

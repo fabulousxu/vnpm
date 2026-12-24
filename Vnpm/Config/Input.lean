@@ -118,8 +118,7 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   let expanded := interpolate ctx.env value
   if kind == some .number || kind == some .nullableNumber then
     if let some n := Numeric.parse? expanded then return n
-  if key == "umask" then
-    if let some n := Umask.parse expanded then return .number (.fromInt n)
+  if key == "umask" then return Umask.read expanded
   return .text expanded
 
 def fromEnvironment (ctx : Context) : Bindings := Id.run do
