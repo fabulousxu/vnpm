@@ -30,6 +30,12 @@ def Policy.permits (p : Policy) (rel : String) :=
   (p.lock && rel == "package-lock.json") ||
   (p.manifests && (rel == "package.json" || rel.endsWith "/package.json"))
 
+/-- updateNodes reads edge.spec before deciding whether a destination
+    is optional. An absent edge is distinct from an edge without a child. -/
+def Policy.missingAdd (p : Policy) (t : Tree) (updateAll : Bool) (input : Requests.Prepared) : Bool :=
+  p.manifests && (input.missingName || (!updateAll &&
+    input.resolvedAdd.any fun (loc,name) => (edge? t loc name).isNone))
+
 def savePrefix (cfg : Layers) :=
   if cfg.flag "save-exact" then "" else cfg.string "save-prefix" "^"
 
@@ -119,16 +125,21 @@ def adjust (t : Tree) (change : Requests.Change) (explicit : List EdgeId)
   let tree ← Mutation.reconnect t records edited
   return ⟨{tree with flags := t.flags}, edited⟩
 
-/-- package-json's dependency update has its own field order and keeps
-    original peer/production duplicates. Other user fields stay in place. -/
-def manifest (original pkg : Json) : Json := Id.run do
+def Changes.names (c : Changes) : List String :=
+  c.edited.flatMap fun loc =>
+    match c.tree.node? loc with
+    | some n => Update.dependencyNames n.pkg
+    | none => []
+
+/-- Project only the dependency groups. Unrelated fields keep the
+    original document's order, including when an edit affects a peer. -/
+def manifestGroups (original pkg : Json) (groups : List (String × Json.Fields)) : Json := Id.run do
   let mut result := original
   let optional := pkg.get "optionalDependencies"
-  for key in Update.depTypes do
-    let fields := Collate.sortBy (Update.entries (pkg.get key)) Prod.fst
-    let fields := if key == "dependencies" then fields.filter fun (name, _) =>
+  for (key,entries) in groups do
+    let fields := if key == "dependencies" then entries.filter fun (name, _) =>
         (optional.get? name).isNone
-      else fields
+      else entries
     result := result.assign key (if fields.isEmpty then none else some (Json.object fields))
   for (name, _) in (original.get "peerDependencies").fields do
     let some value := (result.get "peerDependencies").get? name | continue
@@ -137,6 +148,23 @@ def manifest (original pkg : Json) : Json := Id.run do
   for field in ["bundleDependencies", "patchedDependencies"] do
     result := result.assign field (pkg.get? field)
   return result
+
+def manifest (original pkg : Json) : Json :=
+  manifestGroups original pkg (Update.depTypes.map fun key =>
+    (key,Update.sorted (Update.entries (pkg.get key))))
+
+def rankedGroups (table : NameOrder.Table) (pkg : Json) : Option (List (String × Json.Fields)) :=
+  Update.depTypes.mapM fun key => do
+    let fields ← NameOrder.sortBy? (some table) (Update.entries (pkg.get key)) Prod.fst
+    return (key,fields)
+
+/-- Do not propose a file if the table is absent or incomplete for
+    names that need locale data. -/
+def checkedManifest (order : Option NameOrder.Table) (original pkg : Json) : Option Json :=
+  match order with
+  | none =>
+    if NameOrder.printable (Update.dependencyNames pkg) then some (manifest original pkg) else none
+  | some table => (rankedGroups table pkg).map (manifestGroups original pkg)
 
 def layoutFor (s : Lockfile.State) (root : Option String) :=
   match root with

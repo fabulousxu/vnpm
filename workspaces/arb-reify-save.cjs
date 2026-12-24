@@ -135,6 +135,26 @@ const changes = (arb, options) => {
 // Project only the dependency groups across the wire. Keep unrelated fields,
 // including their numbers and insertion order, in the original JS document.
 const groups = obj => Object.fromEntries(rules.groups.map(key => [key, obj[key]]))
+// Consult ICU only for the names projected to the dependency groups.
+// Equivalent spellings receive the same rank; Lean keeps their insertion order.
+const orderedManifest = (before, pkg) => {
+  const names = rules.groups.flatMap(key => Object.keys(pkg[key] || {}))
+  if (!names.some(name => /[^\x20-\x7e]/.test(name))) {
+    return step('manifest', before, pkg)
+  }
+  const compare = new Intl.Collator('en').compare
+  const ids = names.map((_, i) => i).sort((a, b) => compare(names[a], names[b]))
+  const rows = []
+  let rank = 0
+  for (let i = 0; i < ids.length; i++) {
+    if (i && compare(names[ids[i - 1]], names[ids[i]])) {
+      rank++
+    }
+    rows[ids[i]] = [0, 0, rank]
+  }
+  return step('manifest', before, pkg, rows)
+}
+
 const write = async tree => {
   tree.package = tree.package
   const file = resolve(tree.path, 'package.json')
@@ -157,7 +177,7 @@ const write = async tree => {
     }
   }
   const result = { ...original }
-  const next = step('manifest', groups(original), groups(tree.package))
+  const next = orderedManifest(groups(original), groups(tree.package))
   for (const key of rules.groups) {
     if (Object.hasOwn(next, key)) {
       result[key] = next[key]

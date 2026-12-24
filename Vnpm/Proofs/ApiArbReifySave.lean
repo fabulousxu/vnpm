@@ -88,4 +88,21 @@ theorem exact_alias (pre ver raw name pkg : String) (alias : name ≠ pkg) :
       .ok (.str ("npm:" ++ pkg ++ "@" ++ Dependencies.preferred pre ver)) := by
   simp [plan,Save.registrySpec,Dependencies.savedRange,alias]
 
+theorem wire_manifest (original pkg : Json.Fields) (result : Json) :
+    plan (.arr [.str "manifest",.obj original,.obj pkg]) = .ok result ↔
+      NameOrder.printable (Update.dependencyNames (.obj pkg)) = true ∧
+        Save.manifest (.obj original) (.obj pkg) = result := by
+  simp only [plan,checked,Save.checkedManifest]
+  split <;> simp_all
+
+theorem wire_ranked (original pkg : Json.Fields) (reply result : Json) :
+    plan (.arr [.str "manifest",.obj original,.obj pkg,reply]) = .ok result ↔
+      ∃ table, NameOrder.table? (Update.dependencyNames (.obj pkg)) reply = some table ∧
+        Save.checkedManifest (some table) (.obj original) (.obj pkg) = some result := by
+  cases ht : NameOrder.table? (Update.dependencyNames (.obj pkg)) reply with
+  | none => simp [plan,ranked,ht]
+  | some table =>
+    cases hs : Save.checkedManifest (some table) (.obj original) (.obj pkg) <;>
+      simp [plan,ranked,checked,ht,hs]
+
 end Vnpm.Api.ArbReifySave

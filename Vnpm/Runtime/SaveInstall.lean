@@ -1,5 +1,6 @@
 import Vnpm.Install.Save
 import Vnpm.Runtime.Reify
+import Vnpm.Runtime.PackageOrder
 import Vnpm.Runtime.Transaction
 
 namespace Vnpm.Runtime.Reify
@@ -55,11 +56,17 @@ def saveWrites (s : Scheduled) (tx : Transaction.Session) (writes : List Transac
   tx.write writes
   if saving (policy s) then s.ctx.observer.stop "reify:save"
 
-def manifestWrite (snap : Snapshot) (node : Node) : Except Graph.Error (Option Transaction.Write) := do
+def nameRanks (node : String) (names : List String) :
+    ExceptT Graph.Error IO (Option NameOrder.Table) := ExceptT.mk do
+  return (← PackageOrder.tableFor node names).mapError fun reason => ⟨"EINSTALL",reason⟩
+
+def manifestWrite (snap : Snapshot) (node : Node) (order : Option NameOrder.Table) :
+    Except Graph.Error (Option Transaction.Write) := do
   let rel := Location.join node.location "package.json"
   let old ← snap.content rel
   let doc ← (Package.decode rel (old.getD "{}")).mapError (fun msg => ⟨"EJSONPARSE", msg⟩)
-  let pkg := Save.manifest doc.content node.pkg
+  let some pkg := Save.checkedManifest order doc.content node.pkg |
+    throw ⟨"EINSTALL","Incomplete dependency ordering"⟩
   if old.isNone then return some ⟨rel, none, Layout.render {} pkg⟩
   return (doc.write? pkg).map fun next => ⟨rel,old,next⟩
 
@@ -71,49 +78,50 @@ structure Publication (p : Save.Policy) where
 
 def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     (linkedHidden : Option String := none) :
-    Except Graph.Error (Publication (policy s)) := do
+    ExceptT Graph.Error IO (Publication (policy s)) := do
   let cfg := s.ctx.cfg
   let p := policy s
   if !p.hidden then return ⟨tree, [], "", by simp⟩
   let sol := s.solution
-  if p.manifests && sol.prepared.missingName then
+  if p.missingAdd tree s.ctx.change.updateAll sol.prepared then
     throw ⟨"", "Cannot read properties of undefined (reading 'spec')"⟩
   let changes ← if p.manifests then
-      Save.adjust tree s.ctx.change sol.prepared.settings.explicit sol.patches (Save.savePrefix cfg)
+      liftExcept <| Save.adjust tree s.ctx.change sol.prepared.settings.explicit sol.patches (Save.savePrefix cfg)
     else pure {tree}
+  let order ← nameRanks s.ctx.loaded.ctx.nodeExe changes.names
   let mut files := #[]
   let mut diagnostics := ""
   for loc in changes.edited do
     let some n := changes.tree.node? loc | throw ⟨"EINVALIDTREE", "Missing manifest " ++ loc⟩
-    if let some file ← manifestWrite snap n then files := files.push file
+    if let some file ← liftExcept (manifestWrite snap n order) then files := files.push file
   let data : Lockfile.Rebuild.Input := {
     tree := metadataTree s.ctx sol changes.tree, patches := sol.patches, extensions := sol.extensionHash, moduleHash := sol.moduleHash
     project := some s.ctx.config.graph.root
     inert := sol.result.inert, omitResolved := cfg.flag "omit-lockfile-registry-resolved" }
-  let mut state := Save.layoutFor sol.state (← snap.content "package.json")
+  let mut state := Save.layoutFor sol.state (← liftExcept (snap.content "package.json"))
   if p.lock then
-    state ← Lockfile.Rebuild.rebuild state data
+    state ← liftExcept (Lockfile.Rebuild.rebuild state data)
     let format := if cfg.flag "format-package-lock" then Lockfile.Format.inferLayout else .compact
     let file := "package-lock.json"
     let rel := Path.relative s.ctx.loaded.ctx.cwd (Path.absolute snap.root.toString file)
     let notes := Lockfile.warnings state rel
     diagnostics := String.join (notes.map (Install.Command.warning cfg "shrinkwrap"))
-    files := files.push ⟨file, ← snap.content file, Lockfile.stringify state format⟩
-  let visible ← projected s changes.tree
+    files := files.push ⟨file, ← liftExcept (snap.content file), Lockfile.stringify state format⟩
+  let visible ← liftExcept (projected s changes.tree)
   if modules then
     let hidden ← match linkedHidden with
       | some raw => pure raw
       | none => do
-        let cache ← Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := metadataTree s.ctx sol visible}
+        let cache ← liftExcept <| Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := metadataTree s.ctx sol visible}
         pure (Lockfile.stringify cache)
-    let prior ← if s.cleanup.isEmpty then snap.content hiddenFile else pure none
+    let prior ← if s.cleanup.isEmpty then liftExcept (snap.content hiddenFile) else pure none
     files := files.push ⟨hiddenFile, prior, hidden⟩
   -- Shrinkwrap.save refreshes an auxiliary Yarn lock even when the only
   -- requested save is of the hidden cache (also for ci and --no-save).
   if p.hidden && state.hasYarn && (p.lock || linkedHidden.isNone) then
-    let table ← Lockfile.Yarn.fromTree visible
+    let table ← liftExcept (Lockfile.Yarn.fromTree visible)
     if !table.index.isEmpty then
-      files := files.push ⟨"yarn.lock", ← snap.content "yarn.lock", table.render⟩
+      files := files.push ⟨"yarn.lock", ← liftExcept (snap.content "yarn.lock"), table.render⟩
   if h : files.toList.all (fun w => p.permits w.rel) then
     return ⟨changes.tree, files.toList, diagnostics, List.all_eq_true.mp h⟩
   throw ⟨"EINSTALL", "Metadata plan violates install policy"⟩
@@ -132,7 +140,7 @@ def clean (tx : Transaction.Session) (roots : List String) : IO Unit := do
 
 def lockOnly (s : Scheduled) (snap : Snapshot) (tree : Tree) : IO Outcome := do
   let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir
-  let job ← match publication s snap tree modules with
+  let job ← match ← (publication s snap tree modules).run with
     | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
     | .ok job => pure job
   let updated := {s with messages := s.messages ++ job.messages}

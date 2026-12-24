@@ -39,6 +39,9 @@ const trial = (id, options) => async (Api, trace) => {
   if (options.bundle) {
     pkg.bundleDependencies = ['a']
   }
+  if (options.extra) {
+    pkg[options.group] = { ...pkg[options.group], ...options.extra }
+  }
   const tree = new Api.Node({ path, pkg })
   const meta = new Api.Shrinkwrap({ path })
   meta.reset()
@@ -142,6 +145,18 @@ const tests = async (compare, protect) => {
   for (let mask = 0; mask < 16; mask++) {
     await test({ mask, real: true, mode: mask & 2 ? 'remove' : 'add', member: !!(mask & 1) })
   }
+  // Equal English weights must preserve input order in each group.
+  for (const ids of [['z', 'é', 'e\u0301', 'éa', 'Ω', 'x'],
+    ['@s/a', '@s/ü', '@s/Ü', '@s/u\u0308', '@s/z', '@s/x'],
+    ['z', '中', '😀', 'ß', 'ss', 'm'], ['U', 'u', 'm_', 'm-', 'É', 'E']]) {
+    for (const order of [ids, [...ids].reverse()]) {
+      for (const group of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+        const extra = Object.fromEntries(order.map((id, i) => [id, '2.' + i + '.0']))
+        await test({ extra, group, mode: 'remove', mask: index % 4 })
+        await test({ extra, group, mode: 'add', mask: index % 4 })
+      }
+    }
+  }
   for (const kind of ['symlink', 'hardlink', 'directory']) {
     const { state } = await protect(async Api => {
       const path = resolve('unsupported-' + kind)
@@ -165,7 +180,12 @@ const tests = async (compare, protect) => {
     })
     assert(!state.error)
   }
-  for (const bad of [true, 'plan', [], {}, ['preferred', 1, ''], ['manifest', {}, []], ['exact', false, '*']]) {
+  const international = { dependencies: { é: '1', z: '2' } }
+  const row = [0, 0, 0]
+  for (const bad of [true, 'plan', [], {}, ['preferred', 1, ''], ['manifest', {}, []], ['exact', false, '*'],
+    ['manifest', {}, international], ['manifest', {}, international, null],
+    ['manifest', {}, international, [row]], ['manifest', {}, international, [row, row, row]],
+    ['manifest', {}, international, [row, [0, 0, 2]]], ['manifest', {}, international, [row, [0, 1, 1]]]]) {
     const { state } = await protect(() => call('arb.reifySave', bad))
     assert.equal(state.error.properties[1][0][3][1], 'EAPIPROTOCOL')
   }

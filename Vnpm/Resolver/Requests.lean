@@ -90,6 +90,12 @@ structure Prepared where
   settings : Settings
   warnings : List String := []
   missingName : Bool := false
+  resolvedAdd : List EdgeId := []
+
+/-- Only real add requests are dereferenced again by saveIdealTree.
+    Forced replacements and existing explicit edges have separate origins. -/
+def namedAdds (loc : String) (specs : List (String × String)) : List EdgeId :=
+  (specs.filter (!·.1.isEmpty)).map fun r => (loc,r.1)
 
 def edit (tree : Tree) (target : Node) (change : Change) (specs : List (String × String)) :
     Except Graph.Error (Tree × List String) := do
@@ -134,6 +140,7 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
   let mut warnings := []
   let mut explicit := settings.explicit
   let mut missingName := false
+  let mut resolvedAdd := []
   if !change.add.isEmpty || !change.remove.isEmpty then
     -- Arborist resolves additions for all selected workspaces into a
     -- shared list. The final relative specification wins for duplicate
@@ -156,7 +163,8 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
       let (next, notes) ← ExceptT.mk (pure (edit tree target change args))
       tree := next
       warnings := warnings ++ notes
-      explicit := explicit ++ (specs.filter (!·.1.isEmpty)).map (fun r => (loc, r.1))
+      resolvedAdd := resolvedAdd ++ namedAdds loc specs
+    explicit := explicit ++ resolvedAdd
   -- A forced audit fix is specific to one project root or workspace.
   -- It cannot use the shared additions list above.
   for patch in settings.replacements do
@@ -171,6 +179,6 @@ def prepare {m : Type → Type} [Monad m] (fetch : Candidate.Fetch m) (tree : Tr
   let names := if change.updateAll then [] else change.update
   let settings := {settings with
     requested := change.mutates, targets := change.targets, explicit, placement.updateNames := names}
-  return ⟨tree, settings, warnings, missingName⟩
+  return ⟨tree, settings, warnings, missingName, resolvedAdd⟩
 
 end Vnpm.Resolver.Requests

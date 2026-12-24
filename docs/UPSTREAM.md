@@ -1575,3 +1575,9 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.14r 包编辑顺序
 
 对照 `lib/commands/pkg.js`、`test/lib/commands/pkg.js` 的 set、delete、workspaces 和 `node_modules/@npmcli/package-json/lib/update-dependencies.js`。新增 `scripts/check_pkg.py` 的 `dependency_order_cases`，覆盖标点、大小写、数字属性、非 BMP 字符、组合与分解形式、整组 JSON 写入、同名依赖和工作区。234 个初始差异均为清单字节，根目录 221 个、工作区 13 个。复测新增 288 组和原有编辑 101、查询 147、修复 59 组，退出、双流、权限和文件内容一致。
+
+### P11.14s 保存排序和缺失添加项
+
+对照 `workspaces/arborist/lib/arborist/reify.js` 的 saveIdealTree、updateNodes 及 package-json 的 update-dependencies。原有 488 组 API 对照后，首个新增用例复现组合和分解字符排序差异。修复后 552 组直接调用、16 组保护检查通过。新增 `scripts/check_save_order.py` 的本地 CLI 94 组，包含 36 组报错，逐字节比较双流和文件系统。忽略 peer 后缺失添加边的专门矩阵中，32 组修复前 10 组误写，修复后均一致。另复测原有 286 组可写安装及 253 组预览。
+
+工作区分发快照第二轮全量对照在 `check_arborist_fix.py` 中失败。上游 JS 的 registry-198 计时为 277,521,416 + 95,726,540 ns，外层为 372,120,673 ns，超出 1,127,283 ns。同快照限 CPU 68–71 单独复跑 334 组，另有默认 VM 7 组、开关 21 组与编辑竞争 12 组，通过后重新排队。保留原全量断言与日志。

@@ -62,9 +62,9 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
       obs.stop "reify:trash"
     let s := {s with plan.ignored := s.plan.ignored.union built.failed}
     let job := do
-      let cache ← hidden built.cache (cfg.flag "omit-lockfile-registry-resolved")
+      let cache ← liftExcept (hidden built.cache (cfg.flag "omit-lockfile-registry-resolved"))
       Reify.publication s snap built.logical present (some cache)
-    let job ← match job with
+    let job ← match ← job.run with
       | .error e => return .error (Reify.attach (← Reify.diagnostic s.ctx e) s.messages)
       | .ok job => pure job
     let report := finish {s with messages := s.messages ++ job.messages} p job.tree

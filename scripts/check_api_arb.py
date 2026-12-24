@@ -572,7 +572,7 @@ def check_arb_reify_finish_api(npm):
 
 
 def check_arb_reify_save_api(npm):
-    private_api_check(npm, "arb-reify-save", "arb-reify-save.jsonl", {"direct": 488, "protection": 10})
+    private_api_check(npm, "arb-reify-save", "arb-reify-save.jsonl", {"direct": 552, "protection": 16})
 
 
 def check_arb_reify_retire_api(npm):

@@ -243,7 +243,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
         (staged.packages[n.location]?.map (tx.root / ·.staged)).getD (System.FilePath.mk n.path)
       if let some r ← Runtime.GlobalLayout.overlap cfg tree bins origin then return .error (attach r s.messages)
       let normalized := BinLinks.normalize tree bins
-      let job ← match publication s snap normalized modules with
+      let job ← match ← (publication s snap normalized modules).run with
         | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
         | .ok job => pure job
       let env := s.ctx.loaded.ctx
@@ -269,7 +269,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
         let final := {s with plan.ignored := s.plan.ignored.union failed}
         let job ← if failed.size == staged.failed.size && updated.isNone then pure job else do
           let normalized := (updated.map (BinLinks.normalize · bins)).getD normalized
-          match publication final snap normalized modules with
+          match ← (publication final snap normalized modules).run with
           | .error e => return .error (← diagnostic s.ctx e)
           | .ok job => pure job
         let outcome := finish {final with messages := job.messages} job.tree

@@ -31,6 +31,16 @@ def rules : Json := .obj [
 def exact (spec ver : String) : Bool :=
   (SemVer.Range.parse ver).any (Save.pinnedBy spec)
 
+def checked (order : Option NameOrder.Table) (original pkg : Json) : Result :=
+  match Save.checkedManifest order original pkg with
+  | some result => .ok result
+  | none => .error invalid
+
+def ranked (original pkg reply : Json) : Result :=
+  match NameOrder.table? (Update.dependencyNames pkg) reply with
+  | some table => checked (some table) original pkg
+  | none => .error invalid
+
 def plan : Json → Result
   | .null => .ok rules
   | .arr [.str "exact",.str spec,.str ver] => .ok (.bool (exact spec ver))
@@ -39,7 +49,9 @@ def plan : Json → Result
   | .arr [.str "preferred",.str pre,.str ver] => .ok (.str (Dependencies.preferred pre ver))
   | .arr [.str "intersects",.str spec,.str old] => ArbOverrides.intersection spec old
   | .arr [.str "manifest",.obj original,.obj pkg] =>
-    .ok (Save.manifest (.obj original) (.obj pkg))
+    checked none (.obj original) (.obj pkg)
+  | .arr [.str "manifest",.obj original,.obj pkg,reply] =>
+    ranked (.obj original) (.obj pkg) reply
   | _ => .error invalid
 
 end Vnpm.Api.ArbReifySave

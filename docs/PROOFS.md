@@ -565,3 +565,7 @@
 ### P11.14r 包编辑时的英文排序
 
 [NameOrder](../Vnpm/Proofs/NameOrder.lean) 证明可打印名称的精确范围，外部表的长度、范围及名称覆盖，缺项拒绝、按权重有序、相等稳定和多重集不变。列表命令共用同一解码。[Update](../Vnpm/Proofs/Update.lean) 证明按修改后数据收集的名称覆盖每一组，成功写入必须完成所有编辑、字段校验和最终渲染。复核 20 条相关声明，仅使用标准逻辑基础。英语地区的 Unicode 权重由 Node ICU 提供，未形式化证明其算法。
+
+### P11.14s 安装清单
+
+[InstallSave](../Vnpm/Proofs/InstallSave.lean) 证明实名请求来源、缺失边判据、禁用保存与有边无目标的处理。另证明编辑范围内的名称收集、排序表覆盖充要条件、按组保留键值与权重顺序、写入路径和 CI 文件限制。[ApiArbReifySave](../Vnpm/Proofs/ApiArbReifySave.lean) 对两种报文均给出成功的充要条件。复核 14 条声明，仅使用标准逻辑基础。保留平台排序服务和文件系统为外部边界。
