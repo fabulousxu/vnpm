@@ -74,7 +74,7 @@ def error (cfg : Layers) (failure : Failure) : Result := Id.run do
       (Json.obj ([("message",.str message)] ++ info ++ [("error",empty)])).render "  "
     else match body with
       | some (.str text) => text
-      | value => Inspect.value value (cfg.string "color" == "always") 2
+      | value => Inspect.value value cfg.stdoutColor 2
   return {base with stderr := warning ++ base.stderr,stdout := redact output ++ "\n"}
 
 abbrev Answer := Except Failure Json

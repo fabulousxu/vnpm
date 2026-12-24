@@ -11,7 +11,8 @@ theorem invocation_path {editor path : String} {cmd : Invocation}
     simp
   · contradiction
 
-theorem lines_commented (ctx : Context) {line : String} (h : line ∈ optionLines ctx) :
+theorem lines_commented (ctx : Context) {line : String} {progress : Bool}
+    (h : line ∈ optionLines ctx progress) :
     ∃ text, line = "; " ++ text := by
   obtain ⟨p, _, hp⟩ := List.mem_map.mp h
   subst line

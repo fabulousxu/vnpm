@@ -10,7 +10,7 @@ def current (s : Settings) : Json := .obj [("node", .str s.node), ("npm", .str s
 def engineWarnings (cfg : Layers) (s : Settings) (nodes : List Node) : String :=
   String.join <| nodes.map fun n =>
     let fields := Json.obj [("package", n.pkg.get "_id"), ("required", n.pkg.get "engines"), ("current", current s)]
-    Command.warning cfg "EBADENGINE" ("Unsupported engine " ++ Inspect.value (some fields) (cfg.string "color" == "always"))
+    Command.warning cfg "EBADENGINE" ("Unsupported engine " ++ Inspect.value (some fields) cfg.logColor)
 
 def unsupported (cfg : Layers) (code label summary detail : String) : Result :=
   let log := ScriptLog.line cfg "error"

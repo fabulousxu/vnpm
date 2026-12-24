@@ -32,7 +32,7 @@ private def showRoster (cfg : Layers) (rows : Json.Fields) (user : String) : Wor
   else if cfg.string "loglevel" != "silent" then
     let sorted := visible.mergeSort fun a b => Utf16.units a.1 ≤ Utf16.units b.1
     for (key,role) in sorted do
-      output (key ++ " - " ++ paint (cfg.string "color" == "always") "36" "39" (Inspect.asString role))
+      output (key ++ " - " ++ paint cfg.stdoutColor "36" "39" (Inspect.asString role))
 
 private def column (obj : Json) (k : String) (tab : Bool) : String :=
   match obj.get? k with
@@ -105,7 +105,7 @@ private def showList (cfg : Layers) (name : String) (users : Bool) (rows : List 
   let more := if rows.isEmpty then "" else ":"
   output s!"@{name} has {rows.length} {kind}{plural (rows.length == 1)}{more}"
   for row in rows do
-    if users then output (row.string?.getD (Inspect.value (some row) (cfg.string "color" == "always") 2))
+    if users then output (row.string?.getD (Inspect.value (some row) cfg.stdoutColor 2))
     else output ("@" ++ Inspect.asString row)
 
 private def showTeam (cfg : Layers) (op : Team) (name user : String) : Work Unit := do

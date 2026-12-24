@@ -51,7 +51,7 @@ def duplicateNames (names : List String) : List String :=
 def duplicates (t : Tree) : List String := duplicateNames (t.all.map (·.name))
 
 def warning (cfg : Layers) (key message : String) : String :=
-  let key := paint (cfg.string "color" == "always") "94" "39" key
+  let key := paint cfg.logColor "94" "39" key
   String.join <| (message.splitOn "\n").map fun s => logLines cfg "warn" (key ++ if s.isEmpty then "" else " " ++ s)
 
 def initial (cfg : Layers) (cmd : String) : String :=

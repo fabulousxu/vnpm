@@ -53,7 +53,7 @@ def listing (cfg : Layers) (pkg : Json) (workspace : Option String) (last : Bool
   if cfg.flag "parseable" then
     let lines := scripts.map fun (name,cmd) => String.intercalate ":" (workspace.toList ++ [name,cmd])
     return (String.intercalate "\n" lines).trimAscii.toString ++ "\n"
-  let text := pretty pkg scripts (cfg.string "color" == "always")
+  let text := pretty pkg scripts cfg.stdoutColor
   return text ++ if last then "" else "\n"
 
 def missing (pkg : Json) (name : String) (member : Bool) : String :=

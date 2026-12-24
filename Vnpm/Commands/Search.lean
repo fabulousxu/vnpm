@@ -58,7 +58,7 @@ def output (cfg : Layers) (args : List String) (packages : List Json) : String :
   if !parseable && packages.isEmpty then
     return "No matches found for " ++ String.intercalate " " (args.map Json.quote) ++ "\n"
   let sorted := (terms args).mergeSort (fun a b => Utf16.length a <= Utf16.length b)
-  return String.join (packages.map fun pkg => row pkg sorted parseable (cfg.string "color" == "always"))
+  return String.join (packages.map fun pkg => row pkg sorted parseable cfg.stdoutColor)
 
 def run (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config

@@ -62,7 +62,7 @@ def npxPackages (ctx : Package.Spec.Context) (color : Bool) (tree : Graph.Tree) 
   return "packages: (unknown)" :: "dependencies:" :: lines.reverse
 
 def npxInfo (loaded : Loaded) (path : FilePath) (key : String) (pkg : Option Json) : IO String := do
-  let color := loaded.config.string "color" == "always"
+  let color := loaded.config.stdoutColor
   let blue := paint color "34" "39"
   let mut details := none
   if let some pkg := pkg then
@@ -129,7 +129,7 @@ def clean (cfg : Layers) (keys : List String) : IO Result := do
   let mut out := ""
   for key in keys do
     unless ← DiskCache.removeKey root key do
-      let label := paint (cfg.string "color" == "always") "94" "39" "cache"
+      let label := paint cfg.logColor "94" "39" "cache"
       return {stdout := out, stderr := logLines cfg "warn" (label ++ " Not Found: " ++ key)}
     out := out ++ "Deleted: " ++ key ++ "\n"
   return {stdout := out}

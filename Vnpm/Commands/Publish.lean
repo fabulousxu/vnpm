@@ -42,7 +42,7 @@ def notices (c : Context) (items : List TarLog.Notice) : Run Unit := do
   log (TarLog.render c.cfg fresh)
 
 def warning (c : Context) (lines : List String) : Run Unit := do
-  let name := paint (c.cfg.string "color" == "always") "94" "39" c.cmd
+  let name := paint c.cfg.logColor "94" "39" c.cmd
   log (logLines c.cfg "warn" (String.intercalate "\n" (lines.map fun s => name ++ " " ++ s)))
 
 def corrected (c : Context) (changes : List String) : Run Unit := do
@@ -190,7 +190,7 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) (pending :
   let cmd := if doc.parent == "stage" then "stage" else "publish"
   let (jobs,members) ← match PackPlan.select (Workspaces.requested cfg) args with
     | .direct specs warn =>
-      if warn then log (logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39"
+      if warn then log (logLines cfg "warn" (paint cfg.logColor "94" "39"
         "Ignoring workspaces for specified package(s)"))
       let [raw] := specs | throw (usageError cfg doc doc.parent)
       pure ([Target.mk raw none],[])
@@ -207,7 +207,7 @@ def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) (pending :
     catch e =>
       let some name := job.workspace | throw e
       if e.errorCode != "EPRIVATE" then throw e
-      let color := cfg.string "color" == "always"
+      let color := cfg.stdoutColor
       warning c ["Skipping workspace " ++ paint color "36" "39" name ++ ", marked as " ++ paint color "1" "22" "private"]
   return {}
 

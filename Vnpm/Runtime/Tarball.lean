@@ -10,7 +10,7 @@ namespace Vnpm.Runtime.HttpClient
 open CLI Config Vnpm.Archive System
 
 def warnTar (cfg : Layers) (key msg : String) : String :=
-  logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" key ++ " " ++ msg)
+  logLines cfg "warn" (paint cfg.logColor "94" "39" key ++ " " ++ msg)
 
 def retryWarning (cfg : Layers) (origin : String) (sri : Option String := none) : String :=
   warnTar cfg "tarball" ("tarball data for " ++ origin ++ " (" ++ sri.getD "null" ++

@@ -151,3 +151,16 @@
 
 - [WinPath](../Vnpm/Proofs/WinPath.lean) 的 12 条定理覆盖盘符不变、外来驱动器的排除、指定根与设备后不受先行参数和当前目录影响、跨盘缺少当前目录时从根开始、分量规约及实际 modulesFor 的目录结构。
 - 用内核化简 node_modules 的实际字符解析结果，再套用一般单分量追加定理。全部定理只依赖 propext、Classical.choice 和 Quot.sound。未证明所有 Windows 拼写的解析与 Node 等价，也未证明原生文件系统的行为。
+
+### P2.6c 配置与终端
+
+- [Progress](../Vnpm/Proofs/Progress.lean) 的 15 条定理覆盖终端和 CI 对默认值及实际显示的影响、颜色的独立开关、扁平化对终端与日志目标的保持、编辑器成功与失败、最终格式化后输出和状态、静默及重定向。编辑模板注释定理推广到两个进度默认值。
+- 新增定理和 9 项受影响证明的 #print axioms 共 24 项，全部只含 propext、Classical.choice 和 Quot.sound。终端设备、进程时序和实际控制字节另行比较。
+
+### P2.6d 命令的两路颜色
+
+- [CommandColors](../Vnpm/Proofs/CommandColors.lean) 证明脚本 commandEnv 中只有一个 COLOR，自动着色时由 stdout 决定。另证两路着色互不依赖，diff 颜色与配置的关系、stderr 不影响补丁选项与脚本列表，机器可读脚本列表不受两路终端状态影响。9 项均只含 propext、Classical.choice、Quot.sound。
+
+### P2.6e 查询与预览终端
+
+- [RegistryColors](../Vnpm/Proofs/RegistryColors.lean) 证明 view 的 JSON 投影与错误分支，outdated 的退出条件和机器输出，search 的 JSON 与分隔字段，安装摘要、安装警告、归档重试及 exec 提示的流依赖。基于定义相等的互不干扰仅断言修改另一路终端不会影响指定函数。额外通过 [Lean 测试](../Tests/RegistryColors.lean) 检查相关颜色、控制序列和报错。14 项 #print axioms 仅含 propext、Classical.choice 和 Quot.sound。

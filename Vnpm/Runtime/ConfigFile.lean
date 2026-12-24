@@ -21,7 +21,8 @@ def openEditor (ctx : Context) (cfg : Layers) : IO UInt32 := do
   let some cmd := Editor.invocation (cfg.string "editor") path |
     throw (IO.userError "Missing editor command")
   let content := Ini.encode layer.document
-  let template := Editor.template ctx loc path content
+  let progress := cfg.read .defaults "progress" == some (.flag true)
+  let template := Editor.template ctx loc path content progress
   if content.isEmpty then
     removeFileIfPresent path layer.raw
     replaceFile path none template none

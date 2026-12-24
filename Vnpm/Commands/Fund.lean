@@ -81,7 +81,7 @@ def run (loaded : Loaded) (args : List String) : IO CLI.Result := do
   | .error e => return commandError cfg e.code e.message
   | .ok data =>
     if cfg.flag "json" then return .output (data.render "  ")
-    let formatted := CLI.Funding.human data (cfg.flag "unicode") (cfg.string "color" == "always")
+    let formatted := CLI.Funding.human data (cfg.flag "unicode") cfg.stdoutColor
       (project.tree.nodes.size + 1)
     match formatted with
     | .error e => return commandError cfg e.code e.message

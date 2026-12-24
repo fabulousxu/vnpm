@@ -4,16 +4,16 @@ import Vnpm.Proofs.ExecCache
 namespace Vnpm.Exec
 
 theorem bypass_ci (env : Config.Environment) (off : env.lookup "CI" = some "false") :
-    ci env = false := by simp [ci,off]
+    ci env = false := by simp [ci,Config.CI.detect,off]
 
 theorem marker_ci {env : Config.Environment} {key value : String}
     (enabled : env.lookup "CI" ≠ some "false") (member : key ∈ markers)
     (present : env.lookup key = some value) (active : value ≠ "") :
     ci env = true := by
-  have h : markers.any (fun k => (env.lookup k).any (!·.isEmpty)) = true := by
+  have h : Config.CI.markers.any (fun k => (env.lookup k).any (!·.isEmpty)) = true := by
     apply List.any_eq_true.mpr
     exact ⟨key,member,by simp [present,active]⟩
-  simp only [ci,h,Bool.or_true,Bool.and_true,bne_iff_ne]
+  simp only [ci,Config.CI.detect,h,Bool.or_true,Bool.and_true,bne_iff_ne]
   exact enabled
 
 theorem disabled_iff (shell command : String) (tty : Bool) (env : Config.Environment) :

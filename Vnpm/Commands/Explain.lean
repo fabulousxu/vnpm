@@ -24,7 +24,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | .error e => return graphError cfg "explain" tree.opts.root e
   | .ok nodes =>
     if cfg.flag "json" then return .output ((Json.arr nodes).render "  ")
-    match nodes.mapM (fun node => Explain.render node (cfg.string "color" == "always") (tree.nodes.size + 1)) with
+    match nodes.mapM (fun node => Explain.render node cfg.stdoutColor (tree.nodes.size + 1)) with
     | .ok rows => return .output (String.intercalate "\n\n" rows)
     | .error msg => return commandError cfg "" msg
 

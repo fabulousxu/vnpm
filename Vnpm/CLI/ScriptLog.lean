@@ -11,7 +11,7 @@ private def style (text code : String) (color : Bool) (reset := "39") : String :
 def line (cfg : Layers) (level key text : String) (numeric := false) : String := Id.run do
   let filter := cfg.string "loglevel"
   if filter == "silent" || (level == "notice" && ["error", "warn"].contains filter) then return ""
-  let color := cfg.string "color" == "always"
+  let color := cfg.logColor
   let lead := [style (cfg.string "heading" "npm") "1" color "22",
     style level (if level == "notice" then "96" else "31") color, style key "94" color]
   let label := String.intercalate " " (lead.filter (!·.isEmpty))

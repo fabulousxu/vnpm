@@ -18,20 +18,20 @@ structure Host where
 def proxyNames := ["http_proxy","https_proxy","proxy","no_proxy"]
 
 def terminal (stdout stderr : Bool) (term : Option String) : Bool :=
-  stdout && stderr && term != some "dumb"
+  OutputStreams.progressCapable ⟨stdout,stderr,term⟩
 
 def progress (h : Host) : Bool :=
-  !h.ci && terminal h.stdoutTTY h.stderrTTY (h.env.lookup "TERM")
+  OutputStreams.progressDefault ⟨h.stdoutTTY,h.stderrTTY,h.env.lookup "TERM"⟩ h.ci
 
 def cache (h : Host) : String :=
-  if h.windows then envFirst h.env ["LOCALAPPDATA"] "~" ++ "/npm-cache" else "~/.npm"
+  cacheDefault h.env h.windows
 
 def rawValue (h : Host) (key : String) (raw : Value) : Json :=
   match key with
   | "node-gyp" => .str h.gyp
   | "cache" => .str (cache h)
   | "progress" => .bool (progress h)
-  | "viewer" => .str (if h.windows then "browser" else "man")
+  | "viewer" => .str (viewerDefault h.windows)
   | _ =>
     let value := (environmentDefault h.env h.windows key).getD raw
     match value with

@@ -9,8 +9,8 @@ namespace Vnpm.TrustCommand
 
 open CLI Config Vnpm.Runtime RegistryAPI Registry.Trust
 
-private def blue (cfg : Layers) := paint (cfg.string "color" == "always") "34" "39"
-private def reset (cfg : Layers) := paint (cfg.string "color" == "always") "0" "0"
+private def blue (cfg : Layers) := paint cfg.stdoutColor "34" "39"
+private def reset (cfg : Layers) := paint cfg.stdoutColor "0" "0"
 
 def dialogue (cfg : Layers) (msg : String) : Run Unit := do
   unless cfg.flag "json" do emit (redact msg)
@@ -27,7 +27,7 @@ def settings (cfg : Layers) (fields : Json.Fields) (permissions : Json)
     let data := if Package.Update.truthy permissions then (Json.obj fields).set "permissions" permissions
       else .obj fields
     return ← emit (publicIds (data.render "  "))
-  let color := cfg.string "color" == "always"
+  let color := cfg.stdoutColor
   let green := paint color "32" "39"
   let mut lines := []
   for k in ["type","id"] do

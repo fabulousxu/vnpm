@@ -92,7 +92,7 @@ def format (lead key body : String) : String :=
 
 def terminal (cfg : Layers) (ev : Event) : String :=
   if visible (cfg.string "loglevel") (cfg.flag "timing") ev.level then
-    let color := cfg.string "color" == "always"
+    let color := cfg.logColor
     let heading := paint color "1" "22" (cfg.string "heading" "npm")
     let lead := heading ++ " " ++ ev.decorate color
     format lead (paint color "94" "39" ev.key) (paint (color && ev.numeric) "33" "39" ev.body)

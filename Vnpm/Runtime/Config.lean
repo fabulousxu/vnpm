@@ -96,7 +96,11 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
 /-- CLI and environment guide discovery. File reads then proceed project → user → global.
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
-  let mut cfg := ({} : Layers).set .defaults (defaults ctx (← Launcher.installedVersion ctx.appRoot))
+  let streams : OutputStreams := {
+    stdoutTTY := ← (← IO.getStdout).isTty, stderrTTY := ← (← IO.getStderr).isTty
+    term := ctx.env.lookup "TERM" }
+  let layer := defaults ctx (← Launcher.installedVersion ctx.appRoot) streams
+  let mut cfg := ({streams} : Layers).set .defaults layer
   match ← readConfig ctx (Path.systemAbsolute ctx.appRoot "npmrc") with
   | .error reason => return .error reason
   | .ok layer => cfg := loadLayer cfg .builtin layer

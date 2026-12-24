@@ -4,6 +4,22 @@ import Vnpm.Config.Vendors
 
 namespace Vnpm.Config.CI
 
+/-- Nonempty environment variables recognized by ci-info in the pinned
+    CLI. Vendor predicates which also require BUILD_ID, RUN_ID, CI_NAME
+    or CI are implied by the respective general check. -/
+def markers := [
+  "BUILD_ID","BUILD_NUMBER","CI","CI_APP_ID","CI_BUILD_ID","CI_BUILD_NUMBER","CI_NAME",
+  "CONTINUOUS_INTEGRATION","RUN_ID"] ++ vendors.flatMap fun (_,rule) =>
+    match rule with
+    | .present k => [k]
+    | .either keys => keys
+    | _ => []
+
+def detect (env : Environment) : Bool :=
+  env.lookup "CI" != some "false" &&
+    ((env.lookup "NODE").any (·.contains "/app/.heroku/node/bin/node") ||
+      markers.any fun k => (env.lookup k).any (!·.isEmpty))
+
 def enabled (env : Environment) := env.lookup "CI" != some "false"
 
 def present (env : Environment) (key : String) :=

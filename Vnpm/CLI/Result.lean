@@ -10,6 +10,8 @@ structure Result where
   errorCode : String := ""
   /-- Retain command usage also for silent diagnostics, without capturing child streams. -/
   errorUsage : Option String := none
+  /-- An interactive child has released the display. -/
+  resumeProgress : Bool := false
   deriving BEq, Repr
 
 def Result.output (s : String) : Result := { stdout := s ++ "\n" }

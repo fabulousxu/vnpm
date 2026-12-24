@@ -19,7 +19,7 @@ def list (loaded : Loaded) (cl : HttpClient.Client) (raw : String) : Run Unit :=
     let tags ← getTags current p
     emit (String.intercalate "\n" (lines tags))
   catch e =>
-    let info := SpecLog.render loaded.ctx.cwd (cl.cfg.string "color" == "always") p
+    let info := SpecLog.render loaded.ctx.cwd cl.cfg.logColor p
     log (ScriptLog.line cl.cfg "error" "dist-tag ls" ("Couldn't get dist-tag data for " ++ info))
     throw e
 

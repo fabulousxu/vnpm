@@ -59,7 +59,7 @@ def json (s : Output.Summary) (fix : Bool) (report : Option Report) (pending : L
 
 def detail (cfg : Layers) (fix : Bool) (report : Option Report) : Except String String := do
   let some r := report | return ""
-  let text ← AuditReport.render (cfg.string "color" == "always") r (if fix then "detail" else "install")
+  let text ← AuditReport.render cfg.stdoutColor r (if fix then "detail" else "install")
   return if text.isEmpty then "" else "\n" ++ text ++ "\n"
 
 def output (cfg : Layers) (fix : Bool) (report : Option Report) (pending : List Json)

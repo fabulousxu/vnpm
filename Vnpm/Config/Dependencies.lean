@@ -48,6 +48,6 @@ def flatten (cfg : Layers) : Layers := Id.run do
       let choice := resolve result
       let next := setList (setList layer "omit" choice.omitTypes) "include" choice.includeTypes
       result := result.set src next
-  return result
+  return {cfg with atSource := result.atSource}
 
 end Vnpm.Config.Dependencies

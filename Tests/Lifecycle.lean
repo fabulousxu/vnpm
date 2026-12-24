@@ -23,6 +23,20 @@ def run : IO Unit := do
       .git, .event "postversion" new (.str "c")] &&
       versionSteps pkg "1.0.1" true == [.save new, .git] do
     throw (IO.userError "version lifecycle order")
+  -- lib/commands/run.js exports COLOR using stdout, including when
+  -- stderr is redirected independently of the script output.
+  let host : Config.Context := {
+    cwd := "/app", home := "/user", appRoot := "/npm", nodeExe := "/bin/node"
+    env := [("COLOR","old"),("COLOR","stale")] }
+  for out in [true,false] do
+    for err in [true,false] do
+      let cfg := ({streams := ⟨out,err,none⟩} : Config.Layers).set .defaults
+        {bindings := [("color",.flag true)]}
+      for (color, enabled) in [(Config.Value.flag true,out),(.flag false,false),(.text "always",true)] do
+        let effective := cfg.set .cli {bindings := [("color",color)]}
+        let vars := commandEnv host cfg effective ⟨"/app","/global"⟩ "/npm/bin" "run" ⟨"24","linux","x64"⟩
+        unless vars.filter (·.1 == "COLOR") == [("COLOR",if enabled then "1" else "0")] do
+          throw (IO.userError "ambiguous lifecycle COLOR override")
   let inv : Invocation := {
     dir := "/work/p", pkg, event := "test", script := "echo", args := ["one two", "x'y", "$var"] }
   let env := inv.env "/app" [("PATH", "/bin")]

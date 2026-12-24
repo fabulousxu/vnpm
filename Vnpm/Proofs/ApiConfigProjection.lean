@@ -46,6 +46,6 @@ theorem only_nonempty (xs : List String) : "" ∉ exclusions xs := by
 theorem progress (a b dumb : Bool) :
     plan (.arr [.str "progress",.bool a,.bool b,.bool dumb]) = .ok (.bool true) ↔
       a = true ∧ b = true ∧ dumb = false := by
-  cases a <;> cases b <;> cases dumb <;> simp [plan,ConfigCatalog.terminal]
+  cases a <;> cases b <;> cases dumb <;> simp [plan,ConfigCatalog.terminal,Config.OutputStreams.progressCapable]
 
 end Vnpm.Api.ConfigProjection

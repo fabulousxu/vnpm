@@ -31,9 +31,26 @@ inductive LogTarget where
   | failed (dir : String)
   deriving Repr, BEq
 
+/-- The display tests the two output streams independently. -/
+structure OutputStreams where
+  stdoutTTY : Bool := false
+  stderrTTY : Bool := false
+  term : Option String := none
+  deriving Repr, BEq, Inhabited
+
+def OutputStreams.progressCapable (s : OutputStreams) : Bool :=
+  s.stdoutTTY && s.stderrTTY && s.term != some "dumb"
+
+def OutputStreams.progressDefault (s : OutputStreams) (ci : Bool) : Bool :=
+  !ci && s.progressCapable
+
+def colorFor (option : Option Value) (tty : Bool) : Bool :=
+  option == some (.text "always") || (option.any Value.truthy && tty)
+
 structure Layers where
   atSource : Source → Layer := fun _ => {}
   logTarget : Option LogTarget := none
+  streams : OutputStreams := {}
 
 namespace Layers
 
@@ -78,6 +95,14 @@ def values (config : Layers) (key : String) : List Value :=
   | some (source, _) =>
     ((config.atSource source).bindings.filterMap fun (k, v) =>
       if k == key then some v else none).reverse.flatMap Value.values
+
+def stdoutColor (cfg : Layers) : Bool := colorFor (cfg.get "color") cfg.streams.stdoutTTY
+
+def logColor (cfg : Layers) : Bool := colorFor (cfg.get "color") cfg.streams.stderrTTY
+
+def showProgress (cfg : Layers) : Bool :=
+  cfg.streams.progressCapable && (cfg.get "progress").any Value.truthy &&
+    cfg.string "loglevel" != "silent"
 
 def isGlobal (config : Layers) : Bool :=
   config.flag "global" || config.string "location" == "global"

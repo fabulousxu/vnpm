@@ -32,7 +32,7 @@ def inventory (loaded : Loaded) (doc : CommandDoc) : Run Bulk.Scope := do
 
 def showReport (cfg : Layers) (report : Report) : Run Result := do
   let mode := if cfg.flag "json" then "json" else "detail"
-  let output ← value cfg (AuditReport.render (cfg.string "color" == "always") report mode)
+  let output ← value cfg (AuditReport.render cfg.stdoutColor report mode)
   return {Result.output output with exitCode := report.exitCode (cfg.string "audit-level")}
 
 def repair (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.AllowScripts.Resolution)

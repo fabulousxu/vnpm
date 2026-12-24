@@ -1,5 +1,6 @@
 import Vnpm.Config.DefaultData
 import Vnpm.Config.Input
+import Vnpm.Config.CI
 import Vnpm.CLI.Result
 
 namespace Vnpm.Config
@@ -8,6 +9,11 @@ def dynamicPaths := ["globalconfig", "global-ignore-file"]
 
 def envFirst (env : Environment) (keys : List String) (fallback := "") : String :=
   ((keys.filterMap (fun key => env.lookup key)).find? (!·.isEmpty)).getD fallback
+
+def cacheDefault (env : Environment) (windows : Bool) : String :=
+  if windows then envFirst env ["LOCALAPPDATA"] "~" ++ "/npm-cache" else "~/.npm"
+
+def viewerDefault (windows : Bool) : String := if windows then "browser" else "man"
 
 /-- Raw environment-sensitive defaults shared by the POSIX CLI and
     the library's platform-specific descriptor catalogue. -/
@@ -26,15 +32,19 @@ def environmentDefault (env : Environment) (windows : Bool) (key : String) : Opt
   | "omit" => some (if env.lookup "NODE_ENV" == some "production" then .text "dev" else .emptyList)
   | _ => none
 
-private def initial (ctx : Context) (key : String) (raw : Value) : Value :=
+def initial (ctx : Context) (progress : Bool) (key : String) (raw : Value) : Value :=
   match key with
+  | "progress" => .flag progress
+  | "viewer" => .text (viewerDefault System.Platform.isWindows)
+  | "cache" => field ctx key (.text (cacheDefault ctx.env System.Platform.isWindows))
   | "prefix" => .text ctx.defaultPrefix
   | "globalconfig" | "global-ignore-file" => .null
   | "node-gyp" => .text (Path.systemAbsolute ctx.appRoot raw.render)
-  | _ => (environmentDefault ctx.env System.Platform.isWindows key).getD (field ctx key raw)
+  | _ => field ctx key ((environmentDefault ctx.env System.Platform.isWindows key).getD raw)
 
-def defaults (ctx : Context) (toolVersion := CLI.npmVersion) : Layer :=
-  let entries := defaultEntries.map fun (key, value) => (key, initial ctx key value)
+def defaults (ctx : Context) (toolVersion := CLI.npmVersion) (streams : OutputStreams := {}) : Layer :=
+  let progress := streams.progressDefault (CI.detect ctx.env)
+  let entries := defaultEntries.map fun (key, value) => (key, initial ctx progress key value)
   { bindings := ("npm-version", .text toolVersion) :: entries.reverse }
 
 def Layer.replace (layer : Layer) (key : String) (value : Value) : Layer :=

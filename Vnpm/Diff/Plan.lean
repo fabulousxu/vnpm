@@ -7,7 +7,7 @@ open Package
 
 def options (cfg : Config.Layers) : Options := {
   context := (cfg.string "diff-unified").toInt?.getD 3
-  ignoreSpace := cfg.flag "diff-ignore-all-space", color := cfg.string "color" == "always"
+  ignoreSpace := cfg.flag "diff-ignore-all-space", color := cfg.stdoutColor
   nameOnly := cfg.flag "diff-name-only", noPrefix := cfg.flag "diff-no-prefix"
   srcPrefix := cfg.string "diff-src-prefix", dstPrefix := cfg.string "diff-dst-prefix"
   tagPrefix := cfg.string "tag-version-prefix" }

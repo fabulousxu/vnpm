@@ -19,7 +19,7 @@ def expectation (cfg : Layers) (count : Nat) : Option String := Id.run do
   return some s!"Expected {n} result{plural}, got {count}"
 
 def warn (cfg : Layers) (text : String) : String :=
-  logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" "query" ++ " " ++ text)
+  logLines cfg "warn" (paint cfg.logColor "94" "39" "query" ++ " " ++ text)
 
 def output (cfg : Layers) (rows : List Json) (warnings : String) : Result :=
   let outcome := expectation cfg rows.length

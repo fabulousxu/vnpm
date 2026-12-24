@@ -64,7 +64,7 @@ def overview (loaded : Loaded) : Result :=
 private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let cfg := loaded.config
   let docs ← readDocuments loaded.ctx.appRoot
-  return HelpSearch.result terms docs (cfg.flag "long") (cfg.string "color" == "always")
+  return HelpSearch.result terms docs (cfg.flag "long") cfg.stdoutColor
 
 private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
   let cfg := loaded.config
@@ -184,7 +184,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
         s!"not from {source.label} config"
       return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
   if cfg.flag "force" then
-    let key := paint (cfg.string "color" == "always") "94" "39" "using --force"
+    let key := paint cfg.logColor "94" "39" "using --force"
     messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
   let next := execute loaded args
   return { next with messages := messages ++ next.messages }

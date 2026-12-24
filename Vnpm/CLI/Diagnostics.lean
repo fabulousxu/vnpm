@@ -13,7 +13,7 @@ def logLines (cfg : Layers) (level text : String) : String := Id.run do
   if (cfg.get "heading").any Value.noPrimitive then return ""
   let filter := cfg.string "loglevel"
   if filter == "silent" || (filter == "error" && level == "warn") then return ""
-  let color := cfg.string "color" == "always"
+  let color := cfg.logColor
   let label := paint color "1" "22" (cfg.string "heading" "npm")
   let level := paint color (if level == "error" then "31" else "33") "39" level
   let lead := (if label.isEmpty then "" else label ++ " ") ++ level
@@ -43,11 +43,16 @@ def exitLog (cfg : Layers) : String :=
   if message.isEmpty then "" else logLines cfg "error" message
 
 def commandError (cfg : Layers) (code summary : String) : Result :=
-  let key := paint (cfg.string "color" == "always") "94" "39" "code"
+  let key := paint cfg.logColor "94" "39" "code"
   let codeLine := if code.isEmpty then "" else logLines cfg "error" (key ++ " " ++ code)
   { stdout := if cfg.flag "json" then jsonError code summary else ""
     stderr := codeLine ++ logLines cfg "error" summary ++ exitLog cfg
     exitCode := 1, errorCode := code, errorUsage := if code == "EUSAGE" then some summary else none }
+
+def editorResult (cfg : Layers) (code : UInt32) : Result :=
+  let result := if code == 0 then ({} : Result)
+    else commandError cfg "" s!"editor process exited with code: {code}"
+  {result with resumeProgress := true}
 
 def defaultUnicode (cfg : Layers) := cfg.read .defaults "unicode" == some (.flag true)
 
@@ -74,7 +79,7 @@ private def displayKey (key : String) (flag : Bool := false) : String :=
     (if name == key then "" else s!" ({key})")
 
 def warnText (cfg : Layers) (text : String) : String :=
-  logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" text)
+  logLines cfg "warn" (paint cfg.logColor "94" "39" text)
 
 def publishUnknown (cfg : Layers) (key : String) : String :=
   if known key then "" else
@@ -86,7 +91,7 @@ def publishUnknown (cfg : Layers) (key : String) : String :=
 private def configWarning (cfg : Layers) (text : String) : String :=
   let key := "invalid config"
   let rendered := if text.startsWith (key ++ " ") then
-      paint (cfg.string "color" == "always") "94" "39" key ++ (text.drop key.length).toString
+      paint cfg.logColor "94" "39" key ++ (text.drop key.length).toString
     else text
   logLines cfg "warn" rendered
 

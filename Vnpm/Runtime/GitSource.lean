@@ -244,7 +244,7 @@ def Client.gitTarball (cl : Client) (spec : Package.Spec.Result) (scripts : GitP
     -- The provider's representation is not the npm package. Do not
     -- advertise an npm integrity claim to Git or the provider.
     let msg := "skipping integrity check for git dependency " ++ spec.fetch?.getD "null"
-    notice := notice ++ logLines cfg "warn" (paint (cfg.string "color" == "always") "94" "39" msg)
+    notice := notice ++ logLines cfg "warn" (paint cfg.logColor "94" "39" msg)
   let s ← match ← (GitSource.read cl spec root true).run with
     | .error e => return .error (tarError e notice)
     | .ok snapshot => pure snapshot

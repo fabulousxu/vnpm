@@ -109,6 +109,9 @@ import Vnpm.Proofs.Display
 import Vnpm.Proofs.Edit
 import Vnpm.Proofs.Auth
 import Vnpm.Proofs.Editor
+import Vnpm.Proofs.Progress
+import Vnpm.Proofs.CommandColors
+import Vnpm.Proofs.RegistryColors
 import Vnpm.Proofs.Validation
 import Vnpm.Proofs.Options
 import Vnpm.Proofs.LegacyDate

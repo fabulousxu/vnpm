@@ -57,7 +57,7 @@ def list (loaded : Loaded) : IO Result := do
     | .ok facts => pure facts
   let out := Json.object (report (packages.push root).toList facts.versions.fields cfg.toolVersion)
   if cfg.flag "json" then return .output (out.render "  ")
-  return .output (Inspect.value (some out) (cfg.string "color" == "always") 2)
+  return .output (Inspect.value (some out) cfg.stdoutColor 2)
 
 open Package
 

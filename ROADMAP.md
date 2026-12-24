@@ -102,6 +102,9 @@
 - [x] P2.5b 按扁平化顺序确定可写来源，区分显式 undefined、空值和缺失。
 - [x] P2.6a 解析默认前缀与暂存路径，对照两种平台参数下的来源选择。
 - [x] P2.6b 接入 Windows 配置目录、UNC 根与全局模块目录的词法解析。
+- [x] P2.6c 区分两路终端、CI 默认值、编辑器返回和模板中的原始定义。
+- [x] P2.6d 将本地命令、脚本 COLOR 与差异输出接到对应的终端。
+- [x] P2.6e 查询、安装预览及日志的终端颜色。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3259,3 +3262,18 @@
 
 - [WinPath](Vnpm/Config/WinPath.lean)按从右到左的参数顺序解析盘符、每盘当前目录、共享目录和设备路径。项目发现、读取配置和 [root](Vnpm/Config/Paths.lean) 使用宿主路径。Windows 全局目录直接取前缀下的 node_modules。现有 POSIX 路径和 Windows 路径共用分量规约。
 - [12 条定理](Vnpm/Proofs/WinPath.lean)及 [10,401 组路径和 4,725 组字段](scripts/check_config_windows.py)通过。以 Linux Node 的 path.win32 为参照。没有运行原生 Windows 进程、驱动器环境和文件系统，启动器及其他命令仍有平台限制。
+
+### P2.6c 终端与环境默认值
+
+- [配置层](Vnpm/Config/Layers.lean)保留 stdout 与 stderr 的独立终端状态。CLI、配置库及交互命令共用对应的终端与 CI 判断。编辑器和 shell 的定义在加载时解析变量，编辑模板保留原拼写。[终端输出](Vnpm/CLI/Progress.lean)先格式化外部文本，再插入编辑器返回后的刷新帧。
+- [终端对照](scripts/check_config_terminals.py)覆盖 528 个命令、另有 180 组环境默认值对照。专项共 7,376 组配置与路径命令及 114 组执行终端测试通过。[15 条新增定理](Vnpm/Proofs/Progress.lean)覆盖进度开关、颜色、变换后状态、结果与重定向。长任务的周期刷新仍未复刻。
+
+### P2.6d 本地命令颜色
+
+- version、pkg、ls、explain、fund、diff、缓存信息及脚本环境按标准输出决定颜色，缓存和依赖树诊断等按标准错误决定。脚本环境中的 COLOR 覆盖继承值，命令解析和用户的 color 配置保持原样。
+- [9 条定理](Vnpm/Proofs/CommandColors.lean)及 [712 组新增命令对照](scripts/check_config_terminals.py)通过。连同 528 组配置终端和 180 组环境默认值共 1,420 组。
+
+### P2.6e 查询、安装预览及日志
+
+- view、search、outdated、安装计划、doctor 等的标准输出与日志独立选色。日志标签和警告内的对象使用 stderr，嵌在文本中的 npm.chalk 样式沿用 stdout。变更仅涉及呈现。
+- [新增对照](scripts/check_registry_colors.py)用本地元数据、虚拟项目和临时终端检查 260 组只读查询、176 组安装预览和本地命令。合并复测 1,856 组通过。[14 条定理](Vnpm/Proofs/RegistryColors.lean)检查输出、状态、错误和终端状态之间的关系。

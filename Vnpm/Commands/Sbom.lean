@@ -19,7 +19,7 @@ def options (cfg : Layers) (members : List Target) (tree : Tree) : Sbom.Options 
     virtual := cfg.flag "package-lock-only", purpose := cfg.string "sbom-type" "library" }
 
 def workspaceWarnings (cfg : Layers) (members : List Target) (tree : Tree) : String :=
-  let label := paint (cfg.string "color" == "always") "94" "39" "workspaces"
+  let label := paint cfg.logColor "94" "39" "workspaces"
   String.join (members.filterMap fun member => do
     let name ← member.workspace
     let reason ← match tree.opts.workspaces.lookup name with

@@ -64,7 +64,7 @@ def run (loaded : Loaded) : Run Result := do
   let report : Signatures.Report := ⟨checks⟩
   let elapsed := ((← IO.monoMsNow) - startTime) / 1000
   let text ← value cfg (SignatureReport.render report elapsed (cfg.flag "json")
-    (cfg.string "color" == "always") (cfg.flag "include-attestations"))
+    cfg.stdoutColor (cfg.flag "include-attestations"))
   return {Result.output text with exitCode := report.exitCode}
 
 end Vnpm.Runtime.AuditSignatures

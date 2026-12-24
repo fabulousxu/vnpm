@@ -9,7 +9,7 @@ open CLI Config Vnpm.Runtime RegistryAPI Registry.Stage
 
 def item (cfg : Layers) (entry : Json) : Run Unit := do
   if entry == .null then throw (commandError cfg "" "Cannot destructure property 'id' of 'item' as it is null.")
-  let text := KeyValues.render (cfg.string "color" == "always") (fields entry)
+  let text := KeyValues.render cfg.stdoutColor (fields entry)
   unless text.isEmpty do emit text
 
 def endpoint (cl : HttpClient.Client) (url : String) : Endpoint :=

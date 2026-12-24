@@ -42,7 +42,7 @@ structure Output where
 
 def render (cfg : Layers) (fields : List String) (data : Registry.View.Data)
     (now : Int) : Except Result Output := do
-  let color := cfg.string "color" == "always"
+  let color := cfg.stdoutColor
   let json := cfg.flag "json"
   if fields.isEmpty && !json then
     let mut text := ""

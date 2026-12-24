@@ -15,11 +15,16 @@ def invocation (editor path : String) : Option Invocation := do
 
 /-- The template uses definition defaults, not the loaded values. Only the
     environment-dependent definitions are recomputed at runtime. -/
-def optionLines (ctx : Context) : List String :=
+def optionLines (ctx : Context) (progress := false) : List String :=
   let dynamic := (defaults ctx).bindings
   defaultEntries.map fun (key, raw) =>
-    let value := if ["editor", "shell", "color", "unicode", "node-gyp", "omit"].contains key
-      then (dynamic.lookup key).getD raw else raw
+    let value : Value := match key with
+      | "progress" => .flag progress
+      | "cache" => .text (cacheDefault ctx.env System.Platform.isWindows)
+      | "node-gyp" | "viewer" => (dynamic.lookup key).getD raw
+      | "editor" | "shell" | "color" | "unicode" | "omit" =>
+        (environmentDefault ctx.env System.Platform.isWindows key).getD raw
+      | _ => raw
     let value := match value with
       | .emptyList => Json.arr []
       | .text v => if key == "omit" then .arr [.str v] else .str v
@@ -27,7 +32,7 @@ def optionLines (ctx : Context) : List String :=
     let line := Ini.encodeFields [(key, value)]
     "; " ++ line.replace "\n" "\n; "
 
-def template (ctx : Context) (location : Edit.Location) (path contents : String) : String :=
+def template (ctx : Context) (location : Edit.Location) (path contents : String) (progress := false) : String :=
   let sorted := String.intercalate "\n" (sortKeys (contents.trimAscii.toString.splitOn "\n"))
   String.intercalate "\n" [
     ";;;;",
@@ -42,6 +47,6 @@ def template (ctx : Context) (location : Edit.Location) (path contents : String)
     "; to the registry host specified.",
     "", sorted.trimAscii.toString, "", ";;;;",
     "; all available options shown below with default values",
-    ";;;;", "", "", String.intercalate "\n" (optionLines ctx), ""]
+    ";;;;", "", "", String.intercalate "\n" (optionLines ctx progress), ""]
 
 end Vnpm.Config.Editor

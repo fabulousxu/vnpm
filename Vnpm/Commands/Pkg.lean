@@ -51,7 +51,7 @@ def get (cfg : Layers) (items : List Target) (args : List String) : IO Result :=
         output := output ++ result.render "  " ++ "\n"
     else
       if pkg == .null then return commandError cfg "" "Cannot convert undefined or null to object"
-      output := output ++ text fields args item.workspace (cfg.string "color" == "always")
+      output := output ++ text fields args item.workspace cfg.stdoutColor
   if !grouped.isEmpty then output := output ++ (Json.object grouped.reverse).render "  " ++ "\n"
   return { stdout := output }
 

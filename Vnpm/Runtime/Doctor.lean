@@ -8,7 +8,7 @@ namespace Vnpm.Runtime.DoctorOps
 open Vnpm.Doctor Config CLI HttpClient
 
 def diagnostic (cfg : Layers) (level area text : String) : String :=
-  logLines cfg level (paint (cfg.string "color" == "always") "94" "39" "doctor" ++ " " ++ area ++ " " ++ text)
+  logLines cfg level (paint cfg.logColor "94" "39" "doctor" ++ " " ++ area ++ " " ++ text)
 
 /-- This fixed batch adapter exposes only lstat, owner comparison, access,
     and readdir. It does not recursively walk paths or execute file data. -/

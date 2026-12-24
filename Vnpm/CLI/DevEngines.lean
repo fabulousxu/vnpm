@@ -10,7 +10,7 @@ def code := "EBADDEVENGINES"
 
 def detail (cfg : Layers) (f : Finding) : String :=
   let values := Json.obj [("current", f.current), ("required", f.required)]
-  Inspect.value (some values) (cfg.string "color" == "always") 2
+  Inspect.value (some values) cfg.logColor 2
 
 def result (cfg : Layers) (r : Review) : Result := Id.run do
   let mut stderr := ""

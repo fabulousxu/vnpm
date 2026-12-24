@@ -68,7 +68,7 @@ def render (cfg : Layers) (rows : List Row) (stderr : String) : Result :=
   let long := cfg.flag "long"
   let body := if cfg.flag "json" then (json rows long).render "  "
     else if cfg.flag "parseable" then parseable rows long
-    else pretty rows long (cfg.string "color" == "always")
+    else pretty rows long cfg.stdoutColor
   {exitCode := if rows.isEmpty then 0 else 1, stdout := if body.isEmpty then "" else body ++ "\n", stderr}
 
 def run (loaded : Loaded) (args : List String) : IO Result := do

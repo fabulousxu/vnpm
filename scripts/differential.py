@@ -186,6 +186,8 @@ from check_git_bins import check_git_bins
 from check_git_hosted import check_git_hosted
 from check_git import check_git
 from check_env import check_env
+from check_config_terminals import check_config_terminals
+from check_registry_colors import check_preview_colors, check_registry_colors
 from check_spec import check_registry, check_specs
 from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
@@ -783,6 +785,9 @@ def main():
         check_catalog(npm, env)
         check_vendors(npm)
         check_env(npm, env, BIN / "dataProbe")
+        check_config_terminals(npm, local_bin, isolated_env)
+        check_registry_colors(npm, BIN / "vnpm", isolated_env)
+        check_preview_colors(npm, BIN / "vnpm", isolated_env)
         check_script_data(npm, env, BIN / "dataProbe")
         check_allow_scripts(npm, env, BIN / "dataProbe")
         check_install_events(npm, env, BIN / "dataProbe")

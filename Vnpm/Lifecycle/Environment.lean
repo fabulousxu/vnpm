@@ -22,7 +22,7 @@ def commandEnv (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
   let env := Export.apply ctx snapshot paths npmBin
   let env := if (cfg.values "omit").contains (.text "dev") then env.set "NODE_ENV" "production" else env
   env.overlay [("npm_command", command), ("npm_config_user_agent", userAgent cfg platform ci),
-    ("COLOR", if cfg.string "color" == "always" then "1" else "0")]
+    ("COLOR", if cfg.stdoutColor then "1" else "0")]
 
 /-- Flatten only the fields selected by @npmcli/run-script's package-envs.js. -/
 def flatten (name : String) (value : Json) : Environment :=

@@ -33,14 +33,14 @@ private def column (item : Json) (key : String) (tab := false) : String :=
   | none => if tab then "" else "undefined"
 
 private def ip (cfg : Layers) (text : String) : Run Unit :=
-  emit (redact ("with IP whitelist: " ++ paint (cfg.string "color" == "always") "32" "39" text))
+  emit (redact ("with IP whitelist: " ++ paint cfg.stdoutColor "32" "39" text))
 
 def list (cl : Client) (base : String) : Run Unit := do
   let cfg := cl.cfg
   let tokens ← value cfg (entries (← pages cl base))
   if cfg.flag "json" then return ← buffered (.arr tokens) redact
   let tab := cfg.flag "parseable"
-  let chalk := fun color => paint (cfg.string "color" == "always") color "39"
+  let chalk := fun color => paint cfg.stdoutColor color "39"
   if tab then emit "key\ttoken\tid\tname\tcreated\treadonly\tCIDR whitelist"
   for item in tokens do
     let cidr := item.get "cidr_whitelist"

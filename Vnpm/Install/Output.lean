@@ -76,7 +76,7 @@ def display (cfg : Layers) (plan : Plan) (s : Summary) (ms : Nat) (dry : Bool) :
   if cfg.string "loglevel" == "silent" then return ""
   if cfg.flag "json" then return s.json.render "  " ++ "\n"
   let lines := if dry || cfg.flag "long" then
-      String.join (plan.visits.map (line (cfg.string "color" == "always")))
+      String.join (plan.visits.map (line cfg.stdoutColor))
     else ""
   return lines ++ s.message ms ++ funding s cfg.isGlobal
 

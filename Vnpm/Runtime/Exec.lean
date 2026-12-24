@@ -44,7 +44,7 @@ def shellExit (cfg : Layers) (code : UInt32) : Result :=
   {exitCode := code, stdout := if cfg.flag "json" then error.render "  " ++ "\n" else ""}
 
 def banner (cfg : Layers) (target : RunAt) : String :=
-  let color := cfg.string "color" == "always"
+  let color := cfg.stdoutColor
   let reset := paint color "0" "0"
   let whereAt := match target.workspace with
     | some name => "in workspace " ++ paint color "32" "39" name ++ " at location:\n"

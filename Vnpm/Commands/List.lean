@@ -36,7 +36,7 @@ def output (cfg : Layers) (tree : Tree) (s : Graph.Listing.State)
   if cfg.flag "parseable" then return {err with stdout := parseable s long ++ "\n"}
   if long && s.items.any (·.missingBy.isSome) then
     return commandError cfg "" "Cannot read properties of undefined (reading 'description')"
-  let color := cfg.string "color" == "always"
+  let color := cfg.stdoutColor
   let some (branch, visible) := assemble s (human tree long filter color) |
     return .failure "vnpm: empty listing"
   let message := paint color "0" "0" (branch.render (cfg.flag "unicode"))

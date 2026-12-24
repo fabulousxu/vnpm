@@ -39,7 +39,7 @@ private def updated (cfg : Layers) (key : String) (reply : Json) : Run Unit := d
   let suffix := match result with
     | none | some .null => ""
     | some (.str s) => " to " ++ s
-    | _ => " to " ++ Inspect.value result (cfg.string "color" == "always") 2
+    | _ => " to " ++ Inspect.value result cfg.stdoutColor 2
   emit (redact ("Set " ++ key ++ suffix))
 
 def setProfile (cl : HttpClient.Client) (base : String) (args : List String) : Run Unit := do

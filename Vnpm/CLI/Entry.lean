@@ -1,5 +1,5 @@
 import Vnpm.CLI.Dispatch
-import Vnpm.CLI.Display
+import Vnpm.CLI.Progress
 import Vnpm.Runtime.Trace
 
 namespace Vnpm.CLI
@@ -21,6 +21,6 @@ def entry (args : List String) : IO UInt32 := do
           let result ← dispatch loaded parsed args (fun key a b =>
             timers.modify (·.push (Trace.timed key a b)))
           Runtime.Trace.finish loaded session result since (← timers.get).toList
-      {result with stdout := Display.format result.stdout, stderr := Display.format result.stderr}.emit
+      (Progress.finish loaded.config result).emit
 
 end Vnpm.CLI

@@ -953,3 +953,18 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - lib/npm.js 的 localDir、globalDir 和 workspaces/config/lib/index.js 的祖先目录、默认前缀由 [路径对照](../scripts/check_config_windows.py)核对。Node 24 的 win32.resolve 与 win32.dirname 对设备前缀的根界定不同。初版 7,944 组有 162 处差异，保留种子和原序列后追加 2,457 组，修正后全部一致。另以 672249、672250、672251 三个种子各检查 21,220 组含重复边界的扩展输入。
 - 4,725 组字段用固定提交的 env-replace 与显式 Node win32 操作组合。原 3,696 组默认路径、307 组命令及 176 组环境导出继续通过。每驱动器环境变量的模拟由 [Lean 单测](../Tests/Config.lean)覆盖。没有在 Linux 上读写任何 Windows 路径，也未验证 Windows 原生安装。
+
+### P2.6c 显示默认值与配置编辑
+
+- 对照 workspaces/config/lib/definitions/definitions.js 的 progress、color、editor、shell，lib/utils/display.js 的输入结束、首帧及日志写入，lib/commands/config.js 的 edit。子进程仅用临时目录与 /bin/true、/bin/false。分别接入 PTY 或管道，保留控制字符、换行、退出码、输出流与磁盘结果。
+- [默认检查](../scripts/check_config_terminals.py)新增 528 组终端检查和 180 组环境定义检查。初次各有 79 和 24 处差异。修正丢失终端信息、模板和有效值混用、首帧被文本格式化后均通过。CI 标记 506 组、CI 名称 548 组、执行终端 114 组和原有配置回归通过。计时器超出首帧的显示仍为开放目标。
+
+### P2.6d 本地命令颜色
+
+- 对照 lib/commands 下的 version、pkg、ls、run、explain、fund、diff、cache 等。第一轮 504 组有 60 组差异。第二组 208 个细节用例中 44 组出现差异，涉及 32 组缓存时间记录，部分同时有输出差异。修正后 [终端测试](../scripts/check_config_terminals.py) 1,420 组通过。所有命令都在隔离项目执行，脚本仅打印进程 COLOR，fund 无参数，未打开浏览器。
+- 新增颜色用例显式设置 --no-progress，使写入与读取终端颜色独立于进度时钟。diff 在 .lake/build/terminal-diff-raw 保存原始流、状态、两行索引和时间区间。逐端核对 left、right 的精确缓存键，沿用 [normalize_cache](../scripts/check_fetch.py) 校验原校验和与毫秒时间范围，再对齐时间及依赖该时间的校验和。其余索引字节、内容和文件模式仍逐项比较。
+
+### P2.6e 查询与预览终端
+
+- 对照 lib/npm.js、lib/utils/display.js、lib/commands/{view,search,outdated,doctor,install,update,pack}.js 与相应的 test/lib/commands 测试。首次 [只读查询对照](../scripts/check_registry_colors.py) 有 24/260 组输出不同。改用各自的流后通过。仅允许本组临时服务端口，核对完整 GET 请求记录、退出码、原始双流和磁盘快照。
+- 同文件 176 组预览和本地检查中，最初 32 组 pack 索引因毫秒时间戳而异。只接受 cwd 对应的唯一 tarball 键，索引校验与时间边界沿用上一节。安装和更新以 [checked_time](../scripts/check_install_cli.py) 核对唯一耗时行，PTY 换行必须可逐字节还原。原始流、退出码、原始索引和区间留在 .lake/build/terminal-preview-raw。另检查项目文件未变。连同环境和此前的终端专项共 1,856 组通过。其余命令共用颜色选择，未逐个新增终端场景。

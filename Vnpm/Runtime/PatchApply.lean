@@ -52,7 +52,7 @@ structure Error extends Graph.Error where
 def Error.render (cfg : Layers) (e : Error) : CLI.Result := Id.run do
   let r := CLI.commandError cfg e.code e.message
   let some path := e.file | return r
-  let key := CLI.paint (cfg.string "color" == "always") "94" "39"
+  let key := CLI.paint cfg.logColor "94" "39"
   let stderr := CLI.logLines cfg "error" (key "code" ++ " " ++ e.code) ++
     CLI.logLines cfg "error" (key "file" ++ " " ++ path) ++
     CLI.logLines cfg "error" e.message ++ CLI.exitLog cfg

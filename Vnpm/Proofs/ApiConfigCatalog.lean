@@ -6,25 +6,25 @@ open Config
 
 theorem terminal_iff (a b : Bool) (term : Option String) :
     terminal a b term = true ↔ a = true ∧ b = true ∧ term ≠ some "dumb" := by
-  simp [terminal,and_assoc]
+  simp [terminal,OutputStreams.progressCapable,and_assoc]
 
 theorem progress_iff (h : Host) :
     progress h = true ↔ h.ci = false ∧ h.stdoutTTY = true ∧ h.stderrTTY = true ∧
       h.env.lookup "TERM" ≠ some "dumb" := by
-  simp [progress,terminal_iff]
+  simp [progress,OutputStreams.progressDefault,OutputStreams.progressCapable,and_assoc]
 
 theorem ci_disabled (h : Host) (ci : h.ci = true) (raw : Value) :
     rawValue h "progress" raw = .bool false := by
   change Json.bool (progress h) = _
-  simp [progress,ci]
+  simp [progress,OutputStreams.progressDefault,ci]
 
 theorem posix_cache (h : Host) (platform : h.windows = false) :
-    cache h = "~/.npm" := by simp [cache,platform]
+    cache h = "~/.npm" := by simp [cache,cacheDefault,platform]
 
 theorem windows_cache (h : Host) (platform : h.windows = true) (dir : String)
     (setting : h.env.lookup "LOCALAPPDATA" = some dir) (present : dir ≠ "") :
     cache h = dir ++ "/npm-cache" := by
-  simp [cache,platform,envFirst,setting,present]
+  simp [cache,cacheDefault,platform,envFirst,setting,present]
 
 theorem editor_first (h : Host) (editor : String) (found : h.env.lookup "EDITOR" = some editor)
     (nonempty : editor ≠ "") (raw : Value) :

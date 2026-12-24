@@ -63,7 +63,7 @@ def summary (cfg : Config.Layers) (reports : List Report) : CLI.Result :=
     CLI.commandError cfg "" (if silent then
       "Some problems found. Check logs or disable silent mode for recommendations."
       else "Some problems found. See above for recommendations.")
-  let output := if silent then "" else String.join (reports.map (·.render (cfg.string "color" == "always")))
+  let output := if silent then "" else String.join (reports.map (·.render cfg.stdoutColor))
   {err with stdout := output ++ err.stdout, stderr := String.join (reports.map (·.log)) ++ err.stderr}
 
 def newer (a b : String) : Bool :=

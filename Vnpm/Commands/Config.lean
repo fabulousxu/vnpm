@@ -196,8 +196,7 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   | "edit" :: _ =>
     match ← (openEditor loaded.ctx cfg).toBaseIO with
     | .error err => return commandError cfg "" err.toString
-    | .ok 0 => return {}
-    | .ok code => return commandError cfg "" s!"editor process exited with code: {code}"
+    | .ok code => return editorResult cfg code
   | _ => return usageError cfg doc
 
 end Vnpm.ConfigCommand
