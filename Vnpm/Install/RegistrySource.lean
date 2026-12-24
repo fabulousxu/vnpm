@@ -98,9 +98,17 @@ def denial (cfg : Config.Layers) (u : URL) (spec : Spec.Result) (approved direct
   if approved && spec.type == "remote" && spec.fetch? == some u.format then none
   else SourcePolicy.check cfg spec direct
 
-/-- Descend the diff in Arborist's visit order. An enclosing module
-    directory is prepared before the directories inside its children. -/
-def queue (t : Tree) (p : Diff.Plan) :=
-  (p.visits.filterMap (·.edit.desired?)).mergeSort (fun a b => Resolver.depth t a ≤ Resolver.depth t b)
+/-- The project node_modules has already been checked before loading
+    trees. All other parents wait for the same directory check, regardless
+    of depth. Within each group preserve the original diff visit order.
+    Force changes scheduling only, never filesystem checks. -/
+def atRoot (t : Tree) (n : Node) : Bool :=
+  (n.parent.bind t.node?).any Node.isRoot
+
+def queue (t : Tree) (p : Diff.Plan) (force := false) : List Node :=
+  let jobs := p.visits.filterMap (·.edit.desired?)
+  if force then jobs else
+  let (first, later) := jobs.partition (atRoot t)
+  first ++ later
 
 end Vnpm.Install.RegistrySource

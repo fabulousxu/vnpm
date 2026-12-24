@@ -97,14 +97,14 @@ def unpack (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   return staged
 
 def prepareFiles (s : Scheduled) (tx : Transaction.Session) : ExceptT Result IO Staged :=
-  unpack s tx (RegistrySource.queue s.tree s.plan)
+  unpack s tx (RegistrySource.queue s.tree s.plan (s.ctx.cfg.flag "force"))
 
 /-- Unpack bundlers before fetching other nodes. The new inventory may
     shadow one of the previously hoisted packages. -/
 def prepareTree (s : Scheduled) (tx : Transaction.Session) :
     ExceptT Result IO (Scheduled × Staged × BundlePlan.Report) := do
   s.ctx.observer.start "reify:loadBundles"
-  let sources := (RegistrySource.queue s.tree s.plan).filter BundlePayload.declared
+  let sources := (RegistrySource.queue s.tree s.plan (s.ctx.cfg.flag "force")).filter BundlePayload.declared
   if sources.isEmpty then
     s.ctx.observer.stop "reify:loadBundles"
     let s ← quick s s.tree
@@ -114,7 +114,7 @@ def prepareTree (s : Scheduled) (tx : Transaction.Session) :
     | .error e => throw (attach (← diagnostic s.ctx e) staged.notes)
     | .ok result => pure result
   let plan := BundlePayload.actions report.inventory report.plan
-  let rest := (RegistrySource.queue report.inventory.tree plan).filter fun n =>
+  let rest := (RegistrySource.queue report.inventory.tree plan (s.ctx.cfg.flag "force")).filter fun n =>
     !staged.packages.contains n.location && !staged.failed.contains n.location
   s.ctx.observer.stop "reify:loadBundles"
   let s ← quick s report.inventory.tree

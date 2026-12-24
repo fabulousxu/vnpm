@@ -24,6 +24,7 @@ from check_ideal import check_ideal
 from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_prefetch import check_prefetch
+from check_install_order import check_install_order
 from check_package_extensions import check_extensions
 from check_transform import check_transform
 from check_transform_cli import check_transform_cli
@@ -56,6 +57,7 @@ from check_install_global import check_install_global
 from check_builtin import check_builtin
 from benchmark import check_workloads
 from check_nested_install import check_nested_install
+from check_nested_registry import check_nested_registry
 from check_peer_reports import check_peer_reports
 from check_peer_errors import check_peer_errors
 from check_install_linked import check_install_linked
@@ -846,11 +848,13 @@ def main():
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
         check_prefetch(npm, local_bin)
+        check_install_order(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)
         check_install_global(npm, local_bin, isolated_env)
         check_builtin(npm, local_bin, isolated_env)
         check_workloads(npm, local_bin, isolated_env)
         check_nested_install(npm, local_bin, isolated_env)
+        check_nested_registry(npm, local_bin)
         check_peer_reports(npm, local_bin)
         check_peer_errors(npm, local_bin)
         check_install_linked(npm, local_bin, isolated_env)

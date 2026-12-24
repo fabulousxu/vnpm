@@ -9,7 +9,31 @@ def url (text : String) : IO Address.URL := do
   let some u := Address.parse text | throw (IO.userError ("expected URL " ++ text))
   return u
 
+private def order : IO Unit := do
+  let a := "node_modules/a"
+  let b := "node_modules/b"
+  let child := b ++ "/node_modules/x"
+  let lower := child ++ "/node_modules/y"
+  let other := a ++ "/node_modules/z"
+  let removed := "node_modules/removed"
+  let nodes := [b,child,lower,removed,a,other]
+  let .ok t := Tree.build {root := "/p", home := "/home"}
+      (("" :: nodes).map fun loc => Node.create "/p" loc (.obj [("version", .str "1.0.0")])) |
+    throw (IO.userError "nested source fixture")
+  let mut visits := []
+  for loc in nodes do
+    let some n := t.node? loc | throw (IO.userError "missing source fixture")
+    let edit : Install.Diff.Edit := if loc == removed then .remove n else if loc == b then
+      .change {n with pkg := .obj []} n else .add n
+    visits := visits ++ [{edit, parent := n.parent.getD ""}]
+  let plan : Install.Diff.Plan := {visits}
+  unless ((queue t plan).map Node.location == [b,a,child,lower,other] &&
+          (queue t plan true).map Node.location == [b,child,lower,a,other] &&
+          (queue t {}).isEmpty) do
+    throw (IO.userError "registry queue lost the nested visit order")
+
 def run : IO Unit := do
+  order
   let reg ← url "http://localhost:8040/packages/"
   let good ← url "http://localhost:8040/packages/p/-/p.tgz"
   unless mediated [reg,reg] good && !mediated [] good do throw (IO.userError "registry coverage")

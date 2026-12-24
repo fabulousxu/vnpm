@@ -80,7 +80,7 @@ def prepare (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : P
     ExceptT Result IO (Reify.Scheduled × Reify.Staged) := do
   let obs := s.ctx.observer
   obs.start "reify:loadBundles"
-  let nodes := Install.RegistrySource.queue s.tree s.plan
+  let nodes := Install.RegistrySource.queue s.tree s.plan (s.ctx.cfg.flag "force")
   let paths := p.changes.foldl (fun (m : Graph.Map String) e =>
     if e.target.isSome then m else m.insert e.origin e.path) {}
   obs.stop "reify:loadBundles"
