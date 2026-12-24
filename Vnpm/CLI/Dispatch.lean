@@ -176,8 +176,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
       return flattenError cfg "Cannot read properties of undefined (reading 'index')"
   if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
     return flattenError cfg Config.Validation.conversionError
-  if Config.Dependencies.invalidCollection loaded.exportConfig then
-    let why := "object is not iterable (cannot read property Symbol(Symbol.iterator))"
+  if let some why := cfg.dependencyError then
     return flattenError cfg why
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩

@@ -1,9 +1,10 @@
+import Vnpm.Config.DependencyRules
 import Vnpm.Api.Protocol
 import Vnpm.Package.Dependencies
 
 namespace Vnpm.Api.ConfigSelection
 
-open Package.Dependencies
+open Package.Dependencies Config.DependencyRules
 
 inductive Toggle where
   | dev | prod | optional | peer
@@ -64,29 +65,6 @@ def program (op : Toggle) (enabled : Bool) : Json :=
   let pairs := (decisions op enabled).map (fun (kind,edit) => Json.arr [.str (tag kind),encode edit])
   .arr [.arr pairs,encode (change op enabled none)]
 
-inductive Side where
-  | includeType | omitType
-  deriving Repr, DecidableEq
-
-inductive Check where
-  | prod | dev | truthy | yes | no
-  deriving Repr, DecidableEq
-
-structure Condition where
-  key : String
-  check : Check
-  side : Side
-  deriving Repr, DecidableEq
-
-/-- The first matching condition of each group appends a single value.
-    Keep independent "also" and "dev" groups because aliases to the old
-    array can observe both pushes, before unique values are selected. -/
-def groups : List (String × List Condition) := [
-  ("dev",[⟨"only",.prod,.omitType⟩,⟨"production",.truthy,.omitType⟩,⟨"production",.no,.includeType⟩]),
-  ("dev",[⟨"also",.dev,.includeType⟩]),
-  ("dev",[⟨"dev",.truthy,.includeType⟩]),
-  ("optional",[⟨"optional",.no,.omitType⟩,⟨"optional",.yes,.includeType⟩])]
-
 def condition (c : Condition) : Json :=
   let kind := match c.check with
     | .prod => "prod"
@@ -95,8 +73,6 @@ def condition (c : Condition) : Json :=
     | .yes => "yes"
     | .no => "no"
   .arr [.str c.key,.str kind,.bool (c.side == .includeType)]
-
-def triggers := ["also","dev","include","only","optional","production"]
 
 def options : Json :=
   let save := ([Toggle.dev,.optional,.peer,.prod]).map fun op =>

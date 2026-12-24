@@ -1,6 +1,9 @@
-import Vnpm.Config.Display
+import Vnpm.Config.DependencyRules
+import Vnpm.Config.Validation
 
 namespace Vnpm.Config.Dependencies
+
+open DependencyRules
 
 structure Selection where
   includeTypes : List Value
@@ -11,43 +14,119 @@ structure Selection where
 def select (included excluded : List Value) : Selection :=
   ⟨included.eraseDups, excluded.eraseDups.filter (!included.contains ·)⟩
 
-def resolve (cfg : Layers) : Selection := Id.run do
-  let mut included := cfg.values "include"
-  let mut excluded := cfg.values "omit"
-  if ["prod", "production"].contains (cfg.string "only") || cfg.flag "production" then
-    excluded := excluded ++ [.text "dev"]
-  else if cfg.get "production" == some (.flag false) then included := included ++ [.text "dev"]
-  if (cfg.string "also").startsWith "dev" || cfg.flag "dev" then
-    included := included ++ [.text "dev"]
-  if cfg.get "optional" == some (.flag false) then excluded := excluded ++ [.text "optional"]
-  else if cfg.flag "optional" then included := included ++ [.text "optional"]
-  return select included excluded
+def matchesRule (c : Condition) (v : Value) : Bool :=
+  match c.check with
+  | .prod => ["prod", "production"].contains v.render
+  | .dev => v.render.startsWith "dev"
+  | .truthy => v.truthy
+  | .yes => v == .flag true
+  | .no => v == .flag false
 
-private def setList (layer : Layer) (key : String) (values : List Value) : Layer :=
-  let values := if values.isEmpty then [Value.emptyList] else values
+inductive Action where
+  | push (side : Side) (value : Value)
+  | fail (message : String)
+  deriving Repr, DecidableEq
+
+def action (cfg : Layers) (kind : String) (c : Condition) : Option Action :=
+  let v := (cfg.get c.key).getD .undefined
+  if (c.check == .prod || c.check == .dev) && v.noPrimitive then
+    some (.fail Validation.conversionError)
+  else if matchesRule c v then some (.push c.side (.text kind))
+  else none
+
+def actions (cfg : Layers) : List Action :=
+  groups.filterMap fun (kind,cs) => cs.findSome? (action cfg kind)
+
+def additions (side : Side) (steps : List Action) : List Value :=
+  steps.filterMap fun
+    | .push target value => if target == side then some value else none
+    | .fail _ => none
+
+/-- The INI decoder can produce a scalar for a bare boolean or null. A
+    repeated flag or environment option is an array even with one entry. -/
+def fileScalar (cfg : Layers) (key : String) : Option Value := do
+  let (src,v) ← cfg.find key
+  guard ([Source.builtin, .global, .user, .project].contains src)
+  match v with
+  | .flag _ | .null | .undefined | .record .. => return v
+  | _ => none
+
+def inputs (cfg : Layers) (key : String) : List Value :=
+  if (fileScalar cfg key).isSome then [] else cfg.values key
+
+def combine (cfg : Layers) (steps : List Action) : Selection :=
+  select (inputs cfg "include" ++ additions .includeType steps)
+    (inputs cfg "omit" ++ additions .omitType steps)
+
+def resolve (cfg : Layers) : Selection := combine cfg (actions cfg)
+
+/-- JS first falls back to [] for falsy scalar values. Truthy scalars
+    can fail on push, on Set construction or while filtering omissions. -/
+def nonArray (cfg : Layers) (key : String) : Option String := do
+  let v ← fileScalar cfg key
+  guard v.truthy
+  return if v == .flag true then "boolean true" else "object"
+
+def actionError (cfg : Layers) : Action → Option String
+  | .fail why => some why
+  | .push side _ => do
+    let key := if side == .includeType then "include" else "omit"
+    guard (nonArray cfg key).isSome
+    return key ++ ".push is not a function"
+
+def iterableError (kind : String) : String :=
+  kind ++ " is not iterable (cannot read property Symbol(Symbol.iterator))"
+
+def failure (cfg : Layers) (steps : List Action) : Option String := Id.run do
+  if let some why := steps.findSome? (actionError cfg) then return some why
+  if let some kind := nonArray cfg "omit" then return some (iterableError kind)
+  if let some kind := nonArray cfg "include" then
+    if !(inputs cfg "omit" ++ additions .omitType steps).isEmpty then
+      return some "include.includes is not a function"
+    return some (iterableError kind)
+  return none
+
+def setList (layer : Layer) (key : String) (values : List Value) : Layer :=
   let bindings := layer.bindings.reverse
   let before := bindings.takeWhile (·.1 != key)
   let after := (bindings.drop before.length).filter (·.1 != key)
-  { layer with bindings := (before ++ values.map (key, ·) ++ after).reverse }
+  let value := Value.sequence (values.map Value.slot)
+  { layer with bindings := (before ++ [(key,value)] ++ after).reverse }
 
-/-- buildOmitList constructs a Set from both inputs during flattening,
-    before any command gets a chance to validate the option types. -/
-def invalidCollection (cfg : Layers) : Bool :=
-  priority.any fun src => ["omit", "include"].any fun key =>
-    (cfg.read src key).any fun v => v matches .record ..
+/-- buildOmitList appends to an inherited array before rebinding that
+    key on the child. A long listing exposes every append on the owner,
+    including the duplicate dev when both also and dev are enabled. -/
+def pushInherited (cfg : Layers) (child : Source) (key : String) (added : List Value) : Layers :=
+  match cfg.find key with
+  | none => cfg
+  | some (owner,_) =>
+    if owner == child || added.isEmpty then cfg
+    else cfg.set owner (setList (cfg.atSource owner) key (inputs cfg key ++ added))
+
+def install (cfg : Layers) (src : Source) (layer : Layer) (steps : List Action) : Layers :=
+  let choice := combine cfg steps
+  let parent := pushInherited cfg src "omit" (additions .omitType steps)
+  let parent := pushInherited parent src "include" (additions .includeType steps)
+  let next := setList (setList layer "omit" choice.omitTypes) "include" choice.includeTypes
+  {parent.set src next with
+    productionEnv := cfg.productionEnv || choice.omitTypes.contains (.text "dev")}
 
 /-- A source which mentions an omission-related option gets its own lists.
-    Lower-priority, already flattened sources supply its inherited values. -/
-def flatten (cfg : Layers) : Layers := Id.run do
-  let triggers := ["omit", "include", "only", "also", "production", "dev", "optional"]
-  let mut result : Layers := {}
-  for src in priority.reverse do
-    let layer := cfg.atSource src
-    result := result.set src layer
-    if src != .defaults && layer.keys.any (triggers.contains ·) then
-      let choice := resolve result
-      let next := setList (setList layer "omit" choice.omitTypes) "include" choice.includeTypes
-      result := result.set src next
-  return {cfg with atSource := result.atSource}
+    Lower-priority, already flattened sources supply its inherited values.
+    Retain the first error while loading the remaining configuration so the
+    CLI can choose its output mode even for a failure in the global file. -/
+def applySource (cfg : Layers) (src : Source) (layer : Layer) : Layers := Id.run do
+  let current := cfg.set src layer
+  if cfg.dependencyError.isSome || src == .defaults ||
+      !layer.keys.any (("omit" :: triggers).contains ·) then return current
+  let steps := actions current
+  if let some why := failure current steps then
+    return {current with dependencyError := some why}
+  return install current src layer steps
+
+def flatten (cfg : Layers) : Layers :=
+  let result := priority.reverse.foldl (fun cur src => applySource cur src (cfg.atSource src)) {}
+  {cfg with atSource := result.atSource, dependencyError := result.dependencyError
+            productionEnv := result.productionEnv}
 
 end Vnpm.Config.Dependencies

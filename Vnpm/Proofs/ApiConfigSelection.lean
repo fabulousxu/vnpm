@@ -2,7 +2,7 @@ import Vnpm.Api.ConfigSelection
 
 namespace Vnpm.Api.ConfigSelection
 
-open Package.Dependencies
+open Package.Dependencies Config.DependencyRules
 
 theorem tag_roundtrip (kind : SaveType) : SaveType.parse? (tag kind) = some kind := by
   cases kind <;> rfl

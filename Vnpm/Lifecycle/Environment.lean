@@ -20,7 +20,8 @@ def userAgent (cfg : Layers) (platform : Platform) (ci := "") : String :=
 def commandEnv (ctx : Context) (snapshot cfg : Layers) (paths : Paths)
     (npmBin command : String) (platform : Platform) (ci := "") : Environment :=
   let env := Export.apply ctx snapshot paths npmBin
-  let env := if (cfg.values "omit").contains (.text "dev") then env.set "NODE_ENV" "production" else env
+  let env := if cfg.productionEnv || (cfg.values "omit").contains (.text "dev") then
+      env.set "NODE_ENV" "production" else env
   env.overlay [("npm_command", command), ("npm_config_user_agent", userAgent cfg platform ci),
     ("COLOR", if cfg.stdoutColor then "1" else "0")]
 

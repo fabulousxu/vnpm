@@ -135,6 +135,37 @@ def run : IO Unit := do
   let actual := Dependencies.flatten cfg
   unless actual.values "omit" == [.text "peer", .text "optional"] &&
       actual.values "include" == [.text "dev"] do throw (IO.userError "omit precedence")
+  -- workspaces/config/test/definitions/definitions.js, "flatteners that populate flat.omit array".
+  let flattenFile := fun entries =>
+    Dependencies.flatten ((({} : Layers).set .defaults (defaults ctx)).set .user {bindings := entries})
+  let aliases := flattenFile [("only", .array [.str "prod"]), ("also", .array [.str "development"]),
+    ("optional", .array [.bool false]), ("dev", .flag true)]
+  unless aliases.values "include" == [.text "dev"] && aliases.values "omit" == [] do
+    throw (IO.userError "array alias coercion and strict optional comparison")
+  let invalid := flattenFile [("production", .text "0"),("omit", .flag true)]
+  unless invalid.dependencyError == some "omit.push is not a function" do
+    throw (IO.userError "truthy production should attempt push before Set")
+  let filtered := flattenFile [("omit", .text "peer"),("include", .record true [])]
+  unless filtered.dependencyError == some "include.includes is not a function" do
+    throw (IO.userError "includes should precede conversion of include to Set")
+  let cleared := flattenFile [("omit", .flag false),("include", .array [.null])]
+  unless cleared.values "omit" == [] && cleared.values "include" == [.null] &&
+      cleared.render "include" == "" && cleared.dependencyError.isNone do
+    throw (IO.userError "scalar fallback vs singleton null array")
+  let parent := (({} : Layers).set .defaults (defaults ctx)).set .user
+    {bindings := [("omit", .array [.str "dev"]), ("include", .array [.str "peer"])]}
+  let layers := Dependencies.flatten <| parent.set .project {
+    bindings := [("dev", .flag true), ("also", .text "dev"), ("omit", .array [.str "optional"])]}
+  unless layers.productionEnv && layers.values "omit" == [.text "optional"] &&
+      layers.values "include" == [.text "peer",.text "dev"] &&
+      layers.read .user "include" == some (.array [.str "peer",.str "dev",.str "dev"]) &&
+      layers.read .user "omit" == parent.read .user "omit" &&
+      parent.read .user "include" == some (.array [.str "peer"]) do
+    throw (IO.userError "parent appends, child de-duplication and independent export snapshot")
+  let includeDev := Dependencies.flatten <| (({} : Layers).set .defaults (defaults ctx)).set .cli
+    {bindings := [("include", .text "dev"), ("production", .flag true)]}
+  unless !includeDev.productionEnv && (includeDev.values "omit").isEmpty do
+    throw (IO.userError "a filtered dev push must not enable production")
   IO.println "Configuration type, exclusion and dependency selection tests passed."
 
 end Tests.Validation

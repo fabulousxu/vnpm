@@ -116,6 +116,8 @@ import Vnpm.Proofs.DisplayWrites
 import Vnpm.Proofs.CommandColors
 import Vnpm.Proofs.RegistryColors
 import Vnpm.Proofs.Validation
+import Vnpm.Proofs.DependencyRules
+import Vnpm.Proofs.DependencyLayers
 import Vnpm.Proofs.Options
 import Vnpm.Proofs.LegacyDate
 import Vnpm.Proofs.Url

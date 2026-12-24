@@ -51,6 +51,9 @@ structure Layers where
   atSource : Source → Layer := fun _ => {}
   logTarget : Option LogTarget := none
   streams : OutputStreams := {}
+  dependencyError : Option String := none
+  /-- Once a source omits dev, later sources do not undo NODE_ENV. -/
+  productionEnv : Bool := false
 
 namespace Layers
 

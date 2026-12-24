@@ -984,3 +984,15 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 
 - 对照 lib/utils/open-url.js、lib/commands/{help,docs,bugs,repo,fund,edit,explore,exec}.js。临时 PATH 仅含记录参数的查看器替身、sh 和固定 Node。第一批 132 项原始流有 53 项差异，涉及查看器恢复、help 非零退出时缺失命令、数字着色和时钟。查看器切换前允许延迟首帧，恢复时必从第一个显示字符开始。按实际调用记录、日志条数、标准输出、周期与总时长验证每段帧序和清屏。保留 .lake/build/viewer-raw 内原始流与计时，再比较其他字节、状态和完整目录。
 - 最初假设只要参数中出现 --no-progress 就禁用进度。第 129 项原版实际启用了进度且调用查看器。对照 nopt 和独立 config get 确认 --no-browser 紧接长参数会消费该词。保留原顺序并新增反向顺序的 9 项，另对两个实现各断言 6 项开关值以及查看器调用。141 项连续复测四轮。Lean 测试第一次只设置终端，未加载颜色默认值，补全默认层并另外检查未设置颜色时的纯文本。
+
+### 依赖配置的输入与失败路径
+
+对应 `workspaces/config/lib/definitions/definitions.js` 的 `buildOmitList` 和 `workspaces/config/test/definitions/definitions.js` 的 `flatteners that populate flat.omit array`。固定快照上 560 组标量对照最初有 113 组差异。例如文件中的 `omit=true` 在清理类型之前就抛错，`omit[]=true` 则保留一个元素。only 和 also 经字符串转换，production 与 dev 按真值判断，optional 只接受布尔值。
+
+`scripts/check_dependency_config.py` 隔离执行原版和 vnpm，560 组标量、144 组错误顺序、260 组数组转换与覆盖共 964 组的退出状态、两个输出流及文件快照相符。包含原始 JSON 错误和只打印三项环境变量的自有脚本。未用这些结果推断多层追加已经一致。
+
+### P2.7b 跨来源的依赖配置
+
+`workspaces/config/lib/index.js` 的 flat 遍历继承链，`buildOmitList` 先修改旧数组，再在当前对象上重绑定。初次 840 组中 192 组长列表和 58 组脚本输出不同。另增 648 组环境与别名组合、216 组全局配置到命令行五层配置，同时核对默认层和导出。共 2,668 组原始流、退出和文件树匹配。命令层的产物与配置快照独立，未改系统环境。
+
+早期完整回归两次在原版的 `scripts/check_arborist_labels.py` 触发既有外层时长断言。labels-iuvqu55z/default-engine/registry-0 的两段和 132119437 ns、外层 127544896 ns。labels-j2owmr_v/registry-77 的两段和 58583370 ns、外层 58037347 ns。原树另一次复查 labels-be8fbwf5/preview/registry-22 也触发，和 139273362 ns、外层 136721484 ns。各自固定快照限制到四个逻辑核后，192 项、48 项预览及 6 项默认引擎、18 项拒绝全部保留并通过，完整回归另行复跑。
