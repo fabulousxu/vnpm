@@ -35,6 +35,15 @@ def run : IO Unit := do
   let ordered := compile ["packages/b", "packages/*", "!packages/c"]
   unless ordered.order ["packages/a", "packages/b", "packages/b", "packages/c"] ==
       ["packages/b", "packages/a"] do throw <| IO.userError "pattern order or deduplication"
+  let asc := ["ab","e\u0301","z","é"]
+  let scan := fun (rules names : List String) =>
+    (Pattern.enumerate (Pattern.start (rules.flatMap Pattern.walk)) names id).reverse
+  unless scan ["*"] asc == asc.reverse && scan ["*"] asc.reverse == asc.reverse &&
+      scan ["é","*"] asc == ["é","z","ab"] &&
+      scan ["*","e\u0301"] asc == ["e\u0301","é","z","ab"] &&
+      scan ["é","*"] ["e\u0301"] == [] &&
+      scan ["Å","Å","A\u030a"] ["Å","A\u030a","Å"] == ["Å"] do
+    throw (IO.userError "same-weight names changed with directory creation or literal order")
   let first := Pattern.start (Pattern.walk "**")
   let below := Pattern.visit (Pattern.start (Pattern.walk "p/**/a")) "p" false
   let consumed := Pattern.visit below "link" true

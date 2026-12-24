@@ -569,3 +569,7 @@
 ### P11.14s 安装清单
 
 [InstallSave](../Vnpm/Proofs/InstallSave.lean) 证明实名请求来源、缺失边判据、禁用保存与有边无目标的处理。另证明编辑范围内的名称收集、排序表覆盖充要条件、按组保留键值与权重顺序、写入路径和 CI 文件限制。[ApiArbReifySave](../Vnpm/Proofs/ApiArbReifySave.lean) 对两种报文均给出成功的充要条件。复核 14 条声明，仅使用标准逻辑基础。保留平台排序服务和文件系统为外部边界。
+
+### P11.14t 递归键序与目录项
+
+[LockOrder](../Vnpm/Proofs/LockOrder.lean) 证明可见字段键值的排列、优先级顺序和稳定性，及任意深度的 `checkedCanonical` 成功当且仅当所需名称齐全。缺项拒绝整份结果，无需权重时等同纯路径。英文权重内容来自本机 Node。[WorkspaceWalk](../Vnpm/Proofs/WorkspaceWalk.lean) 证明同级排序的排列和顺序、规范化首项、枚举结果来自已有目录项及纯通配符分支等性质。合计检查 24 条声明，仅依赖标准逻辑基础。

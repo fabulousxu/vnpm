@@ -16,7 +16,7 @@ private def walkDirs (path : System.FilePath) (relative : String) (states : List
   | 0 => throw <| IO.userError s!"workspace search depth exceeded at {path}"
   | depth + 1 => do
     let mut matchesFound := []
-    for entry in ← path.readDir do
+    for entry in Pattern.enumerate states (← path.readDir).toList (·.fileName) do
       let plain := Pattern.visit states entry.fileName false
       if plain.isEmpty || !(← entry.path.isDir) then continue
       let next := if (← entry.path.symlinkMetadata).type == .symlink then

@@ -215,6 +215,37 @@ def unicode_cases(base):
     return cases
 
 
+def sibling_orders():
+    # path-scurry prepends siblings read by glob. Canonically equivalent
+    # names keep that tie order after the subsequent localeCompare.
+    for names in (["z", "é", "e\u0301", "ab"], ["u", "Å", "Å", "A\u030a", "a"],
+                  ["가", "가", "하", "하", "z"], ["x", "K", "K", "k", "ß"],
+                  ["ü", "u\u0308", "a", "Å", "A\u030a", "z"]):
+        for order in (names, names[::-1], names[1:] + names[:1]):
+            for rules in (["p/*"], ["p/**"], ["p/*", "p/é"], ["p/é", "p/*"], ["p/?", "p/*"]):
+                yield order, rules
+    for group in (["é", "e\u0301"], ["Å", "Å", "A\u030a"], ["가", "가"], ["K", "K"]):
+        for names in (group, group[::-1], group[:1], group[1:]):
+            order = ["a", *names, "z"]
+            for label in group:
+                raw = "p/" + label
+                for rules in ([raw, "p/*"], ["p/*", raw], [raw, "p/?", "p/*"]):
+                    yield order, rules
+            for priority in (group, group[::-1]):
+                yield order, ["p/" + name for name in priority] + ["p/z"]
+
+
+def sibling_cli():
+    from check_cli import Case
+    for order, rules in sibling_orders():
+        project = {"project/package.json": json.dumps(dict(name="root", workspaces=rules))}
+        for index, name in enumerate(order):
+            project["project/p/" + name + "/package.json"] = json.dumps(
+                dict(name=f"pkg-{index}", version="1.0.0"))
+        yield Case("pkg get name --workspaces", files=project)
+        yield Case("pkg get version --workspaces --include-workspace-root --json", files=project)
+
+
 def locale_cli():
     from check_cli import Case
     paths = LOCALE_NAMES[::3] + ["a", "A", "ñ", "ø", "p2", "p10"]

@@ -1,4 +1,4 @@
-import Vnpm.Data.Collate
+import Vnpm.Data.NameOrder
 import Vnpm.Lockfile.Load
 import Vnpm.Config.Paths
 
@@ -9,27 +9,29 @@ open Package.Update
 def keyOrder := ["name", "version", "lockfileVersion", "resolved", "integrity", "requires",
   "packages", "dependencies"]
 
-structure SortKey where
-  object : Bool
-  rank : Nat
-  name : Collate.Key
+/-- Sort leaf values and arrays ahead of records, then by the position
+    in shrinkwrap's preferred-key list. Other keys share the last slot. -/
+def priority (p : String × Json) : Nat :=
+  (if p.2 matches .obj _ then keyOrder.length + 1 else 0) + keyOrder.idxOf p.1
 
-def sortKey (pair : String × Json) : SortKey :=
-  ⟨pair.2 matches .obj _, keyOrder.idxOf pair.1, Collate.key pair.1⟩
+def visibleFields (fields : Json.Fields) := fields.filter (·.1 != "__proto__")
 
-def SortKey.le (a b : SortKey) : Bool :=
-  if a.object != b.object then !a.object
-  else if a.rank != b.rank then a.rank < b.rank
-  else Collate.le a.name b.name
+def prioritize (fields : Json.Fields) : Json.Fields :=
+  fields.mergeSort fun a b => priority a <= priority b
 
 def sortFields (fields : Json.Fields) : Json.Fields :=
-  let decorated := fields.filterMap fun p => if p.1 == "__proto__" then none else some (sortKey p, p)
-  (decorated.mergeSort fun a b => a.1.le b.1).map Prod.snd
+  prioritize (Collate.sortBy (visibleFields fields) Prod.fst)
 
-def canonical : Json → Json
-  | .arr items => .arr (items.map fun item => canonical item)
-  | .obj fields => Json.object (sortFields (fields.map fun pair => (pair.1, canonical pair.2)))
-  | other => other
+/-- Only mixed or non-ASCII objects need external weights. Include all
+    their sibling names so a mixed pair can be compared. -/
+def localNames (fields : Json.Fields) : List String :=
+  let names := fields.map Prod.fst
+  if NameOrder.printable names then [] else names
+
+def orderNames : Json → List String
+  | .arr items => items.flatMap fun item => orderNames item
+  | .obj fields => localNames fields ++ fields.flatMap fun pair => orderNames pair.2
+  | _ => []
 termination_by value => sizeOf value
 decreasing_by
   · decreasing_tactic
@@ -38,6 +40,36 @@ decreasing_by
     cases pair
     simp_all
     omega
+
+def sortChecked (table : Option NameOrder.Table) (fields : Json.Fields) : Option Json.Fields :=
+  if NameOrder.printable (fields.map Prod.fst) then some (sortFields fields)
+  else (NameOrder.sortBy? table fields Prod.fst).map fun xs => prioritize (visibleFields xs)
+
+/-- Children are processed before a parent is enumerated. A missing
+    rank anywhere cancels the entire result. -/
+def canonicalM {m : Type → Type} [Monad m] (sort : Json.Fields → m Json.Fields) :
+    Json → m Json
+  | .arr items => do
+    return .arr (← items.attach.mapM fun item => canonicalM sort item.val)
+  | .obj fields => do
+    let entries ← fields.attach.mapM fun pair => do
+      return (pair.val.1, ← canonicalM sort pair.val.2)
+    return Json.object (← sort entries)
+  | other => pure other
+termination_by value => sizeOf value
+decreasing_by
+  · have h := List.sizeOf_lt_of_mem item.property
+    simp_all
+    omega
+  · have h := List.sizeOf_lt_of_mem pair.property
+    rcases pair with ⟨⟨k,v⟩,p⟩
+    simp_all
+    omega
+
+def canonical (data : Json) : Json := Id.run (canonicalM (m := Id) sortFields data)
+
+def checkedCanonical (table : Option NameOrder.Table) (data : Json) : Option Json :=
+  canonicalM (m := Option) (sortChecked table) data
 
 def patched (s : State) : Bool := s.packages.fields.any (fun p => truthy (p.2.get "patched"))
 
@@ -93,15 +125,18 @@ inductive Format where
   | indent (spaces : String)
   deriving Repr, BEq, Inhabited
 
-def stringify (s : State) (format := Format.inferLayout) : String :=
+def renderCanonical (s : State) (format : Format) (data : Json) : String :=
   let layout := s.layout.getD {}
   let indent := match format with
     | .inferLayout => if layout.indent.isEmpty then "  " else layout.indent
     | .compact => ""
     | .indent value => (value.take 10).toString
-  let text := (canonical (commit s)).render indent
+  let text := data.render indent
   if indent.isEmpty then text else
     let newline := if layout.newline.isEmpty then "\n" else layout.newline
     (text ++ "\n").replace "\n" newline
+
+def stringify (s : State) (format := Format.inferLayout) : String :=
+  renderCanonical s format (canonical (commit s))
 
 end Vnpm.Lockfile

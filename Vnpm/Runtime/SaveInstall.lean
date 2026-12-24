@@ -1,5 +1,6 @@
 import Vnpm.Install.Save
 import Vnpm.Runtime.Reify
+import Vnpm.Runtime.SaveLock
 import Vnpm.Runtime.PackageOrder
 import Vnpm.Runtime.Transaction
 
@@ -76,8 +77,12 @@ structure Publication (p : Save.Policy) where
   messages : String
   allowed : ∀ w ∈ writes, p.permits w.rel = true
 
+def lockContents (s : Scheduled) (state : Lockfile.State) (format := Lockfile.Format.inferLayout) :
+    ExceptT Graph.Error IO String := ExceptT.mk do
+  return (← lockText state format (some s.ctx.loaded.ctx.nodeExe)).mapError fun err => ⟨"EINSTALL", err⟩
+
 def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
-    (linkedHidden : Option String := none) :
+    (linkedHidden : Option Lockfile.State := none) :
     ExceptT Graph.Error IO (Publication (policy s)) := do
   let cfg := s.ctx.cfg
   let p := policy s
@@ -106,14 +111,14 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     let rel := Path.relative s.ctx.loaded.ctx.cwd (Path.absolute snap.root.toString file)
     let notes := Lockfile.warnings state rel
     diagnostics := String.join (notes.map (Install.Command.warning cfg "shrinkwrap"))
-    files := files.push ⟨file, ← liftExcept (snap.content file), Lockfile.stringify state format⟩
+    files := files.push ⟨file, ← liftExcept (snap.content file), ← lockContents s state format⟩
   let visible ← liftExcept (projected s changes.tree)
   if modules then
     let hidden ← match linkedHidden with
-      | some raw => pure raw
+      | some cache => lockContents s cache
       | none => do
         let cache ← liftExcept <| Lockfile.Rebuild.rebuild (Save.hidden state) {data with tree := metadataTree s.ctx sol visible}
-        pure (Lockfile.stringify cache)
+        lockContents s cache
     let prior ← if s.cleanup.isEmpty then liftExcept (snap.content hiddenFile) else pure none
     files := files.push ⟨hiddenFile, prior, hidden⟩
   -- Shrinkwrap.save refreshes an auxiliary Yarn lock even when the only

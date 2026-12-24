@@ -72,6 +72,24 @@ def save_cases(folder):
         "ZED", "a~", "@a/z", "@a/b", "name", "version", "test", "a", "0", "x1", "x10", "x2"]
     add(json.dumps({"packages": {k: {"version": str(i)} for i, k in enumerate(keys)}}))
     add(json.dumps({"packages": {"": {"packageExtensionsHash": "x"}, "dep": {"patched": True}}}))
+    # json-stringify-nice orders scalar/array properties first, then
+    # objects. Preferred names and numeric indices apply at every depth.
+    for group in (["z", "é", "a", "e\u0301", "E", "Ø", "x"],
+                  ["z", "中", "😀", "ß", "ss", "m", "ẞ", "ø"],
+                  ["@s/Z", "@s/a", "@s/Ä", "@s/a\u0308", "@s/ä", "@s/_", "@s/-"],
+                  ["x", "Ｘ", "K", "K", "k", "가", "가", "가A"],
+                  ["2", "10", "0", "01", "name", "version", "🚲", "dependencies", "A", "a"],
+                  ["x", "x\u0001", "\n", "a", "A", "a-", "a_", "e\u0301", "é"]):
+        for ordered in (group, list(reversed(group))):
+            fields = {name: str(i) for i, name in enumerate(ordered)}
+            mixed = {name: value if i % 2 else {"id": value} for i, (name, value) in enumerate(fields.items())}
+            nested = {"fields": fields, "objects": [{"items": mixed}, fields], "version": "1.2.3"}
+            lock = {"name": "ordered", "version": "1.2.3", "lockfileVersion": 3, "custom": nested,
+                    "packages": {"": {"peerDependencies": fields}, **{
+                        "dirs/" + key: {"name": "p" + str(i), "version": "1.0.0"} for i, key in enumerate(ordered)}}}
+            for fmt in (True, False, "\t"):
+                add(json.dumps(lock, ensure_ascii=False, indent=2).replace("\n", "\r\n") + "\r\n", fmt=fmt)
+                add(json.dumps(lock), fmt=fmt, hidden=True)
     return cases
 
 

@@ -1581,3 +1581,9 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 对照 `workspaces/arborist/lib/arborist/reify.js` 的 saveIdealTree、updateNodes 及 package-json 的 update-dependencies。原有 488 组 API 对照后，首个新增用例复现组合和分解字符排序差异。修复后 552 组直接调用、16 组保护检查通过。新增 `scripts/check_save_order.py` 的本地 CLI 94 组，包含 36 组报错，逐字节比较双流和文件系统。忽略 peer 后缺失添加边的专门矩阵中，32 组修复前 10 组误写，修复后均一致。另复测原有 286 组可写安装及 253 组预览。
 
 工作区分发快照第二轮全量对照在 `check_arborist_fix.py` 中失败。上游 JS 的 registry-198 计时为 277,521,416 + 95,726,540 ns，外层为 372,120,673 ns，超出 1,127,283 ns。同快照限 CPU 68–71 单独复跑 334 组，另有默认 VM 7 组、开关 21 组与编辑竞争 12 组，通过后重新排队。保留原全量断言与日志。
+
+### P11.14t 锁文件与工作区顺序
+
+核对 `workspaces/arborist/lib/shrinkwrap.js`、`json-stringify-nice`、`path-scurry` 和 glob。比较 `scripts/check_save_order.py` 中 93 组离线 CLI 的退出状态、双流和文件树，使用 `UV_THREADPOOL_SIZE=1`。最初 79 组文件有差异，涉及 73 个项目锁和 30 个隐藏锁，两个计数有重叠。引入递归键排序后剩 7 组规范等价工作区路径，修正目录枚举后全部匹配。直接锁文件写入 253 组含新增 72 组，比对警告、字节、权限及链接。
+
+`scripts/check_workspace_patterns.py` 的首批 150 组同级目录 CLI 原有 96 组不符，仅调整字节顺序仍有 12 组涉及字面量与通配混用。按路径缓存中的暂存条目和首个等价拼写处理后，扩展至 430 组全部匹配。复测原有工作区数据 3,045 组与 CLI 372 组通过。文件系统为本机 Linux，未覆盖其他平台的目录规范化。

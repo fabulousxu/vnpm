@@ -205,6 +205,7 @@ import Vnpm.Proofs.Lockfile
 import Vnpm.Proofs.Legacy
 import Vnpm.Proofs.Hidden
 import Vnpm.Proofs.LockSave
+import Vnpm.Proofs.LockOrder
 import Vnpm.Proofs.Dependency
 import Vnpm.Proofs.Validity
 import Vnpm.Proofs.Tree

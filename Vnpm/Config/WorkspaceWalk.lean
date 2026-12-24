@@ -1,4 +1,5 @@
 import Vnpm.Config.WorkspaceDisk
+import Vnpm.Data.Nfkd
 
 namespace Vnpm.Workspaces.Pattern
 
@@ -8,6 +9,44 @@ structure Cursor where
   first : Bool
   rest : State
   deriving Repr, BEq
+
+/-- Node's scandir reads siblings in byte order. For valid UTF-8 this
+    is scalar order. path-scurry then prepends each entry to the list. -/
+def siblings {α : Type} (entries : List α) (name : α → String) : List α :=
+  entries.mergeSort fun a b => name a <= name b
+
+/-- Literal path components are looked up before wildcard enumeration.
+    path-scurry reuses their first spelling under NFKD. -/
+def literals (states : List Cursor) : List String :=
+  states.filterMap fun s => match s.rest with
+    | .literal name :: _ => some name
+    | _ => none
+
+def normalized (names : List String) : Std.HashMap String String :=
+  Std.HashMap.ofList (names.reverse.map fun s => (JS.Nfkd.normalize s,s))
+
+def scans (states : List Cursor) : Bool :=
+  states.any fun s => match s.rest with
+    | .literal _ :: _ | [] => false
+    | _ => true
+
+/-- The first equivalent entry in byte order promotes a provisional
+    child. Reading the cached path still uses the spelling supplied by
+    the literal. Only use directory entries returned by readDir. -/
+def enumerate {α : Type} (states : List Cursor) (entries : List α) (name : α → String) : List α :=
+  let ordered := siblings entries name
+  let direct := literals states
+  if direct.isEmpty then ordered else
+  let reserved := normalized direct
+  let initial := normalized (ordered.map name)
+  let exact := Std.HashMap.ofList (ordered.map fun e => (name e,e))
+  let preferred := direct.eraseDups.filterMap fun s =>
+    if reserved[JS.Nfkd.normalize s]? == some s then exact[s]? else none
+  let later := if !scans states then [] else ordered.filter fun e =>
+    let s := name e
+    let k := JS.Nfkd.normalize s
+    !reserved.contains k || (initial[k]? != some s && reserved[k]? != some s)
+  later ++ preferred.reverse
 
 def start (states : List State) : List Cursor := states.map (Cursor.mk true)
 

@@ -91,3 +91,35 @@ def check_saves(npm, binary, isolated_env, title, cases):
 
 def check_manifest_order(npm, binary, isolated_env):
     check_saves(npm, binary, isolated_env, "Manifest order", manifests())
+
+
+def lockfiles():
+    # Keep ignored declarations in the root lock record, including
+    # the original combination of conflicting package-lock options.
+    for names in INTERNATIONAL:
+        for order, cmd in product((names, names[::-1]), (
+            "rm missing", "install ./fresh", "install ./fresh --package-lock-only",
+            "install ./fresh --package-lock-only --no-package-lock --omit=dev --omit=optional",
+            "install ./fresh --no-format-package-lock", "install ./fresh --lockfile-version=2",
+        )):
+            extra = files({"fresh": {"name": "fresh", "version": "1.2.3"}})
+            data = {**dependencies("peerDependencies", order), **extra}
+            yield install(cmd + " --legacy-peer-deps --offline", data), None
+    original = dependencies("peerDependencies", INTERNATIONAL[0])
+    yield install("install ./x --package-lock-only --offline --no-package-lock "
+                  "--legacy-peer-deps --omit=dev --omit=optional", original), None
+    # Package names are ASCII. Locations may have Unicode characters.
+    for dirs in (("z", "é", "e\u0301", "ab"), ("z", "中", "😀", "ö"),
+                 ("foo", "Foo", "x-y", "x_y"), ("β", "x", "가", "é")):
+        for order in (dirs, dirs[::-1]):
+            rows = {"": {"name": "app", "version": "1.0.0", "workspaces": ["members/*"]}}
+            for i, path in enumerate(order):
+                rows["members/" + path] = {"name": "local-" + str(i), "version": "1.0.0"}
+            for cmd in ("install", "install --package-lock-only", "install --install-strategy=linked",
+                        "install --lockfile-version=2", "install --no-format-package-lock",
+                        "install --no-save", "install --omit-lockfile-registry-resolved"):
+                yield install(cmd + " --offline", files(rows)), None
+
+
+def check_lock_order(npm, binary, isolated_env):
+    check_saves(npm, binary, isolated_env, "Lockfile order", lockfiles())

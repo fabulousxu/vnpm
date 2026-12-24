@@ -59,6 +59,25 @@ def run : IO Unit := do
     throw (IO.userError "manifest extension version or serialization")
   let .ok roundtrip := load {} (parse (stringify ordinary)) | throw (IO.userError "read saved lock")
   unless stringify roundtrip == stringify ordinary do throw (IO.userError "lock roundtrip")
+  -- shrinkwrap.js save and json-stringify-nice's recursive object ordering.
+  let fields : Json.Fields := [("z",.str "one"), ("é",.str "two"), ("e\u0301",.str "three"),
+      ("name",.str "root"), ("arr",.arr []), ("a",.obj [])]
+  let outer := Json.obj [("rows",.arr [.obj fields]), ("only-a-value",.str "Ω")]
+  let keys := orderNames outer
+  unless keys == fields.map Prod.fst && (checkedCanonical none outer).isNone do
+    throw (IO.userError "missed a nested group or sent a non-key value")
+  let rank := fun (n : Nat) => Json.arr [.num 0,.num 0,.num ⟨Int.ofNat n,0⟩]
+  let some table := NameOrder.table? keys (.arr ([4,2,2,3,1,0].map rank)) |
+    throw (IO.userError "bad lock rank fixture")
+  let some ordered := checkedCanonical (some table) outer |
+    throw (IO.userError "lock sorting failed with complete ranks")
+  let some row := (ordered.get "rows").items.head? | throw (IO.userError "nested array lost")
+  unless row.fields.map Prod.fst == ["name","arr","é","e\u0301","z","a"] &&
+      row.text "e\u0301" == "three" && (checkedCanonical (some (table.erase "a")) outer).isNone do
+    throw (IO.userError "incorrect lock order, key collision or incomplete ranks")
+  let clean := Json.obj [("x",.arr [.obj [("version",.num 1),("name",.str "é")]])]
+  unless (orderNames clean).isEmpty && checkedCanonical none clean == some (canonical clean) do
+    throw (IO.userError "local collation should not inspect values")
   IO.println "Lockfile serialization, extensions and roundtrip passed."
 
 end Tests.Lockfile

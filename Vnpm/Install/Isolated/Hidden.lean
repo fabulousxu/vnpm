@@ -44,10 +44,10 @@ def hiddenRecords (l : Layout) (omitResolved : Bool) : Except Graph.Error Json :
     rows := rows.push (loc,entry l n e omitResolved)
   return Json.object rows.toList
 
-def hidden (l : Layout) (omitResolved : Bool) : Except Graph.Error String := do
+def hidden (l : Layout) (omitResolved : Bool) : Except Graph.Error Lockfile.State := do
   let packages ← hiddenRecords l omitResolved
   let state ← (Lockfile.load {hidden := true} {data := .obj [("packages",packages)]}).mapError
     (fun e => ⟨e.code,e.message⟩)
-  return stringify state
+  return state
 
 end Vnpm.Install.Isolated

@@ -69,9 +69,9 @@ def save (l : TreeLog.Listener) (cwd : String) (snap : Snapshot) (tree : Graph.T
     let expected := if target == .hidden then hidden else snap.project
     unless (← prior root target.file) == expected do
       throw (IO.userError s!"Lockfile changed: {target.file}")
-    let notes ← savePackageLock root.toString cwd state expected
+    let (notes,text) ← saveLockBytes root.toString cwd state expected
     for note in notes do l.message .warn ("shrinkwrap " ++ note)
-    if target == .hidden then hidden := some (Lockfile.stringify state)
+    if target == .hidden then hidden := some text
   writeYarn root snap tree
 
 end Vnpm.Runtime.TreeSave

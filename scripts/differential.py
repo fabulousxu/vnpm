@@ -24,7 +24,7 @@ from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_prefetch import check_prefetch
 from check_install_order import check_install_order
-from check_save_order import check_manifest_order
+from check_save_order import check_lock_order, check_manifest_order
 from check_package_extensions import check_extensions
 from check_transform import check_transform
 from check_transform_cli import check_transform_cli
@@ -225,6 +225,7 @@ from check_workspace_errors import errors as workspace_errors, names as workspac
 from check_workspace_errors import check_keys as check_workspace_keys, key_cli as workspace_key_cases
 from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
+from check_workspace_patterns import sibling_cli as workspace_sibling_cases
 from check_workspace_patterns import locale_cli as workspace_locale_cases, link_cli as workspace_link_cases
 from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
 from check_cli import build_path_cases, check_cases, path_cases, startup_directories, usage_cases, unknown_cases
@@ -795,6 +796,7 @@ def main():
         check_workspace_disk(npm, env, BIN / "dataProbe")
         check_cases("Workspace disk patterns", workspace_disk_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace collation", workspace_locale_cases(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace sibling order", list(workspace_sibling_cases()), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace directory links", list(workspace_link_cases()), npm, BIN / "vnpm", isolated_env)
         check_workspace_filters(npm, env, BIN / "dataProbe")
         check_cases("Workspace filters", workspace_filter_cases(), npm, BIN / "vnpm", isolated_env)
@@ -878,6 +880,7 @@ def main():
         check_prefetch(npm, local_bin)
         check_install_order(npm, local_bin, isolated_env)
         check_manifest_order(npm, local_bin, isolated_env)
+        check_lock_order(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)
         check_install_global(npm, local_bin, isolated_env)
         check_builtin(npm, local_bin, isolated_env)
