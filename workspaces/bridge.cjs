@@ -1,13 +1,13 @@
 'use strict'
 
-// Development-only transport to the adjacent Lean build. There is no
-// package-manager lookup and no executable selected by caller input.
+// Transport to the adjacent Lean runtime. There is no package-manager
+// lookup and no executable selected by caller input.
 const { spawnSync, execFile } = require('node:child_process')
 const { resolve } = require('node:path')
 const { TextDecoder } = require('node:util')
 const { AsyncLocalStorage } = require('node:async_hooks')
 
-const binary = resolve(__dirname, '../.lake/build/bin/vnpm-api')
+const binary = resolve(require('./runtime-root.cjs'), 'bin/vnpm-api')
 const version = 'vnpm/1'
 const maxBuffer = 64 * 1024 * 1024
 const problem = (code, message) => Object.assign(new Error(message), { code })

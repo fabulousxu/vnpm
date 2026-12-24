@@ -7,7 +7,7 @@ const { spawn } = require('./child.cjs')
 const run = require('./run-script.cjs')
 const source = require('./pack-source.cjs')
 
-const installer = resolve(__dirname, '../.lake/build/bin/vnpm')
+const installer = resolve(require('./runtime-root.cjs'), 'bin/vnpm')
 
 // Keep policies out of the manifest. A non-boolean, inherited or
 // JSON-coercible value is not permission to run package code.

@@ -24,6 +24,11 @@ EPOCH = 499162500  # Same timestamp as Vnpm.Archive.Writer.
 GYP_VERSION = "13.0.0"
 GYP_DIGEST = "bcb98495fdc47bc7af66a1c497a3a2fc86b5fb548b6e92f71a83474593871e80"
 NATIVE = ("vnpm", "vnpx", "vnpm-prefix")
+WORKSPACE_NATIVE = (*NATIVE, "vnpm-api", "vnpm-arborist")
+WORKSPACES = {
+    "arborist", "config", "libnpmaccess", "libnpmdiff", "libnpmexec", "libnpmfund",
+    "libnpmorg", "libnpmpack", "libnpmpublish", "libnpmsearch", "libnpmteam", "libnpmversion",
+}
 DOCS = ("docs/content", "docs/output", "man")
 TOOLS = {
     "npm", "npx", "npm-cli.js", "npx-cli.js", "npm.cmd", "npx.cmd", "npm.ps1", "npx.ps1",
@@ -39,7 +44,7 @@ def isolate():
     require_loopback()
 
 
-def manifest():
+def manifest(*, with_workspaces=False):
     package = json.loads((ROOT / "package.json").read_text())
     lake = tomllib.loads((ROOT / "lakefile.toml").read_text())
     if (package["name"] != "vnpm" or lake["name"] != package["name"] or
@@ -52,6 +57,9 @@ def manifest():
     package.update(os=["linux"], cpu=[arch], libc=["glibc"],
                    files=["bin", "index.js", "lib", "docs", "man", "licenses", "inventory.json"],
                    dependencies={"node-gyp": GYP_VERSION}, bundleDependencies=["node-gyp"])
+    if with_workspaces:
+        package["bin"]["vnpm-arborist"] = "bin/vnpm-arborist"
+        package["files"].append("workspaces")
     return package
 
 
@@ -87,12 +95,62 @@ def write_json(target, value):
     target.chmod(0o644)
 
 
-def stage(app, source, docs, *, package=None):
+def workspace_files():
+    """Allow only adapter source files and their private package metadata."""
+    root = ROOT / "workspaces"
+    names = {entry.name for entry in root.iterdir() if entry.is_dir()}
+    if names != WORKSPACES:
+        raise ValueError(f"unexpected workspace inventory: {names ^ WORKSPACES}")
+    for key, source in files(root):
+        parts = Path(key).parts
+        if len(parts) == 1 and source.suffix == ".cjs" and not key.startswith("."):
+            if key == "runtime-root.cjs":
+                source = ROOT / "scripts/js/workspace-root-installed.cjs"
+        elif len(parts) == 2 and parts[1] == "package.json":
+            manifest = json.loads(source.read_bytes())
+            expected = f"@npmcli/{parts[0]}" if parts[0] in {"config", "arborist"} else parts[0]
+            if (manifest["name"] != expected or manifest["main"] != "lib/index.js" or
+                    manifest["private"] is not True):
+                raise ValueError(f"unexpected workspace metadata: {key}")
+        elif not (key == "config/catalog.json" or
+                  (len(parts) >= 3 and parts[1] == "lib" and source.suffix == ".js" and
+                   all(not part.startswith(".") and part != "node_modules" for part in parts))):
+            raise ValueError(f"unexpected workspace file: {key}")
+        yield key, source
+
+
+def stage_workspaces(app, source, package):
+    import api_runtime
+    import arb_runtime
+    import child_runtime
+    import config_runtime
+    import exec_runtime
+
+    paths = dict(workspace_files())
+    required = {"runtime-root.cjs", "config/catalog.json"}
+    required.update(f"{name}/{file}" for name in WORKSPACES for file in ("package.json", "lib/index.js"))
+    if required - paths.keys():
+        raise ValueError(f"incomplete workspace set: {sorted(required - paths.keys())}")
+    for key, path in paths.items():
+        if key.endswith("/package.json") and json.loads(path.read_bytes())["version"] != package["version"]:
+            raise ValueError(f"inconsistent workspace version: {key}")
+        copy(path, app / "workspaces" / key)
+    for runtime in (api_runtime, arb_runtime, child_runtime, config_runtime, exec_runtime):
+        deployed = runtime.install(source, app)
+        for key, path in files(deployed):
+            executable = runtime is child_runtime and key == child_runtime.SHIM.as_posix()
+            path.chmod(0o755 if executable else 0o644)
+
+
+def stage(app, source, docs, *, package=None, with_workspaces=False):
     require_loopback()
     app.mkdir()
     if app.resolve() != app:
         raise ValueError(f"linked installation directory {app}")
-    write_json(app / "package.json", package if package is not None else manifest())
+    package = package if package is not None else manifest(with_workspaces=with_workspaces)
+    write_json(app / "package.json", package)
+    if with_workspaces:
+        stage_workspaces(app, source, package)
     copy(ROOT / "index.js", app / "index.js")
     copy(ROOT / "lib/cli/exit-handler.js", app / "lib/cli/exit-handler.js")
     if {key for key, _ in files(ROOT / "bin")} != TOOLS:
@@ -100,7 +158,7 @@ def stage(app, source, docs, *, package=None):
     for key in sorted(TOOLS):
         path = ROOT / "bin" / key
         copy(path, app / "bin" / key, bool(path.stat().st_mode & 0o111))
-    for name in NATIVE:
+    for name in (WORKSPACE_NATIVE if with_workspaces else NATIVE):
         target = app / "bin" / name
         copy(BIN / name, target, True)
         subprocess.run(["strip", "--strip-unneeded", target], check=True, timeout=60)
@@ -178,11 +236,13 @@ def prepare(base):
     return source, docs
 
 
-def build():
+def build(*, with_workspaces=False):
     require_loopback()
-    subprocess.run(["lake", "build", *NATIVE], cwd=ROOT, check=True)
-    package = manifest()
-    name = f"vnpm-{package['version']}-linux-{package['cpu'][0]}.tgz"
+    targets = WORKSPACE_NATIVE if with_workspaces else NATIVE
+    subprocess.run(["lake", "build", *targets], cwd=ROOT, check=True)
+    package = manifest(with_workspaces=with_workspaces)
+    suffix = "-workspaces" if with_workspaces else ""
+    name = f"vnpm-{package['version']}-linux-{package['cpu'][0]}{suffix}.tgz"
     dest = ROOT / ".lake/dist"
     if dest.resolve() != dest or dest.resolve().is_relative_to(SOURCE):
         raise ValueError(f"invalid output directory: {dest}")
@@ -191,7 +251,7 @@ def build():
         base = Path(temp)
         source, docs = prepare(base)
         app = base / "app"
-        stage(app, source, docs)
+        stage(app, source, docs, package=package, with_workspaces=with_workspaces)
         target = base / name
         digest = archive(app, target)
         verify(app, target)
@@ -209,6 +269,9 @@ def build():
 
 
 if __name__ == "__main__":
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-workspaces", action="store_true",
+                        help="include private Node workspace entry points and the Arborist CLI")
+    args = parser.parse_args()
     isolate()
-    build()
+    build(with_workspaces=args.with_workspaces)

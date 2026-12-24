@@ -1,6 +1,10 @@
 # vnpm · Formal Verified NPM
 
-用 Lean 4 重写 npm 与 npx。当前是早期原型，兼容目标为 npm 12.2.3。已实现顶层名称和参数扫描、版本开关、快速帮助、文档搜索、Shell 补全、配置优先级、工作区根探测、配置读写与列表、包规格解析、语义版本范围与选择、清单初始化 `init`、清单查询及修改 `pkg get/set/delete/fix`，版本管理、已安装依赖图、归档读取、缓存维护、包内容比较 `diff` 和环境检查 `doctor`、注册表只读查询（`ping`、`view`、`search`、`outdated`）和 POSIX 下常见的 `prefix`、`root` 路径查询。已支持部分依赖解析、安装、更新、卸载和脚本运行场景。尚未完成安装钩子授权和发布流程。兼容性范围见路线图。
+vnpm 用 Lean 4 实现 npm 与 npx，兼容基线为 [npm 12.2.3](docs/UPSTREAM.md)。项目自身版本为 0.1.0。当前可在 Linux 的临时项目中试用，保留系统原有 npm。
+
+- [命令矩阵](docs/COMMANDS.md)列出 68 个顶层命令、11 个子命令、56 个别名和 191 个全局配置键。每个可执行路径都有代表性差分用例。
+- [工作区接口](docs/WORKSPACES.md)覆盖 Arborist、配置库和 10 个 libnpm 库。Node 适配器负责 JS 对象、回调、事件和流的衔接，调用随包安装的 Lean 程序。
+- [证明清单](docs/PROOFS.md)记录具体命题、前提和实现调用关系。形式化结论只覆盖已证明的性质。跨平台行为、依赖解析和安装的所有组合，以及原版冒烟套件所需的完整离线数据仍有待核对，详见[路线图](ROADMAP.md)。
 
 ## 本地验证
 
@@ -9,6 +13,7 @@
 ```sh
 lake build
 lake test
+python3 scripts/check_proofs.py
 lake exe vnpm --version
 lake exe vnpm install --help
 lake exe vnpm prefix
@@ -16,13 +21,35 @@ lake exe vnpm root -g
 python3 scripts/differential.py
 ```
 
-- `lake build` 构建库、证明和 `.lake/build/bin/vnpm`。`lake test` 检查定理的公理依赖并运行命令名及参数回归。
+- `lake build` 构建库、证明、`vnpm`、`vnpx`、`vnpm-prefix`、`vnpm-arborist` 和 `vnpm-api`。原生程序位于 `.lake/build/bin/`。`lake test` 检查公理依赖并执行 Lean 回归测试。`scripts/check_proofs.py` 另生成可追溯到各入口的声明清单。
 - 在项目中用 `vnpm ls --all` 或 `vnpm ll --json` 检查安装树，`vnpm explain <包名>` 追溯依赖，`vnpm query ':root > *'` 查看直接依赖，`vnpm fund` 列出本地资助信息。`vnpm sbom --sbom-format=spdx` 或 `--sbom-format=cyclonedx` 生成软件物料清单。查询和清单支持 `--package-lock-only`。
-- `vnpm init -y` 创建或更新当前目录的清单。去掉 `-y` 逐项确认。用 `vnpm init -y -w packages/example --no-workspaces-update` 创建工作区，必要时可加 `--include-workspace-root`。默认工作区初始化会同步依赖，外部初始化器尚未接入。
+- `vnpm init -y` 创建或更新当前目录的清单。去掉 `-y` 逐项确认。用 `vnpm init -y -w packages/example --no-workspaces-update` 创建工作区，必要时可加 `--include-workspace-root`。默认工作区初始化会同步依赖。外部初始化器可能执行代码，只在可信项目里使用。
 - `vnpm --version` 和 `vnpm -v` 输出兼容基线 `12.2.3`。项目自身版本见 [lakefile.toml](lakefile.toml)。`--versions` 和无参数的 `version` 列出所选工作区、根包、npm 与本机 Node 组件版本。支持写入版本、读取本地 Git 标签与提交。默认执行项目的版本钩子，请仅在可信项目中使用，可传 `--ignore-scripts` 禁用。在 Git 仓库中默认可能提交并打标签，可传 `--no-git-tag-version` 禁用。工作区写入后默认会同步依赖，可传 `--no-workspaces-update` 关闭。
 - `vnpm install --ignore-scripts --no-audit` 在项目中安装依赖，`vnpm ci --ignore-scripts --no-audit` 会清理现有安装目录。仅在隔离的测试项目中使用原型。
 - `vnpm run` 列出脚本。用 `vnpm run <名称> -- <参数>` 或 `vnpm test` 运行可信项目脚本。显式运行时 `--ignore-scripts` 仅关闭附加的 pre、post 钩子，主脚本仍会执行。
-- [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。固定 HTTPS 域名的本地测试使用 Linux Landlock ABI 4 或以上限制子进程连接端口，当前支持 x86_64、aarch64。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本将归档解到临时目录，重建本地 workspace 链接，离线比较命令名、参数扫描、版本开关、快速帮助、文档搜索、配置和路径命令。无需在参考仓库安装依赖。
+- [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。固定 HTTPS 域名的本地测试使用 Linux Landlock ABI 4 或以上限制子进程连接端口，当前支持 x86_64、aarch64。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本从该提交导出临时目录，重建本地工作区链接，使用隔离环境、模拟注册表与受控项目比较命令、依赖树、锁文件、脚本事件、请求和实际文件。完整差分包含分发检查，需要预先准备好的上游开发依赖。生成的原始结果保存在 `.lake/build/`，请预留足够空间。
+
+## 本地分发
+
+在已准备好上游开发依赖的 Linux/glibc 主机上运行以下命令。需要 Node 和 GNU binutils，以及支持创建用户与网络命名空间的环境。命令仅生成私有归档，在 `.lake/dist/<摘要>/` 输出文件。
+
+```sh
+python3 scripts/package_release.py
+python3 scripts/package_release.py --with-workspaces
+```
+
+标准包提供 `vnpm` 和 `vnpx`。文件名以 `-workspaces.tgz` 结尾的扩展包还包含 `vnpm-arborist` 和工作区库。在空的临时项目中使用 `vnpm install --offline --ignore-scripts --no-audit --no-fund /绝对路径/扩展包.tgz`，随后可通过子路径访问工作区。根入口 `require('vnpm')` 保留 npm 已移除 JS API 的报错。
+
+```js
+const Arborist = require('vnpm/workspaces/arborist')
+const { normalizeFunding } = require('vnpm/workspaces/libnpmfund')
+
+console.log(normalizeFunding('https://example.invalid/sponsor'))
+new Arborist({ path: process.cwd(), offline: true }).loadActual()
+  .then(tree => console.log(tree.inventory.size))
+```
+
+运行 `python3 scripts/check_release.py` 和 `python3 scripts/check_release.py --with-workspaces` 分别检查两种归档的可复现性、本地与全局安装、换目录、重装、`ci` 和卸载。所有安装操作使用临时目录。
 
 ## 帮助文档与原版测试
 
@@ -37,6 +64,8 @@ python3 scripts/differential.py
 | [ROADMAP.md](ROADMAP.md) | 分阶段目标、全部命令归属、验证边界与当前进度 |
 | [AGENTS.md](AGENTS.md) | 只读上游、测试保真和 Lean 证明约定 |
 | [docs/UPSTREAM.md](docs/UPSTREAM.md) | npm 仓库结构、调用链、测试入口与隔离要求 |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | 本地与模拟注册表安装测量、资源用量和适用范围 |
+| [docs/NATIVE.md](docs/NATIVE.md) | 进程、终端、归档及系统库的原生边界 |
 | [Main.lean](Main.lean) / [Vnpm/CLI](Vnpm/CLI) | 可执行入口、命令目录与解析 |
 | [Vnpm/Graph](Vnpm/Graph) / [Vnpm/Lockfile](Vnpm/Lockfile) | 实际树、虚拟树、锁格式与依赖查询 |
 | [Vnpm/Proofs](Vnpm/Proofs) / [Tests](Tests) | 解析定理、测试和差分探针 |

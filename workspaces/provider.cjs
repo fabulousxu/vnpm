@@ -2,7 +2,7 @@
 
 const { resolve, join } = require('node:path')
 const check = require('./verify.cjs')
-const root = resolve(__dirname, '../.lake/build/lib/vnpm-registry')
+const root = resolve(require('./runtime-root.cjs'), 'lib/vnpm-registry')
 
 const verify = dir => check(dir, 'af089db248c00724e0f4497910655af084643cad05b3bf14409c15b9c49937d4')
 verify(root)

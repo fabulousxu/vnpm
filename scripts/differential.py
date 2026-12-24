@@ -1012,6 +1012,7 @@ def main():
         check_git(npm, local_bin, isolated_env)
         check_cases("Version lifecycle", version_hooks(), npm, local_bin, isolated_env)
     subprocess.run([sys.executable, ROOT / "scripts/check_release.py"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, ROOT / "scripts/check_release.py", "--with-workspaces"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

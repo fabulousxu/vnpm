@@ -1,5 +1,6 @@
 """Offline archive, relocation, global self-replacement and project installation tests."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import time
 from check_cli import Case, fixture, snapshot
 from check_fetch import normalize_cache
 from check_release_projects import verify_projects
+from check_release_api import check_diagnostic, verify_workspaces
 import package_release as release
 from reference import BIN, ROOT, isolated_env, reference_command
 from test_ports import guard
@@ -99,7 +101,7 @@ def equal(label, left, right):
             raise AssertionError((label, key, str(x)[:640], str(y)[:640]))
 
 
-def exercise(npm, archive, base, globally, raw):
+def exercise(npm, archive, base, globally, raw, *, with_workspaces=False):
     pkg = {"name": "project", "version": "1.0.0", "scripts": {
         "tools": 'echo "$npm_execpath" && command -v node-gyp && node-gyp --version && node "$npm_execpath" -v'}}
     # Keep the same raw order contract as check_reify.install. With multiple
@@ -111,6 +113,8 @@ def exercise(npm, archive, base, globally, raw):
     path = base / "用例 'with space'"
     count = 0
     projects = 0
+    api_checks = 0
+    diagnostic = 0
     results = {}
     for label in ("npm", "vnpm"):
         path.mkdir()
@@ -139,10 +143,16 @@ def exercise(npm, archive, base, globally, raw):
             if args[0] == "uninstall":
                 if root.exists() or any((launchers / key).is_symlink() for key in ("vnpm", "vnpx")):
                     raise AssertionError("stale installation")
+                if with_workspaces and os.path.lexists(launchers / "vnpm-arborist"):
+                    raise AssertionError("stale Arborist launcher")
             else:
                 if not check_inventory(root):
                     raise AssertionError("empty installation")
                 count += verify_launchers(npm, root, launchers, cwd, env)
+                if with_workspaces:
+                    diagnostic += check_diagnostic(npm, root, launchers, base)
+                    if i == 1:
+                        api_checks += verify_workspaces(npm, root, base)
                 if i == 0:
                     moved = path / "moved"
                     if globally:
@@ -150,19 +160,31 @@ def exercise(npm, archive, base, globally, raw):
                         moved_env = {k: v.replace(str(path / "prefix"), str(moved)) for k, v in env.items()}
                         count += verify_launchers(npm, moved / "lib/node_modules/vnpm", moved / "bin", cwd, moved_env)
                         projects += verify_projects(npm, moved / "bin", base)
+                        if with_workspaces:
+                            destination = moved / "lib/node_modules/vnpm"
+                            api_checks += verify_workspaces(npm, destination, base)
+                            diagnostic += check_diagnostic(npm, destination, moved / "bin", base)
                         moved.rename(path / "prefix")
                     else:
                         cwd.rename(moved)
                         count += verify_launchers(npm, moved / "node_modules/vnpm", moved / "node_modules/.bin", moved, env)
                         projects += verify_projects(npm, moved / "node_modules/.bin", base)
+                        if with_workspaces:
+                            destination = moved / "node_modules/vnpm"
+                            api_checks += verify_workspaces(npm, destination, base)
+                            diagnostic += check_diagnostic(npm, destination, moved / "node_modules/.bin", base)
                         moved.rename(cwd)
         shutil.rmtree(path)
     if projects != 2 * 13:
         raise AssertionError(("incomplete relocated workspace tests", globally, projects))
+    if with_workspaces:
+        if api_checks != 4 * 462 or diagnostic != 6 * 6:
+            raise AssertionError(("missing workspace checks", globally, api_checks, diagnostic))
+        print(f"Installed API: {api_checks} descriptor comparisons and {diagnostic} Arborist commands passed.")
     return count
 
 
-def check_release():
+def check_release(*, with_workspaces=False):
     release.require_loopback()
     os.umask(0o022)
     with tempfile.TemporaryDirectory(prefix="vnpm-release-") as temp:
@@ -171,23 +193,32 @@ def check_release():
         first = base / "one.tgz"
         hashes = []
         for n, target in enumerate((first, base / "two.tgz")):
-            app = base / f"app {n}"
-            release.stage(app, source, docs)
-            size = check_inventory(app)
-            hashes.append(release.archive(app, target))
-            release.verify(app, target)
+            # Both archives and the comparison remain live. Each expanded
+            # staging tree is needed only for its own byte and mode checks.
+            with tempfile.TemporaryDirectory(dir=base) as stage:
+                app = Path(stage) / f"app {n}"
+                release.stage(app, source, docs, with_workspaces=with_workspaces)
+                size = check_inventory(app)
+                hashes.append(release.archive(app, target))
+                release.verify(app, target)
         if hashes[0] != hashes[1] or first.read_bytes() != (base / "two.tgz").read_bytes():
             raise AssertionError(f"non-reproducible package: {hashes}")
         print(f"Distribution: two byte-identical archives with {size} payloads. SHA-256 {hashes[0]}.", flush=True)
         raw = BIN.parent / "release-raw"
-        count = exercise(source, first, base, True, raw / "global")
-        count += exercise(source, first, base, False, raw / "local")
+        if with_workspaces:
+            raw = raw / "workspaces"
+        count = exercise(source, first, base, True, raw / "global", with_workspaces=with_workspaces)
+        count += exercise(source, first, base, False, raw / "local", with_workspaces=with_workspaces)
         if count != 12 * 17:
             raise AssertionError(("missing installed launcher checks", count))
         print(f"Distribution: 6 install, reinstall, ci and remove pairs match. {count} installed launcher checks passed.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-workspaces", action="store_true")
+    args = parser.parse_args()
     release.isolate()
-    subprocess.run(["lake", "build", *release.NATIVE], cwd=ROOT, check=True)
-    check_release()
+    targets = release.WORKSPACE_NATIVE if args.with_workspaces else release.NATIVE
+    subprocess.run(["lake", "build", *targets], cwd=ROOT, check=True)
+    check_release(with_workspaces=args.with_workspaces)
