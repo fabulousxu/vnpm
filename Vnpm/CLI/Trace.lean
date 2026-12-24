@@ -74,6 +74,7 @@ structure Event where
   body : String
   numeric : Bool := false
   elapsed : Option Nat := none
+  styled : Option String := none
 
 def event (level : Level) (key body : String) (numeric := false) : Event :=
   { level, key, body, numeric }
@@ -102,7 +103,8 @@ def terminal (cfg : Layers) (ev : Event) : String :=
     let color := cfg.logColor
     let heading := paint color "1" "22" (cfg.string "heading" "npm")
     let lead := heading ++ " " ++ ev.decorate color
-    format lead (paint color "94" "39" ev.key) (paint (color && ev.numeric) "33" "39" ev.body)
+    let body := if color then ev.styled.getD (paint ev.numeric "33" "39" ev.body) else ev.body
+    format lead (paint color "94" "39" ev.key) body
   else ""
 
 def record (index : Nat) (ev : Event) : String :=

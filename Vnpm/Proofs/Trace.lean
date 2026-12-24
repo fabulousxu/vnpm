@@ -1,4 +1,4 @@
-import Vnpm.CLI.Trace
+import Vnpm.CLI.TraceError
 
 namespace Vnpm.CLI.Trace
 
@@ -92,5 +92,48 @@ theorem cachePath_extension (loaded : Runtime.Loaded) (args : Argv) (src : Sourc
   have blocked : misplacedExtension loaded.config = some src := by
     cases src <;> simp_all [misplacedExtension,guard] <;> rfl
   simp [cachePath?,blocked]
+
+theorem failure_in_log (step : LogStep) (path : String) (err : Option IO.Error) (ev : Event) :
+    ev ∈ failureLog step path err ↔
+      ∃ cause, err = some cause ∧ ev = step.failure path cause := by
+  cases err <;> simp [failureLog]
+
+theorem failure_detail (step : LogStep) (path : String) (err : IO.Error)
+    (issue : FileIssue) (mapped : fileIssue? err = some issue) :
+    (step.failure path err).body =
+      match step with
+      | .cache => "could not create cache: " ++ issue.message "mkdir" path
+      | .directory => "could not create logs-dir: " ++ issue.message "mkdir" path
+      | .openFile => "could not be created: " ++ issue.message "open" path := by
+  cases step <;> simp [LogStep.failure, event, fileMessage, mapped]
+
+theorem failure_hidden (cfg : Layers) (step : LogStep) (path : String) (err : IO.Error)
+    (quiet : cfg.string "loglevel" ≠ "verbose") (low : cfg.string "loglevel" ≠ "silly") :
+    terminal cfg (step.failure path err) = "" := by
+  cases step <;> simp [terminal, LogStep.failure, event, visible, quiet, low]
+
+theorem failures_preserve_timers (cfg : Layers) (id : String) (args : Arguments)
+    (left right : List Event) (step : LogStep) (path : String) (err : Option IO.Error) :
+    timingFile cfg id args (left ++ failureLog step path err ++ right) =
+      timingFile cfg id args (left ++ right) := by
+  cases err <;> cases step <;> simp [timingFile, failureLog, LogStep.failure, event]
+
+theorem cleanup_no_warning (enabled : Bool) (path : String) (err : IO.Error) :
+    cleanupFailure enabled path err = [] ↔ enabled = false := by
+  cases enabled <;> simp [cleanupFailure]
+  split <;> simp
+
+theorem cleanup_record (path : String) (err : IO.Error)
+    (issue : FileIssue) (mapped : fileIssue? err = some issue) (index : Nat) :
+    (cleanupFailure true path err).map (record index) =
+      [format (toString index ++ " verbose") "logfile" (issue.scandir path false)] := by
+  simp [cleanupFailure, mapped, record, event, Level.name, String.append_assoc]
+
+theorem record_styling (index : Nat) (ev : Event) (styled : Option String) :
+    record index {ev with styled} = record index ev := rfl
+
+theorem no_color_styling (cfg : Layers) (ev : Event) (styled : Option String)
+    (plain : cfg.logColor = false) : terminal cfg {ev with styled} = terminal cfg ev := by
+  simp [terminal, plain, Event.decorate]
 
 end Vnpm.CLI.Trace

@@ -1,4 +1,4 @@
-import Vnpm.CLI.Trace
+import Vnpm.CLI.TraceError
 import Vnpm.CLI.Display
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Stamp
@@ -13,10 +13,23 @@ def directory (cfg : Layers) : FilePath :=
 
 def nextId : IO String := do return ((← nowISO).replace ":" "_").replace "." "_"
 
+/-- Try the requested path first. A regular file at the destination
+    gives EEXIST, while one above the destination gives ENOTDIR. -/
+def ensureDirectory (dir : FilePath) : IO (Option IO.Error) := do
+  if ← dir.isDir then return none
+  let attempt ← (IO.FS.createDir dir).toBaseIO
+  let result ← match attempt with
+    | .error (.noFileOrDirectory ..) => (IO.FS.createDirAll dir).toBaseIO
+    | other => pure other
+  match result with
+  | .ok _ => return none
+  | .error e => return if ← dir.isDir then none else some e
+
 structure Destination where
   id : String
   target : Option LogTarget := none
   handle : Option IO.FS.Handle := none
+  failure : Option (FilePath × IO.Error) := none
 
 /-- Never append to a pre-existing path. In particular a symlink or an
     invocation started in the same millisecond cannot take over this log. -/
@@ -32,7 +45,7 @@ def reserve (dir : FilePath) (id : String) (enabled : Bool) : IO Destination := 
       -- retries the very same name and loses logs under simultaneous starts.
       IO.sleep 1
       id ← nextId
-    | .error _ => break
+    | .error err => return {id, target := some (.failed dir.toString), failure := some (path, err)}
   return {id, target := some (.failed dir.toString)}
 
 private def regular (path : FilePath) : IO Bool := do
@@ -44,9 +57,18 @@ private def regular (path : FilePath) : IO Bool := do
 def cleanup (cfg : Layers) (dir : FilePath) : IO (List Event) := do
   let some limit := limit? cfg | return []
   unless trustedForCleanup cfg do return []
-  let .ok metadata ← dir.symlinkMetadata.toBaseIO | return []
-  unless metadata.type == .dir do return []
-  let .ok files ← dir.readDir.toBaseIO | return []
+  let failed := cleanupFailure (limit > 0) dir.toString
+  match ← dir.symlinkMetadata.toBaseIO with
+  | .error err => return failed err
+  | .ok metadata =>
+    unless metadata.type == .dir do
+      if metadata.type == .symlink then return []
+      match ← dir.readDir.toBaseIO with
+      | .error err => return failed err
+      | .ok _ => return []
+  let files ← match ← dir.readDir.toBaseIO with
+    | .error err => return failed err
+    | .ok files => pure files
   let current := (file? cfg.logTarget).bind (FilePath.mk · |>.fileName)
   let mut names := []
   for file in files do
@@ -99,9 +121,9 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
       else cfg
     return ({ loaded with config := cfg }, none)
   let beforeCache ← IO.monoMsNow
-  if let some path := cache then
-    -- npm tolerates a failed mkdir so read-only commands can still run.
-    let _ ← (IO.FS.createDirAll path).toBaseIO
+  let cacheWarnings ← match cache with
+    | none => pure []
+    | some path => pure (failureLog .cache path (← ensureDirectory path))
   let afterCache ← IO.monoMsNow
   if !enabled && !early && !timing && !visible mode false .info then
     if !completion then let _ ← cleanup cfg dir
@@ -117,10 +139,11 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let mut dest : Destination := {id}
   let mut args := hidden
   if !early then
+    events := events ++ cacheWarnings
     if timing then events := events ++ [timed "npm:load:mkdirpcache" beforeCache afterCache]
     if enabled then
       let beforeLogs ← IO.monoMsNow
-      let _ ← (IO.FS.createDirAll dir).toBaseIO
+      events := events ++ failureLog .directory dir.toString (← ensureDirectory dir)
       if timing then events := events ++ [timed "npm:load:mkdirplogs" beforeLogs (← IO.monoMsNow)]
     let beforeTitle ← IO.monoMsNow
     args := arguments parsed.positional words
@@ -130,8 +153,10 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
       dest ← reserve dir id enabled
       let limit := ((cfg.get "logs-max").map Value.render).getD "10"
       let location := dir / (dest.id ++ "-")
-      events := events ++ [event .verbose "logfile" s!"logs-max:{limit} dir:{location}",
-        event .verbose "logfile" ((file? dest.target).getD "no logfile created")]
+      events := events ++ [event .verbose "logfile" s!"logs-max:{limit} dir:{location}"]
+      if let some (file, err) := dest.failure then
+        events := events ++ failureLog .openFile file.toString (some err)
+      events := events ++ [event .verbose "logfile" ((file? dest.target).getD "no logfile created")]
   else if enabled && badExtension then
     dest := {dest with target := some (.failed dir.toString)}
   let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
@@ -158,8 +183,7 @@ private def writeTiming (cfg : Layers) (session : Session) (events : List Event)
     out.flush
     return event .info "timing" s!"Timing info written to: {path}"
   catch e =>
-    let err := if let .noFileOrDirectory .. := e then s!"Error: ENOENT: no such file or directory, open '{path}'"
-      else e.toString
+    let err := fileMessage e "open" path.toString
     return event .warn "timing" ("could not write timing file: " ++ err)
 
 def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)

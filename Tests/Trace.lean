@@ -1,4 +1,4 @@
-import Vnpm.CLI.Trace
+import Vnpm.CLI.TraceError
 import Vnpm.Runtime.PeerFailure
 
 namespace Tests.Trace
@@ -42,7 +42,30 @@ private def reports (cfg : Layers) : IO Unit := IO.FS.withTempDir fun temp => do
       failed.stderr.contains "EEXIST" && !failed.stdout.contains file &&
       !failed.stdout.contains "--no-strict-peer-deps" do throw (IO.userError "report publication")
 
+private def directoryErrors : IO Unit := IO.FS.withTempDir fun root => do
+  let file := root / "occupied"
+  let child := file / "logs"
+  let regular := root / "valid" / "logs"
+  IO.FS.writeFile file "keep"
+  for dir in [root, regular, regular] do
+    unless (← Vnpm.Runtime.Trace.ensureDirectory dir).isNone && (← dir.isDir) do
+      throw (IO.userError "mkdir existing or nested directory")
+  for (path, code) in [(file, "EEXIST"), (child, "ENOTDIR")] do
+    let some err ← Vnpm.Runtime.Trace.ensureDirectory path | throw (IO.userError "mkdir conflict")
+    let some reason := fileIssue? err | throw (IO.userError ("unknown mkdir failure " ++ err.toString))
+    let [ev] := failureLog .cache path.toString (some err) | throw (IO.userError "missing failure")
+    unless reason.code == code && ev.key == "cache" && ev.level == .verbose &&
+        ev.body.endsWith (reason.message "mkdir" path.toString) do
+      throw (IO.userError "mkdir diagnostic")
+    let [log] := cleanupFailure true path.toString err | throw (IO.userError "missing cleanup")
+    unless (cleanupFailure false path.toString err).isEmpty &&
+        !(record 0 log).contains "\x1b" && (log.styled.getD "").contains "\x1b" do
+      throw (IO.userError "colored diagnostic persisted in log file")
+  unless (← IO.FS.readFile file) == "keep" && (failureLog .directory "" none).isEmpty do
+    throw (IO.userError "unexpected mkdir side effect")
+
 def run : IO Unit := do
+  directoryErrors
   let cfg := ({} : Layers).set .defaults { bindings := [("heading",.text "npm"),
     ("logs-max",.number 10),("loglevel",.text "verbose")] }
   -- lib/npm.js load creates the cache independently of the log limit.

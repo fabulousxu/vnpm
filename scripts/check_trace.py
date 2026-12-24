@@ -168,6 +168,64 @@ def compare(pair, npm, binary, isolated_env, work):
         failed.extend(k for k in want[3].keys()|got[3].keys() if want[3].get(k) != got[3].get(k))
         raise AssertionError((target, args, failed))
 
+def directory_conflicts():
+    for flags in ("--cache=./block", "--cache=./block/child", "--cache=./block/child/a",
+                  "--logs-dir=./block", "--logs-dir=./block/child", "--logs-dir=./block/child/a",
+                  "--cache=./block --logs-dir=../custom", "--cache=./block/child --logs-dir=../custom"):
+        for switch in ("--loglevel=silly", "--loglevel=verbose --logs-max=0",
+                       "--loglevel=verbose --heading=tool --color=always", "--timing --loglevel=silly",
+                       "--loglevel=info", "--loglevel=silent", "--timing --logs-max=0",
+                       "--loglevel=silly --logs-max=-1", "--loglevel=silly --logs-max=0"):
+            yield logged(f"prefix {flags} {switch}", files={"project/block": "keep"})
+
+
+def check_directory_conflict(item, npm, binary, isolated_env, work):
+    i, case = item
+    args = shlex.split(case.args)
+    target = work / f"blocked-{i}"
+    target.mkdir()
+    results = []
+    with tempfile.TemporaryDirectory(dir=npm.parent) as d:
+        root = Path(d) / "run"
+        for name, cmd in (("npm", original(npm, target, False)), ("vnpm", [binary])):
+            root.mkdir()
+            cwd, env = fixture(case, root, isolated_env)
+            result = normalize(execute(cmd, args, cwd, env, target / name))
+            code, stdout, stderr, tree = result
+            assert code == 0 and stdout == os.fsencode(cwd) + b"\n", target
+            assert tree["project/block"] == ("file", 0o644, b"keep")
+            results.append(result)
+            shutil.rmtree(root)
+    ref, actual = results
+    # No stack is printed when the log directory is usable, logs are
+    # disabled, or verbose events are hidden. Require full equality there.
+    if ("--logs-dir=../custom" in args or any(a.startswith("--logs-max") for a in args)
+            or not {"--loglevel=silly", "--loglevel=verbose"}.intersection(args)):
+        assert ref == actual, target
+        return 0
+    # Node emits the readdir and npm call sites when formatting the
+    # cleanup exception. Check their exact placement on the JS side.
+    # Never add a fake frame to vnpm. Require every other byte to match.
+    colored = "--color=always" in args
+    pre = (b"\x1b[1mtool\x1b[22m \x1b[34mverbose\x1b[39m \x1b[94mlogfile\x1b[39m "
+           if colored else b"npm verbose logfile ")
+    [line] = [s for s in actual[2].splitlines() if s.startswith(
+        pre + b"error cleaning log files Error: ENOTDIR: not a directory, scandir '")]
+    assert line.endswith(b"' {") and b"    at async " not in actual[2], target
+    js = npm / "lib/utils/log-file.js"
+    assert js.read_bytes().splitlines()[193].index(b"await fs.readdir(") == 18
+    site = rb"    at async Object\.readdir \(node:internal/fs/promises:[1-9]\d*:[1-9]\d*\)"
+    if colored:
+        site = re.escape(b"\x1b[90m") + site + re.escape(b"\x1b[39m")
+    first = re.escape(pre) + site
+    second = pre + b"    at async #cleanLogs (" + os.fsencode(js) + b":194:19) {"
+    before, after = actual[2].split(line + b"\n")
+    expected = (re.escape(before + line[:-2] + b"\n") + first + rb"\n" +
+                re.escape(second + b"\n" + after))
+    assert re.fullmatch(expected, ref[2]) and ref[:2] == actual[:2] and ref[3] == actual[3], target
+    return 1
+
+
 def check_trace(npm, binary, isolated_env):
     root = BIN.parent / "trace-raw"
     root.mkdir(exist_ok=True)
@@ -177,6 +235,12 @@ def check_trace(npm, binary, isolated_env):
         list(pool.map(lambda pair: compare(pair, npm, binary, isolated_env, work),
                       enumerate(comparisons)))
     print(f"Logs: {len(comparisons)} CLI cases match (streams, status, debug files and timing).")
+    with ThreadPoolExecutor(worker_count()) as pool:
+        conflicts = list(pool.map(lambda pair: check_directory_conflict(pair, npm, binary, isolated_env, work),
+                                  enumerate(directory_conflicts())))
+    if len(conflicts) != 72 or sum(conflicts) != 18:
+        raise AssertionError(("directory conflict coverage", len(conflicts), sum(conflicts)))
+    print("Logs: 54 directory conflicts match and 18 Node-specific stack traces independently verified.")
     for case in comparisons:
         if any(k.startswith(LOGS+OLD) for k in case.files):
             plain_rotation(work, case, npm, isolated_env)
