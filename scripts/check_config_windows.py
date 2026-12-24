@@ -79,3 +79,84 @@ def check_windows_fields(npm, env, binary):
         return [field(val), field(env.PREFIX || p.dirname(node))]
       })))
     """, deny_tcp=True)
+
+
+def windows_parent_cases():
+    starts = ["", ".", "..", "X:", "x:rel", "q:/", "é:", "0:", r"C:\Users", "/", "\\", "//", "///",
+              "//server/", "//server/share", "//server//share/", "//Server/共享/Δ", r"\\δοκιμή\π",
+              "//?", "//./", "//?/C:", "//?/UNC/example/share", "\\\\?\\UNC\\x", "\\\\..\\foo\\",
+              r"\\.\volume", "😀", "Ｄ:", "//C:", "/C:", "node", "  "]
+    names = ["", ".", "..", "node.exe", "path/to/node", r".\node.exe", "a/../b/.", "x:abc",
+             "1:2", r"根\项目\包", "🚲", "a\x00b", "é\u0301", "CON", " "]
+    separators = ["", "/", "\\", "//", "\\/", "/\\", "\\\\", "///"]
+    for i, (base, sep, tail) in enumerate(product(starts, separators, names)):
+        yield base + sep + tail
+        yield base + sep + tail + separators[i % (len(separators) - 1) + 1]
+    rand = Random(20261224)
+    for _ in range(3600):
+        yield rand.choice(starts) + "".join(rand.choice(separators) + rand.choice(names)
+                                            for _ in range(rand.randrange(1, 7)))
+
+
+def check_windows_parents(npm, env, binary):
+    # Config calls dirname before resolve for the executable's parent, and
+    # repeatedly when looking for the project. Keep the raw input spelling.
+    inputs = list(windows_parent_cases())
+    if len(inputs) != 11040:
+        raise AssertionError(("win32 dirname coverage", len(inputs)))
+    check_values(npm, env, binary, "winParents", inputs, r"""
+      const p = require('node:path').win32
+      console.log(JSON.stringify(inputs.map(path => {
+        const out = [p.dirname(path)]
+        for (let current = path; ; current = p.dirname(current)) {
+          out.push(current)
+          if (p.dirname(current) === current) return out
+          if (out.length > path.length + 3) throw new Error('unbounded dirname chain')
+        }
+      })))
+    """, deny_tcp=True)
+
+
+def drive_cases():
+    cwds = ["C:\\", "C:\\base\\dir", "c:\\Team", "D:\\work", "X:\\π\\a",
+            r"\\server\share", r"\\server\share\π", r"\\?\D:\path", r"\\.\Volume\x"]
+    settings = [{}, {"=C:":r"C:\there\home"}, {"=C:":r"c:\data","=D:":r"D:\配置\目录"},
+                {"=d:":r"d:\perdrive"}, {"=D:":"D:\\","=X:":r"X:\more"}, {"=C:":"","=D:":""}]
+    pieces = ["", ".", "..", "a/../b", "node_modules", "🪟", "/p", "\\", "D:", "D:..",
+              "c:", "c:foo", "C:../lib", "x:rel", "Y:bin", "Z:/dir", "//server/share", "//?/D:/x"]
+    for cwd, env in product(cwds, settings):
+        yield json.dumps([cwd, env, []])
+        for item in pieces:
+            yield json.dumps([cwd, env, [item]])
+        for prior, item in product(["C:", "D:\\app", "d:rel", "x:/drive", "C:/a", "/root", "//s/r/foo"], pieces):
+            yield json.dumps([cwd, env, [prior, item]])
+
+
+def check_windows_drives(npm, env, binary):
+    # Only inject cwd and per-drive directory strings. No native drive mounts.
+    inputs = list(drive_cases())
+    if len(inputs) != 7830:
+        raise AssertionError(("win32 drive coverage", len(inputs)))
+    check_values(npm, env, binary, "winDrives", inputs, r"""
+      const p = require('node:path').win32
+      // Model local drive state inside this process. No chdir or filesystem access.
+      const cwd = process.cwd
+      const env = process.env
+      let results
+      try {
+        results = inputs.map(raw => {
+          const [directory, drives, args] = JSON.parse(raw)
+          process.cwd = () => directory
+          const state = {...env}
+          for (const [name, path] of Object.entries(drives)) {
+            state[name.toUpperCase()] = state[name.toLowerCase()] = path
+          }
+          process.env = state
+          return p.resolve(...args)
+        })
+      } finally {
+        process.cwd = cwd
+        process.env = env
+      }
+      console.log(JSON.stringify(results))
+    """, deny_tcp=True)

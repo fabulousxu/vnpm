@@ -17,12 +17,6 @@ def absolute (cwd value : String) : String :=
   let full := if value.startsWith '/' then value else cwd ++ "/" ++ value
   "/" ++ String.intercalate "/" (components full)
 
-/-- path.join with a staging directory must preserve leading parent segments
-    until the joined string goes through config interpolation and resolution. -/
-def stagePush (rooted : Bool) (stack : List String) (part : String) : List String :=
-  if !rooted && part == ".." && (stack.isEmpty || stack.head? == some "..") then ".." :: stack
-  else push stack part
-
 def staged (dest base : String) : String :=
   let combined := if dest.isEmpty then base else dest ++ "/" ++ base
   let rooted := combined.startsWith '/'

@@ -30,11 +30,25 @@ def run : IO Unit := do
   check "unknown drive directory" (WinPath.resolve "C:\\app" drives ["F:pkg"]) "F:\\pkg"
   check "fixed suffix" (WinPath.resolve "C:\\app" drives ["x:/prior","D:\\pkg","..","item"]) "D:\\item"
   check "share root" (WinPath.absolute "//server/share/dir" "../../../etc") "\\\\server\\share\\etc"
+  let unc := "\\\\server\\share"
+  check "UNC cwd unchanged" (WinPath.resolve unc [] ["."]) unc
+  check "UNC relative fallback" (WinPath.resolve unc [] ["d:dir","../../pkg"]) "d:..\\pkg"
+  check "UNC drive only" (WinPath.resolve unc [] ["D:"]) "D:"
+  check "drive entry overrides UNC cwd" (WinPath.resolve unc drives ["d:..\\app"]) "d:\\cache\\app"
+  check "empty drive entry" (WinPath.resolve unc [("=C:","")] ["C:..","bin"]) "C:..\\bin"
+  check "explicit path overrides drive" (WinPath.resolve unc drives ["D:\\abs","d:child"]) "d:\\abs\\child"
   check "share ancestry" (WinPath.ancestors "\\\\host\\share\\a\\b")
     ["\\\\host\\share\\a\\b","\\\\host\\share\\a","\\\\host\\share\\"]
   check "namespace ancestry" (WinPath.ancestors "\\\\?\\C:\\top\\child")
     ["\\\\?\\C:\\top\\child","\\\\?\\C:\\top","\\\\?\\C:\\"]
   check "namespace resolution" (WinPath.absolute "//?/C:/a" "..") "\\\\?\\C:"
+  check "empty dirname" (WinPath.parent "") "."
+  check "relative dirname" (WinPath.ancestors "node.exe") ["node.exe", "."]
+  check "drive relative dirname" (WinPath.ancestors "D:node.exe") ["D:node.exe", "D:"]
+  check "mixed spelling" (WinPath.parent "D:/app\\\\config/..\\node.exe") "D:/app\\\\config/.."
+  check "unc root" (WinPath.ancestors "//server//共享/app/")
+    ["//server//共享/app/","//server//共享/"]
+  check "unc missing share" (WinPath.ancestors "//server") ["//server","/"]
   let paths : Paths := ⟨"D:\\my project", "C:\\node"⟩
   check "windows root" (paths.modulesFor true false) "D:\\my project\\node_modules"
   check "windows root -g" (paths.modulesFor true true) "C:\\node\\node_modules"

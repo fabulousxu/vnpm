@@ -1452,3 +1452,11 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 按 `workspaces/arborist/lib/arborist/load-actual.js` 的 #linkActualWorkspaces 及 `lib/commands/{ls,query,explain}.js` 核对[工作区拼写矩阵](../scripts/check_workspace_names.py)。单工作区 624 组、双工作区 672 组比较磁盘和锁文件的 ls、query，再用实际目录 explain。A/B 大小写、组合重音、作用域、全角及不同键均包含。用原名、路径、反向多选、禁用工作区和包含根包区分目标选择及显示。
 
 另 720 组指定 `--install-strategy=linked`，覆盖现有别名链接、两个虚拟位置、混合、显式声明、双方已有链接和普通依赖占位。旧实现有 330 组差异，按实际根子项和已补链接分配位置后归零。三组共 2,016 个命令的退出、双流与文件比较全部一致。两端固定单个 libuv 工作线程。
+
+### P2.14a 原始路径取父目录
+
+上游配置从 node 可执行文件目录派生默认前缀，并向上查找项目。原有 `winPaths` 先 resolve，[新增入口](../scripts/check_config_windows.py) `winParents` 直接取 dirname，并比较从原字符串到首个不动点的完整序列。7,440 个确定性组合、3,600 个固定种子样例，涉及空输入、相对盘符、多余斜杠、反斜杠、共享名、设备名、点分量和多字节字符。原实现直接父目录 10,312 组、目录链 10,821 组不同。修复后 11,040 组完全匹配。仅测试字符串计算，未打开样本路径或连接共享目录。
+
+### P2.14b 盘符与 UNC 工作目录
+
+[check_config_windows.py](../scripts/check_config_windows.py) 的 `winDrives` 在独立 Node 进程内给 `path.win32.resolve` 提供模拟的 cwd 和盘符目录，大小写盘符读到相同的值。同步比较后恢复原对象。9 种当前目录，6 组盘符映射，每组 145 种参数。覆盖无参数、仅盘符、绝对分量、不同盘符、空记录和多个相对分量。无挂载、切目录或访问共享盘操作。原来 906 组不同，全部集中在 UNC 或设备命名空间。修复后 7,830 组及原三组 26,166 个输入匹配。尚未验证 Windows 原生进程环境与文件系统。

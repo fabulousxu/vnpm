@@ -25,6 +25,14 @@ def winPaths (input : String) : Lean.Json := Id.run do
   return Lean.toJson (dir :: paths.modulesFor true false :: paths.modulesFor true true ::
     WinPath.ancestors dir)
 
+def winDrives (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str cwd,.obj vars,.arr args]) := Json.parse input | return .null
+  let env := vars.map fun (k,v) => (k, v.string?.getD "")
+  return .str (WinPath.resolve cwd env (args.filterMap Json.string?))
+
+def winParents (path : String) : Lean.Json :=
+  Lean.toJson (WinPath.parent path :: WinPath.ancestors path)
+
 def winFields (input : String) : Lean.Json := Id.run do
   let .ok (.arr [.str cwd,.str home,.str node,.obj vars,.str value]) := Json.parse input | return .null
   let env := vars.map fun (key, value) => (key, value.string?.getD "")

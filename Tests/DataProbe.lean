@@ -218,6 +218,8 @@ def main (args : List String) : IO Unit := do
     | ["spinner"] => pure Tests.Spinner.probe
     | ["logLimit"] => pure Tests.EnvironmentProbe.logLimit
     | ["winPaths"] => pure Tests.EnvironmentProbe.winPaths
+    | ["winParents"] => pure Tests.EnvironmentProbe.winParents
+    | ["winDrives"] => pure Tests.EnvironmentProbe.winDrives
     | ["winFields"] => pure Tests.EnvironmentProbe.winFields
     | ["defaultPaths"] => pure Tests.EnvironmentProbe.defaultPaths
     | ["ini"] => pure fun s =>

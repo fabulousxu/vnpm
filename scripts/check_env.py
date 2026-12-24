@@ -8,7 +8,7 @@ import tempfile
 
 from check_data import check_values
 from check_env_views import check_views
-from check_config_windows import check_windows_paths, check_windows_fields
+from check_config_windows import check_windows_paths, check_windows_fields, check_windows_parents, check_windows_drives
 
 
 def check_default_paths(npm, env, binary):
@@ -46,6 +46,8 @@ def check_default_paths(npm, env, binary):
 def check_env(npm, env, binary):
     check_windows_paths(npm, env, binary)
     check_windows_fields(npm, env, binary)
+    check_windows_parents(npm, env, binary)
+    check_windows_drives(npm, env, binary)
     check_default_paths(npm, env, binary)
     check_views(npm, env, binary)
     node = str(Path(shutil.which("node", path=env["PATH"])).resolve())
