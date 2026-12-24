@@ -98,18 +98,55 @@ private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : St
     | _ => ("EFETCH", "transport failed")
   ⟨code, "request to " ++ redact url ++ " failed, reason: " ++ reason⟩
 
+namespace PackageRead
+
+@[extern "vnpm_http_get"]
+private opaque direct (url : @& String) (headers : @& Array String) (timeout : UInt32) :
+    IO (Option (UInt32 × ByteArray))
+
+/-- The optional in-process reader has no proxy, TLS, upload, authentication
+    or interface-selection capabilities. Validate the wire fields before
+    handing them to either libcurl or the isolated executable. -/
+def eligible (req : Request) (proxy : Option String) (identity : Option (String × String))
+    (change : Option Registry.Submit.Change) (localAddress : String) (timeout : Nat) : Bool :=
+  change.isNone && identity.isNone && proxy.isNone && localAddress.isEmpty &&
+    timeout ≤ 2147483647 && req.url.startsWith "http://" && !req.url.contains '?' &&
+    (req.headers.lookup "pacote-req-type").any (["tarball", "packument"].contains ·) &&
+    !req.headers.any (Registry.ResponseCache.sensitive ·.1) && safeUrl req.url && req.headers.all safeHeader
+
+def lines (req : Request) : Array String :=
+  (req.headers.map fun (key,value) => key ++ ": " ++ value).toArray
+
+def decode (url : String) (code : UInt32) (bytes : ByteArray) (diagnostic : String) : Outcome :=
+  if code != 0 then .error (transportFailure url code diagnostic)
+  else match parseResponse url bytes with
+    | none => .error ⟨"EINVALIDRESPONSE", "Invalid response from registry"⟩
+    | some response => .ok response
+
+def read? (req : Request) (proxy : Option String) (identity : Option (String × String))
+    (change : Option Registry.Submit.Change) (localAddress : String) (timeout : Nat) :
+    IO (Option Outcome) := do
+  unless eligible req proxy identity change localAddress timeout do return none
+  let some (code, raw) ← direct req.url (lines req) timeout.toUInt32 | return none
+  return some (decode req.url code raw "")
+
+end PackageRead
+
 /-- Raw binary transport. Never pass registry data through a shell, curlrc, the
     command line, the inherited environment or automatic redirect handling. -/
 private def curl (cl : Client) (req : Request) (initial : Option (String × String))
     (change : Option Registry.Submit.Change) (body : Option String) : IO Outcome := do
   let cfg := cl.cfg
   let some dest := Registry.Address.parse req.url | return .error ⟨"ERR_INVALID_URL", "Invalid URL"⟩
+  let selected := Registry.Proxy.select cl.proxy dest
+  let localAddress := cfg.string "local-address"
+  let ms := number cfg "fetch-timeout" 300000
+  if let some outcome ← PackageRead.read? req selected initial change localAddress ms then return outcome
   let some input := curlInput req | return .error ⟨"ERR_INVALID_URL", "Invalid URL or request header"⟩
-  let timeout := Cache.seconds (number cfg "fetch-timeout" 300000)
+  let timeout := Cache.seconds ms
   let args := #["--disable", "--silent", "--show-error", "--globoff", "--http1.1", "--proto", "=http,https",
     "--include", "--compressed", "--suppress-connect-headers", "--max-time", timeout, "--config", "-"]
   let mut input := input
-  let localAddress := cfg.string "local-address"
   if !localAddress.isEmpty then
     if !safeValue localAddress || !localAddress.toList.all (fun c =>
         c.isDigit || "abcdefABCDEF.:".contains c) then
@@ -118,7 +155,7 @@ private def curl (cl : Client) (req : Request) (initial : Option (String × Stri
   if let some action := change then
     input := input ++ "request = " ++ action.method.text ++ "\nheader = \"Expect:\"\n"
     if let some path := body then input := input ++ "data-binary = \"@" ++ path ++ "\"\n"
-  if let some raw := Registry.Proxy.select cl.proxy dest then
+  if let some raw := selected then
     let some proxy := Registry.Proxy.address raw | return .error ⟨"ERR_INVALID_URL", "Invalid proxy URL"⟩
     input := input ++ "proxy = " ++ quoteOption proxy ++ "\n"
     if dest.scheme == "https" then input := input ++ "proxy-header = \"User-Agent:\"\n"
@@ -131,11 +168,7 @@ private def curl (cl : Client) (req : Request) (initial : Option (String × Stri
           (← isFile cert) && (← isFile key) then
         input := input ++ "cert = " ++ quoteOption cert ++ "\nkey = " ++ quoteOption key ++ "\n"
   let output ← IO.Process.binOutput {cmd := "/usr/bin/curl", args, inheritEnv := false} (some input.toUTF8)
-  if output.exitCode != 0 then
-    return .error (transportFailure req.url output.exitCode ((String.fromUTF8? output.stderr).getD ""))
-  let some response := parseResponse req.url output.stdout |
-    return .error ⟨"EINVALIDRESPONSE", "Invalid response from registry"⟩
-  return .ok response
+  return PackageRead.decode req.url output.exitCode output.stdout ((String.fromUTF8? output.stderr).getD "")
 
 private def retry (result : Outcome) : Bool :=
   match result with

@@ -169,6 +169,7 @@ from check_cache_cli import cases as cache_cases
 from check_cache_verify import check_mutations
 from check_ping import check_ping
 from check_fetch import check_fetch
+from check_package_read import check_package_read
 from check_submit import check_submit
 from check_publish import check_publish
 from check_provenance import check_provenance
@@ -909,6 +910,7 @@ def main():
         check_git_bins(npm, env, local_bin, isolated_env)
         check_git_hosted(npm, env, local_bin)
         check_fetch(npm, BIN / "dataProbe")
+        check_package_read(BIN / "dataProbe")
         check_submit(npm, BIN / "dataProbe")
         check_publish(npm, env, BIN / "dataProbe")
         check_provenance(npm, env, BIN / "dataProbe")

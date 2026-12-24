@@ -161,6 +161,9 @@ def main (args : List String) : IO Unit := do
   if args == ["submit"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Submit.check)).compress
     return
+  if args == ["packageRead"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.FetchProbe.packageRead)).compress
+    return
   if args == ["fetch"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.FetchProbe.check)).compress
     return

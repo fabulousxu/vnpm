@@ -51,3 +51,51 @@ theorem client_offline_hit (cl : Client) (req : Request) (hit : Response) (fresh
   exact offline
 
 end Vnpm.Runtime.HttpClient
+
+namespace Vnpm.Runtime.HttpClient.PackageRead
+
+open Registry.Http
+
+variable {req : Request} {proxy : Option String} {identity : Option (String × String)}
+  {change : Option Registry.Submit.Change} {addr : String} {ms : Nat}
+
+theorem direct_only (enabled : eligible req proxy identity change addr ms) :
+    proxy = none ∧ identity = none ∧ change = none ∧ addr = "" ∧
+    req.url.startsWith "http://" = true ∧ req.url.contains '?' = false := by
+  simp only [eligible, Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true',
+    String.isEmpty_iff] at enabled
+  grind
+
+theorem checked_headers (enabled : eligible req proxy identity change addr ms) :
+    safeUrl req.url = true ∧ ∀ h ∈ req.headers, safeHeader h = true ∧
+      Registry.ResponseCache.sensitive h.1 = false := by
+  simp only [eligible, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false, List.all_eq_true] at enabled
+  exact ⟨enabled.1.2, fun h mem => ⟨enabled.2 h mem, Bool.eq_false_iff.mpr (enabled.1.1.2 h mem)⟩⟩
+
+theorem process_input (enabled : eligible req proxy identity change addr ms) :
+    ∃ config, curlInput req = some config := by
+  obtain ⟨url, fields⟩ := checked_headers enabled
+  have safe := List.all_eq_true.mpr (fun h mem => (fields h mem).1)
+  simp [curlInput, url, safe, guard]
+
+theorem timeout_preserved (enabled : eligible req proxy identity change addr ms) :
+    ms.toUInt32.toNat = ms := by
+  simp only [eligible, Bool.and_eq_true, decide_eq_true_eq] at enabled
+  have bound : ms ≤ 2147483647 := by grind
+  exact UInt32.toNat_ofNat_of_lt' (by change ms < 4294967296; omega)
+
+theorem ordered_headers (r : Request) :
+    (lines r).toList = r.headers.map (fun h => h.1 ++ ": " ++ h.2) := by
+  simp [lines]
+
+theorem response_iff (url diagnostic : String) (code : UInt32) (bytes : ByteArray) (r : Response) :
+    decode url code bytes diagnostic = .ok r ↔ code = 0 ∧ parseResponse url bytes = some r := by
+  cases parsed : parseResponse url bytes <;> by_cases h : code = 0 <;>
+    simp [decode, h, parsed]
+
+theorem no_partial_response (url diagnostic : String) (code : UInt32)
+    (left right : ByteArray) (failed : code ≠ 0) :
+    decode url code left diagnostic = decode url code right diagnostic := by
+  simp [decode, failed]
+
+end Vnpm.Runtime.HttpClient.PackageRead

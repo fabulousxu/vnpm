@@ -22,4 +22,16 @@ def check (raw : String) : IO Lean.Json := do
     if r.status >= 400 then return Lean.toJson ["error", "E" ++ toString r.status]
     return Lean.toJson [toString r.status, Binary.base64 r.body]
 
+/-- Exercise the optional package reader directly. A missing transport must
+    be visible in the test result even if a normal client would fall back. -/
+def packageRead (raw : String) : IO Lean.Json := do
+  let .ok obj := Json.parse raw | throw (IO.userError "invalid package read")
+  let req : Request := {url := obj.text "url", headers := Registry.ResponseCache.headersOf obj "headers"}
+  match ← PackageRead.read? req none none none "" 30000 with
+  | none => return .null
+  | some (.error e) => return Lean.toJson ["error", e.code, e.message]
+  | some (.ok r) =>
+    return Lean.Json.mkObj [("url", .str r.url), ("status", Lean.toJson r.status),
+      ("reason", .str r.reason), ("headers", Lean.toJson r.headers), ("body", .str (Binary.base64 r.body))]
+
 end Tests.FetchProbe

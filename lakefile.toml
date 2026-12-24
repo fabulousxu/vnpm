@@ -20,6 +20,11 @@ path = "native/cache-lock.c"
 text = true
 
 [[input_file]]
+name = "packageRead"
+path = "native/http-get.c"
+text = true
+
+[[input_file]]
 name = "requestBody"
 path = "native/payload.c"
 text = true
@@ -44,7 +49,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder"]
+moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder", "packageRead"]
 
 [[lean_exe]]
 name = "vnpm"

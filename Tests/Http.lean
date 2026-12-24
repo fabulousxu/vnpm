@@ -6,7 +6,41 @@ namespace Tests.Http
 open Vnpm Vnpm.Registry.Http
 open Vnpm.Registry.ResponseCache
 
+open Vnpm.Runtime.HttpClient.PackageRead in
+private def packageReads : IO Unit := do
+  -- pacote/lib/registry.js sets pacote-req-type for these GET requests.
+  let base : Request :=
+    {url := "http://localhost/package", headers := [("pacote-req-type", "packument"), ("accept", "application/json")]}
+  let tgz := {base with headers := [("pacote-req-type", "tarball")]}
+  unless eligible base none none none "" 0 && eligible tgz none none none "" 2147483647 &&
+      lines base == #["pacote-req-type: packument", "accept: application/json"] do
+    throw (IO.userError "package GET selection")
+  for bad in [{base with url := "https://localhost/package"}, {base with url := base.url ++ "?v=1"},
+      {base with url := "http://"}, {base with url := "http://localhost/\n"},
+      {base with headers := []}, {base with headers := [("pacote-req-type", "other")]}] do
+    if (← read? bad none none none "" 100).isSome then throw (IO.userError "package GET scope")
+  for field in [("Authorization", "x"), ("prOxy-authorization", "x"), ("cookie", "x"), ("NPM-OTP", "x"),
+      ("test", "x\n"), ("bad:key", "x")] do
+    if eligible {base with headers := field :: base.headers} none none none "" 100 then
+      throw (IO.userError "package GET header selection")
+  if eligible base (some "http://localhost") none none "" 100 ||
+      eligible base none (some ("a", "b")) none "" 100 ||
+      eligible base none none (some {method := .post}) "" 100 ||
+      eligible base none none none "127.0.0.1" 100 ||
+      eligible base none none none "" 2147483648 then
+    throw (IO.userError "package GET option selection")
+  let bytes := "HTTP/1.1 404 Not Found\r\nContent-length: 4\r\n\r\nlost".toUTF8
+  let .ok r := decode base.url 0 bytes "" | throw (IO.userError "package GET response")
+  unless r.url == base.url && r.status == 404 && r.text == "lost" do
+    throw (IO.userError "package GET error body")
+  for (rc, code) in [(0, "EINVALIDRESPONSE"), (7, "ECONNREFUSED"), (18, "EFETCH"),
+      (28, "ETIMEDOUT"), (56, "ECONNRESET")] do
+    let .error e := decode base.url rc (if rc == 0 then ByteArray.empty else bytes) "" |
+      throw (IO.userError "package GET accepted incomplete bytes")
+    unless e.code == code do throw (IO.userError "package GET error mapping")
+
 def run : IO Unit := do
+  packageReads
   -- make-fetch-happen/lib/cache/index.js and npm-registry-fetch getCacheMode.
   let url := "https://repo.invalid/p"
   let calls ← IO.mkRef 0

@@ -120,7 +120,7 @@ def verify(label, server, result, docs, locked, plain):
         raise AssertionError((label, metadata - expected_docs, expected_docs - metadata))
 
 
-def run(npm, binary, raw, catalog_data, locked, plain):
+def run(npm, binary, raw, catalog_data, locked, plain, *, measurement=None):
     project, lock, blobs, docs = catalog_data
     cpus = sorted(os.sched_getaffinity(0))[:2]
     prefix = ["taskset", "--cpu-list", ",".join(map(str, cpus))]
@@ -137,16 +137,22 @@ def run(npm, binary, raw, catalog_data, locked, plain):
             env0["NODE_OPTIONS"] = "--max-old-space-size=500"
         case = Case(args, files=files, env=env0)
         root = Path(tmp) / "fixture"
-        results = []
-        for label, entry in (("npm", reference_command(npm, args)), ("vnpm", [binary])):
+        results = {}
+        programs = [("npm", reference_command(npm, args)), ("vnpm", [binary])]
+        if measurement is not None:
+            programs = measurement.order(programs)
+        for label, entry in programs:
             log = raw / label
             log.mkdir(parents=True)
             root.mkdir()
             cwd, env = fixture(case, root, isolated_env)
             env.update(server.env())
             server.requests.clear()
+            command = [*entry, *args]
+            if measurement is not None:
+                command = measurement.wrap(command, log)
             start = time.monotonic_ns()
-            proc = subprocess.run(guard([server.server.server_port], [*prefix, *entry, *args]), cwd=cwd, env=env,
+            proc = subprocess.run(guard([server.server.server_port], [*prefix, *command]), cwd=cwd, env=env,
                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=360)
             elapsed = time.monotonic_ns() - start
             meta = {"code": proc.returncode, "args": args, "elapsedNs": elapsed, "cpus": cpus, "env": env0}
@@ -161,12 +167,12 @@ def run(npm, binary, raw, catalog_data, locked, plain):
             out = proc.stdout
             if plain and proc.returncode == 0:
                 out = checked_time(out, elapsed // 1_000_000, log / "summary")
-            results.append((proc.returncode, out, proc.stderr, after, list(server.requests)))
+            results[label] = (proc.returncode, out, proc.stderr, after, list(server.requests))
             shutil.rmtree(root)
-        a, b = results
-        compare_results(str(raw), a, b)
-        verify(raw, server, b, docs, locked, plain)
-        return len(b[4])
+        for label in ("vnpm", *sorted(results.keys() - {"npm", "vnpm"})):
+            compare_results(str(raw / label), results["npm"], results[label])
+            verify(raw / label, server, results[label], docs, locked, plain)
+        return len(results["vnpm"][4])
 
 
 def check_nested_registry(npm, binary):
