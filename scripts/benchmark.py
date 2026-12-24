@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import time
 
+from benchmark_order import check_order, ordered
 from check_archive import package_bytes
 from check_cli import Case, fixture, snapshot
 from check_fetch import normalize_cache
@@ -119,6 +120,7 @@ def verify_local_result(b, count):
 
 
 def check_workloads(npm, binary, isolated_env):
+    check_order()
     # Default gate includes the full comparisons, without hardware thresholds.
     for name,case in workloads().items():
         if name in ("tree","lock","ci"):
@@ -195,7 +197,7 @@ def process(driver, argv, cwd, env, raw):
     return usage, (usage["status"],out,err,files)
 
 
-def measure(base, raw, samples):
+def measure(base, raw, samples, previous=None):
     driver = base/"measure"
     subprocess.run(["/usr/bin/cc","-std=c11","-Wall","-Wextra","-Werror","-O2",
                     ROOT/"scripts/measure.c","-o",driver],check=True,cwd=base)
@@ -206,6 +208,9 @@ def measure(base, raw, samples):
     shutil.copy2(Path(shutil.which("node")).resolve(),node)
     native = app/"bin/vnpm"
     shutil.copy2(BIN/"vnpm",native)
+    if previous is not None:
+        prior = app/"bin/previous"
+        shutil.copy2(previous,prior)
     images = [node, *[p for p in app.rglob("*") if not p.is_symlink() and p.is_file()]]
     entries = {"npm":[node, "--no-global-search-paths", app/"bin/npm-cli.js"], "vnpm":[native]}
     metadata = {
@@ -215,6 +220,9 @@ def measure(base, raw, samples):
         "os":platform.system(), "kernel":platform.release(), "machine":platform.machine(),
         "cpus":len(os.sched_getaffinity(0)), "sampleCount":samples,
     }
+    if previous is not None:
+        entries["previous"] = [prior]
+        metadata["previous_sha256"] = hashlib.sha256(prior.read_bytes()).hexdigest()
     (raw/"environment.json").write_text(json.dumps(metadata,indent=2)+"\n")
     print(json.dumps(metadata),flush=True)
     cases = workloads()
@@ -226,7 +234,7 @@ def measure(base, raw, samples):
         case = cases[name]
         label = ("cold-" if cold else "warm-")+name
         for i in range(0 if cold else -1,samples):
-            order = list(entries) if i%2 == 0 else list(reversed(entries))
+            order = ordered(list(entries),i)
             pair_results = {}
             for impl in order:
                 root.mkdir()
@@ -241,13 +249,17 @@ def measure(base, raw, samples):
                 with (raw/"results.jsonl").open("a") as f:
                     f.write(json.dumps(record)+"\n")
                 shutil.rmtree(root)
-            verify(name,pair_results["npm"],pair_results["vnpm"])
-            if name in ("ci-1306", "install-1306"):
-                result = pair_results["vnpm"]
+            for impl in entries:
+                if impl == "npm":
+                    continue
+                result = pair_results[impl]
+                verify(name,pair_results["npm"],result)
+                if name not in ("ci-1306", "install-1306"):
+                    continue
                 verify_local_result(result,1306)
                 for field in ("project/package.json","project/package-lock.json"):
                     if field in case.files and result[3][field][2] != case.files[field].encode():
-                        raise AssertionError((label, i, field, "rewritten"))
+                        raise AssertionError((label, i, impl, field, "rewritten"))
         for impl in entries:
             data = [v for v in rows if v["task"]==label and v["impl"]==impl and v["index"]>=0]
             ms = [v["ns"]/1e6 for v in data]
@@ -260,7 +272,9 @@ def measure(base, raw, samples):
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--samples",type=int,default=9,help="measured samples per command and implementation")
-    n = args.parse_args().samples
+    args.add_argument("--previous",type=Path,help="trusted locally built vnpm executable for a three-way run")
+    options = args.parse_args()
+    n = options.samples
     if n < 1:
         args.error("samples must be positive")
     isolate()
@@ -272,7 +286,7 @@ def main():
     raw = Path(tempfile.mkdtemp(dir=parent))
     print(f"Raw measurements: {raw}",flush=True)
     with tempfile.TemporaryDirectory(dir=BIN.parent,prefix="perf-") as tmp:
-        measure(Path(tmp),raw,n)
+        measure(Path(tmp),raw,n,options.previous)
 
 
 if __name__ == "__main__":

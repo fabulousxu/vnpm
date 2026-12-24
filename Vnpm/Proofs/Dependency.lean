@@ -131,4 +131,33 @@ theorem new_wins (ds : List Dependency) (d : Dependency)
     exact (h a ha test.1 test.2).elim
   · rfl
 
+/-- The cached field adds no observable distinction between declarations. -/
+theorem eq_fields (a b : Dependency) :
+    a = b ↔ a.name = b.name ∧ a.spec = b.spec ∧ a.kind = b.kind ∧
+      a.accept = b.accept ∧ a.original = b.original := by
+  cases a
+  cases b
+  simp
+  grind
+
+theorem attach_by_name (ds : List Dependency) (d : Dependency) :
+    attach ds d =
+      if ds.any (fun old => old.name.toLower == d.name.toLower && old.kind == .workspace) then ds
+      else ds.filter (fun old => old.name.toLower != d.name.toLower) ++ [d] := by
+  simp only [attach,key_eq]
+
+theorem assemble_by_name (ds : List Dependency) :
+    assemble ds = ds.foldl (fun acc d =>
+      if acc.any (fun old => old.name.toLower == d.name.toLower && old.kind == .workspace) then acc
+      else acc.filter (fun old => old.name.toLower != d.name.toLower) ++ [d]) [] := by
+  rw [assemble_eq_foldl]
+  congr 1
+  funext acc d
+  exact attach_by_name acc d
+
+theorem assemble_names_unique (ds : List Dependency) :
+    ((assemble ds).map (fun d => d.name.toLower)).Nodup := by
+  rw [List.Nodup,List.pairwise_map]
+  simpa only [Unique,key_eq] using assemble_unique ds
+
 end Vnpm.Graph.Dependency

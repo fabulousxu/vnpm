@@ -131,6 +131,22 @@ theorem Index.row_eq (idx : Index) (src : Node) (prior : Prior) (edges : Array E
     · simp only [Edge.share_eq, cached_bind]
     · exact ih (fun i => f (i + 1)) (fun i => g (i + 1))
 
+theorem Index.resolve_by_name (idx : Index) (src : Node) (d : Dependency) :
+    idx.resolve src d = idx.searchSlots d.name.toLower src.search := by
+  rw [Index.resolve,Dependency.key_eq]
+
+theorem Index.bind_slot (idx : Index) (src : Node) (d : Dependency) :
+    (idx.bind src d).key = d.name.toLower := by
+  unfold Index.bind Index.bindWith
+  split <;> exact d.key_eq
+
+theorem Index.row_slots (idx : Index) (src : Node) (prior : Prior) (edges : Array Edge) :
+    ((idx.row src prior edges).map Prod.fst).map (fun e => e.key) =
+      src.deps.map (fun d => d.name.toLower) := by
+  rw [Index.row_eq, List.map_map]
+  apply List.map_congr_left
+  exact fun d _ => bind_slot idx src d
+
 theorem Tree.reconnect_outgoing (idx : Index) (previous : Map Index.Prior)
     (edges : Map (List Edge)) (loc : String) :
     (reconnect idx previous edges).outgoing[loc]? = (connect idx).outgoing[loc]? := by

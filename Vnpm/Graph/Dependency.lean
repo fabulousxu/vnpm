@@ -25,6 +25,9 @@ structure Dependency where
   kind : Kind := .prod
   accept : Option String := none
   original : Option String := none
+  /-- Cache the graph slot key once per declaration. Changing the name
+      requires a new witness, including on inherited Edge records. -/
+  slotName : { value : String // value = name.toLower } := ⟨_, rfl⟩
   deriving DecidableEq, Repr, Inhabited
 
 structure Scope where
@@ -39,7 +42,10 @@ namespace Dependency
 
 open Package.Update
 
-def key (d : Dependency) := d.name.toLower
+def key (d : Dependency) := d.slotName.val
+
+theorem key_eq (d : Dependency) : d.key = d.name.toLower := d.slotName.property
+
 def rawSpec (d : Dependency) := d.original.getD d.spec
 
 def group (pkg : Json) (kind : Kind) (entries : Json.Fields) :

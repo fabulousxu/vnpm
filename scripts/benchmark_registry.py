@@ -11,6 +11,7 @@ from statistics import median
 import subprocess
 import tempfile
 
+from benchmark_order import ordered
 from check_nested_registry import catalog, run
 from package_release import isolate
 from reference import BIN, ROOT, REVISION, export_reference
@@ -27,10 +28,7 @@ class Measurement:
         # Rotate first place and reverse direction after each rotation.
         if self.previous is not None:
             programs = [*programs, ("previous", [self.previous])]
-        start = self.index % len(programs)
-        programs = programs[start:] + programs[:start]
-        if len(programs) > 2 and self.index // len(programs) % 2:
-            programs = [programs[0], *reversed(programs[1:])]
+        programs = ordered(programs, self.index)
         self.labels = [label for label, _ in programs]
         return programs
 

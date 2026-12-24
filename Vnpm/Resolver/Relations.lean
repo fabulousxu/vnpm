@@ -5,7 +5,8 @@ namespace Vnpm.Resolver
 open Graph
 
 def edge? (t : Tree) (parent name : String) : Option Edge :=
-  (t.edgesOut parent).find? (·.key == name.toLower)
+  let key := name.toLower
+  (t.edgesOut parent).find? (·.key == key)
 
 def child? (t : Tree) (parent name : String) : Option Node :=
   t.slots[(parent, name.toLower)]?.bind t.node?

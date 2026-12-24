@@ -18,10 +18,10 @@ open Vnpm Vnpm.Graph
     of a workspace registration (arborist/test/node.js, edge.js). -/
 private def checkAssembly : IO Unit := do
   let choices : List Dependency := [
-    ⟨"a", "1", .prod, some "^2", none⟩, ⟨"B", "*", .optional, none, none⟩,
-    ⟨"A", "2", .dev, none, some "^1"⟩, ⟨"b", "file:lib", .workspace, none, none⟩,
-    ⟨"a", "file:first", .workspace, none, none⟩, ⟨"A", "file:last", .workspace, none, none⟩,
-    ⟨"@x/C", "^3", .peer, none, none⟩, ⟨"@X/c", "^4", .peerOptional, some "*", none⟩]
+    ⟨"a", "1", .prod, some "^2", none, ⟨_,rfl⟩⟩, ⟨"B", "*", .optional, none, none, ⟨_,rfl⟩⟩,
+    ⟨"A", "2", .dev, none, some "^1", ⟨_,rfl⟩⟩, ⟨"b", "file:lib", .workspace, none, none, ⟨_,rfl⟩⟩,
+    ⟨"a", "file:first", .workspace, none, none, ⟨_,rfl⟩⟩, ⟨"A", "file:last", .workspace, none, none, ⟨_,rfl⟩⟩,
+    ⟨"@x/C", "^3", .peer, none, none, ⟨_,rfl⟩⟩, ⟨"@X/c", "^4", .peerOptional, some "*", none, ⟨_,rfl⟩⟩]
   let mut rows : List (List Dependency) := [[]]
   for depth in [:6] do
     for ds in rows do
@@ -173,7 +173,7 @@ private def checkValidationCache : IO Unit := do
     throw (IO.userError "expected both a success and an error")
   let [original, _] := first.edgesOut "" | throw (IO.userError "incomplete source edges")
   let changed : List Edge := [
-    {original with name := "A"}, {original with spec := "^2"},
+    {original with name := "A", slotName := ⟨_,rfl⟩}, {original with spec := "^2"},
     {original with kind := .peer}, {original with accept := some "*"},
     {original with original := some "latest"}, {original with src := a.location},
     {original with dest := none}, {original with problem := some .invalid},
@@ -203,7 +203,28 @@ private def checkValidationCache : IO Unit := do
           unless direct.edgesOut loc == shared.edgesOut loc && direct.edgesIn loc == shared.edgesIn loc do
             throw (IO.userError "stale previous edges changed results")
 
+/-- workspaces/arborist/test/node.js, edge.js. Check the lookup against
+    the original scan even for overlapping declarations in a partial tree. -/
+private def checkSlotNames : IO Unit := do
+  let names := ["a", "B", "A", "b", "@TEAM/One", "@team/one", "", "É-𐐀", "x@2"]
+  let idx : Index := {opts := {root := "/p",home := "/h"}, nodes := {}, slots := {}, order := [""]}
+  let edges : List Edge := names.mapIdx fun i name =>
+    {name, spec := toString i, src := "", dest := if i % 2 == 0 then none else some name, problem := none}
+  for row in [edges, edges.reverse, edges.drop 2, [], edges ++ edges] do
+    let tree : Tree := {idx with outgoing := ({} : Map (List Edge)).insert "" row, incoming := {}}
+    for name in names ++ ["missing", "@team/ONE", "X@2"] do
+      let expected := row.find? fun e => e.name.toLower == name.toLower
+      unless Resolver.edge? tree "" name == expected && (Resolver.edge? tree "absent" name).isNone do
+        throw (IO.userError s!"cached edge priority changed for {name}")
+  for e in edges do
+    for name in names do
+      let edited := {e with name, slotName := ⟨_,rfl⟩}
+      unless e.key == e.name.toLower && edited.key == name.toLower &&
+          (edited.share (some e)).key == name.toLower do
+        throw (IO.userError "renamed edge kept a stale key")
+
 def run : IO Unit := do
+  checkSlotNames
   checkValidationCache
   checkSlotSearch
   checkDeclarationCache
@@ -221,14 +242,14 @@ def run : IO Unit := do
   let .ok nested := Dependency.collect pkg {
     top := false, legacyPeerDeps := true, workspaces := [("b", "/p/b")] } |
       throw (IO.userError "nested deps")
-  unless nested == [⟨"b", "file:/p/b", .workspace, none, none⟩, ⟨"a", "^1", .prod, none, none⟩] do
+  unless nested == [⟨"b", "file:/p/b", .workspace, none, none, ⟨_,rfl⟩⟩, ⟨"a", "^1", .prod, none, none, ⟨_,rfl⟩⟩] do
     throw (IO.userError "workspace ownership")
   let .ok owned := Dependency.collect pkg {
       workspaces := [("A", "/p/one"), ("a", "/p/two")] } |
     throw (IO.userError "workspace aliases")
-  unless owned == [⟨"A", "file:/p/one", .workspace, none, none⟩,
-      ⟨"z", "1", .peer, none, none⟩, ⟨"x", "*", .peerOptional, none, none⟩,
-      ⟨"b", "1", .prod, none, none⟩] do
+  unless owned == [⟨"A", "file:/p/one", .workspace, none, none, ⟨_,rfl⟩⟩,
+      ⟨"z", "1", .peer, none, none, ⟨_,rfl⟩⟩, ⟨"x", "*", .peerOptional, none, none, ⟨_,rfl⟩⟩,
+      ⟨"b", "1", .prod, none, none, ⟨_,rfl⟩⟩] do
     throw (IO.userError "first workspace and order of the other groups")
   let .error e := Dependency.collect (pkg.set "dependencies" (.obj [("a", .bool true)]))
       {workspaces := [("a", "/p/one")]} | throw (IO.userError "ignored invalid declaration")

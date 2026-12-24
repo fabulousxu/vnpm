@@ -74,7 +74,7 @@ private def testReverse : IO Unit := do
     throw (IO.userError "unexpected declaration priority")
   -- The manifest path coalesces equal keys. Supply a graph with both
   -- declarations explicitly to exercise multiplicity in the inverse.
-  let repeated := {src with deps := [{dep with name := "x"},dep]}
+  let repeated := {src with deps := [{dep with name := "x", slotName := ⟨_,rfl⟩},dep]}
   let before := Graph.Append.prepare
     {parsed.toIndex with nodes := parsed.nodes.insert a.location repeated} {} {}
   compareBack before

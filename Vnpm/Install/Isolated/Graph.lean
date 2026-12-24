@@ -33,7 +33,7 @@ def keepEdge (owner : Node) (omitted : List String) (e : Edge) : Bool :=
       (e.kind.isPeer && omitted.contains "peer"))
 
 def peer (t : Tree) (node : Node) (name : String) : Option Node := do
-  let (_,dst) ← t.toIndex.resolve node ⟨name,"*",.peer,none,none⟩
+  let (_,dst) ← t.toIndex.resolve node {name, spec := "*", kind := .peer}
   t.node? dst.target
 
 /-- Resolve the same three edge groups used by createIsolatedTree. The

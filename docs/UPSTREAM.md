@@ -1420,3 +1420,7 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P2.13b 环境键的导入与再导出
 
 固定 `workspaces/config/lib/index.js` 的 `loadEnv` 和 `lib/set-envs.js`。例如 `npm_config_PACKAGE_LOCK` 与 `NPM_CONFIG_package_lock` 解析为同一键，原来使用的 ASCII 小写遗漏了 Kelvin 符号。初步 256 组导出试验定位到 87 个差异，修正后清零。默认差分把 32 种拼写各组合八种来源和覆盖情形，固定两种前缀避免测试生成器提前合并同名属性。保留原 3,027 组环境对象和进程字符串比较，并对全部 3,283 组逐项比较 `Object.entries(config.data.get('env').raw)`。新增 208 组 CLI 覆盖读取、列表、文件来源和固定 printf 脚本，比较输出、退出和文件。配置库在原 187 和 755 个直接对照之外增加 80 个载入对照和 896 个导出对照，保留 10 和 5 个错误路径检查。
+
+### P11.13v 依赖键的计算次数
+
+复核 `workspaces/arborist/test/node.js` 和 `edge.js` 所涉声明、替换和查询。保留测试中每个显式构造的五项声明数据，新增等式字段。新增 5 类行顺序、重复、大写、作用域名、未命中、改名和复用测试。固定归档及回环嵌套依赖在 P2.13b 与本阶段的构建上各自与 npm 逐轮对照。[测量方法和原始目录](PERFORMANCE.md)记录了冷页准备失败及完整重跑。
