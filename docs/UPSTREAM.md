@@ -1466,3 +1466,26 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 [relative_entries](../scripts/check_launchers.py)给两种 Bash 启动器提供四种 CDPATH、五种相对入口、版本和受控参数或标准输入。包括目录链接、多个相对链接、路径内的点分量和末尾换行。原来 80 组中 56 组不同。按 npm-cli.js 和 npx-cli.js 基线原样比较进程退出、双流和临时项目快照后全部匹配。另跑既有入口、信号、前缀和平台模拟，完整检查通过。未在原生 Windows、WSL 或 macOS 上运行。
 
 以 `scripts/smoke.py --fixture-registry` 重跑 original、development、packed。三者都执行全部 7 份原测并以状态 1 结束。各自仅 `test/large-install.js` 失败。有锁安装在隔离镜像缺 zod-to-json-schema@3.21.4，无锁安装缺 @emotion/react。1,178 个 URL 中有 109 份归档在固定夹具中找到相同字节。保留上游的两个失败断言，没有用合成样本替代。
+
+### completion 的数值位置
+
+跟随 `lib/commands/completion.js` 对命令行和参数列表分别切片、再按属性名读取词的顺序，补充 `test/lib/commands/completion.js` 的中间位置与选项分支。诊断的首轮 278 组有 107 组差异。修复后增加 7 组负值截断为零的输入，`scripts/check_completion.py` 中 285 组及原 88 组的退出码、双流和文件系统一致，隔离 Bash 回调通过。位置由环境变量以字符串传入，覆盖换行、不换行空格与 BOM 等分隔符。
+
+### P11.13aa 分发复查
+
+通过 `scripts/package_release.py` 和 `scripts/check_release.py` 的 Linux x64 结果如下，归档各生成两次且逐字节相同。
+
+| 内容 | 条目 | 字节 | SHA-256 |
+| --- | ---: | ---: | --- |
+| 标准 | 1,240 | 17,378,463 | `9a92b6928432295a899b11593bb05ea4f4aa603753c0cfd4a18408d752a0a6c5` |
+| 含工作区 | 2,440 | 29,492,862 | `e22225b85efbf950d36ec8ca3969cde7b285c17af2abc5bc19df3aa429c88801` |
+
+每版各跑 6 对本地与全局安装、重装、ci、移除序列和 204 项启动器核对。含工作区版还比较 1,848 项描述符并运行 36 条 Arborist 命令，跨版本切换、启动文件缺失修复和移除共 14 对命令。性能比较的程序哈希和失败复现说明见[记录](PERFORMANCE.md)。
+
+### completion 的 UTF-16 边界
+
+`lib/commands/completion.js` 的 `partialWordRaw.slice` 与 `wrap` 都在 UTF-16 单元上操作，`lib/commands/run.js` 对 Fish 附带的脚本正文截取前 30 个单元。用 `scripts/check_completion.py` 的 `spelling_cases` 在临时包内声明脚本，只请求补全，不执行脚本。修复前 37/425 有差异，修复后 425/425 一致。包括与当前词不同的命令行、共用及不共用高代理项的码点、真正的 U+FFFD、转义空格与单引号。全部 798 组退出码、双流、文件系统及隔离 Bash 回调通过。
+
+### Fish 描述的第 30 个单元
+
+以 `lib/commands/run.js` 的描述截取为准，在 `scripts/check_completion.py` 的 `fish_description_cases` 中组合 4 类填充和 12 种长度、每包 10 个脚本，在普通模式和 Fish 模式下比较 96 对真实命令。正文含 U+10000 与 U+10FFFF、换行、制表符、实际 U+FFFD 和双单元字符，不执行这些脚本。

@@ -58,7 +58,7 @@ def provide (loaded : Loaded) (cursor : Completion.Cursor) (isOwner : Bool) : IO
     let loaded := {loaded with config := options loaded cursor}
     try
       let values ← if isOwner then owners loaded else packages loaded cursor.fragment
-      let result := Completion.output cursor.fragment values
+      let result := cursor.output values
       return {result with stdout := redact result.stdout}
     catch _ => return {}
 

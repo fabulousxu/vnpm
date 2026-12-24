@@ -485,3 +485,15 @@
 ### P2.14b 盘符目录和相对路径
 
 [WinPath](../Vnpm/Proofs/WinPath.lean)证明无记录和有效记录的选择、保留相对路径的充要条件、同盘绝对回退、相对输出、无参数结果及父目录归约在任意基目录上的重放等价。原 `drive_root` 证明普通绝对目录辅助函数的行为，最终相对分支由 `relative_iff`、`drive_relative` 覆盖。14 项传递公理核验（含 7 项已有性质）、构建、测试和清单通过。
+
+### 补全的切片和数组下标
+
+`Vnpm/Proofs/Completion.lean` 的 `magnitude_exact` 展开十进制除法，`word_index_iff` 刻画可作为下标的非负整数。对实际 `cursor?`、`plan` 使用的 `sliceEnd` 和 `previousWord`，证明切片上界、负值非零时从尾部扣除、截断到零时为空、有效索引取最小值，以及前词对应原数组的下标、索引为空或零时缺省。9 项公理检查只出现标准三项。陈述起点为解析后的值，尚未证明全部 JS 字符串数值转换。
+
+### 光标重叠与过滤
+
+`Vnpm/Proofs/Completion.lean` 的 `firstMatch_spec` 与 `overlap_spec` 同时证明实际结果是词前缀、文本后缀，且长度不小于任一可行结果。`trailingHigh_iff` 刻画末单元的范围。普通字符串和半个代理对的候选分别以 `suggestions_full` 和 `suggestions_split` 刻画成员资格。`suggestions_subset` 给出保持顺序和重复次数上界的子序列。6 项检查只依赖标准逻辑。最长重叠的实现按长到短枚举文本后缀，最坏比较次数可为二次。
+
+### UTF-16 截取与显示
+
+[截取证明](../Vnpm/Proofs/Utf16Prefix.lean)直接从 `Char.valid`、`String.push` 以及 `Utf16.units` 展开，证明 `Utf16.length` 是编码后单元数，实际截取只将最后一个未配对的高代理项替换为 U+FFFD，结果长度是上限与原长的较小值。对完整前缀或有末尾高代理项的前缀分别证明原样保留或可还原。`Completion.projected_overlap` 把两种情况接到补全选出的最长重叠，结论在去引号之前成立。11 项公理检查只出现标准逻辑基础。

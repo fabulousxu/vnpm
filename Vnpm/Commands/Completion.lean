@@ -2,8 +2,9 @@ import Vnpm.CLI.Argv
 import Vnpm.CLI.Usage
 import Vnpm.CLI.Command
 import Vnpm.Config.Input
+import Vnpm.Config.Numeric
 import Vnpm.Commands.Help
-import Vnpm.Data.Utf16
+import Vnpm.Data.Utf16Prefix
 import Vnpm.Package.Manifest
 
 namespace Vnpm.Completion
@@ -19,21 +20,12 @@ def unescape (word : String) : String :=
   if word.startsWith "'" then ((word.drop 1).toString.dropSuffix "'").toString
   else word.replace "\\ " " "
 
-private def takeUnits (s : String) (limit : Nat) : String := Id.run do
-  let mut out := ""
-  let mut n := 0
-  for c in s.toList do
-    if n >= limit then break
-    n := n + if c.toNat < 65536 then 1 else 2
-    out := out.push (if n > limit then '\ufffd' else c)
-  return out
-
 private def splitWords (line : String) : List String := Id.run do
   let mut words := []
   let mut word := ""
   let mut space := false
   for c in line.toList do
-    if c.isWhitespace then
+    if JS.whitespace c then
       if !space then words := word :: words
       word := ""
       space := true
@@ -42,30 +34,67 @@ private def splitWords (line : String) : List String := Id.run do
       space := false
   return (word :: words).reverse
 
+/-- JS ToIntegerOrInfinity truncates toward zero before slice applies
+    its negative endpoint relative to the length. None represents NaN. -/
+def magnitude (d : Decimal) := (Decimal.divide (.ofNat d.mantissa.natAbs) d.exponent).toNat
+
+def sliceEnd (count : Nat) : Option Config.Value → Nat
+  | some (.number d) =>
+    let n := magnitude d
+    if d.mantissa < 0 && n != 0 then count - n else min count n
+  | some .infinity => count
+  | _ => 0
+
+/-- An actual array property access does not truncate or wrap around. -/
+def wordIndex? : Option Config.Value → Option Nat
+  | some (.number d) =>
+    let n := magnitude d
+    if d.mantissa < 0 || Decimal.lt (.fromInt n) d then none else some n
+  | _ => none
+
+def shellPosition : Option Config.Value → Bool
+  | some (.number d) => !Decimal.lt 2 d
+  | some .infinity => false
+  | _ => true
+
+def previousWord (prior : List String) (index : Option Config.Value) : String :=
+  if wordIndex? index == some prior.length then prior.getLast?.getD "" else ""
+
+/-- Try suffixes of the text before the cursor, longest first. -/
+def firstMatch (word : List Nat) : List Nat → List Nat
+  | [] => []
+  | c :: rest =>
+    if (c :: rest).isPrefixOf word then c :: rest else firstMatch word rest
+
+def overlap (word text : List Nat) : List Nat :=
+  firstMatch word (text.drop (text.length - word.length))
+
 structure Cursor where
-  index : Nat
+  index : Option Config.Value
   word : String
   fragment : String
   prior : List String
   positional : List String
   fish : Bool
+  /-- A high surrogate that cannot be represented in fragment. -/
+  high? : Option Nat := none
   deriving Repr, BEq
 
 def cursor? (env : Config.Environment) (args : List String) : Option Cursor := do
-  let index := (← env.lookup "COMP_CWORD").toNat?.getD 0
+  let index := Config.Numeric.parse? (← env.lookup "COMP_CWORD")
   let line ← env.lookup "COMP_LINE"
-  let point := (← env.lookup "COMP_POINT").toNat?.getD 0
+  let point := sliceEnd (Utf16.length line) (Config.Numeric.parse? (← env.lookup "COMP_POINT"))
   let words := if line.contains " -" && !args.any (·.startsWith "-") then splitWords line else args
   let words := words.map unescape
-  let prior := words.take index
-  let raw := args[index]?.getD ""
-  let partLine := takeUnits line point
-  let length := ((List.range (raw.length + 1)).reverse.find? fun n =>
-    partLine.endsWith (raw.take n).toString).getD 0
-  let fragment := unescape (raw.take length).toString
+  let prior := words.take (sliceEnd words.length index)
+  let key := wordIndex? index
+  let raw := (key.bind (fun i => args[i]?)).getD ""
+  let matched := overlap (Utf16.units raw) ((Utf16.units line).take point)
+  let fragment := unescape (Utf16.takeUnits raw matched.length)
   let parsed := (prior.foldlM Argv.step {}).toOption
   let positional := (parsed.map (·.finish.positional)).getD []
-  return ⟨index, words[index]?.getD "", fragment, prior, positional, env.lookup "COMP_FISH" == some "true"⟩
+  let word := (key.bind (fun i => words[i]?)).getD ""
+  return ⟨index, word, fragment, prior, positional, env.lookup "COMP_FISH" == some "true", Utf16.trailingHigh? matched⟩
 
 def names : List String := catalog.map Command.name ++ aliasOrder
 
@@ -156,12 +185,12 @@ def plan (cursor : Cursor) : Source := Id.run do
     if cursor.word.startsWith "-" then
       let some opts := defs | return .error "customDefs is not iterable"
       return .ready (flags opts cursor.word)
-    let previous := cursor.prior.getLast?.getD ""
+    let previous := previousWord cursor.prior cursor.index
     if previous.startsWith "-" then
       let some opts := defs | return .error "Cannot read properties of null (reading 'find')"
       if !isFlag opts previous then return .ready []
   if raw.isEmpty then return .ready (commands cursor.fragment)
-  if name == "completion" && cursor.index <= 2 && cursor.fragment.isEmpty then return .shells
+  if name == "completion" && shellPosition cursor.index && cursor.fragment.isEmpty then return .shells
   if name == "help" && args.isEmpty then return .pages
   if name == "run" && args.isEmpty then return .scripts
   if raw == "owner" && args.isEmpty then return .ready ["add","rm","ls"]
@@ -186,7 +215,7 @@ def installed (global : Bool) (localNames globalNames : List String) :=
 
 def scriptNames (pkg : Json) (fish : Bool) : List String :=
   (Package.scripts pkg).map fun (name, body) =>
-    if fish then name ++ "\t" ++ takeUnits body 30 else name
+    if fish then name ++ "\t" ++ Utf16.takeUnits body 30 else name
 
 def pageNames (pages : List Help.Page) : List String :=
   let sorted := pages.mergeSort (fun a b => a.path <= b.path)
@@ -197,8 +226,23 @@ def pageNames (pages : List Help.Page) : List String :=
 def filter (fragment : String) (values : List String) : List String :=
   values.filter (·.startsWith fragment)
 
-def output (fragment : String) (values : List String) : Result :=
-  let suggestions := filter fragment values
+private def render (suggestions : List String) : Result :=
   if suggestions.isEmpty then {} else .output (String.intercalate "\n" suggestions)
+
+def output (fragment : String) (values : List String) : Result :=
+  render (filter fragment values)
+
+def partialUnits (fragment : String) (high : Nat) : List Nat :=
+  (Utf16.units fragment).dropLast ++ [high]
+
+def Cursor.suggestions (cursor : Cursor) (values : List String) : List String :=
+  match cursor.high? with
+  | none => filter cursor.fragment values
+  | some high =>
+    let needle := partialUnits cursor.fragment high
+    values.filter fun value => needle.isPrefixOf (Utf16.units value)
+
+def Cursor.output (cursor : Cursor) (values : List String) : Result :=
+  render (cursor.suggestions values)
 
 end Vnpm.Completion

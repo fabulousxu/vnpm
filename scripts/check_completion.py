@@ -1,5 +1,6 @@
 """Check completion as a protocol and as an isolated Bash callback."""
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -53,11 +54,63 @@ def cases():
     return values
 
 
+def position_cases():
+    cases = [["npm","ins"], ["npm","config","li"], ["npm","help","com"], ["npm","config","get","ca"],
+             ["npm","--prefix","demo","config","g"], ["npm","completion",""], ["npm","--json","conf"]]
+    for words in cases:
+        for index in ["", "-2", "-1", " 1 ", "1.0", "1.9", "2.0", "2e0", "-0", "0x2", "0b10", "0o2",
+                      "1e3","-Infinity","Infinity","3.5","NaN","bad"]:
+            yield candidate(words, index=index, files={"home/.bashrc":"", "home/.zshrc":""})
+        for point in ["", "-1", "-2", "-3", " +6", "6.2", "6e0", "0x7", "0b1010", "0o13", "-2.9", "-.8",
+                      "-Infinity", "Infinity", "1e6", "bad", "NaN"]:
+            yield candidate(words, point=point)
+    for sep in [" ","\t","\v","\f","\r","\n","\xa0","\ufeff","\u2003","\u3000"]:
+        for line in ["npm|config|get -", "npm|run --", "npm|config|list --", "npm|--json config -"]:
+            yield candidate(["npm","config","get",""], line=line.replace("|",sep))
+
+
+def spelling_cases():
+    scripts = {
+        "a": "echo short", "a b": "echo space", "a bc": "echo longer", "a\\b": "echo slash",
+        "abc": "x" * 29 + "🙂more", "a😀": "x" * 28 + "𝕏last", "a😀b": "y" * 45,
+        "a🙂": "x", "a🚀b": "z", "a🪟": "window", "a�": "replacement", "a𝕏": "math",
+        "é": "echo e", "e\u0301": "echo accent", "测": "echo one", "测试": "echo two",
+        "测试🪟": "echo win", "测试💡": "light", "π": "echo pi", "😀": "happy", "💡": "idea",
+        "💡:fix": "fix", "🪟": "other", "𝕏": "x", "start:测试": "测试", "a'🚀": "quote",
+    }
+    files = {"project/package.json": json.dumps({"name":"local","version":"1.0.0","scripts":scripts})}
+    for fish in [False, True]:
+        for word in [*scripts, "a\\ b", "'a b'", "'a b", "a b", "'a'🚀", "a🚀", "a𐐀x", "ab ab", "unused"]:
+            words = ["npm", "run", word]
+            line = " ".join(words)
+            for p in range(7, 9 + len(word.encode("utf-16-le")) // 2):
+                yield candidate(words, line=line, point=p, files=files, fish=fish)
+    for query, raw in [("测试💡","a"), ("a🙂","😀x"), ("ababa","abab"), ("a😀","a🚀"), ("a😀x","😀xy"),
+                       ("a测试","测试"), ("xy a b","a\\ b"), ("aaaab","aaab"), ("a'","'a'")]:
+        for p in range(8, 10 + len(query.encode("utf-16-le")) // 2):
+            yield candidate(["npm","run",raw], line="npm run "+query, point=p, files=files)
+
+
+def fish_description_cases():
+    # lib/commands/run.js takes 30 UTF-16 units of the body. No script runs.
+    for pad in ["x", "测", "e\u0301", "🚀"]:
+        for n in [0, 1, 13, 14, 15, 16, 27, 28, 29, 30, 31, 45]:
+            scripts = {f"task{idx}": pad * n + tail for idx, tail in enumerate(
+                ["", "x", "💡", "�", "𐀀", "\U0010ffff", "🌿 more", "\tend", "🚀\nnext", "e\u0301"]
+            )}
+            files = {"project/package.json": json.dumps({"name": "clip", "scripts": scripts})}
+            for fish in [False, True]:
+                yield candidate(["npm", "run", "task"], files=files, fish=fish)
+
+
 def check_completion(npm, binary, isolated_env):
     asset = ROOT / "resources/completion.sh"
     if asset.read_bytes() != (npm / "lib/utils/completion.sh").read_bytes():
         raise SystemExit("shell completion asset differs from the pinned version")
     check_cases("Completion", cases(), npm, binary, isolated_env)
+    check_cases("Completion positions", list(position_cases()), npm, binary, isolated_env)
+    check_cases("Completion spelling", list(spelling_cases()), npm, binary, isolated_env)
+    check_cases("Fish descriptions", list(fish_description_cases()), npm, binary, isolated_env)
     with tempfile.TemporaryDirectory(prefix="shell-", dir=npm.parent) as tmp:
         fixture = Path(tmp)
         env = isolated_env(fixture)

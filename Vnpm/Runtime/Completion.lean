@@ -28,7 +28,7 @@ private def installed (loaded : Loaded) (cursor : Completion.Cursor) : IO (List 
 def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
   let some cursor := Completion.cursor? loaded.ctx.env args |
     return { stdout := Completion.script }
-  let respond := Completion.output cursor.fragment
+  let respond := cursor.output
   match Completion.plan cursor with
   | .error message => return CLI.commandError loaded.config "" message
   | .ready items => return respond items
