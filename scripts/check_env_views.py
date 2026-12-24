@@ -114,6 +114,46 @@ def spelling_environment():
         yield key, f"{file_key}[]=a\n{file_key}[]=b\n", [], {}
 
 
+def expanded_environment():
+    """loadEnv normalizes spellings, filters CLI siblings, then expands keys."""
+    for key, a, b, sibling in (
+        ("tag", "a", "${item}", "--tag=explicit"),
+        ("message", "first", "${value}", "--message=m"),
+        ("ca", "left\n\nright", "${list}", "--ca=more"),
+        ("fetch-retries", "1", "${num}", "--fetch-retries=3"),
+        ("save-dev", "false", "true", "--save-optional"),
+        ("expect-result-count", "3", "${num}", "--expect-results"),
+    ):
+        raw = "npm_config_" + key.replace("-", "_")
+        first = "npm_config_${key}"
+        second = "npm_config_${other?}"
+        env = {"key": key, "other": key, "item": "next", "value": " ${item} ",
+               "list": "one\n\ntwo", "num": " 2 "}
+        for extra in (
+            {raw: a}, {first: b}, {raw: a, first: b}, {first: b, raw: a},
+            {first: b, second: a}, {second: a, first: b},
+            {raw: a, first: b, raw.upper(): b}, {raw: a, first: b, raw.upper(): ""},
+            {first: a, second: b, first.upper(): b}, {first: a, second: b, first.upper(): ""},
+            {first: "", raw: a}, {first: a, raw: "", raw.upper(): b},
+        ):
+            for args in ([], [sibling]):
+                yield key, "", args, {**env, **extra}
+
+
+def expanded_cases():
+    from check_cli import Case
+    # A fixed local script inspects only these fixture outputs.
+    keys = ["npm_config_" + k for k in (
+        "tag", "message", "ca", "fetch_retries", "save_dev", "save_optional",
+        "expect_results", "expect_result_count")]
+    manifest = {"name": "settings", "scripts": {"show": "node show.js"}}
+    script = "console.log(JSON.stringify(" + json.dumps(keys) + ".map(k => process.env[k])))"
+    for key, raw, args, extra in expanded_environment():
+        yield Case(["run", "show", "--silent", *args], files={"project/.npmrc": raw,
+                   "project/package.json": json.dumps(manifest), "project/show.js": script}, env=extra)
+        yield Case(["get", key, *args], env=extra)
+
+
 def spelling_cases():
     # Configuration reads must expose normalized names even when the raw env
     # passed on to a lifecycle script still carries a mixed-case spelling.
@@ -155,6 +195,10 @@ def check_views(npm, env, binary):
     batches = [(env, arrays), (env, inherited)]
     batches.extend(({**env, **locale}, list(locale_cases())) for locale in locales)
     batches.append((env, spellings))
+    expanded = list(expanded_environment())
+    if len(expanded) != 144:
+        raise AssertionError("incomplete expanded environment matrix")
+    batches.append((env, expanded))
     count = 0
     for base, plans in batches:
         for start in range(0, len(plans), 192):
@@ -169,6 +213,7 @@ def check_views(npm, env, binary):
                                                  args=args, env={**base, **extra})))
                 check_values(npm, base, binary, "envViews", cases, ORACLE, deny_tcp=True)
                 count += len(cases)
-    if count - len(spellings) != 3027 or count != 3283:
+    core = count - len(expanded)
+    if core - len(spellings) != 3027 or core != 3283 or count != 3427:
         raise AssertionError(("environment view count", count))
     print(f"Environment export: {count} typed objects, process strings and ordered input fields.")

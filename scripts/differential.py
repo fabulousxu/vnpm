@@ -125,7 +125,8 @@ from check_config import date_cases, numeric_cases as numeric_config_cases, url_
 from check_config_roundtrip import check_projection
 from check_config_names import check_config_names
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
-from check_env_views import spelling_cases
+from check_env_views import expanded_cases, spelling_cases
+from check_config_input import interpolation_cases
 from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
 from check_pkg import edit_cases, fix_cases, get_cases
@@ -216,7 +217,7 @@ from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
 from check_error_context import check_error_context
 from check_ini import check_config_documents, check_ini, check_ini_limits
-from check_data import check_ascii_order, check_inspect, check_json, check_json_errors, check_query, check_suggest
+from check_data import check_ascii_order, check_interpolation, check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
 from check_workspaces import check_selection, discovery_cases
 from check_workspace_errors import errors as workspace_errors, names as workspace_names
@@ -719,6 +720,7 @@ def main():
         check_arborist_repair_errors(npm)
         check_arborist_errors(npm)
         check_workspace_api(npm, env)
+        check_interpolation(npm, env, BIN / "dataProbe")
         check_ascii_order(npm, env, BIN / "dataProbe")
         check_json(npm, env, BIN / "dataProbe")
         check_ini(npm, env, BIN / "dataProbe")
@@ -908,11 +910,16 @@ def main():
         check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("Local address sources", list(local_address_cases()), npm, local_bin, isolated_env)
         check_no_addresses(npm, local_bin, env)
+        check_cases("Configuration interpolation", list(interpolation_cases()), npm, local_bin, isolated_env)
         check_cases("Config order", list(ordered_config_cases()), npm, local_bin, isolated_env)
         spellings = list(spelling_cases())
         if len(spellings) != 208:
             raise AssertionError(("environment key coverage", len(spellings)))
         check_cases("Environment key spellings", spellings, npm, local_bin, isolated_env)
+        expanded = list(expanded_cases())
+        if len(expanded) != 288:
+            raise AssertionError(("expanded environment coverage", len(expanded)))
+        check_cases("Expanded environment", expanded, npm, local_bin, isolated_env)
         check_cases("User agent inputs", list(agent_input_cases()), npm, local_bin, isolated_env)
         check_cases("Config writes", write_cases(), npm, local_bin, isolated_env)
         check_cases("Trimmed configuration writes", list(trimmed_writes()), npm, local_bin, isolated_env)

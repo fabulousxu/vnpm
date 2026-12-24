@@ -1,4 +1,5 @@
 import Vnpm.Api.ConfigText
+import Vnpm.Proofs.Interpolation
 
 namespace Vnpm.Api.ConfigText
 
@@ -41,6 +42,10 @@ theorem syntax_agrees (env : Environment) (s : String) :
     intro start
     simp only [List.map_cons, List.foldl_cons,part_agrees]
     exact ih (start ++ expand env p)
+
+theorem syntax_render_iff (env : Environment) (s value : String) :
+    render env (syntaxOf s) = some value ↔ Render env s.toList value := by
+  rw [syntax_agrees, Option.some.injEq, interpolate_iff]
 
 theorem escaped_reference (env : Environment) (name : String) (optional : Bool) (n : Nat) :
     expand env (reference name optional (2 * n + 1)) =

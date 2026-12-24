@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Vnpm.Data.Collate
 import Vnpm.Config.Ini
+import Vnpm.Config.Input
 import Tests.AllowScripts
 import Tests.Qr
 import Tests.AuditReport
@@ -76,6 +77,16 @@ import Vnpm.CLI.Suggest
 import Vnpm.Runtime.Workspaces
 import Tests.WorkspaceProbe
 import Vnpm.Package.Query
+
+private def interpolate (input : String) : Lean.Json := Id.run do
+  let .ok doc := Vnpm.Json.parse input | return .null
+  let value := doc.text "input"
+  let env := (doc.get "env").fields.map fun (name,v) => (name,v.string?.getD "")
+  let reads := (Vnpm.Config.Interpolation.split value).toList.filterMap fun
+    | .text _ => none
+    | .field key _ _ => some key
+  return Lean.toJson [Lean.toJson (Vnpm.Config.interpolate env value),
+      Lean.toJson (Vnpm.Config.interpolate [] value), Lean.toJson reads]
 
 private def proxyRules (input : String) : Lean.Json := Id.run do
   let .ok (.arr [.str raw, .str skip]) := Vnpm.Json.parse input | return .null
@@ -273,6 +284,7 @@ def main (args : List String) : IO Unit := do
     | ["registryManifest"] => pure Tests.PickProbe.registryManifest
     | ["asciiOrder"] => pure (fun s =>
       Lean.toJson ((Vnpm.Collate.sortBy (s.splitOn "\n").zipIdx Prod.fst).map Prod.snd))
+    | ["interpolation"] => pure interpolate
     | ["ciInfo"] => pure Tests.Interaction.probe
     | ["ciAgent"] => pure Tests.Interaction.agentProbe
     | ["execCommand"] => pure Tests.ExecCommand.probe

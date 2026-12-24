@@ -148,6 +148,8 @@ import Vnpm.Proofs.CaFile
 import Vnpm.Proofs.ConfigPaths
 import Vnpm.Proofs.LogLimit
 import Vnpm.Proofs.EnvironmentInput
+import Vnpm.Proofs.ConfigWrites
+import Vnpm.Proofs.EnvironmentWrites
 import Vnpm.Proofs.Options
 import Vnpm.Proofs.LegacyDate
 import Vnpm.Proofs.Url

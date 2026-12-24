@@ -28,6 +28,41 @@ def check_values(npm, env, binary, mode, inputs, oracle, *, deny_tcp=False):
     print(f"{mode}: {len(inputs)} data cases match.")
 
 
+def interpolation_inputs():
+    from itertools import product
+
+    env = {"a":"${b}", "b":"value\\", "foo":"\\${a}?", "x y":"0", "π":"$&",
+           "🚀":"yes", "变量":"", "x\ny":"newline", "x\tz":"tab", "question？":"?"}
+    def case(s):
+        return json.dumps({"input":s,"env":env}, ensure_ascii=False)
+    for name, opt, count, suffix in product(
+            [*env, "missing","", "?", "a?", "a$", "$b","a{", "a}","{a}","x?z","a${b}",
+             "x\\", "x\\a", "a\rb","a.b", "a??","a?b", "a\u2028b"],
+            ["","?"], [0,1,2,3,4,7,8,31,32,127,128], ["", "${b}", "${a?}${b}","}tail${a}"]):
+        yield case("leading🚀" + "\\"*count + "${" + name + opt + "}" + suffix)
+    for length in range(6):
+        for chars in product("$\\{}?a", repeat=length):
+            yield case("".join(chars))
+    for text in ["${a}" * 1024, ("${missing?}" + "${b}${a}") * 320,
+                 "${" * 2048 + "a}", "\\" * 16384 + "${a}", "${x" + "}"*8192, "${π}" + "🚀" * 4096]:
+        yield case(text)
+
+
+def check_interpolation(npm, env, binary):
+    inputs = list(interpolation_inputs())
+    check_values(npm,env,binary,"interpolation",inputs,r"""
+      const expand = require("@npmcli/config/lib/env-replace.js")
+      const answers = inputs.map(raw => {
+        const { input, env } = JSON.parse(raw)
+        const reads = []
+        // An absent value is read once even for odd escape counts.
+        const missing = new Proxy(Object.create(null), { get(_,key) { reads.push(key) } })
+        return [expand(input,env), expand(input,missing), reads]
+      })
+      console.log(JSON.stringify(answers))
+    """, deny_tcp=True)
+
+
 def check_ascii_order(npm, env, binary):
     # Input contains printable ASCII only. Compare original indices to
     # observe stability even if two equal names have distinct payloads.

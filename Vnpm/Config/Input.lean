@@ -49,24 +49,65 @@ def reference (name : String) (optional : Bool) (slashes : Nat) : Part :=
   let literal := "${" ++ name ++ (if optional then "?" else "") ++ "}"
   .field name (if optional then "" else literal) (if slashes % 2 == 1 then some literal else none)
 
-def split (value : String) : Array Part := Id.run do
-  let first :: parts := value.splitOn "${" | return #[.text value]
-  let mut out := #[]
-  let mut before := first
-  for part in parts do
-    let fields := part.splitOn "}"
-    let token := fields.headD ""
-    let optional := token.endsWith "?"
-    let name := if optional then (token.dropEnd 1).toString else token
-    if fields.length < 2 || name.isEmpty || name.toList.any ("${?}".toList.contains ·) then
-      out := out.push (.text (before ++ "${"))
-      before := part
-    else
-      let slashes := (before.toList.reverse.takeWhile (· == '\\')).length
-      out := out.push (.text (before.dropEnd ((slashes + 1) / 2)).toString)
-      out := out.push (reference name optional slashes)
-      before := String.intercalate "}" fields.tail
-  return out.push (.text before)
+/-- npm names may contain whitespace and punctuation, except for the
+    four grammar characters. A question mark is a suffix only. -/
+def allowed (c : Char) : Bool := c != '$' && c != '{' && c != '?' && c != '}'
+
+structure Field where
+  name : List Char
+  optional : Bool
+  rest : List Char
+  deriving Repr, BEq
+
+def readField (body : List Char) : Option Field :=
+  let name := body.takeWhile allowed
+  if name.isEmpty then none
+  else match body.dropWhile allowed with
+    | '}' :: tail => some ⟨name,false,tail⟩
+    | '?' :: '}' :: tail => some ⟨name,true,tail⟩
+    | _ => none
+
+theorem read_shorter {body : List Char} {field : Field}
+    (parsed : readField body = some field) : field.rest.length < body.length := by
+  have len := congrArg List.length (List.takeWhile_append_dropWhile (l := body) (p := allowed))
+  rw [List.length_append] at len
+  simp only [readField] at parsed
+  split at parsed
+  · contradiction
+  · split at parsed <;> try contradiction
+    all_goals
+      rename_i tail eq
+      cases parsed
+      rw [eq] at len
+      simp only [List.length_cons] at len
+      dsimp only
+      omega
+
+/-- The pending literal is reversed. Only the trailing backslashes
+    immediately before a valid opening are paired off. -/
+def emit (rev : List Char) (field : Field) (out : Array Part) : Array Part :=
+  let n := (rev.takeWhile (· == '\\')).length
+  let literal := String.ofList (rev.drop ((n + 1) / 2)).reverse
+  (out.push (.text literal)).push (reference (String.ofList field.name) field.optional n)
+
+/-- A rejected opening is emitted verbatim. Resume immediately after
+    the opening so that a later, nested reference is still recognized. -/
+def scan (input rev : List Char) (out : Array Part) : Array Part :=
+  match input with
+  | [] => out.push (.text (String.ofList rev.reverse))
+  | c :: rest =>
+    if c == '$' && rest.head? == some '{' then
+      match _h : readField rest.tail with
+      | some field => scan field.rest [] (emit rev field out)
+      | none => scan rest.tail [] (out.push (.text (String.ofList rev.reverse ++ "${")))
+    else scan rest (c :: rev) out
+termination_by input.length
+decreasing_by
+  all_goals simp only [List.length_cons, List.length_tail]
+  all_goals first | omega | have := read_shorter _h; rw [List.length_tail] at this; omega
+
+def split (value : String) : Array Part :=
+  if value.contains '$' then scan value.toList [] #[] else #[.text value]
 
 def expand (env : Environment) : Part → String
   | .text text => text

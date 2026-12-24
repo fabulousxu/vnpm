@@ -117,10 +117,36 @@ def run : IO Unit := do
       ("${baz?}", ""), ("\\${baz?}", "${baz?}"), ("\\\\${baz?}", "\\"),
       ("${more}", "${foo}"), ("${slash}${foo}", "\\bar"), ("${", "${")] do
     check "env replacement" (interpolate env s) want
+  -- A malformed marker preserves its own backslashes and does not
+  -- prevent a complete marker inside its body from being recognized.
+  check "nested malformed references" (interpolate env "\\${a?${foo}x${bar??}") "\\${a?barx${bar??}"
+  check "empty and optional" (interpolate env "${}${?}${?${missing?}}") "${}${?}${?}"
+  check "verbatim inserted references" (interpolate env "${more}${slash}${more}") "${foo}\\${foo}"
+  check "literal and invalid plan"
+    (Interpolation.split "a${${foo?}/${x?y}").toList
+    [.text "a${",.text "",.field "foo" "" none,.text "/${",.text "x?y}"]
+  for pairs in [0,1,2,3,8,257,4096] do
+    let half := String.ofList (List.replicate pairs '\\')
+    check "even escape run" (interpolate env (half ++ half ++ "${foo?}")) (half ++ "bar")
+    check "odd escape run" (interpolate env (half ++ half ++ "\\${foo?}")) (half ++ "${foo?}")
   -- workspaces/config/lib/index.js loadEnv and set-envs.js
   check "Unicode contextual suffix" (envKey? "NpM_cOnFiG__İΣ") (some "_i\u0307ς")
   check "non-BMP and separators" (envKey? "npm_config_𐐀_Σ") (some "𐐨-σ")
   check "preserve scoped spelling" (envKey? "npm_config_//Ex.invalid/:İ_Σ") (some "//Ex.invalid/:İ_Σ")
+  -- @npmcli/config #loadObject applies the inherited setters in source order.
+  let expanded := { host with env := [("G", "globalconfig"), ("K", "tag"),
+    ("V", " ${inner} "), ("inner", "next")] }
+  let decoded := Ini.decode "${G}=first\n${K}=old\nmessage=mid\nglobalconfig=second\ntag=${V}\n"
+  check "decoded alias, no retrim or second scan" ((parseDocument expanded decoded).lookup "tag")
+    (some (.text " ${inner} "))
+  check "both dynamic writes, last first" (((parseDocument expanded decoded).filter
+    (·.1 == "globalconfig")).map Prod.snd) [.text "/test/repo/second", .text "/test/repo/first"]
+  check "missing expanded spelling" ((parseDocument expanded decoded).lookup "${K}") none
+  check "dynamic writes with numeric names"
+    (orderedAssignments [("9", .str "old"), ("global-ignore-file", .str "one"), ("message", .null),
+      ("0", .bool true), ("global-ignore-file", .str "two"), ("9", .str "new"), ("message", .bool false)])
+    [("0", .bool true), ("9", .str "new"), ("global-ignore-file", .str "one"),
+      ("message", .bool false), ("global-ignore-file", .str "two")]
   check "mixed case export" (Export.envName "İΣ-AΣ") "npm_config_i\u0307ς_aς"
   check "mismatched prefix" (envKey? "npm_confİg_foo") none
   check "empty key" (envKey? "NPM_CONFIG_") (some "")

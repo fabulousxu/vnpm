@@ -549,3 +549,15 @@
 ### P11.14q 排序与投影
 
 `Collate.sortBy_perm`、`sortBy_ordered` 和 `sortBy_stable` 证明实际装饰、归并排序、去键过程的排列、有序与稳定性质。`original_weight` 通过可打印 ASCII 的有限核验和范围证明恢复每个字符，`recover_key` 与 `key_injective` 推广到任意长度。未主张完整 Unicode 排序等价。`Config.sortKeys_ordered` 及 `Completion.Deep.entries_ordered`、`entries_stable` 应用到配置键和安装树补全，后者同时考虑深度。
+
+### P2.16a 配置变量展开
+
+[Interpolation](../Vnpm/Proofs/Interpolation.lean) 的 `read_iff` 刻画非空名称、可选问号和右花括号。`Plan` 从原文描述最左匹配、失败后继续及最长连续反斜杠。证明扫描满足该关系，且任意合法分段必由扫描得到，故唯一。`Render` 以奇偶转义、成对保留反斜杠和缺失环境项直接规定最终串，替换值原样插入。`interpolate_iff` 对实际函数给出充要条件。[ApiConfigText](../Vnpm/Proofs/ApiConfigText.lean) 的 `syntax_render_iff` 延伸至字符串环境协议。JS 自定义属性读取和非字符串转换仍由差分核对。检查 22 条声明的传递依赖，仅用标准逻辑基础。
+
+### P2.16b 文件取值
+
+[ConfigWrites](../Vnpm/Proofs/ConfigWrites.lean) 的 `writes.ordered` 对任意写入序列给出按名称投影的等式。排序数字索引不会丢失两个动态路径的写入。对已解码文档，`DocumentInput.document_writes` 证明完整绑定列表在任意名称上的投影，包含反向存储和复合值标记。`ordinary` 给出普通键的查找等式，`text_iff` 在最后一个原始拼写对应字符串时连接渲染关系，`missing` 刻画无匹配时的返回。未声称验证 INI 的字节解码或磁盘读取。23 条声明的传递依赖仅含标准逻辑基础。
+
+### P2.16c 环境输入
+
+[EnvironmentWrites](../Vnpm/Proofs/EnvironmentWrites.lean) 证明没有起始符的字符串保持原样。结合环境字段唯一性与逐键写入证明，`EnvironmentInput.input` 对两条运行路径给出相同的绑定投影，涵盖列表拆分、动态路径和反向存储。`kept_iff` 以原始名称的互斥判断及渲染关系刻画入选条件，`scalar_missing_iff`、`text_iff` 分别刻画标量缺失及文本值。`declarations` 保留全部规范化名称。15 条声明仅依赖标准逻辑基础。进程启动与 JS 环境对象转换由对照覆盖。

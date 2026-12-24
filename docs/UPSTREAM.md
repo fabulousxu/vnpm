@@ -1559,3 +1559,15 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P11.14q 排序稳定性
 
 `scripts/check_data.py` 的 `check_ascii_order` 对照固定导出的 `@isaacs/string-locale-compare` 英文比较器。比较原始下标，覆盖 95 个可打印 ASCII 字符的所有 9,025 个二元组合、所有二字符词的正序和逆序输入、重复项、作用域、路径、大小写与空串，累计 9,032 组。首次单测因新增局部变量遮盖命令列表而触发原有 124 项断言，重命名该变量后构建、测试及证明清单通过。
+
+### P2.16a 配置变量分段
+
+对照 `workspaces/config/lib/env-replace.js` 及其测试。新增 `scripts/check_data.py` 的 `check_interpolation`，逐项比较变量名访问次序与字符串。11,801 组覆盖不完整和相邻引用、转义与重复扫描边界。另复测配置库的 text、field、env 共 3,317 组直接调用及 32 组保护检查。
+
+### P2.16b 从配置文件读取变量
+
+对照 `workspaces/config/lib/index.js` 的 `#loadObject`、`loadEnv` 和 `lib/parse-field.js`。新增 `scripts/check_config_input.py` 的 `interpolation_cases`。3 种命令分别读取项目、用户和全局配置文件及环境变量，162 组文件与 39 组环境全部匹配退出、双流和文件系统。覆盖重名、可选缺失、空值、异常起始符、字面反斜杠、列表与数字。
+
+### P2.16c 名称展开与环境导出
+
+对应 `workspaces/config/lib/index.js` 的 `loadEnv`、`#loadObject` 及 `lib/set-envs.js`。`scripts/check_env_views.py` 对 tag、message、ca、fetch-retries、save-dev 和 expect-result-count 各构造 12 种别名与覆盖顺序，分别带和不带命令行选项。144 组检查配置对象、进程字符串和原始字段次序，连同原来的 3,283 组均通过。另有 144 次读取和 144 次运行固定的本地输出脚本，比较退出、双流及文件系统。

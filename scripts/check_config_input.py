@@ -164,3 +164,40 @@ def prefix_sequence():
                     yield "prefix", Case([*cmd.split(), *flags], files=files,
                                          env={"KEY": "prefix", "npm_config_optional": "true"},
                                          cwd="project/child" if child else "project")
+
+
+def interpolation_cases():
+    """@npmcli/config #loadObject, env-replace, parse-field and loadEnv."""
+    env = {"key": "tag", "suffix": "g", "value": " ${inner} ", "inner": "next",
+           "num": " 25 ", "list": "one\n\ntwo", "falsehood": "false", "empty": ""}
+    # Aliases may be separated by other names. A missing optional
+    # reference still participates in the name and the value.
+    texts = (
+        "${key}=${value}\n", "${absent?}ta${suffix}=a${absent?}b\n",
+        "ta${suffix}=first\nmessage=mid\ntag=${value}\n",
+        "tag=${value}\nmessage=mid\n${key}=${empty}\n",
+        "tag=${empty?}x${absent}\n",
+        "${key}=${broken${value}${inner}\n",
+        "fetch-retries=${num}\ncolor=${falsehood}\n",
+        "ca[]=${list}\nca[]=${value}\n", "ca=${list}\n",
+        "save-prefix='${value}'\nmessage=${empty?}\n",
+        "${key}=a${inner}b\n${key}=${value}\n",
+        "message=${absent?}${inner}${empty?}${value}\n",
+        *("message=" + "\\" * count + "${value}\n" for count in range(1, 7)),
+    )
+    commands = (["get", "tag", "message", "save-prefix", "ca", "fetch-retries", "color"],
+                ["config", "list", "--json"], ["config", "list", "--strict-npmrc"])
+    for args in commands:
+        for source in ("project/.npmrc", "home/.npmrc", "prefix/npmrc"):
+            for text in texts:
+                yield Case(args, files={source: text}, env=env)
+        for assignments in (
+            {"npm_config_${key}": "${value}", "npm_config_tag": "${inner}"},
+            {"npm_config_tag": "${inner}", "npm_config_ta${suffix}": "${value}"},
+            {"npm_config_${key}": "${inner}", "NPM_CONFIG_${KEY}": "${value}"},
+            {"npm_config_ca": " ${list}\n\n${inner} "},
+            {"npm_config_fetch_retries": "${num}", "npm_config_color": "${falsehood}"},
+            {"npm_config_save_prefix": "${absent?}", "npm_config_message": "${empty}"},
+            *({"npm_config_message": "\\" * count + "${value}"} for count in range(7)),
+        ):
+            yield Case(args, env={**env, **assignments})

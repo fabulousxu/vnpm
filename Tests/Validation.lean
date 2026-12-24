@@ -227,6 +227,23 @@ def run : IO Unit := do
   unless visible.bindings.lookup "save-prod" == some (.flag false) &&
       visible.declaredKeys == some [alias, "save-prod"] do
     throw (IO.userError "literal environment key masked an interpolated assignment")
+  -- loadEnv retains the position of the first raw alias. Expansion
+  -- then decides which value wins between distinct source names.
+  let reordered := {ctx with env := [("option","message"),("inner","final"),("V"," ${inner} "),
+    ("npm_config_${option}","a"), ("npm_config_message","${V}"), ("NPM_CONFIG_${OPTION}","b"),
+    ("npm_config_ca"," ${inner}\n\n${V} ")]}
+  let result := Validation.inputEnvironment reordered {}
+  unless result.declaredKeys == some ["${option}","message","ca"] &&
+      result.bindings.lookup "message" == some (.text " ${inner} ") &&
+      (result.bindings.filter (·.1 == "ca")).map Prod.snd ==
+        [.text " ${inner} ",.text "final"] do
+    throw (IO.userError "environment spelling, blank lines or one-pass substitution changed")
+  let plain := {ctx with env := [("npm_config_save_prod","true"),("npm_config_message","${missing?}")]}
+  let withoutAlias := Validation.inputEnvironment plain cli
+  unless withoutAlias.declaredKeys == some ["save-prod","message"] &&
+      (withoutAlias.bindings.lookup "save-prod").isNone &&
+      withoutAlias.bindings.lookup "message" == some (.text "") do
+    throw (IO.userError "skipped sibling changed the list of raw names or an optional field")
   -- workspaces/config/lib/definitions/definitions.js buildOmitList.
   let cfg := (({} : Layers).set .defaults (defaults ctx)).set .cli {
     bindings := [("production", .flag true), ("include", .text "dev"),
