@@ -45,6 +45,25 @@ private def reports (cfg : Layers) : IO Unit := IO.FS.withTempDir fun temp => do
 def run : IO Unit := do
   let cfg := ({} : Layers).set .defaults { bindings := [("heading",.text "npm"),
     ("logs-max",.number 10),("loglevel",.text "verbose")] }
+  -- lib/npm.js load creates the cache independently of the log limit.
+  let baseCfg := cfg.set .user {bindings := [("cache",.text "/selected")]}
+  let loaded : Loaded := {ctx := default, config := baseCfg, paths := ⟨"/test","/prefix"⟩}
+  for limit in [-1,0,1,10] do
+    let policy := baseCfg.set .env {bindings := [("logs-max",.number (.fromInt limit))]}
+    let current := {loaded with config := policy}
+    unless cachePath? current {} == some "/selected" &&
+        cachePath? current {options := [("versions",.flag true)]} == some "/selected" &&
+        (cachePath? current {options := [("version",.flag true)]}).isNone do
+      throw (IO.userError "cache creation depends on log limit")
+  for src in priority do
+    let policy := baseCfg.set src {bindings := [("extension-file",.text "test"),("cache",.text "/choice")]}
+    let current := {loaded with config := policy}
+    unless (cachePath? current {}).isSome == [Source.cli,.project,.defaults].contains src do
+      throw (IO.userError "early extension check missed the cache plan")
+  let blocked := {loaded with config := {baseCfg with flattenFailure := some "bad template"}}
+  unless (cachePath? blocked {}).isNone do
+    throw (IO.userError "created a cache before display setup")
+
   reports cfg
   for (raw,words) in [(["token","revoke","demo"],["token","revoke","demo"]),
     (["set","key","demo"],["set","key","demo"]), (["profile"],["profile"]),

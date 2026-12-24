@@ -7,18 +7,21 @@ remain mandatory and run separately.
 import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 
-from check_cli import worker_count
+from check_cli import fixture, snapshot, worker_count
+from check_fetch import normalize_cache
 from check_fund import viewer_case
 from check_registry_cli import pair
-from mock_registry import Reply, compare_results
+from mock_registry import Registry, Reply, compare_results
+from test_ports import guard
 from help_data import metadata
 from reference import BIN, REVISION, ROOT, SOURCE, export_reference, isolated_env
 import check_access
@@ -29,6 +32,7 @@ import check_membership
 import check_owner
 import check_package_url
 import check_profile
+import check_search
 import check_stage
 import check_stage_download
 import check_token
@@ -177,6 +181,183 @@ def scenarios(aliases):
     return [(p,p) for p in SCENARIOS]+[(target,alias) for alias,target in aliases.items()]
 
 
+# One independent invocation per actual option reference. The separate
+# check_options suite covers word-level spelling and invalid typed values.
+# Keep all command effects local to example(), including any child shell.
+EXAMPLES = {
+    "access": "public", "allow-directory": "root", "allow-file": "none", "allow-git": "none",
+    "allow-remote": "none", "allow-scripts": "fixture", "audit": "false", "audit-level": "moderate",
+    "auth-type": "web", "before": "2024-02-29T12:34:56Z", "browser": "false", "cache": "./cmd-cache",
+    "call": "echo option-example", "cidr": "192.0.2.0/24", "color": "always", "commit-hooks": "false",
+    "context-id": check_trust.V, "cpu": "x64", "dangerously-allow-all-scripts": "false", "depth": "1",
+    "diff": ".", "diff-dst-prefix": "b/", "diff-src-prefix": "a/", "diff-unified": "5",
+    "edit-dir": "./edits", "editor": "custom", "environment": "demo", "expect-result-count": "1",
+    "expires": "30", "file": "ci.yml", "git-tag-version": "false", "id": check_trust.U,
+    "include": "dev", "init-author-name": "Example", "init-author-url": "https://example.test/",
+    "init-license": "MIT", "init-module": "./missing-init.cjs", "init-type": "module", "init-version": "2.1.0",
+    "install-strategy": "nested", "libc": "glibc", "location": "project", "min-release-age": "1",
+    "min-release-age-exclude": "fixture", "name": "local fixture", "omit": "optional",
+    "org-id": check_trust.U, "orgs": "sample", "orgs-permission": "read-only", "os": "linux",
+    "otp": "123456", "pack-destination": ".", "package": "./other", "packages": "sample",
+    "packages-and-scopes-permission": "read-only", "password": "test-only", "patches-dir": "patches",
+    "pipeline-definition-id": check_trust.V, "preid": "rc", "project": "org/sub/r",
+    "project-id": check_trust.V, "provenance": "false", "provenance-file": "missing.json",
+    "registry": "{URL}", "repository": "org/repo", "sbom-format": "spdx", "sbom-type": "application",
+    "scope": "@s", "scopes": "@s", "script-shell": "/bin/sh", "searchexclude": "skip-me",
+    "searchlimit": "3", "searchopts": "size=2", "shell": "/bin/sh", "sign-git-tag": "false",
+    "tag": "next", "to": "demo", "token-description": "fixture", "vcs-origin": "github.com/org/repo",
+    "viewer": "custom", "which": "1", "workspace": "missing",
+}
+
+
+def option_examples(raw):
+    flags = {row[0]: row for row in raw["flags"]}
+    for parent, name, _, _, refs, *_ in raw["docs"]:
+        path = (parent + " " + name).strip()
+        for ref in refs or []:
+            _, key, _, _, _, aliases, _, _, boolean = flags[ref]
+            value = EXAMPLES.get(key, "true" if boolean else None)
+            if value is None:
+                raise AssertionError(("missing matrix value", path, ref))
+            case, route = example(path, path)
+            words = list(case.args)
+            # Replace an existing value in this extra invocation only.
+            # Leave diff's second input in place and never touch script args.
+            end = words.index("--") if "--" in words else len(words)
+            spellings = ["--" + spelling for spelling in (key, *aliases)]
+            target = "--" + key + "=" + value
+            for i, word in enumerate(words[:end]):
+                if word.split("=", 1)[0] in spellings or word == "--no-" + key:
+                    count = 2 if not boolean and "=" not in word else 1
+                    words[i:i + count] = [target]
+                    break
+            else:
+                words.insert(end, target)
+            if (path in ("publish", "stage publish", "unpublish", "deprecate", "undeprecate")
+                    and not {"--dry-run", "--dry-run=true"}.intersection(words)):
+                raise AssertionError(("missing dry run", path, ref))
+            yield path, ref, replace(case, args=words), route
+
+
+WORKSPACE_FLAGS = {"workspace", "workspaces", "include-workspace-root"}
+
+
+def workspace_examples(raw):
+    # Unlike the missing-workspace checks, start with two discoverable,
+    # locally linked children. Keep both the lock and installed graph.
+    for path, ref, case, reply in option_examples(raw):
+        if ref not in WORKSPACE_FLAGS:
+            continue
+        files = dict(case.files)
+        package = json.loads(files["project/package.json"])
+        package["workspaces"] = ["packages/*"]
+        files["project/package.json"] = json.dumps(package)
+        lock = json.loads(files["project/package-lock.json"])
+        lock["packages"][""]["workspaces"] = package["workspaces"]
+        links = dict(case.links)
+        for key in ("a", "b"):
+            name = "fixture-" + key
+            folder = "packages/" + key
+            dependency = {"name": name, "version": "1.0.0", "license": "MIT"}
+            child = {**dependency, "scripts": {"demo": "echo via-" + name, "test": "echo test-" + name},
+                     "repository": "github:sample/" + name, "funding": "https://example.test/" + name,
+                     "description": "workspace " + key}
+            files[f"project/{folder}/package.json"] = json.dumps(child)
+            links[f"project/node_modules/{name}"] = "../" + folder
+            lock["packages"][folder] = dependency
+            lock["packages"]["node_modules/" + name] = {"resolved": folder, "link": True}
+        files["project/package-lock.json"] = json.dumps(lock)
+        args = ["--workspace=fixture-a" if word == "--workspace=missing" else word for word in case.args]
+        if ref == "include-workspace-root":
+            args.insert(args.index("--include-workspace-root=true"), "--workspaces=true")
+        yield path, ref, replace(case, files=files, links=links, args=args), reply
+
+
+def workspace_targets(raw):
+    for path, ref, case, reply in workspace_examples(raw):
+        if path == "diff":
+            files = dict(case.files)
+            for key in ("a", "b"):
+                files[f"project/packages/{key}/other/package.json"] = files["project/other/package.json"]
+            yield path, ref, replace(case, files=files), reply
+        elif path == "explain":
+            args = ["fixture-a" if word == "not-installed" else word for word in case.args]
+            yield path, ref, replace(case, args=args), reply
+
+
+def option_targets(raw):
+    for path, ref, case, reply in option_examples(raw):
+        files, args, dirs = dict(case.files), list(case.args), case.dirs
+        if ref == "allow-scripts-pending":
+            args.remove("fixture@1")
+        elif (path, ref) == ("install-scripts", "all"):
+            args[args.index("ls")] = "approve"
+        elif ref == "allow-scripts" and path != "exec":
+            args.append("--global")
+            if "--ignore-scripts" not in args:
+                args.append("--ignore-scripts")
+            dirs += ("prefix/lib/node_modules",)
+            if path in {"install", "install-test"}:
+                args.append("./other")
+        elif (path, ref) == ("link", "global"):
+            args[args.index("--global=true")] = "--global=false"
+        elif (path, ref) == ("link", "dry-run") or (ref == "global" and path in
+                                                     {"diff", "ll", "ls", "outdated", "query", "rebuild"}):
+            dirs += ("prefix/lib/node_modules",)
+            files["prefix/lib/package.json"] = files["project/package.json"]
+            files["prefix/lib/other/package.json"] = files["project/other/package.json"]
+        elif (path, ref) in {("edit", "editor"), ("explore", "shell"), ("explain", "json")}:
+            args[args.index("not-installed")] = "other"
+            files["project/node_modules/other/package.json"] = files["project/other/package.json"]
+            if path == "explore":
+                args += ["--", "echo", "in-other"]
+        elif (path, ref) == ("ping", "registry"):
+            reply = Reply({"ok": True})
+        elif (path, ref) == ("search", "offline"):
+            args[args.index("--offline=true")] = "--offline=false"
+        else:
+            continue
+        yield path, ref, replace(case, args=args, files=files, dirs=dirs), reply
+
+
+def check_cached_search(npm, binary):
+    # Exercise --offline=true across both cache writers and readers.
+    programs = [["node", "--no-global-search-paths", npm / "bin/npm-cli.js"], [binary]]
+    for i, control in enumerate(("max-age=600", "max-age=0")):
+        reply = check_search.response(headers={"cache-control": control})
+        with Registry(lambda *_: reply) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            root = Path(td) / "fixture"
+            expected = []
+            for mode in range(4):
+                root.mkdir()
+                case, _ = example("search", "search")
+                cwd, env = fixture(case, root, isolated_env)
+                env.update(server.env())
+                known = set()
+                for step in range(2):
+                    server.requests.clear()
+                    args = [*case.args, "--offline=true" if step else "--offline=false"]
+                    cmd = programs[mode if mode < 2 else (mode + step) % 2]
+                    start = time.time_ns() // 1_000_000
+                    proc = subprocess.run([*guard([server.server.server_port], cmd), *args],
+                                          cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                          capture_output=True, timeout=40)
+                    end = time.time_ns() // 1_000_000
+                    raw = BIN.parent / "matrix-option-raw" / f"search-{i}-{mode}-{step}"
+                    files = normalize_cache(snapshot(root), raw, start, end, known)
+                    got = proc.returncode, proc.stdout, proc.stderr, files, list(server.requests)
+                    if proc.returncode or len(server.requests) != 1 - step or not json.loads(proc.stdout):
+                        raise AssertionError((i, mode, step, proc, server.requests))
+                    if mode == 0:
+                        expected.append(got)
+                    else:
+                        compare_results(f"cached search {i} {mode} {step}", expected[step], got)
+                    if step and got[1:4] != expected[0][1:4]:
+                        raise AssertionError(("offline search changed result or files", i, mode))
+                shutil.rmtree(root)
+    print("Cached search: 16 CLI invocations with fresh and expired entries.")
+
+
 MATRIX = ROOT / "docs/COMMANDS.md"
 
 
@@ -235,7 +416,48 @@ def check_routes(npm, env):
     return catalog, raw
 
 
-def render(catalog, raw, files):
+def check_invocations(npm, binary, examples, count, group):
+    rows = list(examples)
+    pairs = [(p, ref) for p, ref, _, _ in rows]
+    if len(pairs) != count or len(set(pairs)) != len(pairs):
+        raise AssertionError(("command option coverage", group, len(pairs), len(set(pairs))))
+
+    def check(item):
+        i, (path, ref, case, route) = item
+        a, b = pair("matrix-option", (f"{group}-{i}", (case, route)), npm, binary, isolated_env)
+        compare_results(f"command flag {group} {path} {ref}: {case.args}", a, b)
+        return a[0]
+
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        results = dict(zip(pairs, pool.map(check, enumerate(rows)), strict=True))
+    successes = sum(code == 0 for code in results.values())
+    print(f"Command options {group}: {len(rows)} paired CLI runs ({successes} successful, "
+          f"{len(rows) - successes} matching nonzero exits).")
+    return results
+
+
+def check_option_matrix(npm, binary, raw):
+    regular = check_invocations(npm, binary, option_examples(raw), 555, "regular")
+    selected = check_invocations(npm, binary, workspace_examples(raw), 95, "workspace")
+    targets = check_invocations(npm, binary, workspace_targets(raw), 4, "targets")
+    if selected.keys() != {key for key in regular if key[1] in WORKSPACE_FLAGS}:
+        raise AssertionError("workspace selection coverage differs from catalog")
+    missing = {key: code for key, code in selected.items() if code}
+    expected = {key: 254 if key[0] == "diff" else 1 for key in targets}
+    if missing != expected or any(targets.values()):
+        raise AssertionError(("workspace targets", missing, expected, targets))
+    extra = check_invocations(npm, binary, option_targets(raw), 22, "extra")
+    if extra.keys() != {key for key, code in regular.items() if code and key[1] not in WORKSPACE_FLAGS}:
+        raise AssertionError("missing follow-up for failing command option")
+    unsupported = {("deny-scripts", "allow-scripts-pending"), ("ci", "allow-scripts"),
+                   ("install-ci-test", "allow-scripts")}
+    if any(code != int(key in unsupported) for key, code in extra.items()):
+        raise AssertionError(("unexpected follow-up status", extra))
+    check_cached_search(npm, binary)
+    return regular, selected, targets, extra
+
+
+def render(catalog, raw, files, statuses, selected, targets, extra):
     rows = catalog["routes"]
     leaves = [r for r in rows if r["handler"] is not None]
     aliases = catalog["aliases"]
@@ -272,10 +494,45 @@ def render(catalog, raw, files):
         test = f"`{name}`" if (name := test_file(path)) else "见子命令"
         lines.append(f"| `{path}` | {names or '—'} | {handler} | {ws} | {sample.exit_code} "
                      f"| {test} | [{sample.suite}](../scripts/check_{sample.suite}.py) |")
-    lines.extend(["", "## 帮助中声明的选项", "", "| 路径 | 选项 |", "| --- | --- |"])
+    successes = sum(code == 0 for code in statuses.values())
+    lines.extend(["", "## 帮助中声明的选项", "",
+        f"按声明路径另执行 {len(statuses)} 对命令，逐项比较退出码、两个输出流、文件和本地请求。"
+        f"其中 {successes} 对成功，{len(statuses)-successes} 对非零退出。每个选项独立使用该命令的临时示例项目。"
+        "非零列列出两边退出码一致的选项，其余退出码均为 0。空白项目没有工作区，"
+        "指定缺失工作区会覆盖错误路径。成功退出不能说明所有选项组合都生效。", "",
+        "参数取值和项目见 [option_examples](../scripts/check_matrix.py)，"
+        "另由 [check_options](../scripts/check_options.py) 验证解析后的值、警告与原始单词。", "",
+        "| 路径 | 选项 | 非零退出 |", "| --- | --- | --- |"])
     for row in rows:
         opts = " ".join(f"`--{flags[ref]}`" for ref in row["options"])
-        lines.append(f"| `{row['path']}` | {opts or '—'} |")
+        failures = " ".join(f"`--{flags[ref]}` → {statuses[row['path'], ref]}"
+                            for ref in row["options"] if statuses[row["path"], ref] != 0)
+        lines.append(f"| `{row['path']}` | {opts or '—'} | {failures or '—'} |")
+    lines.extend(["", "## 已链接的工作区", "",
+        f"用具备两个已安装子包和 v3 锁文件的项目重跑 {len(selected)} 对工作区选项。"
+        "单选指定 fixture-a，多选启用全部工作区，包含根包时显式启用多选。"
+        "下表给出实际退出码，破折号表示命令没有声明该选项。"
+        f"另对非零项补齐目标后重跑 {len(targets)} 对，均成功。"
+        "diff 的相对路径从每个子包解析，explain 需要已安装的查询对象。", "",
+        "| 路径 | `--workspace` | `--workspaces` | `--include-workspace-root` |",
+        "| --- | ---: | ---: | ---: |"])
+    for row in rows:
+        path = row["path"]
+        if WORKSPACE_FLAGS.intersection(row["options"]):
+            cells = [str(selected.get((path, ref), "—")) for ref in
+                     ("workspace", "workspaces", "include-workspace-root")]
+            lines.append(f"| `{path}` | " + " | ".join(cells) + " |")
+    lines.extend(["", "## 其他非零选项的追加场景", "",
+        f"保留前表的原输入和错误，再执行以下 {len(extra)} 对命令。"
+        "按场景补齐本地依赖和全局目录、使用受控的编辑器和 shell、改用允许的子命令或切换参数。"
+        "link 的 global 改为 false，search 的 offline 改为 false。另测 npm 与 vnpm 互写缓存后"
+        "加 offline=true 检索，检查内容、请求数和缓存不变。"
+        "ping 使用成功的回环响应，分别核对两个流的毫秒数并留存原文。", "",
+        "deny-scripts 不支持单独列举待审条目。ci 和 install-ci-test 在项目模式下拒绝命令行"
+        "脚本许可，全局模式下拒绝 ci 本身。这三项在追加场景中仍非零。", "",
+        "| 命令 | 选项 | 初次退出 | 追加退出 |", "| --- | --- | ---: | ---: |"])
+    for (path, ref), code in extra.items():
+        lines.append(f"| `{path}` | `--{flags[ref]}` | {statuses[path, ref]} | {code} |")
     return "\n".join(lines) + "\n"
 
 
@@ -294,7 +551,8 @@ def check_matrix(npm, env, binary, *, write=False):
 
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(check, enumerate(rows)))
-    expected = render(catalog, raw, files).encode()
+    statuses = check_option_matrix(npm, binary, raw)
+    expected = render(catalog, raw, files, *statuses).encode()
     if write:
         MATRIX.write_bytes(expected)
     if MATRIX.read_bytes() != expected:

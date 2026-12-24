@@ -61,6 +61,36 @@ def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") 
   let intro := if reason.isEmpty then "" else reason ++ "\n\n"
   commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent (unicode := defaultUnicode cfg))
 
+/-- The display reads flatOptions before npm creates any cache, log
+    or timing directories, including for a plain version request. -/
+def setupFailure (loaded : Loaded) : Option String := Id.run do
+  let cfg := loaded.config
+  if let some level := cfg.get "loglevel" then
+    if !((domains.lookup "loglevel").getD []).contains level.render then
+      return some "Cannot read properties of undefined (reading 'index')"
+  if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
+    return some Config.Validation.conversionError
+  return cfg.flattenFailure
+
+theorem setupFailure_flatten (loaded : Loaded) (msg : String)
+    (failed : loaded.config.flattenFailure = some msg) : (setupFailure loaded).isSome = true := by
+  cases level : loaded.config.get "loglevel" with
+  | none =>
+    cases scope : priority.any (fun src =>
+        (loaded.exportConfig.read src "scope").any Value.noPrimitive) <;>
+      simp only [setupFailure,level,scope,failed,Bool.false_eq_true,ite_false,ite_true] <;> rfl
+  | some v =>
+    cases valid : ((domains.lookup "loglevel").getD []).contains v.render <;>
+      cases scope : priority.any (fun src =>
+        (loaded.exportConfig.read src "scope").any Value.noPrimitive) <;>
+      simp only [setupFailure,level,scope,valid,failed,Bool.not_false,Bool.not_true,
+        Bool.false_eq_true,ite_false,ite_true] <;> rfl
+
+def misplacedExtension (cfg : Layers) : Option Source := do
+  let (source,value) ← cfg.find "extension-file"
+  guard (value != .null && ![Source.cli,.project,.defaults].contains source)
+  return source
+
 private def known (key : String) : Bool := Id.run do
   if (kinds.lookup key).isSome || ["npm-version", "global-prefix", "local-prefix"].contains key then
     return true

@@ -39,7 +39,7 @@ def cases():
         ]
 
 
-def normalized(r, raw):
+def normalized(r, raw, *, require_both=False):
     raw.mkdir(exist_ok=True, parents=True)
     (raw / "stdout").write_bytes(r.stdout)
     (raw / "stderr").write_bytes(r.stderr)
@@ -55,6 +55,8 @@ def normalized(r, raw):
             values.append(int(match[1]))
             stream = stream[:match.start(1)] + b"<ms>" + stream[match.end(1):]
         streams.append(stream)
+    if require_both and len(values) != 2:
+        raise AssertionError(("expected JSON and PONG times", r.stdout, r.stderr))
     if len(set(values)) > 1 or any(ms > r.end - r.start for ms in values):
         raise AssertionError((r.start, r.end, values))
     return r.code, *streams, r.files, r.requests

@@ -324,3 +324,7 @@
 
 - [Json.object_member](../Vnpm/Proofs/Json.lean) 给出输出键值对来自输入的证明，依此重新验证 [公开字段过滤](../Vnpm/Proofs/Display.lean) 和 [未定义值隐藏](../Vnpm/Proofs/ConfigLocation.lean)。补充 JSON 数字索引有序和唯一、ASCII 排序保持排列和成员。Unicode 文本使用原顺序的键或待编辑行，通过标准输入交给无继承环境的本地 Node 计算排名，返回的行数、索引范围与重排由现有 `PackageOrder` 检查。ICU 与 ASCII 权重表的一致性由测试覆盖，未证明所有 Unicode 版本的排序。
 - [分层错误](../Vnpm/Proofs/DependencyRules.lean) 证明字符串模板判定、空值诊断、首个失败字段及工作区刷新，复核错误与生产模式保持。首次构建暴露 `source_production` 漏掉无须修改依赖列表的分支，保持原命题补证。[prepare](../Vnpm/CLI/Dispatch.lean) 的 `failed_flatten_stops` 证明合并错误时调度结束、退出码 1，允许更早的日志等级或类型错误决定消息。20 条定理复核通过。
+
+### P11.14a 缓存准备与提前退出
+
+[Trace](../Vnpm/Proofs/Trace.lean) 刻画选择缓存路径的充要条件。版本请求、分层配置失败及扩展来源不合规均不选择目录。调度和准备目录使用同一个 `setupFailure`，继续证明失败不会进入命令。六条定理仅依赖标准逻辑基础。创建目录和文件系统错误属于 IO 边界，依靠隔离测试核对。

@@ -218,7 +218,7 @@ from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
 from check_workspace_patterns import locale_cli as workspace_locale_cases, link_cli as workspace_link_cases
 from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
-from check_cli import check_cases, path_cases, usage_cases, unknown_cases
+from check_cli import check_cases, path_cases, startup_directories, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
@@ -872,6 +872,7 @@ def main():
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]
         check_cases("Usage", usage_cases(docs), npm, local_bin, isolated_env)
+        check_cases("Startup directories", list(startup_directories()), npm, local_bin, isolated_env)
         check_cases("Unknown commands", unknown_cases(), npm, local_bin, isolated_env)
         check_search(npm, env, local_bin, isolated_env)
         check_manual(npm, local_bin, isolated_env)

@@ -94,84 +94,161 @@
 
 ## 帮助中声明的选项
 
-| 路径 | 选项 |
-| --- | --- |
-| `access` | `--json` `--otp` `--registry` |
-| `approve-scripts` | `--all` `--allow-scripts-pending` `--allow-scripts-pin` `--json` |
-| `audit` | `--audit-level` `--dry-run` `--force` `--json` `--package-lock-only` `--package-lock` `--omit` `--include` `--foreground-scripts` `--ignore-scripts` `--include-attestations` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `bugs` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` |
-| `cache` | `--cache` |
-| `ci` | `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `completion` | — |
-| `config` | `--json` `--global` `--editor` `--location` `--long` |
-| `dedupe` | `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `deny-scripts` | `--all` `--allow-scripts-pending` `--allow-scripts-pin` `--json` |
-| `deprecate` | `--registry` `--otp` `--dry-run` |
-| `diff` | `--diff` `--diff-name-only` `--diff-unified` `--diff-ignore-all-space` `--diff-no-prefix` `--diff-src-prefix` `--diff-dst-prefix` `--diff-text` `--global` `--tag` `--workspace` `--workspaces` `--include-workspace-root` |
-| `dist-tag` | `--workspace` `--workspaces` `--include-workspace-root` |
-| `docs` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` |
-| `doctor` | `--registry` |
-| `edit` | `--editor` |
-| `exec` | `--package` `--call` `--workspace` `--workspaces` `--include-workspace-root` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` |
-| `explain` | `--json` `--workspace` |
-| `explore` | `--shell` |
-| `find-dupes` | `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--audit` `--bin-links` `--fund` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `fund` | `--json` `--browser` `--unicode` `--workspace` `--which` |
-| `get` | `--long` |
-| `help` | `--viewer` |
-| `help-search` | `--long` |
-| `init` | `--init-author-name` `--init-author-url` `--init-license` `--init-module` `--init-type` `--init-version` `--init-private` `--yes` `--force` `--scope` `--workspace` `--workspaces` `--workspaces-update` `--include-workspace-root` |
-| `install` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--prefer-dedupe` `--package-lock` `--package-lock-only` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--cpu` `--os` `--libc` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `install-ci-test` | `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `install-scripts` | `--all` `--allow-scripts-pin` `--dry-run` `--json` |
-| `install-test` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--prefer-dedupe` `--package-lock` `--package-lock-only` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--cpu` `--os` `--libc` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `link` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `ll` | `--all` `--json` `--long` `--parseable` `--global` `--depth` `--omit` `--include` `--link` `--package-lock-only` `--unicode` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `login` | `--registry` `--scope` `--auth-type` |
-| `logout` | `--registry` `--scope` |
-| `ls` | `--all` `--json` `--long` `--parseable` `--global` `--depth` `--omit` `--include` `--link` `--package-lock-only` `--unicode` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `org` | `--registry` `--otp` `--json` `--parseable` |
-| `outdated` | `--all` `--json` `--long` `--parseable` `--global` `--workspace` `--before` `--min-release-age` `--min-release-age-exclude` |
-| `owner` | `--registry` `--otp` `--workspace` `--workspaces` |
-| `pack` | `--dry-run` `--json` `--pack-destination` `--workspace` `--workspaces` `--include-workspace-root` `--ignore-scripts` |
-| `patch` | `--patches-dir` `--allow-unused-patches` `--ignore-patch-failures` `--edit-dir` `--ignore-existing` `--keep-edit-dir` `--to` `--registry` |
-| `ping` | `--registry` |
-| `pkg` | `--force` `--json` `--workspace` `--workspaces` |
-| `prefix` | `--global` |
-| `profile` | `--registry` `--json` `--parseable` `--otp` |
-| `prune` | `--omit` `--include` `--dry-run` `--json` `--foreground-scripts` `--ignore-scripts` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `publish` | `--tag` `--access` `--dry-run` `--otp` `--workspace` `--workspaces` `--include-workspace-root` `--provenance` |
-| `query` | `--global` `--workspace` `--workspaces` `--include-workspace-root` `--package-lock-only` `--expect-results` `--before` `--min-release-age` `--min-release-age-exclude` |
-| `rebuild` | `--global` `--bin-links` `--foreground-scripts` `--ignore-scripts` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `repo` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` |
-| `restart` | `--ignore-scripts` `--script-shell` |
-| `root` | `--global` |
-| `run` | `--workspace` `--workspaces` `--include-workspace-root` `--if-present` `--ignore-scripts` `--foreground-scripts` `--script-shell` |
-| `sbom` | `--omit` `--package-lock-only` `--sbom-format` `--sbom-type` `--workspace` `--workspaces` |
-| `search` | `--json` `--color` `--parseable` `--description` `--searchlimit` `--searchopts` `--searchexclude` `--registry` `--prefer-online` `--prefer-offline` `--offline` |
-| `set` | `--global` `--location` |
-| `stage` | — |
-| `stage publish` | `--tag` `--access` `--dry-run` `--otp` `--workspace` `--workspaces` `--include-workspace-root` `--provenance` |
-| `stage list` | `--json` `--registry` |
-| `stage view` | `--json` `--registry` |
-| `stage approve` | `--otp` `--registry` |
-| `stage reject` | `--otp` `--registry` |
-| `stage download` | `--json` `--registry` |
-| `start` | `--ignore-scripts` `--script-shell` |
-| `stop` | `--ignore-scripts` `--script-shell` |
-| `team` | `--registry` `--otp` `--parseable` `--json` |
-| `test` | `--ignore-scripts` `--script-shell` |
-| `token` | `--name` `--token-description` `--expires` `--packages` `--packages-all` `--scopes` `--orgs` `--packages-and-scopes-permission` `--orgs-permission` `--cidr` `--bypass-2fa` `--password` `--registry` `--otp` `--read-only` |
-| `trust` | — |
-| `trust github` | `--file` `--repository` `--environment` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` |
-| `trust gitlab` | `--file` `--project` `--environment` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` |
-| `trust circleci` | `--org-id` `--project-id` `--pipeline-definition-id` `--vcs-origin` `--context-id` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` |
-| `trust list` | `--json` `--registry` |
-| `trust revoke` | `--id` `--dry-run` `--registry` |
-| `undeprecate` | `--registry` `--otp` `--dry-run` |
-| `uninstall` | `--save` `--global` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `unpublish` | `--dry-run` `--force` `--workspace` `--workspaces` |
-| `update` | `--save` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--package-lock` `--foreground-scripts` `--ignore-scripts` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` |
-| `version` | `--allow-same-version` `--commit-hooks` `--git-tag-version` `--json` `--preid` `--sign-git-tag` `--save` `--workspace` `--workspaces` `--workspaces-update` `--include-workspace-root` `--ignore-scripts` |
-| `view` | `--json` `--workspace` `--workspaces` `--include-workspace-root` |
-| `whoami` | `--registry` |
+按声明路径另执行 555 对命令，逐项比较退出码、两个输出流、文件和本地请求。其中 478 对成功，77 对非零退出。每个选项独立使用该命令的临时示例项目。非零列列出两边退出码一致的选项，其余退出码均为 0。空白项目没有工作区，指定缺失工作区会覆盖错误路径。成功退出不能说明所有选项组合都生效。
+
+参数取值和项目见 [option_examples](../scripts/check_matrix.py)，另由 [check_options](../scripts/check_options.py) 验证解析后的值、警告与原始单词。
+
+| 路径 | 选项 | 非零退出 |
+| --- | --- | --- |
+| `access` | `--json` `--otp` `--registry` | — |
+| `approve-scripts` | `--all` `--allow-scripts-pending` `--allow-scripts-pin` `--json` | `--allow-scripts-pending` → 1 |
+| `audit` | `--audit-level` `--dry-run` `--force` `--json` `--package-lock-only` `--package-lock` `--omit` `--include` `--foreground-scripts` `--ignore-scripts` `--include-attestations` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--workspace` → 1 `--workspaces` → 1 |
+| `bugs` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` | — |
+| `cache` | `--cache` | — |
+| `ci` | `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `completion` | — | — |
+| `config` | `--json` `--global` `--editor` `--location` `--long` | — |
+| `dedupe` | `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--workspace` → 1 `--workspaces` → 1 |
+| `deny-scripts` | `--all` `--allow-scripts-pending` `--allow-scripts-pin` `--json` | `--allow-scripts-pending` → 1 |
+| `deprecate` | `--registry` `--otp` `--dry-run` | — |
+| `diff` | `--diff` `--diff-name-only` `--diff-unified` `--diff-ignore-all-space` `--diff-no-prefix` `--diff-src-prefix` `--diff-dst-prefix` `--diff-text` `--global` `--tag` `--workspace` `--workspaces` `--include-workspace-root` | `--global` → 254 `--workspace` → 1 `--workspaces` → 1 |
+| `dist-tag` | `--workspace` `--workspaces` `--include-workspace-root` | — |
+| `docs` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` | — |
+| `doctor` | `--registry` | — |
+| `edit` | `--editor` | `--editor` → 254 |
+| `exec` | `--package` `--call` `--workspace` `--workspaces` `--include-workspace-root` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` | `--workspace` → 1 `--workspaces` → 1 |
+| `explain` | `--json` `--workspace` | `--json` → 1 `--workspace` → 1 |
+| `explore` | `--shell` | `--shell` → 254 |
+| `find-dupes` | `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--audit` `--bin-links` `--fund` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--workspace` → 1 `--workspaces` → 1 |
+| `fund` | `--json` `--browser` `--unicode` `--workspace` `--which` | `--workspace` → 1 |
+| `get` | `--long` | — |
+| `help` | `--viewer` | — |
+| `help-search` | `--long` | — |
+| `init` | `--init-author-name` `--init-author-url` `--init-license` `--init-module` `--init-type` `--init-version` `--init-private` `--yes` `--force` `--scope` `--workspace` `--workspaces` `--workspaces-update` `--include-workspace-root` | — |
+| `install` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--prefer-dedupe` `--package-lock` `--package-lock-only` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--cpu` `--os` `--libc` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `install-ci-test` | `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `install-scripts` | `--all` `--allow-scripts-pin` `--dry-run` `--json` | `--all` → 1 |
+| `install-test` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--prefer-dedupe` `--package-lock` `--package-lock-only` `--foreground-scripts` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--cpu` `--os` `--libc` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `link` | `--save` `--save-exact` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--strict-peer-deps` `--package-lock` `--omit` `--include` `--ignore-scripts` `--allow-directory` `--allow-file` `--allow-git` `--allow-remote` `--audit` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--global` → 1 `--dry-run` → 254 `--workspace` → 1 `--workspaces` → 1 |
+| `ll` | `--all` `--json` `--long` `--parseable` `--global` `--depth` `--omit` `--include` `--link` `--package-lock-only` `--unicode` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--global` → 254 `--workspace` → 1 `--workspaces` → 1 |
+| `login` | `--registry` `--scope` `--auth-type` | — |
+| `logout` | `--registry` `--scope` | — |
+| `ls` | `--all` `--json` `--long` `--parseable` `--global` `--depth` `--omit` `--include` `--link` `--package-lock-only` `--unicode` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--global` → 254 `--workspace` → 1 `--workspaces` → 1 |
+| `org` | `--registry` `--otp` `--json` `--parseable` | — |
+| `outdated` | `--all` `--json` `--long` `--parseable` `--global` `--workspace` `--before` `--min-release-age` `--min-release-age-exclude` | `--global` → 254 `--workspace` → 1 |
+| `owner` | `--registry` `--otp` `--workspace` `--workspaces` | `--workspace` → 1 `--workspaces` → 1 |
+| `pack` | `--dry-run` `--json` `--pack-destination` `--workspace` `--workspaces` `--include-workspace-root` `--ignore-scripts` | `--workspace` → 1 `--workspaces` → 1 |
+| `patch` | `--patches-dir` `--allow-unused-patches` `--ignore-patch-failures` `--edit-dir` `--ignore-existing` `--keep-edit-dir` `--to` `--registry` | — |
+| `ping` | `--registry` | `--registry` → 1 |
+| `pkg` | `--force` `--json` `--workspace` `--workspaces` | `--workspace` → 1 `--workspaces` → 1 |
+| `prefix` | `--global` | — |
+| `profile` | `--registry` `--json` `--parseable` `--otp` | — |
+| `prune` | `--omit` `--include` `--dry-run` `--json` `--foreground-scripts` `--ignore-scripts` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--workspace` → 1 `--workspaces` → 1 |
+| `publish` | `--tag` `--access` `--dry-run` `--otp` `--workspace` `--workspaces` `--include-workspace-root` `--provenance` | `--workspace` → 1 `--workspaces` → 1 |
+| `query` | `--global` `--workspace` `--workspaces` `--include-workspace-root` `--package-lock-only` `--expect-results` `--before` `--min-release-age` `--min-release-age-exclude` | `--global` → 254 `--workspace` → 1 `--workspaces` → 1 |
+| `rebuild` | `--global` `--bin-links` `--foreground-scripts` `--ignore-scripts` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--global` → 254 `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `repo` | `--browser` `--registry` `--workspace` `--workspaces` `--include-workspace-root` | — |
+| `restart` | `--ignore-scripts` `--script-shell` | — |
+| `root` | `--global` | — |
+| `run` | `--workspace` `--workspaces` `--include-workspace-root` `--if-present` `--ignore-scripts` `--foreground-scripts` `--script-shell` | `--workspace` → 1 `--workspaces` → 1 |
+| `sbom` | `--omit` `--package-lock-only` `--sbom-format` `--sbom-type` `--workspace` `--workspaces` | `--workspace` → 1 `--workspaces` → 1 |
+| `search` | `--json` `--color` `--parseable` `--description` `--searchlimit` `--searchopts` `--searchexclude` `--registry` `--prefer-online` `--prefer-offline` `--offline` | `--offline` → 1 |
+| `set` | `--global` `--location` | — |
+| `stage` | — | — |
+| `stage publish` | `--tag` `--access` `--dry-run` `--otp` `--workspace` `--workspaces` `--include-workspace-root` `--provenance` | `--workspace` → 1 `--workspaces` → 1 |
+| `stage list` | `--json` `--registry` | — |
+| `stage view` | `--json` `--registry` | — |
+| `stage approve` | `--otp` `--registry` | — |
+| `stage reject` | `--otp` `--registry` | — |
+| `stage download` | `--json` `--registry` | — |
+| `start` | `--ignore-scripts` `--script-shell` | — |
+| `stop` | `--ignore-scripts` `--script-shell` | — |
+| `team` | `--registry` `--otp` `--parseable` `--json` | — |
+| `test` | `--ignore-scripts` `--script-shell` | — |
+| `token` | `--name` `--token-description` `--expires` `--packages` `--packages-all` `--scopes` `--orgs` `--packages-and-scopes-permission` `--orgs-permission` `--cidr` `--bypass-2fa` `--password` `--registry` `--otp` `--read-only` | — |
+| `trust` | — | — |
+| `trust github` | `--file` `--repository` `--environment` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` | — |
+| `trust gitlab` | `--file` `--project` `--environment` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` | — |
+| `trust circleci` | `--org-id` `--project-id` `--pipeline-definition-id` `--vcs-origin` `--context-id` `--allow-publish` `--allow-stage-publish` `--dry-run` `--json` `--registry` `--yes` | — |
+| `trust list` | `--json` `--registry` | — |
+| `trust revoke` | `--id` `--dry-run` `--registry` | — |
+| `undeprecate` | `--registry` `--otp` `--dry-run` | — |
+| `uninstall` | `--save` `--global` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--workspace` → 1 `--workspaces` → 1 |
+| `unpublish` | `--dry-run` `--force` `--workspace` `--workspaces` | `--workspace` → 1 `--workspaces` → 1 |
+| `update` | `--save` `--global` `--install-strategy` `--legacy-bundling` `--global-style` `--omit` `--include` `--strict-peer-deps` `--package-lock` `--foreground-scripts` `--ignore-scripts` `--allow-scripts` `--strict-allow-scripts` `--dangerously-allow-all-scripts` `--audit` `--before` `--min-release-age` `--min-release-age-exclude` `--bin-links` `--fund` `--dry-run` `--workspace` `--workspaces` `--include-workspace-root` `--install-links` | `--allow-scripts` → 1 `--workspace` → 1 `--workspaces` → 1 |
+| `version` | `--allow-same-version` `--commit-hooks` `--git-tag-version` `--json` `--preid` `--sign-git-tag` `--save` `--workspace` `--workspaces` `--workspaces-update` `--include-workspace-root` `--ignore-scripts` | `--workspace` → 1 `--workspaces` → 1 |
+| `view` | `--json` `--workspace` `--workspaces` `--include-workspace-root` | — |
+| `whoami` | `--registry` | — |
+
+## 已链接的工作区
+
+用具备两个已安装子包和 v3 锁文件的项目重跑 95 对工作区选项。单选指定 fixture-a，多选启用全部工作区，包含根包时显式启用多选。下表给出实际退出码，破折号表示命令没有声明该选项。另对非零项补齐目标后重跑 4 对，均成功。diff 的相对路径从每个子包解析，explain 需要已安装的查询对象。
+
+| 路径 | `--workspace` | `--workspaces` | `--include-workspace-root` |
+| --- | ---: | ---: | ---: |
+| `audit` | 0 | 0 | 0 |
+| `bugs` | 0 | 0 | 0 |
+| `ci` | 0 | 0 | 0 |
+| `dedupe` | 0 | 0 | 0 |
+| `diff` | 254 | 254 | 254 |
+| `dist-tag` | 0 | 0 | 0 |
+| `docs` | 0 | 0 | 0 |
+| `exec` | 0 | 0 | 0 |
+| `explain` | 1 | — | — |
+| `find-dupes` | 0 | 0 | 0 |
+| `fund` | 0 | — | — |
+| `init` | 0 | 0 | 0 |
+| `install` | 0 | 0 | 0 |
+| `install-ci-test` | 0 | 0 | 0 |
+| `install-test` | 0 | 0 | 0 |
+| `link` | 0 | 0 | 0 |
+| `ll` | 0 | 0 | 0 |
+| `ls` | 0 | 0 | 0 |
+| `outdated` | 0 | — | — |
+| `owner` | 0 | 0 | — |
+| `pack` | 0 | 0 | 0 |
+| `pkg` | 0 | 0 | — |
+| `prune` | 0 | 0 | 0 |
+| `publish` | 0 | 0 | 0 |
+| `query` | 0 | 0 | 0 |
+| `rebuild` | 0 | 0 | 0 |
+| `repo` | 0 | 0 | 0 |
+| `run` | 0 | 0 | 0 |
+| `sbom` | 0 | 0 | — |
+| `stage publish` | 0 | 0 | 0 |
+| `uninstall` | 0 | 0 | 0 |
+| `unpublish` | 0 | 0 | — |
+| `update` | 0 | 0 | 0 |
+| `version` | 0 | 0 | 0 |
+| `view` | 0 | 0 | 0 |
+
+## 其他非零选项的追加场景
+
+保留前表的原输入和错误，再执行以下 22 对命令。按场景补齐本地依赖和全局目录、使用受控的编辑器和 shell、改用允许的子命令或切换参数。link 的 global 改为 false，search 的 offline 改为 false。另测 npm 与 vnpm 互写缓存后加 offline=true 检索，检查内容、请求数和缓存不变。ping 使用成功的回环响应，分别核对两个流的毫秒数并留存原文。
+
+deny-scripts 不支持单独列举待审条目。ci 和 install-ci-test 在项目模式下拒绝命令行脚本许可，全局模式下拒绝 ci 本身。这三项在追加场景中仍非零。
+
+| 命令 | 选项 | 初次退出 | 追加退出 |
+| --- | --- | ---: | ---: |
+| `approve-scripts` | `--allow-scripts-pending` | 1 | 0 |
+| `ci` | `--allow-scripts` | 1 | 1 |
+| `deny-scripts` | `--allow-scripts-pending` | 1 | 1 |
+| `diff` | `--global` | 254 | 0 |
+| `edit` | `--editor` | 254 | 0 |
+| `explain` | `--json` | 1 | 0 |
+| `explore` | `--shell` | 254 | 0 |
+| `install` | `--allow-scripts` | 1 | 0 |
+| `install-ci-test` | `--allow-scripts` | 1 | 1 |
+| `install-scripts` | `--all` | 1 | 0 |
+| `install-test` | `--allow-scripts` | 1 | 0 |
+| `link` | `--global` | 1 | 0 |
+| `link` | `--dry-run` | 254 | 0 |
+| `ll` | `--global` | 254 | 0 |
+| `ls` | `--global` | 254 | 0 |
+| `outdated` | `--global` | 254 | 0 |
+| `ping` | `--registry` | 1 | 0 |
+| `query` | `--global` | 254 | 0 |
+| `rebuild` | `--global` | 254 | 0 |
+| `rebuild` | `--allow-scripts` | 1 | 0 |
+| `search` | `--offline` | 1 | 0 |
+| `update` | `--allow-scripts` | 1 | 0 |

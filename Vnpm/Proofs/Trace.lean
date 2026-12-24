@@ -71,4 +71,26 @@ theorem project_blocks_rotation (cfg : Layers) (key : String) (v : Value)
 theorem preserve_log (cfg : Layers) (src : Source) (layer : Layer) :
     (cfg.set src layer).logTarget = cfg.logTarget := rfl
 
+theorem cachePath_iff (loaded : Runtime.Loaded) (args : Argv) (path : String) :
+    cachePath? loaded args = some path ↔
+      setupFailure loaded = none ∧ args.isVersion = false ∧
+      misplacedExtension loaded.config = none ∧ loaded.config.string "cache" = path := by
+  simp [cachePath?]
+  grind
+
+theorem cachePath_version (loaded : Runtime.Loaded) (args : Argv)
+    (version : args.isVersion = true) : cachePath? loaded args = none := by
+  simp [cachePath?,version]
+
+theorem cachePath_flatten (loaded : Runtime.Loaded) (args : Argv) (msg : String)
+    (failed : loaded.config.flattenFailure = some msg) : cachePath? loaded args = none := by
+  simp [cachePath?,setupFailure_flatten loaded msg failed]
+
+theorem cachePath_extension (loaded : Runtime.Loaded) (args : Argv) (src : Source) (v : Value)
+    (atKey : loaded.config.find "extension-file" = some (src,v)) (specified : v ≠ .null)
+    (disallowed : src ∉ [Source.cli,.project,.defaults]) : cachePath? loaded args = none := by
+  have blocked : misplacedExtension loaded.config = some src := by
+    cases src <;> simp_all [misplacedExtension,guard] <;> rfl
+  simp [cachePath?,blocked]
+
 end Vnpm.CLI.Trace

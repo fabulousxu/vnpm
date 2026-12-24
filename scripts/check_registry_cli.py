@@ -13,7 +13,7 @@ from mock_registry import Registry, compare_results, run_cli
 from reference import BIN
 from test_ports import guard
 
-INSTALL_CASES = {"install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
+INSTALL_CASES = {"matrix-option", "install_registry", "install_patch", "patch_catalog", "patch_add", "patch_commit", "patch_update",
                  "install_global", "link", "install_linked", "install_bundles", "workspace_update", "dependency_scripts",
                  "linked_scripts", "link_scripts", "patch_scripts", "exec_registry", "external_init", "module_install",
                  "pack_registry", "package_url", "matrix", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access", "owner", "trust", "mfa", "login", "web_mfa", "token", "profile", "two_factor", "query_vuln", "audit_bulk", "quick_audit", "audit_fix", "audit_cli"}
@@ -39,14 +39,14 @@ def pair(title, item, npm, binary, isolated_env):
             if title in INSTALL_CASES:
                 cmd = guard([server.server.server_port], cmd)
             r = run_cli(server, root, case, cmd, isolated_env,
-                        stdin=subprocess.DEVNULL if title in {"matrix", "login", "web_mfa", "token", "profile", "two_factor", "query_vuln", "audit_bulk", "quick_audit", "audit_fix", "audit_cli"} else None)
+                        stdin=subprocess.DEVNULL if title in {"matrix", "matrix-option", "login", "web_mfa", "token", "profile", "two_factor", "query_vuln", "audit_bulk", "quick_audit", "audit_fix", "audit_cli"} else None)
             if any("/_cacache/index-v5/" in k for k in r.files):
                 r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
                                           pacote=title in INSTALL_CASES | {"tarball", "diff_cli", "bundles"},
                                           audit=title in {"quick_audit", "audit_fix", "audit_cli"})
-            if title=="matrix" and case.args[0]=="sbom":
+            if (title == "matrix" or (title == "matrix-option" and r.code == 0)) and case.args[0] == "sbom":
                 from check_sbom import normalize
-                dest=BIN.parent/"matrix-raw"/f"{i}-{label}"/"stdout"
+                dest=BIN.parent/f"{title}-raw"/f"{i}-{label}"/"stdout"
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 dest.write_bytes(r.stdout)
                 r.stdout,uid=normalize(r.stdout,r.start*1_000_000,r.end*1_000_000)
@@ -59,7 +59,11 @@ def pair(title, item, npm, binary, isolated_env):
                 if TIME.search(r.stdout):
                     dest = BIN.parent / f"{title}-raw" / f"{i}-{label}" / "stdout"
                     r.stdout = checked_time(r.stdout, r.end-r.start, dest)
-            results.append(r.result())
+            if title == "matrix-option" and case.args[0] == "ping" and r.code == 0:
+                from check_ping import normalized
+                results.append(normalized(r, BIN.parent / f"{title}-raw" / f"{i}-{label}", require_both=True))
+            else:
+                results.append(r.result())
             shutil.rmtree(root)
     return results
 

@@ -170,21 +170,13 @@ private def flattenError (cfg : Layers) (why : String) : Decision :=
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
-  -- The display cannot initialize if its configured level is unknown.
-  if let some level := cfg.get "loglevel" then
-    if !((domains.lookup "loglevel").getD []).contains level.render then
-      return flattenError cfg "Cannot read properties of undefined (reading 'index')"
-  if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
-    return flattenError cfg Config.Validation.conversionError
-  if let some why := cfg.flattenFailure then
-    return flattenError cfg why
+  if let some why := setupFailure loaded then return flattenError cfg why
   let mut messages := configMessages loaded
   if args.isVersion then return ⟨.done (.output cfg.toolVersion), messages⟩
-  if let some (source, value) := cfg.find "extension-file" then
-    if value != .null && ![.cli, .project, .defaults].contains source then
-      let why := "`extension-file` may only be set in project config or on the command line, " ++
-        s!"not from {source.label} config"
-      return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
+  if let some source := misplacedExtension cfg then
+    let why := "`extension-file` may only be set in project config or on the command line, " ++
+      s!"not from {source.label} config"
+    return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
   if cfg.flag "force" then
     let key := paint cfg.logColor "94" "39" "using --force"
     messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
@@ -198,19 +190,10 @@ theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
     ∃ msg, prepare loaded args =
       { action := .done { exitCode := 1, stdout :=
           if loaded.config.flag "json" then jsonError "" msg else "" } } := by
-  cases level : loaded.config.get "loglevel" with
-  | none =>
-    cases scope : Config.priority.any (fun src =>
-        (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) <;>
-      simp only [prepare,level,scope,failed,Bool.false_eq_true,ite_false,ite_true,flattenError] <;>
-      exact ⟨_,rfl⟩
-  | some v =>
-    cases valid : ((domains.lookup "loglevel").getD []).contains v.render <;>
-      cases scope : Config.priority.any (fun src =>
-        (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) <;>
-      simp only [prepare,level,scope,valid,failed,Bool.not_false,Bool.not_true,
-        Bool.false_eq_true,ite_false,ite_true,flattenError] <;>
-      exact ⟨_,rfl⟩
+  obtain ⟨msg,issue⟩ := Option.isSome_iff_exists.mp (setupFailure_flatten loaded why failed)
+  refine ⟨msg,?_⟩
+  simp only [prepare,issue,flattenError]
+  rfl
 
 def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
     (nested : String → Nat → Nat → IO Unit := fun _ _ _ => pure ()) : IO Result := do

@@ -6,6 +6,13 @@ namespace Vnpm.CLI.Trace
 
 open Config
 
+/-- Logging policy does not determine whether normal startup should
+    try to create the selected cache directory. -/
+def cachePath? (loaded : Runtime.Loaded) (args : Argv) : Option String :=
+  if (setupFailure loaded).isSome || args.isVersion || (misplacedExtension loaded.config).isSome then
+    none
+  else some (loaded.config.string "cache")
+
 structure Arguments where
   title : String
   words : List String

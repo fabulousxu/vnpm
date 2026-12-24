@@ -14,10 +14,20 @@ def cachePath (cfg : Layers) := FilePath.mk (cfg.string "cache") / "_cacache"
 def context (loaded : Loaded) : Package.Spec.Context :=
   ⟨loaded.ctx.cwd, loaded.ctx.home⟩
 
+/-- cacache's readdirOrEmpty treats ENOENT and ENOTDIR as an empty
+    bucket. Keep symlink refusal and unrelated errors from DiskCache. -/
+def listEntries (root : FilePath) : IO Index := do
+  for dir in [root, root / "index-v5"] do
+    match ← (DiskCache.type? dir).toBaseIO with
+    | .ok none | .ok (some .file) | .error (.inappropriateType ..) => return {}
+    | .error e => throw e
+    | _ => pure ()
+  DiskCache.entries root
+
 def listing (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   let root := cachePath cfg
-  let entries ← DiskCache.entries root
+  let entries ← listEntries root
   let keys := entries.toList.map Prod.fst
   let mut selected := if args.isEmpty then keys else []
   for arg in args do

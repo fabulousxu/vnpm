@@ -196,6 +196,31 @@ def path_cases():
     return cases
 
 
+def startup_directories():
+    # lib/npm.js creates the cache directory after display setup, version
+    # and extension checks. logs-max=0 only disables log files.
+    for command in ("cache ls", "prefix", "root", "config list --json", "config get cache",
+                    "config get unknown", "completion", "-h", "not-a-command", "",
+                    "--version", "-v", "--version=false", "--versions"):
+        for level in ("", " --logs-max=0", " --logs-max=-1", " --loglevel=silent"):
+            yield Case(command + " --cache=./directory/sub/cache" + level)
+        for path in ("./not-a-directory", "./not-a-directory/child"):
+            yield Case(command + " --cache=" + path, files={"project/not-a-directory": "keep"})
+        yield Case(command, env={"npm_config_cache": "{BASE}/custom/cache"})
+    for files in ("extension-file=custom\n", "omit=true\n", "user-agent[]=invalid\n",
+                  "user-agent=null\n", "[scope]\nname=bad\n"):
+        for cmd in ("--version", "config set tag=next", "root", "root --json"):
+            yield Case(cmd + " --cache=./selected", files={"home/.npmrc": files})
+    for name in ("_cacache", "_cacache/index-v5", "_cacache/index-v5/00",
+                 "_cacache/index-v5/00/11"):
+        for query in ("", " fixture", " fixture@latest", " fixture@^1"):
+            yield Case("cache ls" + query, files={"cache/" + name: "keep"})
+    for cmd in ("--version", "root", "get cache", "config list --json"):
+        for data in ("cache=./from-file\n", "cache=./deep/path\nlogs-max=0\n",
+                     "cache=~/selected\n", "cache=${HOME}/folder\n"):
+            yield Case(cmd, env={"npm_config_cache": None}, files={"home/.npmrc": data})
+
+
 def usage_cases(docs):
     # test/lib/cli/entry.js "print usage if no params provided", test/lib/base-cmd.js,
     # test/lib/load-all-commands.js and test/lib/commands/{stage,trust}.js.

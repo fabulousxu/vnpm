@@ -88,18 +88,21 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let mode := cfg.string "loglevel"
   let enabled := limit? cfg != some 0
   let cmd := parsed.command.head?.bind resolve?
-  let versionOnly := parsed.isVersion
   let completion := cmd == some "completion"
   let hasCommand := !(parsed.command.head?.getD "").isEmpty
-  let badLevel := !((domains.lookup "loglevel").getD []).contains mode
-  if badLevel then return (loaded, none)
-  let badExtension := (cfg.find "extension-file").any fun (src,value) =>
-    value != .null && ![Source.cli, .project, .defaults].contains src
-  let early := versionOnly || badExtension
+  if (setupFailure loaded).isSome then return (loaded, none)
+  let badExtension := (misplacedExtension cfg).isSome
+  let cache := cachePath? loaded parsed
+  let early := cache.isNone
   if early && !timing && !visible mode false .info then
     let cfg := if enabled && badExtension then {cfg with logTarget := some (.failed dir.toString)}
       else cfg
     return ({ loaded with config := cfg }, none)
+  let beforeCache ← IO.monoMsNow
+  if let some path := cache then
+    -- npm tolerates a failed mkdir so read-only commands can still run.
+    let _ ← (IO.FS.createDirAll path).toBaseIO
+  let afterCache ← IO.monoMsNow
   if !enabled && !early && !timing && !visible mode false .info then
     if !completion then let _ ← cleanup cfg dir
     return (loaded, none)
@@ -114,11 +117,9 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let mut dest : Destination := {id}
   let mut args := hidden
   if !early then
-    let beforeCache ← IO.monoMsNow
-    let _ ← (IO.FS.createDirAll (cfg.string "cache")).toBaseIO
-    let beforeLogs ← IO.monoMsNow
-    if timing then events := events ++ [timed "npm:load:mkdirpcache" beforeCache beforeLogs]
+    if timing then events := events ++ [timed "npm:load:mkdirpcache" beforeCache afterCache]
     if enabled then
+      let beforeLogs ← IO.monoMsNow
       let _ ← (IO.FS.createDirAll dir).toBaseIO
       if timing then events := events ++ [timed "npm:load:mkdirplogs" beforeLogs (← IO.monoMsNow)]
     let beforeTitle ← IO.monoMsNow
