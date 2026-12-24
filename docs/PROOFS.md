@@ -439,3 +439,7 @@
 ### P2.13a 环境中的数组
 
 [Export](../Vnpm/Proofs/Export.lean)证明显式数组与标量默认值相异，允许导出的非环境来源数组在该条件下写入完整编码。命令行把值重置到默认时，以来源移除后的形状和成员为准。render_lookup 与 direct_lookup 关联进程变量、普通对象和直接赋值。原有不导出对象、排除键和环境来源的性质保持成立。[node_gyp_array](../Vnpm/Proofs/CommandColors.lean)证明 run 对实际读取到的路径数组采用数组渲染。复核 13 条定理，仅依赖标准逻辑基础。
+
+### P7 / P11.13u 同版本替换
+
+[InstallDiff](../Vnpm/Proofs/InstallDiff.lean) 的 change_iff 对两个均存在的节点刻画 decideEdit 产生 change 的充要条件，包括非根位置、版本、补丁、入口缺失和安装身份比较。missing_bin 及 different_archive 给出独立充分条件。前者只涉及已检测出的缺失集合，后者只处理已记录且被现有比较函数判为不等的元数据。二者均不证明文件系统观察或归档读取本身。五个小图从实际 Diff.calculate 验证动作、未改动、清理和叶子列表。核查 9 条定理的传递依赖。

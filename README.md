@@ -49,7 +49,7 @@ new Arborist({ path: process.cwd(), offline: true }).loadActual()
   .then(tree => console.log(tree.inventory.size))
 ```
 
-运行 `python3 scripts/check_release.py` 和 `python3 scripts/check_release.py --with-workspaces` 分别检查两种归档的可复现性、本地与全局安装、换目录、重装、`ci` 和卸载。所有安装操作使用临时目录。
+运行 `python3 scripts/check_release.py` 和 `python3 scripts/check_release.py --with-workspaces` 分别检查两种归档的可复现性、本地与全局安装、换目录、重装、`ci` 和卸载。扩展包测试另在相同版本间切换两种归档，检查旧文件清理和缺失启动器的恢复。所有安装操作使用临时目录。
 
 ## 帮助文档与原版测试
 

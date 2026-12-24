@@ -31,7 +31,33 @@ def probe (text : String) : Lean.Json := Id.run do
   let changes := r.changes.map fun c => [c.edit.action.label, c.edit.node.location, c.parent]
   return .arr #[Lean.toJson changes, Lean.toJson r.unchanged, Lean.toJson r.removed, Lean.toJson r.leaves]
 
+-- @npmcli/arborist diff.js and the two same-version distribution variants.
+private def replacements : IO Unit := do
+  let path := "node_modules/pkg"
+  let graph := fun (archive metadata : String) =>
+    load (.obj [("nodes",.obj [
+      ("",.obj [("dependencies",.obj [("pkg",.str "1.0.0")])]),
+      (path,.obj [("name",.str "pkg"),("version",.str "1.0.0"),
+        ("resolved",.str archive),("integrity",.str metadata)])])])
+  let .ok old := graph "file:a.tgz" "sha512-YQ==" | throw (IO.userError "installed fixture")
+  for (archive,metadata,missing,changed) in [
+      ("file:a.tgz","sha512-YQ==",false,false),
+      ("file:b.tgz","sha512-YQ==",false,false),
+      ("file:a.tgz","sha512-YQ==",true,true),
+      ("file:a.tgz","sha512-Yg==",false,true),
+      ("file:b.tgz","sha512-Yg==",false,true)] do
+    let .ok target := graph archive metadata | throw (IO.userError "desired fixture")
+    let bins : Locations := if missing then .ofList [path] else {}
+    let .ok plan := Diff.calculate old target {missingBins := bins} |
+      throw (IO.userError "same-version plan")
+    let edits := plan.changes.map fun c => (c.edit.action,c.edit.node.location,c.parent)
+    unless plan.removed.isEmpty && edits == (if changed then #[(.change,path,"")] else #[]) &&
+        plan.unchanged == (if changed then #[] else #[path]) &&
+        plan.leaves == (if changed then #[path] else #[""]) do
+      throw (IO.userError s!"same-version switch {archive} {metadata} {missing}")
+
 def run : IO Unit := do
+  replacements
   let empty : Output.Summary := {}
   let change := {empty with add := #[.null], remove := #[.null,.null], change := #[.null], funding := 2}
   unless empty.message 0 == "\nup to date in 0ms\n" &&

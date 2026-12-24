@@ -28,6 +28,38 @@ theorem same_with_integrity (a b : Identity) (recorded : a.integrity ≠ "" ∨ 
 
 namespace Diff
 
+/-- Replacing a present package is a distinct action even if its public
+    version stays unchanged. Root edits are never reported here. -/
+theorem change_iff (i : Input) (path : String) (a b : Graph.Node) :
+    decideEdit i path (some a) (some b) = some (.change a b) ↔
+      path ≠ "" ∧ (a.version ≠ b.version ∨
+        (oldIdentity i.actual.tree a).patch ≠ (newIdentity i.options b).patch ∨
+        i.options.patches.removed.contains path = true ∨
+        i.options.missingBins.contains path = true ∨
+        (oldIdentity i.actual.tree a).same (newIdentity i.options b) = false) := by
+  have old : (oldIdentity i.actual.tree a).version = a.version := rfl
+  have new : (newIdentity i.options b).version = b.version := rfl
+  simp [decideEdit,action,old,new]
+  <;> grind
+
+theorem missing_bin (i : Input) (path : String) (a b : Graph.Node) (child : path ≠ "")
+    (missing : i.options.missingBins.contains path) :
+    decideEdit i path (some a) (some b) = some (.change a b) :=
+  (change_iff _ _ _ _).mpr ⟨child, .inr (.inr (.inr (.inl missing)))⟩
+
+theorem different_archive (i : Input) (path : String) (a b : Graph.Node) (child : path ≠ "")
+    (recorded : a.integrity ≠ "" ∨ b.integrity ≠ "")
+    (distinct : Integrity.equivalent (Integrity.parse a.integrity) (Integrity.parse b.integrity) = false) :
+    decideEdit i path (some a) (some b) = some (.change a b) := by
+  apply (change_iff _ _ _ _).mpr
+  refine ⟨child,.inr (.inr (.inr (.inr ?_)))⟩
+  cases h : (oldIdentity i.actual.tree a).same (newIdentity i.options b) with
+  | false => rfl
+  | true =>
+    have same : Integrity.equivalent (Integrity.parse a.integrity) (Integrity.parse b.integrity) = true :=
+      same_with_integrity _ _ recorded h
+    simp [distinct] at same
+
 theorem removed_iff (i : Input) (path : String) (prior desired : Option Graph.Node)
     (old : Graph.Node) :
     decideEdit i path prior desired = some (.remove old) ↔ prior = some old ∧ desired = none := by

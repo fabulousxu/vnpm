@@ -184,6 +184,100 @@ def exercise(npm, archive, base, globally, raw, *, with_workspaces=False):
     return count
 
 
+def verify_replacement(root, launchers, before, target, stdout, inventories):
+    event = "add" if before is None else "remove" if target is None else "change"
+    manifest = release.manifest(with_workspaces=bool(target))
+    package = {"name": manifest["name"], "version": manifest["version"], "path": str(root)}
+    expected = {"from": package, "to": package} if event == "change" else package
+    rows = json.loads(stdout)[event]
+    if rows.count(expected) != 1:
+        raise AssertionError(("missing same-version action", event, expected, rows[:2]))
+    active = {} if target is None else manifest["bin"]
+    for name in release.manifest(with_workspaces=True)["bin"]:
+        path = launchers / name
+        if name in active:
+            if not path.is_symlink() or path.resolve(strict=True) != root / active[name]:
+                raise AssertionError(("wrong launcher", path))
+        elif os.path.lexists(path):
+            raise AssertionError(("retained launcher", path))
+    if target is None:
+        if os.path.lexists(root):
+            raise AssertionError(("retained package", root))
+        return
+    if (root / "inventory.json").read_bytes() != inventories[target] or not check_inventory(root):
+        raise AssertionError(("installed the wrong edition", target))
+    if not target:
+        extra = json.loads(inventories[True])["files"].keys() - json.loads(inventories[False])["files"].keys()
+        if not extra or os.path.lexists(root / "workspaces") or any(os.path.lexists(root / k) for k in extra):
+            raise AssertionError("retained workspace payloads")
+
+
+def replace_editions(source, base, raw, globally, archives, inventories):
+    # Both implementations use the same absolute paths. Keep independent
+    # state between commands and compare every intermediate filesystem.
+    path = base / "active install"
+    flags = ["--ignore-scripts", "--no-audit", "--json"] + (["--global"] if globally else [])
+    case = Case([], files={"project/package.json": '{"name":"local-consumer","version":"1.0.0"}\n'},
+                env={"UV_THREADPOOL_SIZE": "1"})
+    known = {"npm": set(), "vnpm": set()}
+    settings = {}
+    steps = [(False, None), (True, None), (True, "vnpx"), (True, "vnpm-arborist"),
+             (False, None), (True, None), (None, None)]
+    before = None
+    for i, (target, missing) in enumerate(steps):
+        args = (["uninstall", "vnpm"] if target is None else ["install", str(archives[target])]) + flags
+        results = {}
+        for label in ("npm", "vnpm"):
+            saved = base / ("previous-" + label)
+            if i == 0:
+                path.mkdir()
+                settings[label] = fixture(case, path, isolated_env)
+            else:
+                saved.rename(path)
+            cwd, env = settings[label]
+            root = (path / "prefix/lib" if globally else cwd) / "node_modules/vnpm"
+            launchers = path / "prefix/bin" if globally else cwd / "node_modules/.bin"
+            if missing:
+                link = launchers / missing
+                if not link.is_symlink():
+                    raise AssertionError(("missing repair fixture", link))
+                link.unlink()
+            # From the second step onwards vnpm replaces its own running package.
+            command = reference_command(source, args) if label == "npm" else [
+                BIN / "vnpm" if i == 0 else launchers / "vnpm"]
+            start = time.time_ns() // 1_000_000
+            result = call([*command, *args], cwd, env)
+            end = time.time_ns() // 1_000_000
+            log = raw / f"{label}-{i}"
+            tree = normalize_cache(snapshot(path), log, start, end, known=known[label], pacote=True)
+            (log / "stdout").write_bytes(result[1])
+            (log / "stderr").write_bytes(result[2])
+            verify_replacement(root, launchers, before, target, result[1], inventories)
+            results[label] = (*result, tree)
+            path.rename(saved)
+        equal((globally, i, args), results["npm"], results["vnpm"])
+        before = target
+    return len(steps)
+
+
+def check_editions(source, docs, base, raw, extended, inventory):
+    standard = base / "standard.tgz"
+    with tempfile.TemporaryDirectory(dir=base) as stage:
+        app = Path(stage) / "app"
+        release.stage(app, source, docs)
+        release.archive(app, standard)
+        release.verify(app, standard)
+        inventories = {False: (app / "inventory.json").read_bytes(), True: inventory}
+    archives = {False: standard, True: extended}
+    count = 0
+    for globally, name in [(False, "local"), (True, "global")]:
+        with tempfile.TemporaryDirectory(dir=base) as folder:
+            count += replace_editions(source, Path(folder), raw / name, globally, archives, inventories)
+    if count != 14:
+        raise AssertionError(("incomplete edition replacements", count))
+    print("Distribution: 14 CLI pairs for edition changes, missing launcher repairs and removal.")
+
+
 def check_release(*, with_workspaces=False):
     release.require_loopback()
     os.umask(0o022)
@@ -199,6 +293,7 @@ def check_release(*, with_workspaces=False):
                 app = Path(stage) / f"app {n}"
                 release.stage(app, source, docs, with_workspaces=with_workspaces)
                 size = check_inventory(app)
+                inventory = (app / "inventory.json").read_bytes()
                 hashes.append(release.archive(app, target))
                 release.verify(app, target)
         if hashes[0] != hashes[1] or first.read_bytes() != (base / "two.tgz").read_bytes():
@@ -212,6 +307,8 @@ def check_release(*, with_workspaces=False):
         if count != 12 * 17:
             raise AssertionError(("missing installed launcher checks", count))
         print(f"Distribution: 6 install, reinstall, ci and remove pairs match. {count} installed launcher checks passed.")
+        if with_workspaces:
+            check_editions(source, docs, base, raw / "editions", first, inventory)
 
 
 if __name__ == "__main__":
