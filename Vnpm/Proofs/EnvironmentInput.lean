@@ -41,7 +41,7 @@ theorem environment_binding (ctx : Context) (key : String) (v : Value)
     (mem : (key,v) ∈ (environmentLayer ctx).bindings) :
     ∃ raw, (key,raw) ∈ expandedFields ctx.env (environmentFields ctx.env) ∧
       ∃ item ∈ environmentItems key (raw.string?.getD ""), field ctx key (.text item) = v := by
-  simp only [environmentLayer,List.mem_reverse,List.mem_flatMap,List.mem_map] at mem
+  simp only [environmentLayer,environmentFrom,List.mem_reverse,List.mem_flatMap,List.mem_map] at mem
   obtain ⟨⟨name,raw⟩,found,item,read,h⟩ := mem
   simp only [Prod.mk.injEq] at h
   obtain ⟨rfl,result⟩ := h
@@ -63,18 +63,18 @@ theorem scalar_no_split (key value : String) (one : (kinds.lookup key).any Kind.
 theorem repeated_null_json (key : String) (src : Source)
     (source : src = .cli ∨ src = .env) (many : (kinds.lookup key).any Kind.multiple = true) :
     Layer.asJson {bindings := [(key,.null)]} key src = .arr [.null] := by
-  rcases source with rfl | rfl <;> simp +decide [Layer.asJson,repeatedList,many]
+  rcases source with rfl | rfl <;> simp +decide [Layer.asJson,Layer.scalarList,repeatedList,many]
 
 theorem env_null_items (cfg : Layers) (key : String)
     (many : (kinds.lookup key).any Kind.multiple = true) (found : cfg.find key = some (.env,.null)) :
     cfg.render key = String.intercalate "," ((cfg.values key).map fun v =>
       if v == .null || v == .undefined then "" else v.render) := by
-  simp +decide [Layers.render,found,repeatedList,many]
+  simp +decide [Layers.render,found,Layer.scalarList,repeatedList,many]
 
 theorem file_null_scalar (cfg : Layers) (src : Source) (key : String)
     (file : src ∈ [Source.builtin,.project,.user,.global])
     (found : cfg.find key = some (src,.null)) : cfg.render key = "null" := by
-  cases src <;> simp +decide [Layers.render,found,repeatedList] at *
+  cases src <;> simp +decide [Layers.render,found,Layer.scalarList,repeatedList] at *
 
 end Vnpm.Config
 

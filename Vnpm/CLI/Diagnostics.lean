@@ -132,20 +132,25 @@ def publishUnknown (cfg : Layers) (key : String) : String :=
   if known key then "" else
   warnText cfg (Notice.message "publishConfig" key).2
 
-private def configWarning (cfg : Layers) (text : String) : String :=
-  let key := "invalid config"
-  let rendered := if text.startsWith (key ++ " ") then
-      paint cfg.logColor "94" "39" key ++ (text.drop key.length).toString
-    else text
-  logLines cfg "warn" rendered
+/-- Node colors the title separately on every line, including empty
+    continuation lines of a multi-line deprecation warning. -/
+def configTitle (color : Bool) (line : String) : String :=
+  let title := if line.startsWith "invalid config " then "invalid config" else "config"
+  if line == title || line.startsWith (title ++ " ") then
+    paint color "94" "39" title ++ (line.drop title.length).toString
+  else line
 
-def configMessages (loaded : Loaded) : String := Id.run do
-  let cfg := loaded.config
-  let mut out := String.join (loaded.warnings.map (configWarning cfg))
-  if (cfg.read .project "prefix").isSome then
-    if let some path := (cfg.atSource .project).path then
-      out := out ++ logLines cfg "error" s!"config prefix cannot be changed from project config: {path}."
-  return out
+private def configWarning (cfg : Layers) (text : String) : String :=
+  logLines cfg "warn" (String.intercalate "\n" ((text.splitOn "\n").map (configTitle cfg.logColor)))
+
+def renderLoadMessage (cfg : Layers) : LoadMessage → String
+  | .warning text => configWarning cfg text
+  | .projectPrefix path =>
+    let label := paint cfg.logColor "94" "39" "config"
+    logLines cfg "error" s!"{label} prefix cannot be changed from project config: {path}."
+
+def configMessages (loaded : Loaded) : String :=
+  String.join (loaded.warnings.map (renderLoadMessage loaded.config))
 
 def optionMessages (cfg : Layers) (args : Argv) : String := Id.run do
   let mut out := String.join (args.warnings.map (configWarning cfg))

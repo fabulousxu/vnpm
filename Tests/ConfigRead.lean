@@ -108,6 +108,20 @@ def run : IO Unit := do
         (fun r => r.exitCode == 1 && r.errorCode == "ERR_INVALID_ARG_TYPE") &&
       (ConfigCommand.rejectedWrite initial rejected true).any (·.exitCode == 0) do
     throw (IO.userError "read and save failures must remain distinct")
+  -- @npmcli/config checks the literal prefix before #loadObject expands keys.
+  for (raw,expected) in [("prefix=false",false), ("prefix=null",false), ("prefix=",false),
+      ("prefix",true), ("prefix[]=false",true), ("prefix=0",true),
+      ("prefix=${EMPTY}",true), ("${KEY}=./child",false),
+      ("prefix=./child\nprefix=false",false), ("[prefix]\nx=y",true)] do
+    unless (Ini.decode raw).declaredPrefix == expected do
+      throw (IO.userError s!"unexpected project prefix notice for {raw}")
+  let project : Layer := {
+    declaredPrefix := true, path := some "project/.npmrc"
+    bindings := [("production",.flag true)]}
+  let messages := loadMessages (initial.set .project project) [] ["cli"] (some "workspace")
+  unless messages == [.warning "cli", .warning "workspace", .projectPrefix "project/.npmrc",
+      .warning "config production Use `--omit=dev` instead."] do
+    throw (IO.userError "project config message order")
   let source := "tag[]=left\ntag=right\nca=\"a\\n\\nb\"\n[tools]\ny=z\n"
   let layer : Layer := { bindings := parseDocument ctx (Ini.decode source) }
   let mixed := initial.set .user layer

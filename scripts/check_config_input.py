@@ -1,5 +1,7 @@
 """@npmcli/config loadEnv and #loadObject name, list and warning semantics."""
 
+import json
+
 from check_cli import Case
 
 
@@ -119,3 +121,46 @@ def ca_order():
                                      files={"project/file": "local fixture\n", "home/.npmrc": document},
                                      env={"PLACE": "{BASE}/project"},
                                      links={"project/loop": "loop"}, dirs=("project/dir",))
+
+
+def prefix_cases():
+    """workspaces/config/test/index.js, catch project config prefix error."""
+    forms = (
+        "prefix", "prefix=", "prefix=  ", "prefix=false", "prefix=null", "prefix=true",
+        "prefix=undefined", "prefix=0", 'prefix="false"', "prefix='null'", "prefix=[]",
+        "prefix=./sub", "prefix=~", "prefix[]=false", "prefix[]=null", "[prefix]\nx=y",
+        "prefix=./sub\nprefix=false", "prefix=false\nprefix=./sub", "${KEY}=./sub",
+        "${KEY}=false", "prefix=${SUB}", "prefix=${EMPTY}", "prefix=${MISSING}",
+        "${KEY}=./sub\nprefix=", "prefix=\n${KEY}=./sub",
+    )
+    for form in forms:
+        for before, after, env, args in (
+            ("", "", {}, []),
+            ("production=true\n", "", {}, []),
+            ("", "only=dev\n", {}, ["--color=always"]),
+            ("", "", {"npm_config_production": "true"}, ["--also=dev"]),
+            ("", "", {}, ["--loglevel=silent"]),
+        ):
+            base = {"KEY": "prefix", "SUB": "sub-config", "EMPTY": ""}
+            files = {"project/.npmrc": before + form + "\n", "home/.npmrc": after}
+            for cmd in ("prefix", "config list --json", "get prefix", "--version"):
+                yield "prefix", Case([*cmd.split(), *args], files=files, env={**base, **env})
+
+
+def prefix_sequence():
+    for child in (False, True):
+        for value in ("prefix=./sub", "prefix=false", "${KEY}=./sub"):
+            for cmd in ("prefix", "get prefix", "--version", "config list --json"):
+                for flags in ([], ["--production"], ["--also=dev", "--loglevel=bogus"],
+                              ["--also=dev", "--color=always"], ["--loglevel=error"], ["-g"]):
+                    root = {"name": "root", "version": "1.0.0", "workspaces": ["child"]}
+                    files = {
+                        "project/package.json": json.dumps(root),
+                        "project/child/package.json": '{"name":"child","version":"1.0.0"}',
+                        "project/child/.npmrc": "also=dev\nprefix=./subpackage\n",
+                        "project/.npmrc": "only=dev\n" + value + "\nproduction=true\n",
+                        "home/.npmrc": "also=dev\n", "prefix/npmrc": "dev=true\n",
+                    }
+                    yield "prefix", Case([*cmd.split(), *flags], files=files,
+                                         env={"KEY": "prefix", "npm_config_optional": "true"},
+                                         cwd="project/child" if child else "project")

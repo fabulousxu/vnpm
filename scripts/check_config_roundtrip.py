@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
-from check_config_input import ca_order, ca_paths, input_cases, source_cases
+from check_config_conflicts import conflict_inputs, conflict_order
+from check_config_input import ca_order, ca_paths, input_cases, prefix_cases, prefix_sequence, source_cases
 from check_config_paths import LOAD_FIELDS, check_verbose_paths, path_cases as load_path_cases
 from check_registry_cli import pair
 from check_trace import execute, normalize
@@ -326,6 +327,10 @@ def check_option_group(npm, binary, label, cases, expected):
 def check_sources(npm, binary, configs):
     check_option_group(npm, binary, "Optional file reads and error priority", [*ca_paths(), *ca_order()],
                        {0: 124, 1: 36, 216: 49, 220: 25, 235: 135, 236: 37})
+    check_option_group(npm, binary, "Declared and effective exclusive options",
+                       [*conflict_inputs(), *conflict_order()], {0: 506, 1: 502})
+    check_option_group(npm, binary, "Project prefix and load order",
+                       [*prefix_cases(), *prefix_sequence()], {0: 614, 1: 30})
     for source, expected in (("env", {0: 5049, 1: 133, 235: 2}), ("cli", {0: 5102, 1: 78, 235: 4})):
         plans = list(source_cases(configs, source))
         counts = Counter(key for key, _ in plans)

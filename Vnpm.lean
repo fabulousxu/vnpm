@@ -139,6 +139,9 @@ import Vnpm.Proofs.ConfigSwitches
 import Vnpm.Proofs.ConfigFileTypes
 import Vnpm.Proofs.ConfigDateInput
 import Vnpm.Proofs.ConfigSetup
+import Vnpm.Proofs.ConfigMessages
+import Vnpm.Proofs.ConfigConflicts
+import Vnpm.Proofs.CliInput
 import Vnpm.Proofs.CaFile
 import Vnpm.Proofs.ConfigPaths
 import Vnpm.Proofs.LogLimit

@@ -25,6 +25,26 @@ def deprecationWarnings (layer : Layer) (env : Environment := []) : List String 
     return "config " ++ key ++ " " ++ String.intercalate "\n" (lines.mapIdx fun i line =>
       if i == 0 then line else if line.isEmpty then "config" else "config " ++ line)
 
+inductive LoadMessage where
+  | warning (text : String)
+  | projectPrefix (path : String)
+  deriving BEq, Repr, DecidableEq
+
+def Layer.prefixMessage (layer : Layer) : Option LoadMessage := do
+  guard layer.declaredPrefix
+  return .projectPrefix (← layer.path)
+
+/-- Each load event sees only sources visited so far. The project
+    prefix notice is sent after workspace discovery, before #loadObject
+    reports deprecations for that project and the remaining files. -/
+def loadMessages (cfg : Layers) (env : Environment) (invalid : List String)
+    (ignored : Option String) : List LoadMessage :=
+  let notes := fun src => deprecationWarnings (cfg.atSource src) env
+  let early := notes .builtin ++ invalid ++ notes .cli ++ notes .env ++ ignored.toList
+  let late := notes .project ++ notes .user ++ notes .global
+  early.map LoadMessage.warning ++ (cfg.atSource .project).prefixMessage.toList ++
+    late.map LoadMessage.warning
+
 private def validUmask : Value → Bool
   | .number n => (toString n).toNat?.any Umask.inRange
   | .text s => (Umask.classify s.toList).isSome
@@ -110,10 +130,46 @@ def exclusions : List String → List String → Except String Unit
     | some other => .error s!"--{key} cannot be provided when using --{other}"
     | none => exclusions (key :: previous) keys
 
-def checkSources (cfg : Layers) : Except String Unit :=
-  let keys := [Source.builtin, .cli, .env, .project, .user, .global].flatMap fun src =>
-    (cfg.atSource src).keys
-  exclusions [] keys
+/-- The raw key selects the list of exclusive siblings. Only successful
+    assignments add an expanded name to the set of non-default keys.
+    In the environment, only the first conflict decides whether to skip. -/
+def namedExclusions (env : Environment) (cli : Option Layer) :
+    List String → List String → Except String Unit
+  | _, [] => .ok ()
+  | previous, key :: keys =>
+    match conflict key previous with
+    | none => namedExclusions env cli (interpolate env key :: previous) keys
+    | some other =>
+      if cli.any (fun layer => (layer.bindings.lookup other).isSome) then
+        namedExclusions env cli previous keys
+      else .error s!"--{key} cannot be provided when using --{other}"
+
+def interpolated (name : String) : Bool := name.contains "${"
+
+/-- Filter environment keys before expansion so an explicit sibling
+    cannot remove a distinct assignment introduced through a variable. -/
+def inputEnvironment (ctx : Context) (cli : Layer) : Layer :=
+  let entries := environmentFields ctx.env
+  if entries.any (fun pair => interpolated pair.1) then
+    let kept := entries.filter fun pair => !shadowed cli pair.1
+    {environmentFrom ctx kept true with declaredKeys := some (entries.map Prod.fst)}
+  else visibleEnv cli (environmentLayer ctx)
+
+def previousKeys (cfg : Layers) : List String :=
+  [Source.builtin, .cli, .env, .project, .user, .global].flatMap fun s => (cfg.atSource s).keys
+
+/-- Check each new source while the earlier bindings are still intact.
+    Files loaded later must not mask an earlier conflict. -/
+def loadChecked (env : Environment) (cfg : Layers) (src : Source) (layer : Layer) :
+    Except String Layers := do
+  let previous := previousKeys cfg
+  let names := layer.declaredKeys.getD layer.keys
+  if src == .env then
+    namedExclusions env (some (cfg.atSource .cli)) previous names
+  else if names.any interpolated then
+    namedExclusions env none previous names
+  else exclusions previous names
+  return loadLayer cfg src layer
 
 private def toBoolean (v : Value) : Bool :=
   match v with

@@ -116,11 +116,38 @@ private def checkFileTypes (ctx : Context) : IO Unit := do
       (Vnpm.CLI.registryScope {}).toOption.isNone do
     throw (IO.userError "registry scope and primitive errors")
 
+/-- loadCLI hands nopt's typed values to #loadObject under the declared
+    keys. A later alias can name a different kind of option. -/
+private def checkCliNames (ctx : Context) : IO Unit := do
+  let ctx := {ctx with env := [("KEY","workspace"),("FILE","globalconfig"),("OTHER","globalconfig")]}
+  let key := "${KEY}"
+  let (one,_) ← Vnpm.Runtime.cliLayer ctx [(key,.text "null")]
+  let (many,_) ← Vnpm.Runtime.cliLayer ctx [(key,.text "false"),(key,.text "true")]
+  unless one.asJson "workspace" .cli == .null && one.scalarList .cli "workspace" &&
+      many.asJson "workspace" .cli == .arr [.bool true,.bool false] &&
+      many.bindings.lookup "workspace" == some (.array [.bool true,.bool false]) &&
+      many.declaredKeys == some [key] do
+    throw (IO.userError "expanded option scalar, array or property name")
+  let (paths,_) ← Vnpm.Runtime.cliLayer ctx [
+    ("globalconfig",.text "last"),("scope",.text "before-last"),("${OTHER}",.text "second"),
+    ("tag",.text "before-second"),("${FILE}",.text "first")]
+  let loaded := loadLayer (({} : Layers).set .defaults (defaults ctx)) .cli paths
+  unless loaded.read .defaults "globalconfig" == some (.text "/app/first") &&
+      loaded.read .cli "globalconfig" == some (.text "/app/last") &&
+      (loaded.atSource .cli).keys == ["tag","globalconfig","scope"] do
+    throw (IO.userError "first path must fix the default and the second must fix property order")
+  let (blank,_) ← Vnpm.Runtime.cliLayer ctx [("${FILE}",.text "null")]
+  let assigned := loadLayer (({} : Layers).set .defaults (defaults ctx)) .cli blank
+  unless assigned.read .cli "globalconfig" == none &&
+      (assigned.atSource .defaults).unassigned "globalconfig" == false do
+    throw (IO.userError "null path was not fixed")
+
 def run : IO Unit := do
   checkSwitches
   checkNumbers
   checkDates
   let ctx : Context := ⟨"/app", "/home/guest", "/npm", "/bin/node", [], ["127.0.0.1","::1"]⟩
+  checkCliNames ctx
   checkFileTypes {ctx with env := [("HOME",ctx.home)]}
   -- workspaces/config/lib/definitions/definitions.js getLocalAddresses.
   for value in [Value.null, .text "127.0.0.1", .text "::1"] do
@@ -182,6 +209,24 @@ def run : IO Unit := do
     throw (IO.userError "mutually exclusive flags accepted")
   let .ok () := Validation.exclusions [] ["save", "save-peer"] |
     throw (IO.userError "independent flags rejected")
+  -- @npmcli/config "exclusive options conflict". A reference to a
+  -- variable selects no definition, yet introduces its expanded key.
+  let names := [("key","save-prod")]
+  let alias := "${key}"
+  let prior := ["save-dev"]
+  let .ok () := Validation.namedExclusions names none prior [alias] |
+    throw (IO.userError "expanded option was checked as a literal option")
+  let .error err := Validation.namedExclusions names none [] [alias, "save-dev"] |
+    throw (IO.userError "literal option did not see the expanded sibling")
+  unless err == "--save-dev cannot be provided when using --save-prod" do
+    throw (IO.userError "wrong exclusive option diagnostic")
+  let .ok () := Validation.namedExclusions names (some cli) prior ["save-prod"] |
+    throw (IO.userError "environment sibling was not skipped")
+  let mixed := {ctx with env := names ++ [("npm_config_" ++ alias,"false"),("npm_config_save_prod","true")]}
+  let visible := Validation.inputEnvironment mixed cli
+  unless visible.bindings.lookup "save-prod" == some (.flag false) &&
+      visible.declaredKeys == some [alias, "save-prod"] do
+    throw (IO.userError "literal environment key masked an interpolated assignment")
   -- workspaces/config/lib/definitions/definitions.js buildOmitList.
   let cfg := (({} : Layers).set .defaults (defaults ctx)).set .cli {
     bindings := [("production", .flag true), ("include", .text "dev"),

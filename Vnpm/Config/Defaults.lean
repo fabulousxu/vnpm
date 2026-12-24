@@ -5,8 +5,6 @@ import Vnpm.CLI.Result
 
 namespace Vnpm.Config
 
-def dynamicPaths := ["globalconfig", "global-ignore-file"]
-
 def envFirst (env : Environment) (keys : List String) (fallback := "") : String :=
   ((keys.filterMap (fun key => env.lookup key)).find? (!·.isEmpty)).getD fallback
 
@@ -64,8 +62,25 @@ def assignPath (base layer : Layer) (key : String) : Layer × Layer :=
     else (base, layer)
   | none => (base, layer)
 
+/-- Replace the value at the first remaining write, retaining its position. -/
+def lastPath (key : String) (value : Value) : Bindings → Bindings
+  | [] => []
+  | (name,v) :: rest =>
+    if name == key then (key,value) :: rest.filter (·.1 != key)
+    else (name,v) :: lastPath key value rest
+
+def assignPaths (base layer : Layer) (key : String) : Layer × Layer :=
+  match layer.bindings.filter (·.1 == key) with
+  | (_,last) :: second :: rest =>
+    let ordered := layer.bindings.reverse
+    let first := (rest.getLast?.getD second).2
+    let fixed := (assignPath base {bindings := [(key,first)]} key).1
+    let own := if base.unassigned key then ordered.eraseP (·.1 == key) else ordered
+    (fixed, {layer with bindings := (lastPath key last own).reverse})
+  | _ => assignPath base layer key
+
 def loadLayer (cfg : Layers) (src : Source) (layer : Layer) : Layers :=
-  let (base, rest) := dynamicPaths.foldl (fun (b,l) k => assignPath b l k)
+  let (base, rest) := dynamicPaths.foldl (fun (b,l) k => assignPaths b l k)
     (cfg.atSource .defaults, layer)
   (cfg.set .defaults base).set src rest
 

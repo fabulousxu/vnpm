@@ -113,6 +113,10 @@ private def truthy : Json → Bool
   | .str s => !s.isEmpty
   | _ => true
 
+/-- Only the literal INI key and its unexpanded value control this notice. -/
+def Document.declaredPrefix (doc : Document) : Bool :=
+  (doc.entries.lookup "prefix").any truthy
+
 structure Reader where
   doc : Document := {}
   current : Option String := none

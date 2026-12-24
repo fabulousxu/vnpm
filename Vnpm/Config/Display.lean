@@ -19,7 +19,7 @@ def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
   match vals with
   | [] => .null
   | [.undefined] => if (kinds.lookup key).any Kind.multiple then .arr [.null] else .null
-  | [.null] => if repeatedList src key then .arr [.null] else .null
+  | [.null] => if repeatedList src key && !layer.scalarList src key then .arr [.null] else .null
   | [.text s] =>
     if key == "before" then
       ((Registry.ReleaseTime.millis s).map fun ms => Json.str (Registry.ReleaseTime.iso ms)).getD .null
@@ -28,7 +28,7 @@ def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
   | [.sequence xs] => .arr (Value.jsonItems xs)
   | [.record _ xs] => .obj xs
   | [v] =>
-    if [.builtin, .global, .user, .project].contains src then v.json
+    if [.builtin, .global, .user, .project].contains src || layer.scalarList src key then v.json
     else if (kinds.lookup key).any Kind.multiple then .arr [v.json] else v.json
   | _ => .arr ((vals.reverse.filter (· != .emptyList)).map Value.json)
 
@@ -36,7 +36,7 @@ def Layers.render (cfg : Layers) (key : String) : String :=
   match cfg.find key with
   | none => "undefined"
   | some (src,value) =>
-    if value == .null && !repeatedList src key then "null"
+    if value == .null && (!repeatedList src key || (cfg.atSource src).scalarList src key) then "null"
     else if (kinds.lookup key).any Kind.multiple then
       String.intercalate "," ((cfg.values key).map fun v => if v == .null || v == .undefined then "" else v.render)
     else value.render

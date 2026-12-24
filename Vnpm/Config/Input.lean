@@ -139,15 +139,31 @@ def environmentEntry (entry : String × String) : Option (String × Json) := do
 def environmentFields (env : Environment) : Json.Fields :=
   (Json.object (env.filterMap environmentEntry)).fields
 
+def dynamicPaths := ["globalconfig", "global-ignore-file"]
+
+/-- Keep dynamic path writes separate until the inherited setter has
+    been resolved. Other aliases follow ordinary JS property ordering. -/
+def orderedAssignments (entries : Json.Fields) : Json.Fields :=
+  if !entries.any (fun p => dynamicPaths.contains p.1) then (Json.object entries).fields
+  else
+    let fields := entries.foldl (fun acc (k,v) =>
+      if dynamicPaths.contains k then acc ++ [(k,v)] else Json.put k v acc) []
+    let (indices,other) := fields.partition fun p => (Json.index? p.1).isSome
+    (Json.object indices).fields ++ other
+
 def expandedFields (env : Environment) (entries : Json.Fields) : Json.Fields :=
   (Json.object (entries.map fun (k,v) => (interpolate env k,v))).fields
 
-def environmentLayer (ctx : Context) : Layer :=
-  let entries := environmentFields ctx.env
-  let bindings := ((expandedFields ctx.env entries).flatMap fun (key,value) =>
+def environmentFrom (ctx : Context) (entries : Json.Fields) (retainWrites := false) : Layer :=
+  let assigned := if retainWrites then
+      orderedAssignments (entries.map fun (k,v) => (interpolate ctx.env k,v))
+    else expandedFields ctx.env entries
+  let bindings := (assigned.flatMap fun (key,value) =>
     (environmentItems key (value.string?.getD "")).map fun v =>
       (key, field ctx key (.text v))).reverse
   {bindings, declaredKeys := some (entries.map Prod.fst)}
+
+def environmentLayer (ctx : Context) : Layer := environmentFrom ctx (environmentFields ctx.env)
 
 def fromEnvironment (ctx : Context) : Bindings := (environmentLayer ctx).bindings
 
@@ -192,8 +208,8 @@ end Ini
 /-- Keep the name first inserted after interpolation and the value last
     assigned to that name, even if two source spellings expand identically. -/
 def parseDocument (ctx : Context) (doc : Ini.Document) : Bindings :=
-  let names := Json.object (doc.entries.map fun (raw, _) => (interpolate ctx.env raw, .str raw))
-  names.fields.reverse.filterMap fun (key, v) => do
+  let names := orderedAssignments (doc.entries.map fun (raw, _) => (interpolate ctx.env raw, .str raw))
+  names.reverse.filterMap fun (key, v) => do
     let name ← v.string?
     let raw ← doc.entries.lookup name
     return (key, Ini.fileValue ctx key (doc.sections.contains name) raw)

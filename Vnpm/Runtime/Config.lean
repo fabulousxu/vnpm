@@ -1,4 +1,5 @@
 import Vnpm.Config.Dependencies
+import Vnpm.Config.CliInput
 import Vnpm.Config.Before
 import Vnpm.Runtime.Files
 import Vnpm.Runtime.NodePath
@@ -38,6 +39,13 @@ def prepareDates (values : Bindings) (fromField := false) : IO Bindings := do
   if (values.lookup "before").isNone then return values
   values.mapM fun (k,v) => return (k, ← prepareValue k v fromField)
 
+def cliLayer (ctx : Context) (options : Bindings) : IO (Layer × List (List Value)) := do
+  let raw ← prepareDates options
+  let (clean,events) := Validation.cleanEvents ctx .cli {bindings := raw}
+  let layer := CliInput.expand ctx raw clean
+  if layer.declaredKeys.isNone then return (layer,events)
+  return ({layer with bindings := ← prepareDates layer.bindings true},events)
+
 /-- File scalars go through parse-field, which creates even an invalid Date.
     Array strings are trimmed and converted only if nopt can parse them. -/
 def fileDates (bindings : Bindings) : IO Layer := do
@@ -56,7 +64,8 @@ def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
       if let some error := doc.sparse.error then return .error error
       let layer ← fileDates (parseDocument ctx doc)
       return .ok { layer with
-        path := some path, raw := some contents, declaredKeys := some (doc.entries.map Prod.fst) }
+        path := some path, raw := some contents, declaredKeys := some (doc.entries.map Prod.fst)
+        declaredPrefix := doc.declaredPrefix }
   return .ok { path := some path }
 
 namespace CaFile
@@ -134,7 +143,7 @@ structure Loaded where
   ctx : Context
   config : Layers
   paths : Paths
-  warnings : List String := []
+  warnings : List LoadMessage := []
   /-- setEnvs precedes flattening and scope normalization in the reference. -/
   exportConfig : Layers := {}
   /-- Monotonic boundaries bracketing the actual config flattening step. -/
@@ -174,6 +183,10 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)
   return s!"double-loading config \"{path}\" as \"{source.label}\", previously loaded as \"{prev.label}\""
 
+private def loadFile (ctx : Context) (cfg : Layers) (src : Source) (path : String) :
+    IO (Except String Layers) := do
+  return (← readConfig ctx path).bind (Validation.loadChecked ctx.env cfg src)
+
 /-- CLI and environment guide discovery. File reads then proceed project → user → global.
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := do
@@ -182,35 +195,43 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
     term := ctx.env.lookup "TERM" }
   let layer := defaults ctx (← Launcher.installedVersion ctx.appRoot) streams
   let mut cfg := ({streams} : Layers).set .defaults layer
-  match ← readConfig ctx (Path.systemAbsolute ctx.appRoot "npmrc") with
-  | .error reason => return .error {message := reason}
-  | .ok layer => cfg := loadLayer cfg .builtin layer
-  let options ← prepareDates args.options
-  let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
-  let source := environmentLayer ctx
-  let env := Validation.visibleEnv cli {source with bindings := ← prepareDates source.bindings true}
-  cfg := loadLayer (loadLayer cfg .cli cli) .env env
+  match ← loadFile ctx cfg .builtin (Path.systemAbsolute ctx.appRoot "npmrc") with
+  | .error message => return .error {message}
+  | .ok next => cfg := next
+  let (cli,events) ← cliLayer ctx args.options
+  let warnings := events.map renderEvent
+  match Validation.loadChecked ctx.env cfg .cli cli with
+  | .error message => return .error {message}
+  | .ok next => cfg := next
+  let source := Validation.inputEnvironment ctx cli
+  let env := {source with bindings := ← prepareDates source.bindings true}
+  match Validation.loadChecked ctx.env cfg .env env with
+  | .error message => return .error {message}
+  | .ok next => cfg := next
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
     | _ => none
+  if let some value := cfg.read .cli "prefix" then
+    if value.truthy && explicitPath.isNone then
+      return .error {message := (SetupIssue.pathType "paths[0]" value).message}
   let files ← if explicitPath.isSome then pure [] else markers ctx.cwd
   let nearest := localBase ctx.cwd explicitPath files
-  let mut warnings := warnings
+  let mut ignored := none
   let mut localDir := nearest
   match ← workspaceParent cfg nearest files with
   | .error why => return .error why
   | .ok none => pure ()
   | .ok (some root) =>
     let rc := Path.systemAbsolute nearest ".npmrc"
-    if ← isFile rc then warnings := warnings ++ [s!"config ignoring workspace config at {rc}"]
+    if ← isFile rc then ignored := some s!"config ignoring workspace config at {rc}"
     cfg := cfg.set .defaults (Workspaces.implicitLayer (cfg.atSource .defaults) nearest)
     localDir := root
   let project := Path.systemAbsolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
     if let some error := conflict? cfg .project project then return .error {message := error}
-    match ← readConfig ctx project with
-    | .error reason => return .error {message := reason}
-    | .ok layer => cfg := loadLayer cfg .project layer
+    match ← loadFile ctx cfg .project project with
+    | .error message => return .error {message}
+    | .ok next => cfg := next
   for (key,src) in [("userconfig",Source.user),("globalconfig",Source.global)] do
     match fileTarget cfg key with
     | .error reason => return .error {message := reason}
@@ -222,16 +243,14 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
       cfg := loadLayer cfg src {rejectedPath := some value}
     | .ok (.path path) =>
       if let some error := conflict? cfg src path then return .error {message := error}
-      match ← readConfig ctx path with
-      | .error reason => return .error {message := reason}
-      | .ok layer => cfg := loadLayer cfg src layer
-  if let .error message := Validation.checkSources cfg then return .error {message := message}
+      match ← loadFile ctx cfg src path with
+      | .error message => return .error {message}
+      | .ok next => cfg := next
   let exportConfig := resolvePaths cfg
   let flattenStart ← IO.monoMsNow
   cfg := Dependencies.flatten (← CaFile.prepare (normalizeScope exportConfig))
   let flattenEnd ← IO.monoMsNow
-  for src in [Source.builtin, .cli, .env, .project, .user, .global] do
-    warnings := warnings ++ deprecationWarnings (cfg.atSource src) ctx.env
+  let warnings := loadMessages cfg ctx.env warnings ignored
   return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings, exportConfig, flattenStart, flattenEnd }
 
 end Vnpm.Runtime

@@ -122,6 +122,7 @@ from check_trace import check_trace
 from check_log_limits import check_limits, check_log_numbers
 from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
 from check_config_roundtrip import check_projection
+from check_config_names import check_config_names
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
@@ -825,6 +826,7 @@ def main():
         check_progress(npm, local_bin, isolated_env)
         check_dependency_config(npm, local_bin, isolated_env)
         check_projection(npm, env, local_bin)
+        check_config_names(npm, env, local_bin)
         check_config_terminals(npm, local_bin, isolated_env)
         check_registry_colors(npm, BIN / "vnpm", isolated_env)
         check_preview_colors(npm, BIN / "vnpm", isolated_env)

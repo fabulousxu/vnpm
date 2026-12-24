@@ -43,6 +43,10 @@ structure Layer where
   raw : Option String := none
   /-- Keys as checked for unknown options, before name interpolation. -/
   declaredKeys : Option (List String) := none
+  /-- Truthiness of the literal prefix key before name and value expansion. -/
+  declaredPrefix : Bool := false
+  /-- An interpolated CLI name can assign a non-string scalar to a list option. -/
+  scalarLists : List String := []
   pendingScope : Option String := none
   /-- Observed before flattening. Only the source owning the key can raise it. -/
   caFileIssue : Option SetupIssue := none
@@ -51,6 +55,9 @@ structure Layer where
   /-- The raw array remains observable until a command validates the layer.
       Date values depend on the host timezone, resolved once at load. -/
   dateItems : Option (List (Option Json) × List Value) := none
+
+def Layer.scalarList (layer : Layer) (src : Source) (key : String) : Bool :=
+  src == .cli && layer.scalarLists.contains key
 
 /-- This is the result of opening a file, never a config binding. -/
 inductive LogTarget where

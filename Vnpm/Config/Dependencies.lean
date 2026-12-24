@@ -42,11 +42,11 @@ def additions (side : Side) (steps : List Action) : List Value :=
     | .push target value => if target == side then some value else none
     | .fail _ => none
 
-/-- The INI decoder can produce a scalar for a bare boolean or null. A
-    repeated flag or environment option is an array even with one entry. -/
+/-- A bare boolean or null from INI, or a CLI option whose name was
+    expanded after nopt, can reach the flattener as a scalar. -/
 def fileScalar (cfg : Layers) (key : String) : Option Value := do
   let (src,v) ← cfg.find key
-  guard ([Source.builtin, .global, .user, .project].contains src)
+  guard ([Source.builtin, .global, .user, .project].contains src || (cfg.atSource src).scalarList src key)
   match v with
   | .flag _ | .null | .undefined | .record .. => return v
   | _ => none
