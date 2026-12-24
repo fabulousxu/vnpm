@@ -40,8 +40,36 @@ private def scalarTests : IO Unit := do
     let result := ((Json.parse a).toOption.map (fun v => v.render)).getD "invalid"
     unless result == b do throw <| IO.userError s!"decimal render: {a}, got {result}"
 
+private def memberTests : IO Unit := do
+  -- JSON.parse and Object.keys affect manifest, lockfile and config order.
+  let indexed := ["0","2","11","4294967294"]
+  let ordinary := ["4294967295","01","-0","00","10000000000","","key","Key",
+    "é","e\u0301","🍐","2 "]
+  let keys := ordinary ++ indexed
+  for a in keys do
+    for b in keys do
+      for c in keys do
+        let fields : Json.Fields := [(a,.bool false),(b,.arr [.str "value"]),(c,.null)]
+        let out := Json.object fields
+        let names := [a,b,c]
+        let order := indexed.filter names.contains ++
+          (names.filter ordinary.contains).eraseDups
+        unless out.fields.map Prod.fst == order do
+          throw (IO.userError s!"JSON order {repr names}")
+        for key in ["missing",a,b,c] do
+          unless out.get? key == fields.reverse.lookup key do
+            throw (IO.userError s!"JSON lookup {repr names} {repr key}")
+  let entries := (List.range 4096).flatMap fun i =>
+    [(s!"k{i}",Json.bool false),(toString (4095-i),.null),(s!"k{i}",.bool true)]
+  let big := Json.object entries
+  unless big.fields.length == 8192 && big.fields.head? == some ("0",.null) &&
+      big.fields.getLast? == some ("k4095",.bool true) &&
+      big.get? "k1024" == some (.bool true) && big.get? "k4096" == none do
+    throw (IO.userError "large JSON key order and replacement")
+
 def run : IO Unit := do
   scalarTests
+  memberTests
   let message := JsonError.describe "🐣"
   unless message == "Unexpected token \"\\ud83d\" (0xD83D), \"🐣\" is not valid JSON while parsing '🐣'" &&
       (JsonError.original "🐣").2 == "Unexpected token '�', \"🐣\" is not valid JSON" &&

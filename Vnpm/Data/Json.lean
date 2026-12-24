@@ -51,19 +51,32 @@ def index? (key : String) : Option Nat := do
   guard (n < 4294967295 && toString n == key)
   return n
 
+/-- Keep a single hash table for values and prepend only on first insertion.
+    Numeric keys need a final numeric sort. Other keys use first occurrence. -/
+structure ObjectIndex where
+  values : Std.HashMap String Json := {}
+  indices : List (Nat × String) := []
+  names : List String := []
+
+@[inline] def ObjectIndex.insert (s : ObjectIndex) (entry : String × Json) : ObjectIndex :=
+  let (key, value) := entry
+  let seen := s.values.contains key
+  let values := s.values.insert key value
+  if seen then { s with values }
+  else match index? key with
+    | some n => { s with values, indices := (n, key) :: s.indices }
+    | none => { s with values, names := key :: s.names }
+
+def ObjectIndex.keys (s : ObjectIndex) : List String :=
+  ((s.indices.mergeSort (fun a b => a.1 <= b.1)).map Prod.snd) ++ s.names.reverse
+
+def objectIndex (pairs : Fields) : ObjectIndex := pairs.foldl ObjectIndex.insert {}
+
 /-- Duplicate keys keep their first position and last value. Integer keys precede all
     other keys in increasing order, as in Object.keys(JSON.parse(...)). -/
-def object (pairs : Fields) : Json := Id.run do
-  let mut values : Std.HashMap String Json := {}
-  let mut indices := []
-  let mut names := []
-  for (key, value) in pairs do
-    if !values.contains key then
-      if let some index := index? key then indices := (index, key) :: indices
-      else names := key :: names
-    values := values.insert key value
-  let keys := ((indices.mergeSort (fun a b => a.1 <= b.1)).map Prod.snd) ++ names.reverse
-  return .obj (keys.map fun key => (key, values.getD key .null))
+def object (pairs : Fields) : Json :=
+  let s := objectIndex pairs
+  .obj (s.keys.map fun key => (key, s.values.getD key .null))
 
 section Parse
 open Std.Internal.Parsec Std.Internal.Parsec.String

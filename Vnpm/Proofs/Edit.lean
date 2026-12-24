@@ -107,6 +107,53 @@ theorem final_assignment (doc out : Ini.Document) (before after : List (String �
     subst out
     rw [keep_untouched key after _ last, assign_value]
 
+theorem map_values_lookup {α β : Type} (entries : List (String × α)) (key : String) (f : α → β) :
+    (entries.map fun p => (p.1, f p.2)).lookup key = (entries.lookup key).map f := by
+  induction entries with
+  | nil => rfl
+  | cons p xs ih =>
+    obtain ⟨k,v⟩ := p
+    by_cases eq : key = k
+    · simp [eq]
+    · simp [List.lookup_cons,beq_eq_false_iff_ne.mpr eq,ih]
+
+theorem keyValues_unique (args : List String) : ((keyValues args).map Prod.fst).Nodup := by
+  simpa [keyValues, List.map_map, Function.comp_def] using
+    Json.object_unique ((pairs args).map fun p => (p.1, Json.str p.2))
+
+theorem keyValues_lookup (args : List String) (key : String) :
+    (keyValues args).lookup key = (pairs args).reverse.lookup key := by
+  unfold keyValues
+  rw [map_values_lookup _ key (fun v : Json => v.string?.getD ""),
+    Json.object_lookup, ← List.map_reverse, map_values_lookup _ key Json.str]
+  cases (pairs args).reverse.lookup key <;> rfl
+
+/-- For every successful edit, the last raw assignment to a normalized
+    key is the only one that can affect that key. -/
+theorem edit_lookup (args : List String) (doc out : Ini.Document) (key : String)
+    (ok : edit doc (.set (keyValues args)) = .ok out) :
+    out.entries.lookup key = match (pairs args).reverse.lookup key with
+      | none => doc.entries.lookup key
+      | some v => if v.isEmpty then none else some (.str v) := by
+  rw [← keyValues_lookup]
+  cases found : (keyValues args).lookup key with
+  | some value =>
+    obtain ⟨before,after,eq,_⟩ := List.lookup_eq_some_iff.mp found
+    have unique := keyValues_unique args
+    rw [eq, List.map_append, List.nodup_append] at unique
+    have fresh := (List.nodup_cons.mp (List.map_cons .. ▸ unique.2.1)).1
+    rw [eq] at ok
+    exact final_assignment _ _ _ _ _ _ (fun p mem same => fresh
+      (List.mem_map.mpr ⟨p,mem,same.symm⟩)) ok
+  | none =>
+    have absent := List.lookup_eq_none_iff.mp found
+    simp only [edit,setFields] at ok
+    split at ok
+    · contradiction
+    · simp [bind, Except.bind, pure, Except.pure] at ok
+      subst out
+      exact keep_untouched _ _ _ fun p mem => bne_iff_ne.mp (absent p mem)
+
 theorem setFields_valid {entries result : Json.Fields} {changes : List (String × String)}
     (h : setFields entries changes = .ok result) :
     ∀ p ∈ changes, keyError? p.1 = none := by

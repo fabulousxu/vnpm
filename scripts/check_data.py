@@ -55,6 +55,19 @@ def check_json(npm, env, binary):
     cases.extend(['"\\' + chr(n) + '"' for n in range(128) if chr(n) != "u"])
     cases.extend(['"\\u"', '"\\u0"', '"\\u01"', '"\\uFFF"', '"\\u03g0"',
                   '"\\u000g"', '"\\00"', '"\\x20"', '"unclosed', '"\\'])
+    # Object.keys order and JSON.parse last-write semantics. Build the
+    # input as text so Python cannot collapse duplicate properties first.
+    from itertools import product
+    names = ["0", "-0", "00", "01", "2", "11", "4294967294", "4294967295",
+             "10000000000", "", "a", "A", "é", "e\u0301", "🍐", "2 "]
+    keys = [json.dumps(name, ensure_ascii=False) for name in names]
+    for a, b, c in product(keys, repeat=3):
+        cases.append("{" + a + ":false," + b + ":[0]," + c + ":null}")
+    cases.extend([r'{"a":"first","\u0061":"second","2":1,"\u0032":2}',
+                  r'{"\u0030":"zero","0":[0],"𝕩":true,"\ud835\udd69":"last"}'])
+    for size in (31, 32, 33, 257, 4096):
+        fields = [f'"{i}":true,"k{i}":[],"{size-i}":false,"k{i}":null' for i in range(size)]
+        cases.append("{" + ",".join(fields) + "}")
     check_values(npm, env, binary, "json", cases, """
       console.log(JSON.stringify(inputs.map(s => {
         try {
