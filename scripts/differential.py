@@ -24,7 +24,8 @@ from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_prefetch import check_prefetch
 from check_install_order import check_install_order
-from check_save_order import check_lock_order, check_manifest_order
+from check_save_order import check_lock_order, check_manifest_order, check_yarn_order
+from check_local_dedupe import check_local_dedupe
 from check_package_extensions import check_extensions
 from check_transform import check_transform
 from check_transform_cli import check_transform_cli
@@ -234,7 +235,7 @@ from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
 from check_paths import check_paths
 from check_arborist import check_options as check_arborist_options
-from check_arborist_cli import check_arborist_cli
+from check_arborist_cli import check_arborist_cli, check_yarn_trees
 from check_arborist_errors import check_errors as check_arborist_errors
 from check_arborist_events import check_events as check_arborist_events
 from check_arborist_ideal import check_ideal as check_arborist_ideal
@@ -697,6 +698,7 @@ def main():
         subprocess.run([sys.executable, ROOT / "scripts/api_arb_tap.py"], cwd=ROOT, check=True)
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
+        check_yarn_trees(npm)
         check_arborist_queries(npm, env)
         check_arborist_ideal(npm)
         check_arborist_events(npm)
@@ -881,6 +883,8 @@ def main():
         check_install_order(npm, local_bin, isolated_env)
         check_manifest_order(npm, local_bin, isolated_env)
         check_lock_order(npm, local_bin, isolated_env)
+        check_local_dedupe(npm, local_bin, isolated_env)
+        check_yarn_order(npm, local_bin, isolated_env)
         check_install_patch(npm, local_bin, isolated_env)
         check_install_global(npm, local_bin, isolated_env)
         check_builtin(npm, local_bin, isolated_env)

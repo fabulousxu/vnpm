@@ -102,4 +102,31 @@ theorem Ideal.Result.resolved (r : Result) (n : Node) (d : Dependency) (node : n
       child.location ∉ r.inert ∧ satisfies r.tree child e = true :=
   Verify.resolved r.checked n d node declared active
 
+/-- Failure after both the structural and package checks is determined
+    by the first failing active declaration, in tree/declaration order. -/
+theorem Ideal.finish_invalid_iff (w : Work) (s : Settings) (r : Verify.Request) :
+    finish w s = .error (.invalid r) ↔
+      ∃ t : Tree, finishTree w s = .ok t ∧
+        ∃ report, checkPackages t s w.failures = .ok report ∧
+          (Verify.Scope.mk t s report.inert w.conflicts).violations.head? = some r := by
+  unfold finish
+  cases finishTree w s with
+  | error e => simp [Except.mapError,bind,Except.bind]
+  | ok t =>
+    cases hp : checkPackages t s w.failures with
+    | error e => simp [hp,Except.mapError,bind,Except.bind]
+    | ok report =>
+      cases hv : Verify.check ⟨t,s,report.inert,w.conflicts⟩ with
+      | error e => simp [hp,← Verify.reject_iff,hv,Except.mapError,bind,Except.bind]
+      | ok c => simp [hp,← Verify.reject_iff,hv,Except.mapError,bind,Except.bind,pure,Except.pure]
+
+theorem Ideal.finish_rejected (w : Work) (s : Settings) (r : Verify.Request)
+    (failure : finish w s = .error (.invalid r)) :
+    ∃ t : Tree, finishTree w s = .ok t ∧
+      ∃ report, checkPackages t s w.failures = .ok report ∧
+        let scope := Verify.Scope.mk t s report.inert w.conflicts
+        r ∈ scope.requests ∧ scope.exemption r = none ∧ scope.valid r = false := by
+  obtain ⟨t,h,report,hp,bad⟩ := (finish_invalid_iff w s r).mp failure
+  exact ⟨t,h,report,hp,Verify.rejected _ r ((Verify.reject_iff _ _).mpr bad)⟩
+
 end Vnpm.Resolver

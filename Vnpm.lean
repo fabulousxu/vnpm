@@ -39,6 +39,7 @@ import Vnpm.Proofs.ModuleRules
 import Vnpm.Proofs.Patches
 import Vnpm.Proofs.Yarn
 import Vnpm.Proofs.YarnReader
+import Vnpm.Proofs.YarnOrder
 import Vnpm.Proofs.Global
 import Vnpm.Proofs.Ci
 import Vnpm.Proofs.InstallDiff

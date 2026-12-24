@@ -149,6 +149,48 @@ def collect(npm, dest, samples):
         return list(pool.map(one, enumerate(samples)))
 
 
+def yarn_trees():
+    from check_save_order import LOCATIONS, child_project
+    for dirs in LOCATIONS:
+        for order in (dirs, dirs[::-1]):
+            for mode in ("distinct", "reverse", "shared"):
+                data = child_project(order, mode)
+                links = {}
+                pkgs = {"": json.loads(data["project/package.json"])}
+                for i, path in enumerate(order):
+                    owner = f"p{i}"
+                    pkgs[owner] = json.loads(data[f"project/{owner}/package.json"])
+                    pkgs["node_modules/" + owner] = {"resolved": owner, "link": True}
+                    links["project/node_modules/" + owner] = "../" + owner
+                    target = "members/" + ("common" if mode == "shared" else path)
+                    pkgs[target] = json.loads(data[f"project/{target}/package.json"])
+                    if mode == "shared" and i:
+                        continue
+                    loc = (f"{owner}/" if i else "") + "node_modules/child"
+                    pkgs[loc] = {"resolved": target, "link": True}
+                    links["project/" + loc] = ("../../" if i else "../") + target
+                lock = {"name": "app", "version": "1.0.0", "lockfileVersion": 3,
+                        "requires": True, "packages": pkgs}
+                yield Case("actual --quiet --save", files=data, links=links, env={"UV_THREADPOOL_SIZE": "1"})
+                data = {**data, "project/package-lock.json": json.dumps(lock, indent=2) + "\n"}
+                yield Case("virtual --quiet --save", files=data, env={"UV_THREADPOOL_SIZE": "1"})
+
+
+def check_yarn_trees(npm):
+    dest = BIN.parent / "arborist-raw"
+    dest.mkdir(exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="yarn-", dir=dest))
+    tests = collect(npm, root, list(yarn_trees()))
+    for i, case, issues, expected, actual in tests:
+        if issues:
+            raise AssertionError((i, case, issues, root))
+        for result in (expected, actual):
+            record = result[3]["project/yarn.lock"]
+            if result[0] or record[0] != "file" or b'"child@file:../members/' not in record[2]:
+                raise AssertionError(("missing Yarn save", i, case, result, root))
+    print(f"Yarn tree saves: {len(tests)} matches. Raw outputs at {root}.")
+
+
 def check_arborist_cli(npm):
     dest = BIN.parent / "arborist-raw"
     dest.mkdir(exist_ok=True)

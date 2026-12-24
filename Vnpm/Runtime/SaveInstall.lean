@@ -124,9 +124,8 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
   -- Shrinkwrap.save refreshes an auxiliary Yarn lock even when the only
   -- requested save is of the hidden cache (also for ci and --no-save).
   if p.hidden && state.hasYarn && (p.lock || linkedHidden.isNone) then
-    let table ← liftExcept (Lockfile.Yarn.fromTree visible)
-    if !table.index.isEmpty then
-      files := files.push ⟨"yarn.lock", ← liftExcept (snap.content "yarn.lock"), table.render⟩
+    if let some text ← yarnText visible s.ctx.loaded.ctx.nodeExe then
+      files := files.push ⟨"yarn.lock", ← liftExcept (snap.content "yarn.lock"), text⟩
   if h : files.toList.all (fun w => p.permits w.rel) then
     return ⟨changes.tree, files.toList, diagnostics, List.all_eq_true.mp h⟩
   throw ⟨"EINSTALL", "Metadata plan violates install policy"⟩

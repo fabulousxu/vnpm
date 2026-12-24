@@ -47,12 +47,12 @@ def capture (cmd : Command) (o : Options) (opts : Graph.Options) (lock : Lockfil
 def writeYarn (root : FilePath) (snap : Snapshot) (tree : Graph.Tree) : IO Unit := do
   let some raw := snap.yarn | return
   if !snap.state.hasYarn then return
-  match Lockfile.Yarn.fromTree tree with
+  match ← (yarnText tree (← currentNode)).run with
   | .error e => throw (IO.userError e.message)
-  | .ok table =>
-    unless table.index.isEmpty do
-      unless (← prior root "yarn.lock") == some raw do throw (IO.userError "Yarn lock changed")
-      updateFile (root / "yarn.lock") raw table.render
+  | .ok none => return
+  | .ok (some text) =>
+    unless (← prior root "yarn.lock") == some raw do throw (IO.userError "Yarn lock changed")
+    updateFile (root / "yarn.lock") raw text
 
 def save (l : TreeLog.Listener) (cwd : String) (snap : Snapshot) (tree : Graph.Tree) : IO Unit := do
   let root := FilePath.mk tree.opts.root

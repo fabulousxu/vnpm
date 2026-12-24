@@ -1587,3 +1587,13 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 核对 `workspaces/arborist/lib/shrinkwrap.js`、`json-stringify-nice`、`path-scurry` 和 glob。比较 `scripts/check_save_order.py` 中 93 组离线 CLI 的退出状态、双流和文件树，使用 `UV_THREADPOOL_SIZE=1`。最初 79 组文件有差异，涉及 73 个项目锁和 30 个隐藏锁，两个计数有重叠。引入递归键排序后剩 7 组规范等价工作区路径，修正目录枚举后全部匹配。直接锁文件写入 253 组含新增 72 组，比对警告、字节、权限及链接。
 
 `scripts/check_workspace_patterns.py` 的首批 150 组同级目录 CLI 原有 96 组不符，仅调整字节顺序仍有 12 组涉及字面量与通配混用。按路径缓存中的暂存条目和首个等价拼写处理后，扩展至 430 组全部匹配。复测原有工作区数据 3,045 组与 CLI 372 组通过。文件系统为本机 Linux，未覆盖其他平台的目录规范化。
+
+### P11.14u 去重后的无效强制边
+
+[check_local_dedupe.py](../scripts/check_local_dedupe.py) 对照 Arborist 的 `node.js` 中 matches、canDedupe 和实际 buildIdealTree。四组目录名正反各一次，覆盖常规安装、仅锁和禁用保存。24 组均为 p0 有效，p1 至 p3 的 prod 依赖各自指向不同目录，去重后仍引用 p0 的目标。上游三条边均报告 INVALID，satisfies 返回假，实际安装退出 0。独立断言其双流、文件内容与权限、链接及锁。vnpm 拒绝 p1 的请求，退出 1 并返回 EINVALIDTREE，双流和完整文件树逐字节核验。保留原有有效性要求。该分歧与 P6 已知的相同摘要和不同版本案例分别检查。
+
+### P11.14v Yarn 锁排序
+
+按 `workspaces/arborist/lib/yarn-lock.js` 的 fromTree、addEntryFromNode、YarnLockEntry.toString 和 YarnLock.toString 追踪。四组路径正反各测，分别构造不同版本、反向版本及同一目标的多种路径。等价拼写下，版本和后续内容可以决定两个完整条目的相对次序。相同目标的请求等权时保留原相对次序。72 组 CLI 初始 54 组仅 yarn.lock 字节不同，修正后全部匹配。新增独立 actual 和 virtual 写锁各 24 组，逐组确认成功、写入及原始文件字节。未把 P11.14u 的 24 个差异计作匹配。
+
+原有解析 1,356 组、树输出 1,110 组、API 直接调用 5,645 组及保护 8 组通过。重跑独立 Arborist CLI 382 组及日志差异 72 组、错误 17 组和写保护 12 组。本地目录安装 218 组和 42 步连续操作、linked 379 组和 78 步连续操作、回环安装 118 组通过。

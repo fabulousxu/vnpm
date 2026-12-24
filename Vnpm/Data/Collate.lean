@@ -4,7 +4,8 @@ namespace Vnpm.Collate
 def punctuation := " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$"
 
 def weight (c : Char) : Char :=
-  if c.isAlphanum then c.toLower
+  if c == '\n' then Char.ofNat 0 -- line breaks in complete yarn.lock entries
+  else if c.isAlphanum then c.toLower
   else if c.toNat < 128 then Char.ofNat (punctuation.toList.idxOf c + 1)
   else c
 

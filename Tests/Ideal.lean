@@ -201,7 +201,40 @@ private def checkProposals : IO Unit := do
   unless again.dep.name == "a" && err.message == "must provide string spec" &&
       (← calls.get) == #["a","b"] do throw (IO.userError "candidate fetch order or error")
 
+private def checkLocalEdges : IO Unit := do
+  let s := settings (.obj [])
+  let child := Json.obj [("name",.str "child"),("version",.str "1.0.0")]
+  let entry := fun name dest => Json.obj [("name",.str name),("version",.str "1.0.0"),
+    ("dependencies",.obj [("child",.str ("file:../" ++ dest))])]
+  let pkg := Json.obj [("name",.str "app"),("dependencies",.obj
+    [("p0",.str "file:p0"),("p1",.str "file:p1"),("p2",.str "file:p2")])]
+  for nested in [false,true] do
+    let links := [("node_modules/child",Json.str "members/a"),("node_modules/p0",.str "p0"),
+                  ("node_modules/p1",.str "p1"),("node_modules/p2",.str "p2")]
+    let nodes := [("members/a",child),("members/b",child),("members/c",child),
+      ("p0",entry "p0" "members/a"),("p1",entry "p1" "members/b"),("p2",entry "p2" "members/c")]
+    let extra := if nested then
+        [("p1/node_modules/child",Json.str "members/b"),("p2/node_modules/child",.str "members/c")]
+      else []
+    let .ok tree := initial (.obj [("root",.str "/project"),("pkg",pkg),
+      ("nodes",.obj nodes),("links",.obj (links ++ extra))]) |
+      throw (IO.userError "local link tree")
+    let work : Ideal.Work := {tree}
+    let .ok final := Ideal.finishTree work s | throw (IO.userError "local flags")
+    let scope : Verify.Scope := ⟨final,s,{},[]⟩
+    let bad := scope.violations.map fun r => (r.owner.location, r.dependency.name)
+    if nested then
+      unless bad.isEmpty && (Ideal.finish work s).toOption.isSome do
+        throw (IO.userError s!"valid distinct links rejected {bad}")
+    else
+      unless bad == [("p1","child"),("p2","child")] do
+        throw (IO.userError s!"unreported file edges {bad}")
+      let .error (.invalid r) := Ideal.finish work s | throw (IO.userError "invalid links accepted")
+      unless r.owner.location == "p1" && r.dependency.name == "child" do
+        throw (IO.userError "out-of-order failure")
+
 def run : IO Unit := do
+  checkLocalEdges
   checkQueue
   checkProposals
   let base := Json.obj [("root", .str "/project")]

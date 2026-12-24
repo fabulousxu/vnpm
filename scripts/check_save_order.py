@@ -71,6 +71,8 @@ def check_saves(npm, binary, isolated_env, title, cases):
         a, b = pair(npm, binary, isolated_env, case, i)
         if a != b or a[0] != status:
             raise AssertionError((title, i, case, status, a, b))
+        if "project/yarn.lock" in case.files and b'"child@file:../members/' not in a[3]["project/yarn.lock"][2]:
+            raise AssertionError(("missing Yarn save", i, case, a))
         path = "project/package.json"
         if error and error not in a[2]:
             raise AssertionError((i, case, a))
@@ -123,3 +125,41 @@ def lockfiles():
 
 def check_lock_order(npm, binary, isolated_env):
     check_saves(npm, binary, isolated_env, "Lockfile order", lockfiles())
+
+
+# Keep both spellings of an equivalent name in the directory listing.
+LOCATIONS = (("z", "é", "e\u0301", "ab"), ("z", "中", "😀", "ö"),
+             ("foo", "Foo", "x-y", "x_y"), ("β", "x", "가", "é"))
+COMMANDS = ("install", "install --package-lock-only", "install --no-save")
+
+
+def child_project(order, mode):
+    app = {"name": "app", "version": "1.0.0", "dependencies": {}}
+    rows = {"": app}
+    for i, path in enumerate(order):
+        owner = f"p{i}"
+        app["dependencies"][owner] = f"file:{owner}"
+        target = "members/" + path
+        if mode == "shared":
+            target += "/../common"
+        rows[owner] = {"name": owner, "version": "1.0.0",
+                       "dependencies": {"child": "file:../" + target}}
+        patch = 0 if mode in ("same", "shared") else 3 - i if mode == "reverse" else i
+        rows["members/" + ("common" if mode == "shared" else path)] = {
+            "name": "child", "version": f"1.0.{patch}"}
+    return {**files(rows), "project/yarn.lock": "# yarn lockfile v1\n\n"}
+
+
+def yarn_files():
+    # YarnLock.addEntryFromNode merges a shared target by its incoming
+    # specs. Separate targets can still have collator-equivalent headers.
+    # YarnLock.toString compares the full dequoted entry in that case.
+    for dirs in LOCATIONS:
+        for order, mode in product((dirs, dirs[::-1]), ("distinct", "reverse", "shared")):
+            data = child_project(order, mode)
+            for cmd in COMMANDS:
+                yield install(cmd + " --offline", data), None
+
+
+def check_yarn_order(npm, binary, isolated_env):
+    check_saves(npm, binary, isolated_env, "Yarn order", yarn_files())

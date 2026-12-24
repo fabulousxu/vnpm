@@ -67,17 +67,35 @@ def Table.merge (t : Table) (specs : List String) (data : Json) : Table := Id.ru
   let combined := data.fields.foldl (fun p (k, v) => p.set k v) group.data
   return {t with groups := t.groups.setIfInBounds i {group with data := combined}}
 
-def fromTree (tree : Tree) : Except Graph.Error Table := do
+def incomingSpecs (t : Tree) (loc : String) (n : Node) : List String :=
+  (t.edgesIn loc).map fun e => n.name ++ "@" ++ e.spec
+
+def memberNames (n : Node) : List String :=
+  ["dependencies","optionalDependencies"].flatMap fun key =>
+    neededNames (((n.pkg.get key).fields).map Prod.fst)
+
+/-- One batch covers traversal and entry formatting. All node names
+    are included if any sibling comparison might need locale data.
+    Merging can combine incoming specs from different nodes. -/
+def treeNames (tree : Tree) : List String :=
+  let pairs := tree.nodes.toList
+  neededNames (pairs.map fun (_,n) => n.name) ++
+    neededNames (pairs.flatMap fun (loc,n) => incomingSpecs tree loc n) ++
+    pairs.flatMap fun (_,n) => memberNames n
+
+def fromTree (tree : Tree) (order : Option NameOrder.Table := none) : Except Graph.Error Table := do
   let idx := Install.Diff.index tree
   let mut table : Table := {}
   let mut queue := #[""]
   for i in [:tree.nodes.size] do
     let some loc := queue[i]? | break
     let some n := tree.node? loc | throw ⟨"EINVALIDTREE", "Missing yarn node " ++ loc⟩
-    let specs := (tree.edgesIn loc).map fun e => n.name ++ "@" ++ e.spec
-    table := table.merge (Collate.sortBy specs id) (nodeData tree.opts n)
+    let some specs := ordered? order (incomingSpecs tree loc n) id |
+      throw ⟨"EINSTALL","Incomplete Yarn spec ordering"⟩
+    table := table.merge specs (nodeData tree.opts n)
     let children := idx.children[loc]?.getD [] ++ idx.files[loc]?.getD []
-    let byName := Collate.sortBy (children.filterMap tree.node?) (·.name)
+    let some byName := ordered? order (children.filterMap tree.node?) (·.name) |
+      throw ⟨"EINSTALL","Incomplete Yarn child ordering"⟩
     let sorted := byName.mergeSort fun a b => Resolver.depth tree a <= Resolver.depth tree b
     queue := queue ++ (sorted.map (·.location)).toArray
   if queue.size > tree.nodes.size then throw ⟨"EINVALIDTREE", "Yarn traversal exceeded inventory"⟩
