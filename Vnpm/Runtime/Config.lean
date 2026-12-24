@@ -95,6 +95,33 @@ structure Loaded where
   /-- The foreground CLI pauses progress during terminal input. -/
   terminal : Progress.Input := {}
 
+inductive FileTarget where
+  | path (name : String)
+  | unreadable (value : Value)
+  deriving Repr, BEq
+
+/-- File arguments that are arrays or objects are distinct references,
+    even if the two sources would format to the same string. -/
+def sameRejected (value other : Value) : Bool :=
+  match value with
+  | .flag _ | .null | .undefined | .number _ => value == other
+  | _ => false
+
+/-- The diagnostic interpolates the filename before readFile. Non-path
+    arguments that can be printed have the effect of an unreadable file,
+    never permission to read a default filename instead. -/
+def fileArgument (value : Value) : Except String FileTarget :=
+  match value with
+  | .text path => .ok (.path path)
+  | _ => if value.noPrimitive then .error Validation.conversionError else .ok (.unreadable value)
+
+def fileTarget (cfg : Layers) (key : String) : Except String FileTarget :=
+  if key == "globalconfig" && (cfg.atSource .defaults).unassigned key then
+    match prefixFile cfg "etc/npmrc" with
+    | .ok path => .ok (.path path)
+    | .error why => .error why.message
+  else fileArgument ((cfg.get key).getD .undefined)
+
 private def conflict? (cfg : Layers) (source : Source) (path : String) : Option String := do
   let prev ← priority.find? (fun src => (cfg.atSource src).path == some path)
   return s!"double-loading config \"{path}\" as \"{source.label}\", previously loaded as \"{prev.label}\""
@@ -135,16 +162,20 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
     match ← readConfig ctx project with
     | .error reason => return .error {message := reason}
     | .ok layer => cfg := loadLayer cfg .project layer
-  let user := cfg.string "userconfig"
-  if let some error := conflict? cfg .user user then return .error {message := error}
-  match ← readConfig ctx user with
-  | .error reason => return .error {message := reason}
-  | .ok layer => cfg := loadLayer cfg .user layer
-  let system := cfg.string "globalconfig" (Path.systemAbsolute (cfg.string "prefix") "etc/npmrc")
-  if let some error := conflict? cfg .global system then return .error {message := error}
-  match ← readConfig ctx system with
-  | .error reason => return .error {message := reason}
-  | .ok layer => cfg := loadLayer cfg .global layer
+  for (key,src) in [("userconfig",Source.user),("globalconfig",Source.global)] do
+    match fileTarget cfg key with
+    | .error reason => return .error {message := reason}
+    | .ok (.unreadable value) =>
+      if let some prev := priority.find? (fun s => (cfg.atSource s).rejectedPath.any (sameRejected value)) then
+        let name := value.render
+        let why := s!"double-loading config \"{name}\" as \"{src.label}\", previously loaded as \"{prev.label}\""
+        return .error {message := why}
+      cfg := loadLayer cfg src {rejectedPath := some value}
+    | .ok (.path path) =>
+      if let some error := conflict? cfg src path then return .error {message := error}
+      match ← readConfig ctx path with
+      | .error reason => return .error {message := reason}
+      | .ok layer => cfg := loadLayer cfg src layer
   if let .error message := Validation.checkSources cfg then return .error {message := message}
   let exportConfig := resolvePaths cfg
   let flattenStart ← IO.monoMsNow

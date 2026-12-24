@@ -61,30 +61,44 @@ def usageError (cfg : Layers) (doc : CommandDoc) (parent reason : String := "") 
   let intro := if reason.isEmpty then "" else reason ++ "\n\n"
   commandError cfg "EUSAGE" ("\n" ++ intro ++ Usage.command doc parent (unicode := defaultUnicode cfg))
 
+/-- setEnvs writes these effective values to process.env before the
+    display asks for flatOptions. Values overridden by later layers no
+    longer participate in this group of assignments. -/
+def exportFailure (cfg : Layers) : Bool :=
+  ["editor", "node-options", "node-gyp"].any fun key => (cfg.get key).any Value.noPrimitive
+
+def exportIssue (cfg : Layers) : Option SetupIssue :=
+  if let some why := dynamicFailure cfg then some why
+  else if (cfg.get "prefix").any Value.noPrimitive || exportFailure cfg then
+    some (.plain Validation.conversionError)
+  else none
+
+/-- Empty and falsy values select the cache default. A truthy non-path
+    reaches path.resolve after cache setup, before any command runs. -/
+def invalidLogs? (cfg : Layers) : Option Value := do
+  let value ← cfg.get "logs-dir"
+  guard (value.truthy && !(value matches .text _))
+  return value
+
+def displayFailure (cfg : Layers) : Option SetupIssue := do
+  let level ← cfg.get "loglevel"
+  if level.noPrimitive then return .plain Validation.conversionError
+  guard (!((domains.lookup "loglevel").getD []).contains level.render)
+  return .plain "Cannot read properties of undefined (reading 'index')"
+
 /-- The display reads flatOptions before npm creates any cache, log
     or timing directories, including for a plain version request. -/
-def setupFailure (loaded : Loaded) : Option String := Id.run do
-  let cfg := loaded.config
-  if let some level := cfg.get "loglevel" then
-    if !((domains.lookup "loglevel").getD []).contains level.render then
-      return some "Cannot read properties of undefined (reading 'index')"
-  if Config.priority.any (fun src => (loaded.exportConfig.read src "scope").any Config.Value.noPrimitive) then
-    return some Config.Validation.conversionError
-  return cfg.flattenFailure
+def setupFailure (loaded : Loaded) : Option SetupIssue :=
+  if let some why := exportIssue loaded.exportConfig then some why
+  else match loaded.config.flattenFailure with
+    | some msg => some ⟨msg,loaded.config.flattenCode⟩
+    | none => displayFailure loaded.config
 
 theorem setupFailure_flatten (loaded : Loaded) (msg : String)
     (failed : loaded.config.flattenFailure = some msg) : (setupFailure loaded).isSome = true := by
-  cases level : loaded.config.get "loglevel" with
-  | none =>
-    cases scope : priority.any (fun src =>
-        (loaded.exportConfig.read src "scope").any Value.noPrimitive) <;>
-      simp only [setupFailure,level,scope,failed,Bool.false_eq_true,ite_false,ite_true] <;> rfl
-  | some v =>
-    cases valid : ((domains.lookup "loglevel").getD []).contains v.render <;>
-      cases scope : priority.any (fun src =>
-        (loaded.exportConfig.read src "scope").any Value.noPrimitive) <;>
-      simp only [setupFailure,level,scope,valid,failed,Bool.not_false,Bool.not_true,
-        Bool.false_eq_true,ite_false,ite_true] <;> rfl
+  unfold setupFailure
+  rw [failed]
+  split <;> rfl
 
 def misplacedExtension (cfg : Layers) : Option Source := do
   let (source,value) ← cfg.find "extension-file"

@@ -1,4 +1,5 @@
 import Vnpm.Proofs.Dispatch
+import Vnpm.CLI.Trace
 import Vnpm.Runtime.DevEngines
 import Vnpm.Commands.Run
 import Vnpm.Commands.InstallScripts
@@ -165,8 +166,8 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
       let handler := (handler? target.path).get (route_has_handler lookup routed)
       return ⟨.command handler target rest cfg, initial⟩
 
-private def flattenError (cfg : Layers) (why : String) : Decision :=
-  { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError "" why else "" } }
+private def flattenError (cfg : Layers) (why : SetupIssue) : Decision :=
+  { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError why.code why.message else "" } }
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
@@ -177,6 +178,10 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     let why := "`extension-file` may only be set in project config or on the command line, " ++
       s!"not from {source.label} config"
     return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
+  if let some value := invalidLogs? cfg then
+    let issue := SetupIssue.pathType "paths[0]" value
+    let detail := Trace.terminal cfg (Trace.event .verbose "stack" (Trace.typeMessage issue))
+    return ⟨.done (commandError cfg issue.code issue.message), messages ++ detail⟩
   -- This early warning sees the raw value. Command policies still use the validated flag.
   if cfg.enabled "force" then
     let key := paint cfg.logColor "94" "39" "using --force"
@@ -188,11 +193,11 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     a version shortcut. A display or conversion error can take precedence. -/
 theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
     (failed : loaded.config.flattenFailure = some why) :
-    ∃ msg, prepare loaded args =
+    ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args =
       { action := .done { exitCode := 1, stdout :=
-          if loaded.config.flag "json" then jsonError "" msg else "" } } := by
+          if loaded.config.flag "json" then jsonError issue.code issue.message else "" } } := by
   obtain ⟨msg,issue⟩ := Option.isSome_iff_exists.mp (setupFailure_flatten loaded why failed)
-  refine ⟨msg,?_⟩
+  refine ⟨msg,issue,?_⟩
   simp only [prepare,issue,flattenError]
   rfl
 

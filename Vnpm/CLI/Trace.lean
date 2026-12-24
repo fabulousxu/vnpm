@@ -110,11 +110,16 @@ def terminal (cfg : Layers) (ev : Event) : String :=
 def record (index : Nat) (ev : Event) : String :=
   format (toString index ++ " " ++ ev.level.name) ev.key ev.body
 
+def typeMessage (issue : SetupIssue) : String :=
+  s!"TypeError [{issue.code}]: {issue.message}"
+
 def prelude (cfg : Layers) (node script version : String) : List Event :=
   [event .verbose "cli" (node ++ " " ++ script),
    event .info "using" ("npm@" ++ cfg.toolVersion), event .info "using" ("node@" ++ version)] ++
   [Source.builtin, .project, .user, .global].filterMap fun src =>
-    (cfg.atSource src).path.map (fun file => event .silly "config" ("load:file:" ++ file))
+    let layer := cfg.atSource src
+    (layer.path <|> layer.rejectedPath.map Value.render).map fun file =>
+      event .silly "config" ("load:file:" ++ file)
 
 def title (args : Arguments) : List Event :=
   [event .verbose "title" args.title,

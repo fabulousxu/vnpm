@@ -348,3 +348,11 @@
 ### P2.10d 文件日期与本地显示
 
 [ConfigDateInput](../Vnpm/Proofs/ConfigDateInput.lean) 的 13 条定理涉及无效日期和负年份诊断、日期数组转换只应用一次、原始文本和位置保留、替换及其他键不受影响、未验证数组不触发时间显示、空槽和错误日期、返回列表长度及类型错配。输入时间值由 [Before](../Vnpm/Config/Before.lean) 和本地时区规则产生。ICU 字符串内容、时区数据库和进程传输仍属于信任边界。
+
+### P2.10e 首个配置错误与退出
+
+[ConfigSetup](../Vnpm/Proofs/ConfigSetup.lean) 新增 12 条定理，证明路径类型、忽略关闭的文件选项、同层日期、字符串搜索词、错误码在后续层中保持、导出检查的充要条件、启动错误的先后和阻止缓存准备。[DependencyRules](../Vnpm/Proofs/DependencyRules.lean) 的首个失败位置和生效错误现在同时约束消息和代码，[命令派发](../Vnpm/CLI/Dispatch.lean)的停止定理绑定到实际返回的错误。连同既有消息保持和缓存定理复查 21 条依赖。
+
+### P2.10f 配置文件与启动日志
+
+[ConfigPaths](../Vnpm/Proofs/ConfigPaths.lean) 的 18 条定理覆盖首赋值、后续分层、前缀计算、文件路径的充要条件、数组与布尔值的源身份、拒绝写入和日志错误对分派的影响。复核 [ConfigSetup](../Vnpm/Proofs/ConfigSetup.lean) 和启动分派相关的 6 条定理，导出阶段要先求动态默认路径。共 24 条的 `#print axioms` 结果只出现 `propext`、`Classical.choice`、`Quot.sound`。这些性质约束实际选择函数和决策结果。文件系统、原版调用栈、日志时序与编辑器进程由差分另验。

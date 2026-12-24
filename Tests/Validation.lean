@@ -213,6 +213,24 @@ def run : IO Unit := do
       extras.string "auth-type" == "legacy" &&
       (flattenFile [("otp",.null)]).string "auth-type" == "web" do
     throw (IO.userError "derived option insertion order")
+  -- workspaces/config/lib/definitions/definitions.js flatten functions.
+  let noPrimitive := Value.record true [("x",.str "fixture")]
+  let cache := ("cache", Value.sequence [])
+  let age := ("min-release-age",noPrimitive)
+  let before := ("before",Value.null)
+  let pathIssue := flattenFile [age,cache]
+  let earlier := flattenFile [cache,age]
+  unless pathIssue.flattenFailure == some "The \"path\" argument must be of type string. Received an instance of Array" &&
+      pathIssue.flattenCode == "ERR_INVALID_ARG_TYPE" &&
+      earlier.flattenFailure == some Validation.conversionError && earlier.flattenCode.isEmpty &&
+      (flattenFile [age,before]).flattenFailure.isNone && (flattenFile [before,age]).flattenFailure.isNone &&
+      (flattenFile [("cafile",.flag false)]).flattenFailure.isNone &&
+      (flattenFile [("cafile",.flag true)]).flattenCode == "ERR_INVALID_ARG_TYPE" &&
+      (flattenFile [("searchexclude",.flag false)]).flattenFailure ==
+        some "obj[key].toLowerCase is not a function" &&
+      (flattenFile [("min-release-age-exclude",.null)]).flattenFailure ==
+        some "Cannot read properties of null (reading 'flatMap')" do
+    throw (IO.userError "configuration flattener types and first failure code")
   -- A bad template stops before any editor or command. The first
   -- triggering property controls which error wins in the same layer.
   let arrayAgent := ("user-agent",Value.array [.str "custom"])

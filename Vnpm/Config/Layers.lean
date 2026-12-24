@@ -22,8 +22,12 @@ def priority : List Source := [.cli, .env, .project, .user, .global, .builtin, .
 structure Layer where
   bindings : Bindings := []
   path : Option String := none
+  /-- Remember the rejected readFile argument for duplicate-source and save diagnostics. -/
+  rejectedPath : Option Value := none
   raw : Option String := none
   pendingScope : Option String := none
+  /-- Dynamic defaults already replaced by an explicit binding, including null. -/
+  fixedPaths : List String := []
   /-- The raw array remains observable until a command validates the layer.
       Date values depend on the host timezone, resolved once at load. -/
   dateItems : Option (List (Option Json) × List Value) := none
@@ -50,6 +54,28 @@ def OutputStreams.progressDefault (s : OutputStreams) (ci : Bool) : Bool :=
 def colorFor (option : Option Value) (tty : Bool) : Bool :=
   option == some (.text "always") || (option.any Value.truthy && tty)
 
+/-- A load error can be reported as JSON before the logger is available. -/
+structure SetupIssue where
+  message : String
+  code : String := ""
+  deriving Repr, DecidableEq
+
+def SetupIssue.plain (message : String) : SetupIssue := {message}
+
+def Value.received : Value → String
+  | .sequence _ | .emptyList => "an instance of Array"
+  | .record true _ => "[Object: null prototype]"
+  | .record false _ => "an instance of Object"
+  | .flag b => s!"type boolean ({b})"
+  | .number n => s!"type number ({n})"
+  | .null => "null"
+  | .undefined => "undefined"
+  | other => other.render
+
+def SetupIssue.pathType (name : String) (v : Value) (file := false) : SetupIssue :=
+  let path := if file then "string or an instance of Buffer or URL" else "string"
+  ⟨s!"The \"{name}\" argument must be of type {path}. Received {v.received}", "ERR_INVALID_ARG_TYPE"⟩
+
 structure Layers where
   atSource : Source → Layer := fun _ => {}
   logTarget : Option LogTarget := none
@@ -57,6 +83,7 @@ structure Layers where
   traceId : Option String := none
   streams : OutputStreams := {}
   flattenFailure : Option String := none
+  flattenCode : String := ""
   /-- Once a source omits dev, later sources do not undo NODE_ENV. -/
   productionEnv : Bool := false
 

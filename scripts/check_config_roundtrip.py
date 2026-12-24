@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
+from check_config_paths import LOAD_FIELDS, check_verbose_paths, path_cases as load_path_cases
 from check_registry_cli import pair
 from check_trace import execute, normalize
 from mock_registry import compare_results
@@ -264,6 +265,42 @@ def checked_dates():
         yield "before", Case(["get", "before"], files={"project/.npmrc": raw}, env={"TZ": "UTC"})
 
 
+FLAT_FIELDS = ("cache", "cache-max", "cache-min", "cafile", "editor", "lockfile-version", "loglevel",
+               "min-release-age", "min-release-age-exclude", "node-gyp", "node-options", "searchexclude")
+
+
+def setup_fields(fields):
+    for key in fields:
+        for path in ("home/.npmrc", "project/.npmrc", "prefix/npmrc"):
+            for form in (f"{key}=true\n", f"{key}=false\n", f"{key}=null\n",
+                         f"{key}[]=sample\n", f"[{key}]\nx=sample\n"):
+                for args in (["prefix"], ["--version", "--json"], ["config", "list", "--json"],
+                             ["config", "set", "tag=sample"]):
+                    yield key, Case(args, files={path: form})
+
+
+def setup_priority():
+    # Error precedence within and across layers, including early version exits.
+    pairs = [
+        ("cache", "cache-max"), ("editor", "cache"), ("cache", "loglevel"),
+        ("min-release-age", "user-agent"), ("min-release-age", "before"),
+        ("node-options", "loglevel"), ("scope", "loglevel"), ("searchexclude", "omit"),
+        ("lockfile-version", "user-agent"), ("cache", "cafile"), ("cache", "scope"),
+        ("min-release-age-exclude", "loglevel"), ("workspaces", "user-agent"),
+    ]
+    for a, b in pairs:
+        for left, right in ((a,b), (b,a)):
+            first, second = f"[{left}]\nx=sample\n", f"[{right}]\nx=other\n"
+            for files in ({"home/.npmrc": first + second},
+                          {"home/.npmrc": first, "project/.npmrc": second},
+                          {"home/.npmrc": first, "project/.npmrc": f"{left}=sample\n"}):
+                for args in (["--version","--json"],["config","list","--json"]):
+                    yield left, Case(args, files=files)
+    for value in ("0", "1", "7"):
+        for args in (["prefix"], ["config", "list", "--json"], ["--version", "--json"]):
+            yield "min-release-age", Case(args, files={"home/.npmrc": f"before=2020-01-01\n[min-release-age]\nx={value}\n"})
+
+
 def check_option_group(npm, binary, label, cases, expected):
     evidence = Path(tempfile.mkdtemp(prefix="config-files-", dir=BIN.parent))
 
@@ -287,15 +324,31 @@ def check_option_group(npm, binary, label, cases, expected):
 
 def check_file_options(npm, binary, configs):
     known = {key for key, _ in configs}
-    selected = set(SWITCHES) | set(CHECKED) | {"before"}
+    special = (*SWITCHES, *CHECKED, "before", *FLAT_FIELDS, *LOAD_FIELDS)
+    selected = set(special)
     if not selected <= known:
         raise AssertionError(selected - known)
+    remaining = tuple(key for key, _ in configs if key not in selected)
+    groups = (SWITCHES, CHECKED, ("before",), FLAT_FIELDS, LOAD_FIELDS, remaining)
+    coverage = Counter(key for group in groups for key, _ in file_options(group))
+    if len(known) != 191 or len(remaining) != 162 or coverage != Counter(dict.fromkeys(known, 12)):
+        raise AssertionError(("file type matrix", len(known), len(remaining), coverage))
     check_option_group(npm, binary, "Config switches", [*file_options(SWITCHES), *switch_options()],
                        {0: 298, 1: 110})
     check_option_group(npm, binary, "Config path and URL validation",
                        [*file_options(CHECKED), *checked_options()], {0: 386, 1: 30})
     check_option_group(npm, binary, "Config date values", [*file_options(("before",)), *checked_dates()],
                        {0: 389, 1: 7})
+    check_option_group(npm, binary, "Config setup and priority",
+                       [*file_options(FLAT_FIELDS), *setup_fields(FLAT_FIELDS), *setup_priority()],
+                       {0: 465, 1: 564})
+    check_option_group(npm, binary, "Config loading and log directories",
+                       [*file_options(LOAD_FIELDS), *setup_fields(LOAD_FIELDS), *load_path_cases()],
+                       {0: 471, 1: 521})
+    check_verbose_paths(npm, binary, timed_file_case)
+    check_option_group(npm, binary, "Additional config file types",
+                       list(file_options(remaining)), {0: 1724, 1: 220})
+    print("Config input coverage: 191 definitions, three file forms and four commands per key.")
 
 
 def check_projection(npm, env, binary):

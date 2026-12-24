@@ -153,15 +153,43 @@ def agentFailure : Value → Option String
   | .undefined => some "Cannot read properties of undefined (reading 'replace')"
   | _ => some "value.replace is not a function"
 
-def optionFailure (template deps : Option String) (key : String) : Option String :=
-  if ["workspace", "workspaces", "user-agent"].contains key then template
-  else if ("omit" :: triggers).contains key then deps
-  else none
+def methodFailure (method : String) (v : Value) : SetupIssue :=
+  .plain <| if v == .null || v == .undefined then
+              s!"Cannot read properties of {v.render} (reading '{method}')"
+            else s!"obj[key].{method} is not a function"
+
+/-- Flatteners use unvalidated file values. Only an age and a date in
+    the same source suppress the age-to-cutoff conversion. -/
+def fieldFailure (cfg : Layers) (keys : List String) (key : String) : Option SetupIssue := do
+  let v ← cfg.get key
+  match key with
+  | "cache" =>
+    guard (!(v matches .text _))
+    return .pathType "path" v
+  | "cafile" =>
+    guard (v.truthy && !(v matches .text _))
+    return if v.noPrimitive then .plain Validation.conversionError else .pathType "path" v true
+  | "min-release-age-exclude" =>
+    let raw ← fileScalar cfg key
+    return methodFailure "flatMap" raw
+  | "searchexclude" =>
+    guard (!(v matches .text _))
+    return methodFailure "toLowerCase" v
+  | "scope" | "cache-min" | "cache-max" | "lockfile-version" | "min-release-age" =>
+    guard (v.noPrimitive && !(key == "min-release-age" && keys.contains "before"))
+    return .plain Validation.conversionError
+  | _ => none
+
+def optionFailure (cfg : Layers) (keys : List String) (template deps : Option String)
+    (key : String) : Option SetupIssue :=
+  if ["workspace", "workspaces", "user-agent"].contains key then template.map SetupIssue.plain
+  else if ("omit" :: triggers).contains key then deps.map SetupIssue.plain
+  else fieldFailure cfg keys key
 
 /-- npm visits each layer in insertion order. An error in a lower layer
     stops the flatteners even if a later source overrides that field. -/
-def sourceFailure (cfg : Layers) (steps : List Action) (keys : List String) : Option String :=
-  keys.findSome? (optionFailure ((cfg.get "user-agent").bind agentFailure) (failure cfg steps))
+def sourceFailure (cfg : Layers) (steps : List Action) (keys : List String) : Option SetupIssue :=
+  keys.findSome? (optionFailure cfg keys ((cfg.get "user-agent").bind agentFailure) (failure cfg steps))
 
 /-- A source which mentions an omission-related option gets its own lists.
     Lower-priority, already flattened sources supply its inherited values.
@@ -174,13 +202,13 @@ def applySource (cfg : Layers) (src : Source) (layer : Layer) : Layers := Id.run
   let needsDeps := keys.any (("omit" :: triggers).contains ·)
   let steps := if needsDeps then actions current else []
   if let some why := sourceFailure current steps keys then
-    return {current with flattenFailure := some why}
+    return {current with flattenFailure := some why.message, flattenCode := why.code}
   let prepared := if needsDeps then install current src layer steps else current
   return prepared.set src (project current layer (prepared.atSource src) keys)
 
 def flatten (cfg : Layers) : Layers :=
   let result := priority.reverse.foldl (fun cur src => applySource cur src (cfg.atSource src)) {}
   {cfg with atSource := result.atSource, flattenFailure := result.flattenFailure
-            productionEnv := result.productionEnv}
+            flattenCode := result.flattenCode, productionEnv := result.productionEnv}
 
 end Vnpm.Config.Dependencies

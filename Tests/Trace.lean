@@ -87,6 +87,13 @@ def run : IO Unit := do
   unless (cachePath? blocked {}).isNone do
     throw (IO.userError "created a cache before display setup")
 
+  for key in ["editor","node-options","node-gyp"] do
+    let env := baseCfg.set .user {bindings := [(key,.record true [])]}
+    let early := {blocked with exportConfig := env}
+    let later := {early with exportConfig := env.set .cli {bindings := [(key,.text "normal")]}}
+    unless setupFailure early == some (.plain Validation.conversionError) &&
+        setupFailure later == some (.plain "bad template") && (cachePath? early {}).isNone do
+      throw (IO.userError s!"effective source for {key} before display")
   reports cfg
   for (raw,words) in [(["token","revoke","demo"],["token","revoke","demo"]),
     (["set","key","demo"],["set","key","demo"]), (["profile"],["profile"]),

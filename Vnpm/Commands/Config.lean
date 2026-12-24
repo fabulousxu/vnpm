@@ -170,6 +170,15 @@ def invalidTarget (loaded : Loaded) (target : Value) (operation : Edit.Operation
   let result := fail (reason.getD (Edit.invalidLocation target))
   return {result with stderr := warnings ++ result.stderr}
 
+/-- An empty document requests removal, whose failure npm ignores for
+    this invalid argument. Nonempty output and editor templates require
+    dirname(source). Neither case may touch a fallback path. -/
+def rejectedWrite (cfg : Layers) (layer : Layer) (empty : Bool) : Option Result := do
+  let value ← layer.rejectedPath
+  if empty then return {}
+  let issue := SetupIssue.pathType "path" value
+  return commandError cfg issue.code issue.message
+
 def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let cfg := loaded.config
   let target := (Edit.destination cfg).target
@@ -182,9 +191,11 @@ def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let result ← match Edit.edit layer.document operation with
     | .error reason => pure (commandError cfg "" reason)
     | .ok updated =>
-      match ← (saveConfig layer location (Ini.encode updated)).toBaseIO with
-      | .error err => pure (commandError cfg "" err.toString)
-      | .ok () => pure ({} : Result)
+      let content := Ini.encode updated
+      if let some stop := rejectedWrite cfg layer content.isEmpty then pure stop
+      else match ← (saveConfig layer location content).toBaseIO with
+        | .error err => pure (commandError cfg "" err.toString)
+        | .ok () => pure ({} : Result)
   return { result with stderr := messages ++ result.stderr }
 
 def fix (cfg : Layers) : IO Result := do
@@ -216,6 +227,8 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
       | .error err => pure err
     return { result with stderr := messages ++ result.stderr }
   | "edit" :: _ =>
+    if let some loc := Edit.file? (Edit.destination cfg).target then
+      if let some stop := rejectedWrite cfg (cfg.atSource loc.source) false then return stop
     match ← (openEditor loaded.ctx cfg loaded.terminal).toBaseIO with
     | .error err => return commandError cfg "" err.toString
     | .ok code => return editorResult cfg code

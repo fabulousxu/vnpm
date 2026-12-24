@@ -50,24 +50,42 @@ def defaults (ctx : Context) (toolVersion := CLI.npmVersion) (streams : OutputSt
 def Layer.replace (layer : Layer) (key : String) (value : Value) : Layer :=
   { layer with bindings := layer.bindings.map fun (k, v) => (k, if key == k then value else v) }
 
-/-- npm defines two inherited setters on the default object. Assigning either key
-    first updates that object, then subsequent assignments shadow it normally. -/
-def loadLayer (cfg : Layers) (src : Source) (layer : Layer) : Layers := Id.run do
-  let mut layer := layer
-  let mut base := cfg.atSource .defaults
-  for key in dynamicPaths do
-    if let some value := layer.bindings.lookup key then
-      if base.bindings.lookup key == some .null then
-        base := base.replace key value
-        layer := { layer with bindings := layer.bindings.filter (·.1 != key) }
-  return (cfg.set .defaults base).set src layer
+/-- An inherited setter stops being a getter after any first assignment,
+    even one that stores exactly the original null placeholder. -/
+def Layer.unassigned (base : Layer) (key : String) : Bool :=
+  base.bindings.lookup key == some .null && !base.fixedPaths.contains key
+
+def assignPath (base layer : Layer) (key : String) : Layer × Layer :=
+  match layer.bindings.lookup key with
+  | some value =>
+    if base.unassigned key then
+      ({base.replace key value with fixedPaths := key :: base.fixedPaths},
+       {layer with bindings := layer.bindings.filter (·.1 != key)})
+    else (base, layer)
+  | none => (base, layer)
+
+def loadLayer (cfg : Layers) (src : Source) (layer : Layer) : Layers :=
+  let (base, rest) := dynamicPaths.foldl (fun (b,l) k => assignPath b l k)
+    (cfg.atSource .defaults, layer)
+  (cfg.set .defaults base).set src rest
+
+def prefixFile (cfg : Layers) (name : String) : Except SetupIssue String :=
+  match (cfg.get "prefix").getD .undefined with
+  | .text dir => .ok (Path.systemAbsolute dir name)
+  | value => .error (.pathType "paths[0]" value)
+
+/-- Export enumerates default values as well as the effective keys. -/
+def dynamicFailure (cfg : Layers) : Option SetupIssue := do
+  guard (dynamicPaths.any (cfg.atSource .defaults).unassigned)
+  let .error why := prefixFile cfg "etc/npmrc" | none
+  return why
 
 def resolvePaths (cfg : Layers) : Layers := Id.run do
   let mut base := cfg.atSource .defaults
   for key in dynamicPaths do
-    if base.bindings.lookup key == some .null then
+    if base.unassigned key then
       let name := if key == "globalconfig" then "etc/npmrc" else "etc/npmignore"
-      base := base.replace key (.text (Path.systemAbsolute (cfg.string "prefix") name))
+      if let .ok path := prefixFile cfg name then base := base.replace key (.text path)
   return cfg.set .defaults base
 
 /-- The npm loader normalizes the winning source after exporting child

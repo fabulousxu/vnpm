@@ -1263,3 +1263,21 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 上游 `workspaces/config/lib/parse-field.js` 对标量执行 new Date，即使无效也有 Date 对象，JSON 表示为 null。命令行参数和数组字符串在 `node_modules/nopt/lib/nopt-lib.js` 的 clean 中先去空白，仅可解析的值会变成 Date，更早的文件数组在 config get 仍显示原字符串。nopt 的日期验证还会重新读本地时间表示，负年份可被拒绝，诊断保留 ISO。
 
 `scripts/check_config_roundtrip.py` 的 checked_dates 与 before 基本用例首轮 329 组有 125 处差异。修正后延伸至 396 组均匹配，覆盖 UTC、纽约与加德满都、时钟跳变、重复选择和覆盖、空值、原始拼写、负年份、连续写入与删除、最多 257 项。复核了上一节 416 组、408 组开关及列出的原有配置套件。时区转本地文本依赖本机 Node 和 ICU，脚本固定，仅接收毫秒数与 null，未把未经检查的日期文本传给格式化进程。
+
+### P2.10e 加载和显示初始化失败
+
+上游 `workspaces/config/lib/set-envs.js` 对 editor、node-options、node-gyp 使用最终值，赋给进程环境时可遇到不可转换对象。`workspaces/config/lib/definitions/definitions.js` 对 3 种缓存相关数值或版本、路径拼接、排除列表和搜索词等有逐键操作。scope 转换和同层 before 抑制 min-release-age 的计算均保留原位置，最后才是 `lib/npm.js` 的显示初始化。错误时无缓存、日志或文件编辑，JSON 包含可用的错误码。
+
+早期 14 个键和优先级矩阵合计 1173 组，修正前 498 处差异。本节 12 个键的 1029 组全部匹配，另外 47 处差异都属 globalconfig 与 logs-dir。复核 442 组模板输入、2668 组依赖设置。
+
+同批旧快照 3 次因二进制安装目录不同触发各 40 条 node-gyp 路径差异，均已核对并使用前述同目录布局重排完整验证。另外 4 份旧快照在原版 JS 计时检查失败。labels-92d24y7o 的 registry-29、audit-fix-dwhgkqg7 的 default-engine/registry-2、audit-fix-x5w8hg9h 的 registry-225、audit-fix-fnr8toex 的 registry-213 中相加超出外层计时 6987158、108781、2705605、1498746 纳秒。最后一份首次复测在 audit-fix-fl6s9zsb 的 registry-33 仍多 2168856 纳秒。各自原快照在 4 个逻辑 CPU 上的后续专项复测已匹配，保留失败证据及原计时断言。
+
+### P2.10f 路径赋值、读取、保存与日志初始化
+
+对照 `workspaces/config/lib/index.js` 的 `loadDefaults`、`#loadFile`、`#loadObject`、`save`，`lib/commands/config.js` 的 `edit` 以及 `lib/npm.js` 的 `#load`、`#logsDir` 与 `logPath`。[路径组合](../scripts/check_config_paths.py)连同 [通用输入](../scripts/check_config_roundtrip.py) 992 对，471 对成功、521 对失败。覆盖取消临时环境中的显式路径、传入相同的原始值或不同的数组、项目与用户来源、前缀错误、读写与删除、受控编辑器、旧日志、JSON 与计时。不可打印的分节在正日志限额下会让原版的退出诊断重复，按实际次数比较。
+
+另 18 对 `verbose`、`silly` 及带计时的详细输出均非零。原版的 `node:path` 和 npm 调用栈没有 Lean 调用点，逐一检查五个帧的名称、位置和前后顺序。其余字节、文件快照和状态须一致。计时沿用 [原始记录与时钟检查](../scripts/check_trace.py)。该检查保留两侧输出，不把 JS 栈记为直接相同。
+
+### P2.10g 文件输入覆盖
+
+[文件对照](../scripts/check_config_roundtrip.py)从固定版本 `@npmcli/config/lib/definitions` 枚举 191 个不同的键，逐键检查基本形态的覆盖次数。各组直接对照数量依次为 408、416、396、1,029、992、1,944，合计 5,185。另有 18 对 Node 栈位置专项。基础网格包含在该总数内。重跑 270 对多来源、45 对本地模拟安装与 191 × 3 × 4 × 6 = 13,752 次实际读写调用，保留失败状态序列断言。另复核 URL 720、验证 191、日期 384、路径 307、读取 353、类型写入 2,015、普通写入 67 及 INI 668、432、393、320 对。未据此推断全部配置组合或系统平台均已验证。

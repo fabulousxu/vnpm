@@ -102,10 +102,21 @@ structure Session where
   early : Bool
   events : List Event
 
+/-- A failed directory expression never yields a filename or an open
+    handle. A printable value is used only for the terminal footer. -/
+def rejectedTarget (enabled : Bool) (value : Value) : Option LogTarget :=
+  if enabled && !value.noPrimitive then some (.failed value.render) else none
+
+def failedDirectory (cfg : Layers) (dir : FilePath) : Option LogTarget :=
+  match invalidLogs? cfg with
+  | some value => rejectedTarget true value
+  | none => some (.failed dir.toString)
+
 def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat) :
     IO (Loaded × Option Session) := do
   let cfg := loaded.config
   let dir := directory cfg
+  let invalid := invalidLogs? cfg
   let timing := cfg.flag "timing"
   let mode := cfg.string "loglevel"
   let enabled := limit? cfg != some 0
@@ -113,11 +124,11 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let completion := cmd == some "completion"
   let hasCommand := !(parsed.command.head?.getD "").isEmpty
   if (setupFailure loaded).isSome then return (loaded, none)
-  let badExtension := (misplacedExtension cfg).isSome
+  let badExtension := !parsed.isVersion && (misplacedExtension cfg).isSome
   let cache := cachePath? loaded parsed
   let early := cache.isNone
   if early && !timing && !visible mode false .info then
-    let cfg := if enabled && badExtension then {cfg with logTarget := some (.failed dir.toString)}
+    let cfg := if enabled && badExtension then {cfg with logTarget := failedDirectory cfg dir}
       else cfg
     return ({ loaded with config := cfg }, none)
   let beforeCache ← IO.monoMsNow
@@ -126,7 +137,7 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     | some path => pure (failureLog .cache path (← ensureDirectory path))
   let afterCache ← IO.monoMsNow
   if !enabled && !early && !timing && !visible mode false .info then
-    if !completion then let _ ← cleanup cfg dir
+    if !completion && invalid.isNone then let _ ← cleanup cfg dir
     return (loaded, none)
   let id ← nextId
   let version := (← nodeVersion loaded.ctx).toOption.getD "unknown"
@@ -143,13 +154,20 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     if timing then events := events ++ [timed "npm:load:mkdirpcache" beforeCache afterCache]
     if enabled then
       let beforeLogs ← IO.monoMsNow
-      events := events ++ failureLog .directory dir.toString (← ensureDirectory dir)
+      match invalid with
+      | none => events := events ++ failureLog .directory dir.toString (← ensureDirectory dir)
+      | some value =>
+        let issue := SetupIssue.pathType "path" value true
+        events := events ++ [event .verbose "logfile"
+          ("could not create logs-dir: " ++ typeMessage issue)]
       if timing then events := events ++ [timed "npm:load:mkdirplogs" beforeLogs (← IO.monoMsNow)]
     let beforeTitle ← IO.monoMsNow
     args := arguments parsed.positional words
     events := events ++ title args
     if timing then events := events ++ [timed "npm:load:setTitle" beforeTitle (← IO.monoMsNow)]
-    unless completion do
+    if let some value := invalid then
+      dest := {dest with target := rejectedTarget enabled value}
+    else if !completion then
       dest ← reserve dir id enabled
       let limit := ((cfg.get "logs-max").map Value.render).getD "10"
       let location := dir / (dest.id ++ "-")
@@ -158,10 +176,10 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
         events := events ++ failureLog .openFile file.toString (some err)
       events := events ++ [event .verbose "logfile" ((file? dest.target).getD "no logfile created")]
   else if enabled && badExtension then
-    dest := {dest with target := some (.failed dir.toString)}
+    dest := {dest with target := failedDirectory cfg dir}
   let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
   if timing then events := events ++ [timed "npm:load" start (← IO.monoMsNow)]
-  if !early && !completion && hasCommand then
+  if !early && invalid.isNone && !completion && hasCommand then
     let cleaned ← cleanup cfg dir
     events := events ++ cleaned ++ [event .silly "logfile" "done cleaning log files"]
   if !(← writeRecords dest 0 events) then
@@ -172,7 +190,8 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     let stream ← IO.getStderr
     stream.putStr (Display.format text)
     stream.flush
-  return ({loaded with config := cfg}, some ⟨dest, start, version, args, cmd, early || !hasCommand, events⟩)
+  let skipTotal := !badExtension && (early || (!hasCommand && invalid.isNone))
+  return ({loaded with config := cfg}, some ⟨dest, start, version, args, cmd, skipTotal, events⟩)
 
 private def writeTiming (cfg : Layers) (session : Session) (events : List Event) : IO Event := do
   let path := directory cfg / (session.dest.id ++ "-timing.json")
@@ -196,12 +215,19 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
   let mut timers := []
   let mut done := []
   if cfg.flag "timing" && !session.early then
-    timers := nested ++ session.command.toList.map (fun cmd => timed ("command:" ++ cmd) since now)
     let endTime := timed "npm" session.start (← IO.monoMsNow)
-    done := [endTime, ← writeTiming cfg session (session.events ++ timers ++ [endTime])]
+    if (invalidLogs? cfg).isSome || (misplacedExtension cfg).isSome then
+      done := [endTime]
+    else
+      timers := nested ++ session.command.toList.map (fun cmd => timed ("command:" ++ cmd) since now)
+      done := [endTime, ← writeTiming cfg session (session.events ++ timers ++ [endTime])]
   let os ← Std.Internal.UV.System.osUname
   let last := conclude cfg loaded.ctx.cwd (os.sysname ++ " " ++ os.release)
     session.version result.exitCode
+  -- If formatting a failed directory itself throws, npm runs its exit
+  -- diagnostics a second time without a printable logfile footer.
+  let last := if result.exitCode != 0 && limit? cfg != some 0 &&
+      (invalidLogs? cfg).any Value.noPrimitive then last ++ last else last
   let code := result.errorCode
   let mut failure := []
   if code.startsWith "E" && code.toList.all (fun c => c.isUpper || c.isDigit || c == '_') then

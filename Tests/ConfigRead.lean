@@ -71,6 +71,27 @@ def run : IO Unit := do
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   let initial := ({} : Layers).set .defaults (defaults ctx)
+  -- workspaces/config/lib/index.js loadDefaults, #loadFile and save.
+  let frozen := loadLayer initial .project {bindings := [("globalconfig", .null),
+    ("global-ignore-file", .null), ("userconfig", .sequence [some (.str "here")])]}
+  let later := resolvePaths (loadLayer frozen .user {bindings := [("globalconfig",.text "/next")]})
+  unless later.read .defaults "globalconfig" == some .null &&
+      later.read .defaults "global-ignore-file" == some .null &&
+      later.read .user "globalconfig" == some (.text "/next") &&
+      later.get "globalconfig" == some (.text "/next") do
+    throw (IO.userError "explicit null path lost after a later assignment")
+  let .ok (.unreadable .null) := Runtime.fileTarget frozen "globalconfig" |
+    throw (IO.userError "null unexpectedly evaluated the prefix getter")
+  let .ok (.unreadable (.sequence _)) := Runtime.fileTarget frozen "userconfig" |
+    throw (IO.userError "the array must not be treated as a pathname")
+  let .error reason := Runtime.fileArgument (.record true []) |
+    throw (IO.userError "unprintable path did not stop loading")
+  let rejected : Layer := {rejectedPath := some (.flag true)}
+  unless reason == Validation.conversionError &&
+      (ConfigCommand.rejectedWrite initial rejected false).any
+        (fun r => r.exitCode == 1 && r.errorCode == "ERR_INVALID_ARG_TYPE") &&
+      (ConfigCommand.rejectedWrite initial rejected true).any (·.exitCode == 0) do
+    throw (IO.userError "read and save failures must remain distinct")
   let source := "tag[]=left\ntag=right\nca=\"a\\n\\nb\"\n[tools]\ny=z\n"
   let layer : Layer := { bindings := parseDocument ctx (Ini.decode source) }
   let mixed := initial.set .user layer
