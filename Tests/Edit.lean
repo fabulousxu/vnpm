@@ -31,8 +31,27 @@ private def fileDates : IO Unit := do
       (Runtime.localDateText [none] []).isNone do
     throw (IO.userError "local date reply validation")
 
+private def repeatedValidation : IO Unit := do
+  -- A failed scalar list edit is read again after a later assignment.
+  let original : Layer := {bindings := [("color",.flag false),("omit",.text "bad"),
+    ("access",.text "bad"),("tag",.text "old")], raw := some "tag=old\n"}
+  let validated := {original with bindings := [("color",.flag false),("tag",.text "old")]}
+  let restored := Validation.restoreArrays original validated (editing := true)
+  let replaced := ConfigCommand.editBinding restored "omit" (some (.text "dev"))
+  let deleted := ConfigCommand.editBinding restored "omit" none
+  unless restored.bindings == [("color",.flag false),("omit",.undefined),("tag",.text "old")] &&
+      restored.raw == original.raw && replaced.bindings.lookup "omit" == some (.text "dev") &&
+      deleted.bindings == validated.bindings &&
+      (Validation.restoreArrays original validated).bindings == validated.bindings &&
+      Validation.validatedGroup "include" (some (.array [.str "bad"])) [] true ==
+        [("include",.array [])] &&
+      Validation.validatedGroup "access" (some (.array [.str "bad"])) [] true == [] &&
+      Validation.validatedGroup "include" none [] true == [] do
+    throw (IO.userError "validation after scalar and array edits")
+
 def run : IO Unit := do
   fileDates
+  repeatedValidation
   -- test/lib/commands/config.js "config set key1 value1 key2=value2 key3".
   let rawScope := "tag=${TAG}\nscope=${TEAM}\n"
   let user : Layer := {

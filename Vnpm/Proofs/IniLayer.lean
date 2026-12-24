@@ -18,7 +18,66 @@ theorem Value.elements_json (xs : List Json) :
     ((Value.array xs).values.map Value.json) = xs := by
   simp [Value.array, Value.ofSlot, Value.values, Function.comp_def, Value.json_ofJson]
 
+theorem Value.present_iff (xs : List ArrayItem) (v : Value) :
+    v ∈ Value.presentItems xs ↔
+      ∃ item ∈ xs, item ≠ .hole ∧ Value.ofItem item = v := by
+  simp only [presentItems,List.mem_filterMap]
+  apply exists_congr
+  intro item
+  cases item <;> simp
+
+theorem Value.present_hole (left right : List ArrayItem) :
+    Value.presentItems (left ++ .hole :: right) = Value.presentItems (left ++ right) := by
+  simp [presentItems]
+
+theorem Value.toItem_slot (v : Value) : v.toItem.slot = v.slot := by
+  cases v <;> try rfl
+  rename_i mark xs
+  cases mark <;> rfl
+
+theorem Value.fromValues_slots (values : List Value) :
+    (Value.fromValues values).slots? = some (values.map Value.slot) := by
+  unfold fromValues
+  split <;> simp [slots?,Function.comp_def,toItem_slot]
+
+theorem Value.fromValues_section (values : List Value) (fields : Json.Fields)
+    (seen : Value.record true fields ∈ values) :
+    (Value.fromValues values).noPrimitive = true ∧
+      Value.record true fields ∈ (Value.fromValues values).values := by
+  unfold fromValues
+  split
+  case isFalse missing => exact False.elim (missing (List.any_eq_true.mpr ⟨_,seen,rfl⟩))
+  simp only [Value.values,noPrimitive]
+  have member : ArrayItem.section fields ∈ values.map Value.toItem :=
+    List.mem_map.mpr ⟨_,seen,rfl⟩
+  exact ⟨List.any_eq_true.mpr ⟨_,member,rfl⟩,List.mem_map.mpr ⟨_,member,rfl⟩⟩
+
 namespace Ini
+
+theorem classify_slot (s : Bool) (slot : Option Json) :
+    (classify s false slot).slot = slot := by
+  cases slot with
+  | none => rfl
+  | some j => cases j <;> cases s <;> rfl
+
+theorem classify_hole (s : Bool) (slot : Option Json) : classify s true slot = .hole := by
+  rfl
+
+theorem classify_section (s : Bool) (fields : Json.Fields) :
+    (Value.ofItem (classify s false (some (.obj fields)))).noPrimitive =
+      (s || (fields.lookup "toString").isSome) := by
+  cases s <;> rfl
+
+theorem direct_slot (marks : List (String × Nat)) (entries : Json.Fields)
+    (root leaf : String) (xs : List Json) (i : Nat) (isSection : Bool)
+    (array : entries.lookup root = some (.arr xs)) (key : Json.index? leaf = some i) :
+    (root,i) ∈ recordSlot marks entries [root] leaf isSection ↔ isSection := by
+  cases isSection <;> simp [recordSlot,array,key]
+
+theorem annotated_length (doc : Document) (key : String) (slots : List (Option Json)) :
+    (doc.annotate key (.sequence slots)).values.length = slots.length := by
+  simp [Document.annotate]
+  split <;> simp [Value.values]
 
 theorem untyped_array (ctx : Context) (key : String) (isSection : Bool) (xs : List Json)
     (single : (kinds.lookup key).any Kind.multiple = false) :
@@ -66,10 +125,14 @@ namespace Validation
 theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
     (mem : (key,v) ∈ validationEntries bindings) :
     (key,v) ∈ bindings ∨
-      ∃ xs x, (key,.sequence xs) ∈ bindings ∧ x ∈ xs ∧ Value.ofSlot x = v := by
+      (∃ xs x, (key,.sequence xs) ∈ bindings ∧ x ∈ xs ∧ Value.ofSlot x = v) ∨
+      ∃ xs, (key,.indexed xs) ∈ bindings ∧ v ∈ Value.presentItems xs := by
   obtain ⟨⟨name,raw⟩,original,seen⟩ := List.mem_flatMap.mp mem
   cases raw <;> simp at seen
   all_goals try (obtain ⟨rfl,rfl⟩ := seen; exact Or.inl original)
+  case indexed xs =>
+    obtain ⟨member,rfl⟩ := seen
+    exact Or.inr (Or.inr ⟨xs,original,member⟩)
   rename_i xs
   cases xs with
   | nil => contradiction
@@ -77,12 +140,13 @@ theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
     simp only [List.mem_map, List.mem_reverse, Prod.mk.injEq] at seen
     obtain ⟨y, hy, eq, matchValue⟩ := seen
     subst name
-    exact Or.inr ⟨_,y,original,hy,matchValue⟩
+    exact Or.inr (Or.inl ⟨_,y,original,hy,matchValue⟩)
 
 theorem prepared_origin (layer : Layer) (key : String) (v : Value)
     (mem : (key,v) ∈ (prepareFile layer).1.bindings) :
     (key,v) ∈ layer.bindings ∨
-      ∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = v := by
+      (∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = v) ∨
+      ∃ xs, (key,.indexed xs) ∈ layer.bindings ∧ v ∈ Value.presentItems xs := by
   apply entries_origin
   simp only [prepareFile, List.mem_reverse] at mem
   exact List.mem_reverse.mp ((List.takeWhile_prefix _).subset mem)
@@ -92,7 +156,8 @@ theorem prepared_origin (layer : Layer) (key : String) (v : Value)
 theorem file_event_origin (ctx : Context) (src : Source) (layer : Layer) (event : List Value)
     (h : event ∈ (cleanEvents ctx src (prepareFile layer).1).2) :
     ∃ key raw reason, ((key,raw) ∈ layer.bindings ∨
-        ∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = raw) ∧
+        (∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = raw) ∨
+        ∃ xs, (key,.indexed xs) ∈ layer.bindings ∧ raw ∈ Value.presentItems xs) ∧
       check ctx src key raw = .error reason ∧
       ∃ origin, event ∈ invalidEvents key (coerce (kinds.lookup key) key raw) origin reason := by
   obtain ⟨key,raw,reason,mem,rest⟩ := event_origin ctx src _ event h

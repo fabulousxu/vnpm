@@ -10,6 +10,7 @@ import tempfile
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
 from check_config_conflicts import conflict_inputs, conflict_order
+from check_config_edits import indexed_options, mutation_cases, rechecked_lists, section_rows, slot_forms
 from check_config_input import ca_order, ca_paths, input_cases, prefix_cases, prefix_sequence, source_cases
 from check_config_paths import LOAD_FIELDS, check_verbose_paths, path_cases as load_path_cases
 from check_registry_cli import pair
@@ -325,6 +326,15 @@ def check_option_group(npm, binary, label, cases, expected):
 
 
 def check_sources(npm, binary, configs):
+    indexed = list(indexed_options(configs))
+    if Counter(k for k, _ in indexed) != Counter({k: 20 for k, _ in configs}):
+        raise AssertionError("incomplete array and section coverage")
+    routed = [("timing" if key == "logs-max" else key, case) for key, case in indexed]
+    check_option_group(npm, binary, "Configuration array definitions", routed, {0: 2923, 1: 897})
+    check_option_group(npm, binary, "Configuration sections and array slots",
+                       [*mutation_cases(), *section_rows(), *slot_forms()], {0: 1251, 1: 769})
+    check_option_group(npm, binary, "Repeated validation of edited lists",
+                       list(rechecked_lists()), {0: 240, 1: 90})
     check_option_group(npm, binary, "Optional file reads and error priority", [*ca_paths(), *ca_order()],
                        {0: 124, 1: 36, 216: 49, 220: 25, 235: 135, 236: 37})
     check_option_group(npm, binary, "Declared and effective exclusive options",

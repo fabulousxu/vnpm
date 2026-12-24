@@ -33,6 +33,7 @@ decreasing_by decreasing_tactic
 
 def encode : Value → String
   | .sequence xs => encodeItem (.arr (Value.jsonItems xs))
+  | .indexed xs => encodeItem (.arr (Value.jsonItems (xs.map ArrayItem.slot)))
   | .null | .undefined | .flag false | .record .. => ""
   | value => value.render
 

@@ -292,6 +292,18 @@ def run : IO Unit := do
       (flattenFile [("min-release-age-exclude",.null)]).flattenFailure ==
         some "Cannot read properties of null (reading 'flatMap')" do
     throw (IO.userError "configuration flattener types and first failure code")
+  -- workspaces/config definitions min-release-age-exclude.flatMap.
+  let excluded := "min-release-age-exclude"
+  let bad : Value := .indexed [.hole,.section [("x",.bool true)]]
+  let masked : Value := .array [.obj [("toString",.str "custom")]]
+  let ok : Value := .indexed [.hole,.value (some (.obj [("x",.bool true)]))]
+  unless (flattenFile [(excluded,bad)]).flattenFailure == some Validation.conversionError &&
+      (flattenFile [(excluded,masked)]).flattenFailure == some Validation.conversionError &&
+      (flattenFile [(excluded,ok)]).flattenFailure.isNone &&
+      (flattenFile [(excluded,bad),cache]).flattenCode == "ERR_INVALID_ARG_TYPE" &&
+      (flattenFile [cache,(excluded,bad)]).flattenFailure == some Validation.conversionError &&
+      (flattenFile [(excluded,bad),before]).flattenFailure == some Validation.conversionError do
+    throw (IO.userError "min-release-age-exclude array conversion and error priority")
   -- A bad template stops before any editor or command. The first
   -- triggering property controls which error wins in the same layer.
   let arrayAgent := ("user-agent",Value.array [.str "custom"])

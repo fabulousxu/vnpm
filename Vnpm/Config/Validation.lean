@@ -100,7 +100,7 @@ def invalidEvents (key : String) (value : Value) (whereFrom : String) (reason : 
   let quoted := match value with
     | .text s => Json.quote s
     | .invalidDate _ => value.json.render
-    | .record .. | .sequence _ | .infinity | .negativeInfinity => value.json.render
+    | .record .. | .sequence _ | .indexed _ | .infinity | .negativeInfinity => value.json.render
     | _ => value.render
   [[.text "invalid config", .text s!"{key}={quoted}", .text ("set in " ++ whereFrom)],
    [.text "invalid config", .text reason.message, reason.description]]
@@ -260,6 +260,7 @@ def validationEntries (bindings : Bindings) : Bindings :=
     match v with
     | .sequence [] => []
     | .sequence xs => xs.reverse.map fun x => (key,Value.ofSlot x)
+    | .indexed xs => (Value.presentItems xs).reverse.map (key,·)
     | _ => [(key,v)]
 
 def conversionError := "Cannot convert object to primitive value"
@@ -276,9 +277,9 @@ def primitiveFailure (key : String) (v : Value) : Bool :=
 def dateView (layer : Layer) : Layer :=
   match layer.dateItems with
   | none => layer
-  | some (xs, dates) =>
+  | some (original, dates) =>
     let bindings := layer.bindings.flatMap fun (key,v) =>
-      if key == "before" && v == .sequence xs then dates.reverse.map (key,·)
+      if key == "before" && v.slots?.isSome && v == original then dates.reverse.map (key,·)
       else [(key,v)]
     { layer with bindings, dateItems := none }
 
@@ -296,15 +297,34 @@ def validatedArray (key : String) (values : List Value) : Option Value :=
   if items.isEmpty && (kinds.lookup key).any (!·.multiple) then none
   else some (.sequence items)
 
-def restoreArrays (input output : Layer) : Layer := Id.run do
-  if !input.bindings.any (fun p => p.2 matches .sequence _) then return output
+def validatedIndexed (key : String) (values : List Value) : Option Value :=
+  if values.any (fun v => v matches .record true _) then
+    some (.indexed ((values.filter (· != .emptyList)).map Value.toItem))
+  else validatedArray key values
+
+/-- nopt.clean treats a scalar assigned by config set differently from a
+    parsed array. If a list type rejects the scalar, its empty result is
+    indexed at zero, leaving an own undefined value for the next check. -/
+def validatedGroup (key : String) (original : Option Value) (group : Bindings)
+    (editing : Bool) : Bindings :=
+  match original with
+  | some (.sequence _) =>
+    let v := validatedArray key (group.reverse.map Prod.snd)
+    v.toList.map (key,·)
+  | some (.indexed _) =>
+    let v := validatedIndexed key (group.reverse.map Prod.snd)
+    v.toList.map (key,·)
+  | some _ =>
+    if editing && group.isEmpty && (kinds.lookup key).any Kind.multiple then
+      [(key,.undefined)]
+    else group
+  | none => group
+
+def restoreArrays (input output : Layer) (editing := false) : Layer := Id.run do
+  if !editing && !input.bindings.any (fun p => p.2.slots?.isSome) then return output
   let bindings := input.keys.reverse.flatMap fun key =>
     let group := output.bindings.filter (·.1 == key)
-    match input.bindings.lookup key with
-    | some (.sequence _) =>
-      let v := validatedArray key (group.reverse.map Prod.snd)
-      v.toList.map (key,·)
-    | _ => group
+    validatedGroup key (input.bindings.lookup key) group editing
   return {output with bindings}
 
 def cleanEvents (ctx : Context) (src : Source) (layer : Layer) : Layer × List (List Value) :=

@@ -26,6 +26,7 @@ def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
     else if (kinds.lookup key).any Kind.multiple then .arr [.str s] else .str s
   | [.emptyList] => .arr []
   | [.sequence xs] => .arr (Value.jsonItems xs)
+  | [.indexed xs] => .arr (Value.jsonItems (xs.map ArrayItem.slot))
   | [.record _ xs] => .obj xs
   | [v] =>
     if [.builtin, .global, .user, .project].contains src || layer.scalarList src key then v.json
@@ -44,7 +45,7 @@ def Layers.render (cfg : Layers) (key : String) : String :=
 def Layers.privateField (cfg : Layers) (key : String) : Bool :=
   protectedKey key || (cfg.values key).any fun v =>
     let text := match v with
-      | .record .. | .sequence _ => v.json.render
+      | .record .. | .sequence _ | .indexed _ => v.json.render
       | _ => v.render
     redact text != text
 

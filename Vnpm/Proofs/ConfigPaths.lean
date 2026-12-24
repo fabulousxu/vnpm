@@ -59,8 +59,16 @@ theorem file_argument_section (rows : Json.Fields) :
   rfl
 
 theorem file_argument_array (xs : List (Option Json)) :
-    fileArgument (.sequence xs) = .ok (.unreadable (.sequence xs)) := by
+    fileArgument (.sequence xs) =
+      if xs.any badStringSlot then .error Validation.conversionError
+      else .ok (.unreadable (.sequence xs)) := by
   rfl
+
+theorem file_argument_indexed (xs : List ArrayItem) (fields : Json.Fields)
+    (member : ArrayItem.section fields ∈ xs) :
+    fileArgument (.indexed xs) = .error Validation.conversionError := by
+  have bad : (Value.indexed xs).noPrimitive := List.any_eq_true.mpr ⟨_,member,rfl⟩
+  simp [fileArgument,bad]
 
 theorem distinct_arrays (xs ys : List (Option Json)) :
     sameRejected (.sequence xs) (.sequence ys) = false := by rfl

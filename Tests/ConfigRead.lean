@@ -65,11 +65,51 @@ private def checkDomainTable : IO Unit := do
     unless Idna.combine first second == some result do
       throw (IO.userError s!"invalid composition pair {i}")
 
+/-- ini/lib/ini.js dotted sections, nopt.clean and @npmcli/config loadFile. -/
+private def checkIndexed (ctx : Context) : IO Unit := do
+  let read := fun input => (parseDocument ctx (Ini.decode input)).lookup "tag"
+  let fields : Json.Fields := [("k",.bool true)]
+  let nested : Value := .indexed [.section fields]
+  let plain : Value := .array [.obj fields]
+  unless read "tag[]=x\n[tag.0]\nk=true\n" == some nested &&
+      read "tag[]='{\"k\":true}'\n" == some plain &&
+      nested.json == plain.json && nested.noPrimitive && !plain.noPrimitive do
+    throw (IO.userError "array section and quoted JSON object identity")
+  unless read "tag[]=x\n[tag.0.deep]\nk=true\n" ==
+      some (.indexed [.section [("deep",.obj fields)]]) &&
+      read "tag[]='{\"k\":true}'\n[tag.0.deep]\nk=true\n" ==
+      some (.array [.obj (fields ++ [("deep",.obj fields)])]) do
+    throw (IO.userError "nested sections retain an existing object")
+  let expanded := {ctx with env := [("KEY","tag")]}
+  unless parseDocument expanded (Ini.decode "tag[]=y\n${KEY}[]=x\n[${KEY}.0]\nk=true\n") ==
+      [("tag",nested)] do
+    throw (IO.userError "section marker follows last interpolated spelling")
+  let gap := Ini.decode "tag[]=left\n[tag]\n3=right\n"
+  let sparse : Value := .indexed [.value (some (.str "left")),.hole,.hole,.value (some (.str "right"))]
+  let dense : Value := .array [.str "left",.null,.null,.str "right"]
+  unless parseDocument ctx gap == [("tag",sparse)] &&
+      sparse.json == dense.json && sparse.render == dense.render &&
+      Ini.encode gap == "tag[]=left\ntag[]=undefined\ntag[]=undefined\ntag[]=right\n" &&
+      Validation.validationEntries [("tag",sparse)] == [("tag",.text "right"),("tag",.text "left")] &&
+      Validation.validationEntries [("tag",dense)] ==
+        [("tag",.text "right"),("tag",.null),("tag",.null),("tag",.text "left")] do
+    throw (IO.userError "missing array positions, explicit nulls and INI output")
+  let inherited := Dependencies.setList {} "omit" (nested.values ++ [.text "dev"])
+  unless inherited.bindings == [("omit",.indexed [.section fields,.value (some (.str "dev"))])] do
+    throw (IO.userError "dependency list lost a section")
+  let dates ← Runtime.fileDates (parseDocument ctx (Ini.decode
+    "before[]=2024-01-01\n[before.3]\nk=true\n"))
+  let (prefixLayer,stopped) := Validation.prepareFile (Validation.dateView dates)
+  unless stopped && prefixLayer.bindings == [("before",.text "2024-01-01T00:00:00.000Z")] &&
+      (Validation.dateView {dates with bindings := [("before",dense)]}).bindings == [("before",dense)] do
+    throw (IO.userError "dated section must stop after the last present prefix item")
+
 def run : IO Unit := do
   checkUrls
   checkDomainTable
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
+  checkIndexed ctx
   let initial := ({} : Layers).set .defaults (defaults ctx)
   -- @npmcli/config loadEnv and parse-field.js split at double newlines.
   let inputs := {ctx with env := [("npm_config_ca","first"), ("npm_config_tag","middle"),

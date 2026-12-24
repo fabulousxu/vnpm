@@ -401,3 +401,15 @@
 
 - [GitLegacyEncoding](../Vnpm/Proofs/GitLegacyEncoding.lean) 证明标签范围、单字节折叠与过滤的等价、未过滤字符导致失败的充要条件、剩余字符次序、超出基本平面的回退和 UCS‑2 按原始字节数扣减余额。原先把所有无单字节映射的字符都视为失败，已根据检出证据将标签的空映射单独建模。
 - [GitUcs4](../Vnpm/Proofs/GitUcs4.lean) 证明起始字节拒绝区间、待收续字节数量、非末尾和末尾续字节的处理、完成值排除代理区且小于 2³¹、截断拒绝、计数与实际输出大小一致、失败回退和成功时预算守恒。与特定 Git 及 glibc 的整体一致性仍由差分检查。
+
+### P2.12a 逐次赋值
+
+[校验恢复](../Vnpm/Proofs/Validation.lean) 证明标量保留规则、列表数组为空时维持空数组，以及输入仍包含该键而校验后所有项被拒绝时，实际编辑层会保留该列表标量的 undefined 绑定。证明使用命令调用的 `restoreArrays` 和 `validatedGroup`。
+
+### P2.12b 分节、数组元素和诊断来源
+
+[IniLayer](../Vnpm/Proofs/IniLayer.lean) 证明数组元素出现当且仅当来自实际非空位元素，插入空位不改变参与校验的序列，数组重建保留各位置的 JSON 投影和分节身份，直接赋值记录对应索引，标注不改变长度。分节的转换失败、文件校验条目和每条诊断的来源均连接到执行函数。另检查[日期视图](../Vnpm/Proofs/ConfigDateInput.lean)的替换条件和[文件参数](../Vnpm/Proofs/ConfigPaths.lean)的错误路径。尚无完整 JS 原型或任意嵌套 INI 的等价证明。
+
+### P2.12c 排除列表的转换
+
+[ConfigSetup](../Vnpm/Proofs/ConfigSetup.lean) 证明数组的展开失败恰由不能转换的元素决定，任意位置的分节会失败，任意长度的全空位数组可以通过该步骤。复核首个错误在选项和配置层之间的传递，不推及后续 glob 匹配。

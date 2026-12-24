@@ -17,6 +17,7 @@ def hasFilters (cfg : Layers) : Bool :=
   match cfg.get "workspace" with
   | some (.record _ xs) => (xs.lookup "length").any fun j => (Value.ofJson j).truthy
   | some (.sequence xs) => !xs.isEmpty
+  | some (.indexed xs) => !xs.isEmpty
   | some (.text _) => true
   | _ => false
 

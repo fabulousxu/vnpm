@@ -8,6 +8,7 @@ namespace Vnpm.Config.Ini
 structure Document where
   entries : Json.Fields := []
   sections : List String := []
+  arraySections : List (String × Nat) := []
   sparse : Sparse := {}
   deriving Repr, BEq
 
@@ -184,11 +185,26 @@ def sectionValue : Json → Bool
   | .obj _ | .null => true
   | _ => false
 
+/-- Remember whether an indexed object is a null-prototype INI section.
+    A direct assignment replaces its identity. A deeper child reuses an
+    existing object or creates a new section when replacing a scalar. -/
+def recordSlot (marks : List (String × Nat)) (entries : Json.Fields) (parents : List String)
+    (leaf : String) (isSection : Bool) : List (String × Nat) := Id.run do
+  let root :: rest := parents | return marks
+  let some (.arr xs) := entries.lookup root | return marks
+  let some i := Json.index? (rest.headD leaf) | return marks
+  let key := (root,i)
+  let keep := marks.filter (· != key)
+  if rest.isEmpty then return if isSection then key :: keep else keep
+  if xs[i]?.any (fun x => x matches .obj _ | .arr _) then return marks
+  return key :: keep
+
 /-- Resolve dotted names only after all lines have been read. A later
     parent can therefore supply its own fields before a previously seen child. -/
 def regroup (doc : Document) : Document := Id.run do
   let mut entries := (Json.object doc.entries).fields
   let mut sections := doc.sections
+  let mut marked := doc.arraySections
   let mut sparse := doc.sparse
   let mut remove := []
   for (key, _) in entries do
@@ -212,12 +228,13 @@ def regroup (doc : Document) : Document := Id.run do
       | some (.obj _) => pure ()
       | some (.arr _) => pure ()
       | _ => sections := first :: sections
+    marked := recordSlot marked entries parents leaf (sections.contains key)
     let (updated, next) := nest sparse entries leaf value parents
     entries := updated
     sparse := next
     remove := key :: remove
   let kept := entries.filter fun p => !remove.contains p.1
-  return ⟨(Json.object kept).fields, sections.filter (!remove.contains ·), sparse⟩
+  return ⟨(Json.object kept).fields, sections.filter (!remove.contains ·), marked, sparse⟩
 
 def decode (input : String) : Document :=
   regroup (((input.replace "\r" "\n").splitOn "\n").foldl step {}).doc

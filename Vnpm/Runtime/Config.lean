@@ -50,11 +50,12 @@ def cliLayer (ctx : Context) (options : Bindings) : IO (Layer × List (List Valu
     Array strings are trimmed and converted only if nopt can parse them. -/
 def fileDates (bindings : Bindings) : IO Layer := do
   let bindings ← prepareDates bindings true
-  let some (.sequence xs) := bindings.lookup "before" | return {bindings}
-  let dates ← xs.mapM fun slot => do
-    let .text raw := Value.ofSlot slot | return Value.ofSlot slot
+  let some before := bindings.lookup "before" | return {bindings}
+  if before.slots?.isNone then return {bindings}
+  let dates ← before.present.mapM fun value => do
+    let .text raw := value | return value
     prepareValue "before" (.text (JS.trim raw))
-  return {bindings, dateItems := some (xs, dates)}
+  return {bindings, dateItems := some (before, dates)}
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/
 def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do

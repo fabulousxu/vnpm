@@ -54,7 +54,7 @@ structure Layer where
   fixedPaths : List String := []
   /-- The raw array remains observable until a command validates the layer.
       Date values depend on the host timezone, resolved once at load. -/
-  dateItems : Option (List (Option Json) × List Value) := none
+  dateItems : Option (Value × List Value) := none
 
 def Layer.scalarList (layer : Layer) (src : Source) (key : String) : Bool :=
   src == .cli && layer.scalarLists.contains key
@@ -84,7 +84,7 @@ def colorFor (option : Option Value) (tty : Bool) : Bool :=
 def SetupIssue.plain (message : String) : SetupIssue := {message}
 
 def Value.received : Value → String
-  | .sequence _ | .emptyList => "an instance of Array"
+  | .sequence _ | .indexed _ | .emptyList => "an instance of Array"
   | .record true _ => "[Object: null prototype]"
   | .record false _ => "an instance of Object"
   | .flag b => s!"type boolean ({b})"

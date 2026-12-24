@@ -86,12 +86,26 @@ def shorthands : List (String × List String) := [
 
 local instance : DecidableEq Json := Json.decideEq
 
+/-- Arrays read from ini can contain genuine holes and objects created by
+    a dotted section. Neither property can be recovered from JSON alone. -/
+inductive ArrayItem where
+  | value (slot : Option Json)
+  | section (entries : Json.Fields)
+  | hole
+  deriving Repr, DecidableEq
+
+def ArrayItem.slot : ArrayItem → Option Json
+  | .value v => v
+  | .section xs => some (.obj xs)
+  | .hole => none
+
 inductive Value where
   | text (s : String)
   | flag (b : Bool)
   | number (n : Decimal)
   | emptyList
   | sequence (items : List (Option Json))
+  | indexed (items : List ArrayItem)
   | undefined
   | record (isSection : Bool) (entries : Json.Fields)
   | infinity | negativeInfinity
@@ -114,6 +128,7 @@ def Value.render : Value → String
   | .number n => toString n
   | .emptyList => ""
   | .sequence xs => Inspect.asString (.arr (jsonItems xs))
+  | .indexed xs => Inspect.asString (.arr (jsonItems (xs.map ArrayItem.slot)))
   | .undefined => "undefined"
   | .record _ _ => "[object Object]"
   | .infinity => "Infinity"
@@ -137,6 +152,7 @@ def Value.json : Value → Json
   | .text s => .str s
   | .emptyList => .arr []
   | .sequence xs => .arr (jsonItems xs)
+  | .indexed xs => .arr (jsonItems (xs.map ArrayItem.slot))
   | .record _ xs => .obj xs
 
 def Value.slot (v : Value) : Option Json :=
@@ -146,9 +162,30 @@ def Value.ofSlot : Option Json → Value
   | none => .undefined
   | some item => ofJson item
 
+def Value.ofItem : ArrayItem → Value
+  | .value slot => ofSlot slot
+  | .section xs => .record true xs
+  | .hole => .undefined
+
+def Value.toItem : Value → ArrayItem
+  | .record true xs => .section xs
+  | v => .value v.slot
+
+/-- Projecting a list through a dependency option must preserve section
+    identity even when items are inherited from a different source. -/
+def Value.fromValues (values : List Value) : Value :=
+  if values.any (fun v => v matches .record true _) then .indexed (values.map toItem)
+  else .sequence (values.map slot)
+
+def Value.slots? : Value → Option (List (Option Json))
+  | .sequence xs => some xs
+  | .indexed xs => some (xs.map ArrayItem.slot)
+  | _ => none
+
 def Value.values : Value → List Value
   | .emptyList => []
   | .sequence xs => xs.map ofSlot
+  | .indexed xs => xs.map ofItem
   | v => [v]
 
 def Value.truthy : Value → Bool
@@ -158,8 +195,25 @@ def Value.truthy : Value → Bool
   | .number n => n.mantissa != 0
   | _ => true
 
+/-- Array iteration during nopt validation skips holes. The raw array
+    still keeps their positions when displayed or written. -/
+def Value.presentItems (xs : List ArrayItem) : List Value :=
+  xs.filterMap fun item => match item with
+  | .hole => none
+  | other => some (ofItem other)
+
+def Value.present : Value → List Value
+  | .indexed xs => presentItems xs
+  | v => v.values
+
+def badStringSlot : Option Json → Bool
+  | some (.obj fields) => (fields.lookup "toString").isSome
+  | _ => false
+
 def Value.noPrimitive : Value → Bool
   | .record isSection xs => isSection || (xs.lookup "toString").isSome
+  | .sequence xs => xs.any badStringSlot
+  | .indexed xs => xs.any fun item => (item matches .section _) || badStringSlot item.slot
   | _ => false
 
 /-- Bindings are stored newest first, keeping repeated flags for list options. -/

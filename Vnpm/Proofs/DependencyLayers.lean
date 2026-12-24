@@ -6,7 +6,7 @@ namespace Vnpm.Config.Dependencies
 open DependencyRules
 
 theorem set_list_lookup (layer : Layer) (key : String) (values : List Value) :
-    (setList layer key values).bindings.lookup key = some (.sequence (values.map Value.slot)) := by
+    (setList layer key values).bindings.lookup key = some (Value.fromValues values) := by
   have after (xs : Bindings) : (xs.filter (·.1 != key)).reverse.lookup key = none := by
     apply List.lookup_eq_none_iff.mpr
     intro p h
@@ -22,7 +22,7 @@ theorem own_array (cfg : Layers) (child : Source) (key : String) (value : Value)
 theorem inherited_array (cfg : Layers) (child owner : Source) (key : String) (v : Value)
     (h : cfg.find key = some (owner,v)) (ne : owner ≠ child) (xs : List Value) (somePush : xs ≠ []) :
     (pushInherited cfg child key xs).read owner key =
-      some (.sequence ((inputs cfg key ++ xs).map Value.slot)) := by
+      some (Value.fromValues (inputs cfg key ++ xs)) := by
   have diff : (owner == child) = false := by cases owner <;> cases child <;> first | rfl | contradiction
   simp [pushInherited,h,diff,somePush,Layers.set,Layers.read,set_list_lookup]
 

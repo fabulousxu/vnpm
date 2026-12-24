@@ -1352,3 +1352,19 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 - [原单字节路径](../Vnpm/Archive/GitLegacyEncoding.lean)和 UCS‑2 在 glibc 基线上消耗 U+E0000 至 U+E007F，不输出对应字节。其他字符不能转换时保留整个原文件，含标签。空文件不写标记，全部由标签构成的非空文件在 UNICODE 和 CSUNICODE 下写入 FF FE。首次对 7 个名称分别输入两侧为 ASCII、两侧为 é、前置欧元、前置汉字和单独标签，21 处差异已清零。
 - 扩展测试首轮又发现 F4 90 80 80 在 UCS4 下输出 00 11 00 00。[UCS‑4 读取器](../Vnpm/Archive/GitUcs4.lean)按 Git 在本机调用的转换行为保留一到六字节的历史输入，拒绝超长形式、截断、错误续字节和代理区。仅适用于对应工作树编码，通用 UTF‑8 及 UTF‑32 逻辑保持原样。
 - [标签组](../scripts/check_git_attributes.py) 7,380 份、UCS‑4 组 5,403 份检出逐字节匹配。两组各 7 次 pack 和 7 次 install，每组分别 659 份、223 份文件。另复跑旧单字节与 UCS 的 4,398 份及宽字符的 5,474 份检出。
+
+### P2.12a 连续赋值的配置列表
+
+- [连续写入](../scripts/check_config_edits.py)对应 `test/lib/commands/config.js` 的 config set key1 value1 key2=value2 key3、`workspaces/config/lib/index.js` 的 validate 和 `nopt/lib/nopt-lib.js` 的 clean。omit 与 include 的标量校验失败后，nopt 取空结果的首项，保留值为 undefined 的自有属性。随后赋值再次校验同一层。使用不同顺序、重复、删除、非法值及目标文件验证。初次 156 处标准错误流差异均已消除，240 对零退出、90 对非零退出，写回字节、文件模式和两路输出均匹配。
+- 较早的配置目标批次再次遇到原版 `check_arborist_repair_errors` 计时断言，66,577,655 + 62,700,044 比 126,975,829 多 2,301,870 ns。同一快照四核复跑通过 224 组、24 组立即请求、24 组普通模式及 27 组脚本断言。较早的 Git 属性批次在 `check_arborist_fix` 中 52,194,832 + 18,904,934 比 70,979,794 多 119,972 ns，同一快照四核复跑通过 334、7、21、12 组。保留原始计时和断言，两批均已重新安排完整验证。
+
+### P2.12b INI 数组分节、空位与读写
+
+- 对照 `ini/lib/ini.js`、`workspaces/config/lib/parse-field.js`、`nopt/lib/nopt-lib.js` 和 `test/lib/commands/config.js` 的读取、赋值及删除。[编辑组](../scripts/check_config_edits.py) 640 对初见 39 处差异，连续赋值修复后剩 33 处。另 792 对分节和引号对象初见 280 处差异。INI 的点分节会创建没有原型的对象，即使 JSON 相同，其字符串转换也与普通对象不同。记录数组索引的分节来源后，前两组合计剩 4 处 omit 读取差异。
+- 另外 588 对覆盖空位、显式 null、length 扩展、嵌套分节、文件路径和目录，发现 8 处差异。依赖选项继承、重建和路径报错都要保留数组身份。三组共 1,251 对零退出、769 对非零退出，原始输出、退出和文件均匹配。复跑 6,998 项 INI、9 对无效长度、12 项超限无写入拒绝及配置文件、作用域、路径和 undefined 的 668、432、393、320 对。
+- 旧显示批次在 `api_arb_tap.py` 遇到 `creation_events` 未观察到并发建目录。原快照执行 `taskset --cpu-list 48-63 bash scripts/loopback.sh python3 scripts/api_arb_tap.py` 通过 60 个原测文件、163 个补充文件及消费者。Git 单字节编码、打包扩展通配和工作区排序的旧批次各遇 3 处编辑模板中 node-gyp 的绝对安装根差异。相同安装根下各复跑 28 个前台显示与 14 个延迟进度测试通过。保留比较和失败记录，已重排完整验证。
+
+### P2.12c 覆盖定义清单的数组读取与写回
+
+- 从固定导出的 `workspaces/config/lib/definitions` 取全部 191 个键。[数组测试](../scripts/check_config_edits.py)覆盖直接分节、带空位的深层分节、延长 length、带子节的 JSON 对象及自有 toString，每种执行 get、config list --json、prefix 和两次配置赋值。[入口](../scripts/check_config_roundtrip.py)核对每个键的覆盖数，timing 和 logs-max 使用原有的计时原件与字段比较。
+- 首轮 min-release-age-exclude 有 9 处错误流差异和 3 处退出与标准输出差异。该字段在校验前执行 `flatMap(v => String(v).split(','))`，即使同层存在 before 也会触发对象转换。修正后 2,923 对零退出和 897 对非零退出全部匹配。

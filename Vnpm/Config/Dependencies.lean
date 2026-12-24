@@ -95,7 +95,7 @@ def assign (layer : Layer) (key : String) (value : Value) : Layer :=
   { layer with bindings := (before ++ [(key,value)] ++ after).reverse }
 
 def setList (layer : Layer) (key : String) (values : List Value) : Layer :=
-  assign layer key (.sequence (values.map Value.slot))
+  assign layer key (Value.fromValues values)
 
 /-- buildOmitList appends to an inherited array before rebinding that
     key on the child. A long listing exposes every append on the owner,
@@ -173,11 +173,20 @@ def fieldFailure (cfg : Layers) (keys : List String) (key : String) : Option Set
       (cfg.atSource src).caFileIssue
     else return if v.noPrimitive then .plain Validation.conversionError else .pathType "path" v true
   | "min-release-age-exclude" =>
-    let raw ← fileScalar cfg key
-    return methodFailure "flatMap" raw
+    -- The flattener invokes String on every present element before
+    -- nopt can validate it. Scalars fail on the method lookup instead.
+    if v.slots?.isSome then
+      guard v.noPrimitive
+      return .plain Validation.conversionError
+    else
+      let raw ← fileScalar cfg key
+      return methodFailure "flatMap" raw
   | "searchexclude" =>
     guard (!(v matches .text _))
     return methodFailure "toLowerCase" v
+  | "noproxy" =>
+    guard (v.slots?.isSome && v.noPrimitive)
+    return .plain Validation.conversionError
   | "scope" | "cache-min" | "cache-max" | "lockfile-version" | "min-release-age" =>
     guard (v.noPrimitive && !(key == "min-release-age" && keys.contains "before"))
     return .plain Validation.conversionError

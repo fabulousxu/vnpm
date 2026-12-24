@@ -178,6 +178,39 @@ theorem local_ok {ctx : Context} {src : Source} {raw v : Value}
   · contradiction
   · exact (local_reason_valid _ _).mp (by assumption)
 
+theorem validated_scalar (key : String) (v : Value) (group : Bindings) (editing : Bool)
+    (scalar : v.slots? = none) :
+    validatedGroup key (some v) group editing =
+      if editing && group.isEmpty && (kinds.lookup key).any Kind.multiple then
+        [(key,.undefined)]
+      else group := by
+  cases v <;> simp_all [validatedGroup,Value.slots?]
+
+theorem validated_empty (key : String) (xs : List (Option Json)) (editing : Bool)
+    (many : (kinds.lookup key).any Kind.multiple) :
+    validatedGroup key (some (.sequence xs)) [] editing = [(key,.sequence [])] := by
+  cases h : kinds.lookup key <;> simp [h] at many
+  simp [validatedGroup,validatedArray,h,many]
+
+theorem rejected_scalar (input output : Layer) (key : String) (v : Value)
+    (present : input.bindings.lookup key = some v)
+    (scalar : v.slots? = none)
+    (many : (kinds.lookup key).any Kind.multiple)
+    (rejected : ∀ x, (key,x) ∉ output.bindings) :
+    (key,Value.undefined) ∈ (restoreArrays input output true).bindings := by
+  have seen : key ∈ input.keys := by
+    obtain ⟨prev,after,h,_⟩ := List.lookup_eq_some_iff.mp present
+    simp [Layer.keys,h]
+  have noGroup : output.bindings.filter (·.1 == key) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    rintro ⟨k,val⟩ mem
+    simp only [beq_iff_eq]
+    rintro rfl
+    exact rejected val mem
+  simp only [restoreArrays, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Id.run]
+  exact List.mem_flatMap.mpr ⟨key,List.mem_reverse.mpr seen,by
+    simp [present,noGroup,validated_scalar _ _ _ _ scalar,many]⟩
+
 end Vnpm.Config.Validation
 
 namespace Vnpm.Config.Dependencies

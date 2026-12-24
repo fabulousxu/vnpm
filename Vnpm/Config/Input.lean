@@ -203,6 +203,19 @@ def fileValue (ctx : Context) (key : String) (isSection : Bool) (raw : Json) : V
     else field ctx key (.text s)
   | other => Value.ofJson other
 
+def classify (isSection missing : Bool) (slot : Option Json) : ArrayItem :=
+  if missing then .hole
+  else match slot with
+    | some (.obj fields) => if isSection then .section fields else .value slot
+    | _ => .value slot
+
+def Document.annotate (doc : Document) (name : String) (v : Value) : Value := Id.run do
+  let .sequence slots := v | return v
+  let indices := doc.arraySections.filterMap fun (key,i) => if key == name then some i else none
+  if indices.isEmpty && !doc.sparse.gaps.any (·.path == [name]) then return v
+  return .indexed (slots.mapIdx fun i slot =>
+    classify (indices.contains i) (doc.sparse.missing [name] i) slot)
+
 end Ini
 
 /-- Keep the name first inserted after interpolation and the value last
@@ -212,7 +225,7 @@ def parseDocument (ctx : Context) (doc : Ini.Document) : Bindings :=
   names.reverse.filterMap fun (key, v) => do
     let name ← v.string?
     let raw ← doc.entries.lookup name
-    return (key, Ini.fileValue ctx key (doc.sections.contains name) raw)
+    return (key, doc.annotate name (Ini.fileValue ctx key (doc.sections.contains name) raw))
 
 /-- Flat interface for consumers of scalar bindings. The runtime retains
     the complete object and array shape from parseDocument. -/
@@ -221,6 +234,7 @@ def parseFile (ctx : Context) (input : String) : Bindings :=
     let items := match value with
       | .record .. | .sequence [] => Ini.flatValues value.json
       | .sequence xs => xs.map Value.ofSlot
+      | .indexed xs => Value.presentItems xs
       | v => [v]
     (items.map (key,·)).reverse
 

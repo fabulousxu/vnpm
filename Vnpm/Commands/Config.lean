@@ -144,7 +144,7 @@ def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : E
     if failed then return (warnings, some Validation.conversionError)
     if !lines.isEmpty then
       warnings := warnings ++ logLines loaded.config "warn" "config omitting invalid config values"
-    copy := Validation.restoreArrays input cleaned
+    copy := Validation.restoreArrays input cleaned (editing := true)
   return (warnings, none)
 
 /-- Some sources, such as the environment, accept in-memory changes but

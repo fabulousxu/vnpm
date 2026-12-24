@@ -24,13 +24,13 @@ theorem date_view_raw (layer : Layer) :
   cases h : layer.dateItems <;> simp [dateView,h]
 
 theorem date_view_replace (layer : Layer) (slots : List (Option Json)) (dates : List Value)
-    (before after : Bindings) (prepared : layer.dateItems = some (slots,dates))
+    (before after : Bindings) (prepared : layer.dateItems = some (.sequence slots,dates))
     (keys : layer.bindings = before ++ ("before",.sequence slots) :: after) :
     (dateView layer).bindings =
       (dateView {layer with bindings := before}).bindings ++
       dates.reverse.map (fun v => ("before",v)) ++
       (dateView {layer with bindings := after}).bindings := by
-  simp [dateView,prepared,keys,List.append_assoc]
+  simp [dateView,prepared,keys,List.append_assoc,Value.slots?]
 
 theorem date_view_other (layer : Layer) (key : String) (other : key ≠ "before")
     (v : Value) (xs : Bindings) (keys : layer.bindings = (key,v) :: xs) :
@@ -40,7 +40,7 @@ theorem date_view_other (layer : Layer) (key : String) (other : key ≠ "before"
 theorem date_view_overwritten (layer : Layer) (s : String) (xs : Bindings)
     (keys : layer.bindings = ("before",.text s) :: xs) :
     (dateView layer).bindings = ("before",.text s) :: (dateView {layer with bindings := xs}).bindings := by
-  cases h : layer.dateItems <;> simp [dateView,h,keys]
+  cases h : layer.dateItems <;> simp [dateView,h,keys,Value.slots?]
 
 end Vnpm.Config.Validation
 
