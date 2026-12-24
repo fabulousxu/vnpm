@@ -1,5 +1,4 @@
-import Vnpm.Graph.Owners
-import Vnpm.Proofs.Tree
+import Vnpm.Graph.Incoming
 
 namespace Vnpm.Graph.Append
 
@@ -168,16 +167,19 @@ theorem regular_add (s : AppendState idx rows) (e : Entry idx) (loc : String) (n
     exact e.regular
   · exact s.regular loc n found
 
+def stateAfter (s : AppendState idx rows) (e : Entry idx) : AppendState e.add (insertRows s e) :=
+  let parents := s.parents.insertMany (Node.directories (idx.opts.root, e.node.path))
+  ⟨parents, requestIndex s e, listed_add s e, requestIndex_eq s e,
+    covered_add s e, regular_add s e, live_add s e, insertRows_eq s e, none⟩
+
 def extend (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior) : Tree :=
   let next := e.add
   let outgoing := insertRows s e
-  let parents := s.parents.insertMany (Node.directories (idx.opts.root, e.node.path))
   {next with
     outgoing
     incoming := Tree.reverseEdges next outgoing
     checks := prior
-    appendState := some ⟨parents, requestIndex s e, listed_add s e, requestIndex_eq s e,
-      covered_add s e, regular_add s e, live_add s e, insertRows_eq s e⟩}
+    appendState := some (stateAfter s e)}
 
 theorem extend_outgoing (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior)
     (loc : String) :
@@ -189,6 +191,145 @@ theorem extend_incoming (s : AppendState idx rows) (e : Entry idx) (prior : Map 
   change Tree.reverseEdges e.add (extend s e prior).outgoing =
     Tree.reverseEdges e.add (Tree.connect e.add).outgoing
   simp only [Tree.reverseEdges, extend_outgoing]
+
+open Incoming
+
+theorem named_add (s : AppendState idx rows) (e : Entry idx) (named : Named idx) :
+    Named e.add := by
+  intro slot loc n placed found
+  simp only [Entry.add, Std.HashMap.getElem?_insert, beq_iff_eq] at placed found
+  split at placed
+  · rename_i eq
+    subst slot
+    cases placed
+    simp at found
+    subst n
+    rfl
+  · have ne : e.node.location ≠ loc := fun h => e.fresh (h.symm ▸ s.live _ loc placed)
+    exact named slot loc n placed (by simpa only [ne, ↓reduceIte] using found)
+
+def providers (old : Stored idx rows) (e : Entry idx) :=
+  register old.providers e.node.location [e.key]
+
+theorem providers_get (old : Stored idx rows) (e : Entry idx) (key loc : String) :
+    loc ∈ (providers old e)[key]?.getD [] ↔
+    ∃ n, e.add.nodes[loc]? = some n ∧ n.name.toLower = key := by
+  rw [providers, register_get]
+  simp only [List.contains_iff_mem, List.mem_singleton, Entry.add, Std.HashMap.getElem?_insert, beq_iff_eq]
+  by_cases same : e.node.location = loc
+  · subst loc
+    have absent : idx.nodes[e.node.location]? = none := Std.HashMap.getElem?_eq_none e.fresh
+    split <;> simp_all [old.groups, Entry.key] <;> exact Ne.symm (by assumption)
+  · split <;> simp [Ne.symm same, old.groups]
+
+theorem select_other (s : AppendState idx rows) (old : Stored idx rows) (e : Entry idx)
+    (dest : String) (other : dest ∉ (providers old e)[e.key]?.getD [])
+    (src : Node) (deps : List Dependency) :
+    select dest (deps.map (e.add.bind src)) = select dest (deps.map (idx.bind src)) := by
+  induction deps with
+  | nil => rfl
+  | cons d deps ih =>
+    simp only [select, List.map_cons, List.filter_cons] at ih ⊢
+    rw [ih]
+    by_cases same : d.key = e.key
+    · have next : (e.add.bind src d).dest ≠ some dest := by
+        intro hit
+        apply other
+        apply (providers_get old e _ dest).mpr
+        rw [← same]
+        exact bound_name (named_add s e old.named) src d dest hit
+      have prior : (idx.bind src d).dest ≠ some dest := by
+        intro hit
+        obtain ⟨n, found, name⟩ := bound_name old.named src d dest hit
+        have ne : e.node.location ≠ dest := fun h =>
+          e.fresh (h.symm ▸ (Std.HashMap.getElem?_eq_some_iff.mp found).choose)
+        apply other
+        exact (providers_get old e _ dest).mpr
+          ⟨n, by simp [Entry.add, Std.HashMap.getElem?_insert, ne, found], name.trans same⟩
+      simp only [beq_iff_eq, next, prior, ↓reduceIte]
+    · rw [bind_other s e src d same]
+
+theorem collect_other (s : AppendState idx rows) (old : Stored idx rows) (e : Entry idx)
+    {fresh : Rows} (ready : AppendState e.add fresh)
+    (dest : String) (other : dest ∉ (providers old e)[e.key]?.getD []) :
+    collect idx.order fresh dest = collect idx.order rows dest := by
+  apply congrArg List.flatten
+  apply List.map_congr_left
+  intro loc mem
+  have ne : e.node.location ≠ loc := fun h => e.fresh (h.symm ▸ (s.listed loc).mpr mem)
+  have same : e.add.nodes[loc]? = idx.nodes[loc]? := by
+    simp [Entry.add, Std.HashMap.getElem?_insert, ne]
+  rw [ready.bound, s.bound, same]
+  cases idx.nodes[loc]? with
+  | none => rfl
+  | some n => exact select_other s old e dest other n n.deps
+
+/-- All providers of the newly available name can gain or lose edges due
+    to shadowing. Other providers can only gain edges from the last row. -/
+def updateInverse (s : AppendState idx rows) (old : Stored idx rows) (e : Entry idx)
+    {fresh : Rows} (ready : AppendState e.add fresh) : Stored e.add fresh :=
+  let byName := providers old e
+  let touched := byName[e.key]?.getD []
+  let sources := (ready.owners[e.key]?.getD []).reverse
+  let extra := fresh[e.node.location]?.getD []
+  let initial := extra.foldl appendEdge old.entries
+  let entries := replaceMany initial touched (fun loc => present (collect sources fresh loc))
+  { entries
+    providers := byName
+    named := named_add s e old.named
+    groups := providers_get old e
+    inverse := by
+      intro dest
+      unfold entries
+      rw [replaceMany_get]
+      split
+      · rename_i mem
+        obtain ⟨n, found, key⟩ := (providers_get old e _ dest).mp mem
+        apply congrArg present
+        simpa only [key, sources] using collect_owners ready (named_add s e old.named) dest n found
+      · rename_i other
+        change (extra.foldl appendEdge old.entries)[dest]? =
+          present (collect (idx.order ++ [e.node.location]) fresh dest)
+        rw [appendRow_get _ _ _ _ (old.inverse dest)]
+        rw [← collect_other s old e ready dest other]
+        simp [collect, extra] }
+
+def fastExtend (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior) : Tree :=
+  match s.back with
+  | none => extend s e prior
+  | some old =>
+    let outgoing := insertRows s e
+    let ready := stateAfter s e
+    let back := updateInverse s old e ready
+    {e.add with
+      outgoing
+      incoming := back.entries
+      checks := prior
+      appendState := some {ready with back := some back}}
+
+theorem fastExtend_index (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior) :
+    (fastExtend s e prior).toIndex = e.add := by
+  unfold fastExtend
+  split <;> rfl
+
+theorem fastExtend_outgoing (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior)
+    (loc : String) :
+    (fastExtend s e prior).outgoing[loc]? = (Tree.connect e.add).outgoing[loc]? := by
+  unfold fastExtend
+  split <;> exact extend_outgoing s e prior loc
+
+/-- Equality covers absent entries and the order and multiplicity of
+    every incoming edge. Hash table capacity is unobservable here. -/
+theorem fastExtend_incoming (s : AppendState idx rows) (e : Entry idx) (prior : Map Index.Prior)
+    (dest : String) :
+    (fastExtend s e prior).incoming[dest]? = (Tree.connect e.add).incoming[dest]? := by
+  unfold fastExtend
+  rw [← extend_incoming s e prior]
+  split
+  · rfl
+  · rename_i old _
+    exact ((updateInverse s old e (stateAfter s e)).inverse dest).trans
+      (reverseEdges_get _ _ _).symm
 
 private theorem same_filterMap {α β : Type} {f g : α → Option β} {xs : List α}
     (h : ∀ x ∈ xs, f x = g x) : xs.filterMap f = xs.filterMap g := by
@@ -229,6 +370,7 @@ def prepare (index : Index) (previous : Map Index.Prior) (out : Map (List Edge))
     let ready : AppendState index base.outgoing := {
       parents
       owners := track index index.order {}
+      back := Incoming.capture index base.outgoing base.incoming rfl
       listed := (listed_iff index).mp valid.1
       exactOwners := fun key => by simp [track_get]
       covered := by
@@ -270,7 +412,7 @@ def tryInsert? (t : Tree) (target : String) (fresh : Node) (legacy : Bool) :
   let state ← t.appendState
   guard (!legacy || t.opts.legacyPeerDeps)
   let next ← entry? state target fresh
-  return (extend state next.val t.checks, next.val.node)
+  return (fastExtend state next.val t.checks, next.val.node)
 
 theorem entry_preserves_placement (s : AppendState idx rows) (fresh : Node)
     (added : {e : Entry idx // e.node.location ∉ s.parents ∧ e.node.location = fresh.location})
@@ -280,6 +422,18 @@ theorem entry_preserves_placement (s : AppendState idx rows) (fresh : Node)
   have same := placement_unchanged s added.val added.property.1 loc n found
   simp only [Entry.add, added.property.2] at same
   exact same
+
+theorem inserted_edges (t : Tree) (target : String) (fresh : Node) (legacy : Bool)
+    (tree : Tree) (n : Node) (added : tryInsert? t target fresh legacy = some (tree, n)) (loc : String) :
+    tree.outgoing[loc]? = (Tree.connect tree.toIndex).outgoing[loc]? ∧
+    tree.incoming[loc]? = (Tree.connect tree.toIndex).incoming[loc]? := by
+  obtain ⟨state, _, rest⟩ := Option.bind_eq_some_iff.mp added
+  obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
+  obtain ⟨next, _, out⟩ := Option.bind_eq_some_iff.mp rest
+  change some (_, _) = some (tree, n) at out
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj out)
+  rw [fastExtend_index]
+  exact ⟨fastExtend_outgoing _ _ _ loc, fastExtend_incoming _ _ _ loc⟩
 
 theorem inserted_node (t : Tree) (target : String) (fresh : Node) (legacy : Bool) (tree : Tree) (n : Node)
     (added : tryInsert? t target fresh legacy = some (tree, n)) :
@@ -292,7 +446,7 @@ theorem inserted_node (t : Tree) (target : String) (fresh : Node) (legacy : Bool
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj out)
   obtain ⟨e, _, eq⟩ := next
   dsimp only
-  exact ⟨by rw [Tree.node?, ← eq]; exact Std.HashMap.getElem?_insert_self,
+  exact ⟨by rw [Tree.node?, fastExtend_index, ← eq]; exact Std.HashMap.getElem?_insert_self,
     eq, eq ▸ e.fresh, e.regular⟩
 
 end Vnpm.Graph.Append

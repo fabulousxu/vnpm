@@ -278,6 +278,36 @@ structure Flags where
 def Index.requests (idx : Index) (loc : String) :=
   (idx.nodes[loc]?.map fun n => n.deps.map Dependency.key).getD []
 
+namespace Incoming
+
+abbrev Rows := Map (List Edge)
+
+/-- A destination has no entry when the ordered list is empty. -/
+def present (edges : List Edge) :=
+  if edges.isEmpty then none else some edges
+
+def select (dest : String) (edges : List Edge) :=
+  edges.filter (fun edge => edge.dest == some dest)
+
+def collect (order : List String) (rows : Rows) (dest : String) :=
+  order.flatMap fun loc => select dest (rows[loc]?.getD [])
+
+/-- Each live slot is indexed by the installed name, which need not
+    coincide with the package name in an aliased manifest. -/
+def Named (idx : Index) : Prop :=
+  ∀ (slot : String × String) (loc : String) (n : Node),
+    idx.slots[slot]? = some loc → idx.nodes[loc]? = some n → n.name.toLower = slot.2
+
+structure Stored (idx : Index) (rows : Rows) where
+  entries : Rows
+  providers : Map (List String)
+  groups : ∀ (key loc : String), loc ∈ providers[key]?.getD [] ↔
+    ∃ n, idx.nodes[loc]? = some n ∧ n.name.toLower = key
+  named : Named idx
+  inverse : ∀ dest : String, entries[dest]? = present (collect idx.order rows dest)
+
+end Incoming
+
 /-- Evidence needed to reuse outgoing edges during an ordinary insertion.
     Index and row updates invalidate this evidence at the type level. -/
 structure AppendState (idx : Index) (rows : Map (List Edge)) where
@@ -291,6 +321,7 @@ structure AppendState (idx : Index) (rows : Map (List Edge)) where
   regular : ∀ (loc : String) (n : Node), idx.nodes[loc]? = some n → n.isLink = false
   live : ∀ (slot : String × String) (loc : String), idx.slots[slot]? = some loc → loc ∈ idx.nodes
   bound : ∀ loc : String, rows[loc]? = idx.nodes[loc]?.map fun n => n.deps.map (idx.bind n)
+  back : Option (Incoming.Stored idx rows) := none
 
 structure Tree extends Index where
   outgoing : Map (List Edge)

@@ -48,6 +48,60 @@ private def compareOwners (t : Tree) : IO Unit := do
     unless (s.owners[key]?.getD []).reverse == expected do
       throw (IO.userError s!"changed owner order for {key}")
 
+private def compareBack (t : Tree) : IO Unit := do
+  let some s := t.appendState | throw (IO.userError "missing placement state")
+  let some back := s.back | throw (IO.userError "unexpected full reversal")
+  let names := (t.all.map fun n => n.name.toLower).eraseDups
+  unless back.providers.size == names.length && back.entries.size == t.incoming.size do
+    throw (IO.userError "wrong provider or incoming index size")
+  for key in names do
+    let expected := t.all.filterMap fun n => if n.name.toLower == key then some n.location else none
+    unless (back.providers[key]?.getD []).mergeSort == expected.mergeSort do
+      throw (IO.userError s!"wrong providers for {key}")
+  for loc in t.order do
+    unless back.entries[loc]? == t.incoming[loc]? do
+      throw (IO.userError s!"lost inverse for {loc}")
+
+private def testReverse : IO Unit := do
+  let root := Node.create opts.root "" (pkg "root" [deps ["a","b","absent"]])
+  let a := fixture "a" [deps ["x","X"]]
+  let x := Node.create opts.root "node_modules/x" (pkg "alias-target")
+  let parsed ← load [root,a,x]
+  compareBack parsed
+  let some src := parsed.node? a.location | throw (IO.userError "missing requester")
+  let [dep] := src.deps | throw (IO.userError "case folding lost the single declaration")
+  unless dep.name == "X" && (parsed.edgesIn x.location).map (·.name) == ["X"] do
+    throw (IO.userError "unexpected declaration priority")
+  -- The manifest path coalesces equal keys. Supply a graph with both
+  -- declarations explicitly to exercise multiplicity in the inverse.
+  let repeated := {src with deps := [{dep with name := "x"},dep]}
+  let before := Graph.Append.prepare
+    {parsed.toIndex with nodes := parsed.nodes.insert a.location repeated} {} {}
+  compareBack before
+  let twice := {before.toIndex with order := [a.location, "", a.location, "outside"]}
+  let rev := Tree.reverseEdges twice before.outgoing
+  let original := before.edgesIn x.location
+  unless (original.map (·.name)) == ["x","X"] && original.length == 2 && rev[x.location]? == some (original ++ original) &&
+      rev[a.location]? == before.incoming[a.location]? &&
+      rev["absent"]?.isNone && rev["outside"]?.isNone && rev.size == 2 do
+    throw (IO.userError "lost duplicate sources or created empty reverse rows")
+  let after ← checked (Mutation.insert before a.location (fixture "x" [deps ["a"]]) false [])
+  let nested := Location.dependency a.location "x"
+  unless after.tree.incoming[x.location]?.isNone &&
+      ((after.tree.edgesIn nested).map (·.name)) == (original.map (·.name)) &&
+      ((after.tree.edgesIn a.location).map (·.src)) == ["", nested] do
+    throw (IO.userError "shadowing lost order or failed to remove the last edge")
+  compareBack after.tree
+  let wrong := {before.toIndex with slots := before.slots.insert ("", "absent") a.location}
+  let malformed := Graph.Append.prepare wrong {} {}
+  let some state := malformed.appendState | throw (IO.userError "missing fallback state")
+  unless state.back.isNone do throw (IO.userError "captured a slot with the wrong name")
+  let some (updated, _) := Graph.Append.tryInsert? malformed "" (fixture "b") false |
+    throw (IO.userError "failed to use full reversal")
+  compare "full reverse fallback" updated (Tree.connect updated.toIndex)
+  unless (updated.edgesIn a.location).length == 2 do
+    throw (IO.userError "full reversal dropped a second slot")
+
 private def testOwners : IO Unit := do
   let before := ({} : Map (List String)).insert "x" ["a","b"]
   let after := Graph.Append.register before "c" ["x","y","x","y"]
@@ -89,9 +143,13 @@ private def sequence (root : Node) (steps : List (String × Node)) : IO Unit := 
     compare fresh.location fast full
     compareOwners fast
     compareOwners full
+    compareBack direct
+    compareBack fast
+    compareBack full
 
 def run : IO Unit := do
   testOwners
+  testReverse
   -- arborist/test/place-dep.js, edge.js, node.js and build-ideal-tree.js.
   let root := Node.create opts.root "" (pkg "root" [deps ["a","b","x","@scope/p","missing"]])
   let a := fixture "a" [deps ["x","b","@scope/p"], ("peerDependencies", .obj [("peer", .str "^2")])]

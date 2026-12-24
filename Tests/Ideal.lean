@@ -120,18 +120,47 @@ private def checkQueue : IO Unit := do
     throw (IO.userError "queue tree")
   let some item := t.node? "node_modules/a" | throw (IO.userError "missing queue slot")
   let sample := {item with name := "same-rank"} :: t.all
+  let mut keys : PathKeys := {}
   for a in sample do
     for b in sample do
       for c in sample do
         let queue := [a,b,c]
         unless (orderNodes t queue).map (·.name) == (queue.mergeSort (before t)).map (·.name) do
           throw (IO.userError "depth, case or stable tie ordering changed")
+        let (cached, updated) := orderCached t queue keys
+        unless cached.map (·.name) == (queue.mergeSort (before t)).map (·.name) &&
+            queue.all (fun node => updated.contains node.path) do
+          throw (IO.userError "cached queue lost a key or rank")
+        keys := updated
+  unless keys.size == names.length do throw (IO.userError "queue retained duplicate path keys")
+  let some nested := t.node? "node_modules/z/node_modules/b" | throw (IO.userError "missing b")
+  let .ok lifted := Tree.build t.opts (records.filter (·.location != "node_modules/z")) |
+    throw (IO.userError "tree without z")
+  let some live := lifted.node? nested.location | throw (IO.userError "missing lifted b")
+  let (now, same) := orderCached lifted [item,live] keys
+  unless nested.path == live.path && depth t nested == 2 && depth lifted live == 0 &&
+      now.map (·.location) == [live.location,item.location] && same.size == names.length do
+    throw (IO.userError "cached a stale physical depth")
+  let moved := {item with path := "/other/東京/ä", name := "moved"}
+  let other := {item with path := "/other/東京/Á", name := "other"}
+  let mixed := [moved,item,other,moved]
+  let (changed, expanded) := orderCached t mixed same
+  unless expanded.size == names.length + 2 && expanded.contains moved.path &&
+      expanded.contains item.path && expanded.contains other.path &&
+      changed.map (·.name) == (mixed.mergeSort (before t)).map (·.name) do
+    throw (IO.userError "stale queue key after moving a package")
   let work : Resolver.Ideal.Work :=
     {tree := t, pending := "removed" :: names, seen := .ofList ["", "node_modules/A"]}
   let some (head,rest) := work.next? false | throw (IO.userError "empty queue")
   unless head.location == "packages/child" && rest.seen.contains head.location &&
       rest.pending == ["node_modules/a","node_modules/z","node_modules/z/node_modules/b"] do
     throw (IO.userError "queue parent depth and pending remainder")
+  unless rest.pathKeys.size == 4 && rest.pathKeys.contains head.path &&
+      !rest.pathKeys.contains "/p/node_modules/A" do
+    throw (IO.userError "skipped entry inserted into queue cache")
+  let some (second, next) := rest.next? false | throw (IO.userError "missing second visit")
+  unless second.location == item.location && next.pathKeys.size == 4 do
+    throw (IO.userError "lost cached keys across visits")
   if (Resolver.Ideal.Work.next? {tree := t, pending := ["missing"]} true).isSome then
     throw (IO.userError "missing queue entry returned")
 

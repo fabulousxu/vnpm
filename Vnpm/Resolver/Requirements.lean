@@ -102,6 +102,74 @@ theorem orderNodes_eq_mergeSort (t : Tree) (nodes : List Node) :
   rw [orderNodes, ← ranked, List.map_map]
   exact List.map_id _
 
+/-- Path collation depends on the full path, even across placements.
+    Depth and node data are always taken from the current tree. -/
+abbrev PathKeys := Std.DHashMap String (fun path => {k : Collate.Key // k = Collate.key path})
+
+def rememberPath (keys : PathKeys) (path : String) : Collate.Key × PathKeys :=
+  match keys.get? path with
+  | some k => (k.val, keys)
+  | none =>
+    let k := Collate.key path
+    (k, keys.insert path ⟨k, rfl⟩)
+
+theorem rememberPath_eq (keys : PathKeys) (path : String) :
+    (rememberPath keys path).1 = Collate.key path := by
+  unfold rememberPath
+  split
+  · rename_i k _
+    exact k.property
+  · rfl
+
+def rankPending (t : Tree) (nodes : List Node) (keys : PathKeys) (acc : List Ranked) :
+    List Ranked × PathKeys :=
+  match nodes with
+  | [] => (acc.reverse, keys)
+  | n :: rest =>
+    let saved := rememberPath keys n.path
+    rankPending t rest saved.2 (⟨n, depth t n, saved.1⟩ :: acc)
+
+theorem rankPending_eq (t : Tree) (nodes : List Node) (keys : PathKeys) (acc : List Ranked) :
+    (rankPending t nodes keys acc).1 = acc.reverse ++ nodes.map (rank t) := by
+  induction nodes generalizing keys acc with
+  | nil => simp [rankPending]
+  | cons n nodes ih =>
+    rw [rankPending, ih, rememberPath_eq]
+    simp [rank]
+
+def orderCached (t : Tree) (nodes : List Node) (keys : PathKeys) : List Node × PathKeys :=
+  let saved := rankPending t nodes keys []
+  ((saved.1.mergeSort Ranked.before).map Ranked.node, saved.2)
+
+theorem orderCached_eq (t : Tree) (nodes : List Node) (keys : PathKeys) :
+    (orderCached t nodes keys).1 = nodes.mergeSort (before t) := by
+  rw [← orderNodes_eq_mergeSort]
+  simp only [orderCached, rankPending_eq, List.reverse_nil, List.nil_append, orderNodes]
+
+theorem mem_rememberPath (keys : PathKeys) (path query : String) :
+    query ∈ (rememberPath keys path).2 ↔ query = path ∨ query ∈ keys := by
+  unfold rememberPath
+  split
+  · rename_i k h
+    have hit : path ∈ keys := (Std.DHashMap.get?_eq_some_iff.mp h).choose
+    simp only
+    exact ⟨Or.inr, fun h => h.elim (fun eq => eq.symm ▸ hit) id⟩
+  · simp only [Std.DHashMap.mem_insert, beq_iff_eq, show path = query ↔ query = path from eq_comm]
+
+theorem mem_rankPending (t : Tree) (nodes : List Node) (keys : PathKeys) (acc : List Ranked)
+    (query : String) :
+    query ∈ (rankPending t nodes keys acc).2 ↔ query ∈ nodes.map Node.path ∨ query ∈ keys := by
+  induction nodes generalizing keys acc with
+  | nil => simp [rankPending]
+  | cons n nodes ih =>
+    rw [rankPending, ih, mem_rememberPath]
+    simp only [List.map_cons, List.mem_cons]
+    rw [or_assoc, or_left_comm]
+
+theorem mem_orderCached (t : Tree) (nodes : List Node) (keys : PathKeys) (query : String) :
+    query ∈ (orderCached t nodes keys).2 ↔ query ∈ nodes.map Node.path ∨ query ∈ keys :=
+  mem_rankPending t nodes keys [] query
+
 def omitFlags (f : Flags) (omitted : List String) : Bool :=
   (f.peer && omitted.contains "peer") || (f.dev && omitted.contains "dev") ||
     (f.optional && omitted.contains "optional") ||

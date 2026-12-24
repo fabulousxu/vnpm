@@ -64,7 +64,7 @@ theorem next_live (w next : Work) (n : Graph.Node) (enabled : Bool)
   apply (membership w n).mp
   unfold Work.next? at taken
   unfold usable at ready
-  simp only [ready,Bool.false_eq_true,↓reduceIte,Resolver.orderNodes_eq_mergeSort] at taken
+  simp only [ready,Bool.false_eq_true,↓reduceIte,Resolver.orderCached_eq] at taken
   apply List.mem_mergeSort (le := Resolver.before w.tree) |>.mp
   unfold usable
   split at taken

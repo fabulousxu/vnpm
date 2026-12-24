@@ -59,6 +59,20 @@ theorem Ideal.requeued (w : Work) (loc : String) :
   simp [Work.enqueue]
   split <;> simp_all
 
+/-- Include the empty queue and the second pass through deferred links.
+    Compare the selected node, remaining locations and both visit lists. -/
+theorem Ideal.next_order (w : Work) (follow : Bool) :
+    let usable := fun (work : Work) => (work.pending.filter (!work.seen.contains ·)).filterMap work.tree.node?
+    let first := usable w
+    let active := if first.isEmpty then w.resolveLinks follow else w
+    let nodes := if first.isEmpty then usable active else first
+    (w.next? follow).map (fun (n, rest) => (n, rest.pending, rest.seen, rest.links)) =
+      match nodes.mergeSort (before active.tree) with
+      | [] => none
+      | n :: tail => some (n, tail.map Node.location, active.seen.insert n.location, active.links) := by
+  simp only [Work.next?, orderCached_eq]
+  split <;> split <;> first | rfl | grind
+
 theorem Ideal.finished_scope (work : Work) (s : Settings) (result : Result)
     (ok : finish work s = .ok result) :
     result.checked.scope.settings = s ∧ result.checked.scope.conflicts = work.conflicts ∧
