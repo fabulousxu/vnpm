@@ -2,6 +2,7 @@ import Vnpm.Commands.Completion
 import Vnpm.Proofs.Command
 import Vnpm.Proofs.Scalars
 import Vnpm.Proofs.Utf16Prefix
+import Vnpm.Proofs.Kmp
 
 namespace Vnpm.Completion
 
@@ -138,10 +139,50 @@ theorem firstMatch_spec (word text : List Nat) :
       · exact (no (List.isPrefixOf_iff_prefix.mpr hp)).elim
       · exact ih.2.2 _ hp sub
 
+theorem longest_eq_firstMatch (word text : List Nat) :
+    Kmp.longest word text = firstMatch word text := by
+  obtain ⟨hp, hs, biggest⟩ := firstMatch_spec word text
+  exact Kmp.unique hp hs biggest
+
+theorem overlap_eq_firstMatch (word text : List Nat) :
+    overlap word text = firstMatch word (text.drop (text.length - word.length)) := by
+  let part := text.drop (text.length - word.length)
+  unfold overlap
+  dsimp only
+  split
+  · rfl
+  · change (if part.isPrefixOf word then part else Kmp.longest word part) = firstMatch word part
+    split
+    · rename_i yes
+      cases eq : part with
+      | nil => rfl
+      | cons x xs =>
+        rw [eq] at yes
+        rw [firstMatch, ite_eq_left yes]
+    · exact longest_eq_firstMatch word part
+
+/-- Exact input to the KMP branch. The count excludes the initial prefix
+    test, UTF-16 conversion, list traversal and output projection. -/
+theorem overlap_lookups (head : Nat) (rest text : List Nat)
+    (long : 32 < (head :: rest).length)
+    (miss : (text.drop (text.length - (head :: rest).length)).isPrefixOf (head :: rest) = false) :
+    ∃ pre search,
+      Kmp.Work head rest (text.drop (text.length - (head :: rest).length)) pre search ∧
+      pre + search + (overlap (head :: rest) text).length ≤ 4 * rest.length + 2 := by
+  obtain ⟨pre, search, run⟩ :=
+    Kmp.work_exists head rest (text.drop (text.length - (head :: rest).length))
+  refine ⟨pre, search, run, ?_⟩
+  have bound := Kmp.work_bound run
+  simp only [overlap, Nat.not_le_of_lt long, miss, Bool.false_eq_true, ↓reduceIte]
+  rw [List.length_drop] at bound
+  have size := List.length_cons (a := head) (as := rest)
+  omega
+
 theorem overlap_spec (word text : List Nat) :
     overlap word text <+: word ∧ overlap word text <:+ text ∧
     ∀ part : List Nat, part <+: word → part <:+ text →
       part.length ≤ (overlap word text).length := by
+  rw [overlap_eq_firstMatch]
   have spec := firstMatch_spec word (text.drop (text.length - word.length))
   refine ⟨spec.1, spec.2.1.trans (List.drop_suffix _ _), ?_⟩
   intro part hp hs

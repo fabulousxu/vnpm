@@ -1539,3 +1539,11 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P2.15d ci-info 规则组合
 
 `scripts/ci_data.py` 只比较已固定的供应商表和许可证。`scripts/check_exec_tty.py` 按 `node_modules/ci-info/vendors.json` 的顺序组合任意两家环境，变量重叠时补反向覆盖，另测 CI=false。新增 1,379 组及相同数量的退出组合，累计 3,264 组 ciInfo 和 3,531 组 ciAgent 通过。`scripts/js/config-agent.cjs` 把 P2.15c 选入脚本的 9 种地址扩展到 4 组名称和标志、3 种执行器及 3 个入口。配置库直接对照 618 组、保护 3 组、集成 55 组通过。
+
+### P11.14m 命令补全的长输入
+
+`lib/commands/completion.js` 从光标前的文本中选择匹配当前词开头的最长后缀。`scripts/check_completion.py` 追加 120 组，覆盖 31、32、33、96、513、2048 宽度附近的周期、末端失配、首尾部分重合和 UTF-16 半对，普通与 Fish 两种输出。原套件及新用例共 3,913 组命令对照、另有 Bash 回调通过。`scripts/check_completion_fields.py` 的目录 96 组、归档 99 组和本地模拟源 386 组通过。Lean 单测对 0 到 6 单元的所有二元序列两两比较，另测完整匹配再输入、无效回退表的终止及 65,536 单元的边界。
+
+### P11.14n 补全成本
+
+`scripts/benchmark_completion.py` 与 `scripts/benchmark.py` 共享完整进程测量和输出校验流程。样本由 `scripts/check_completion.py` 统一提供。9 组基准命令默认比较退出、输出和文件，保留全部原有测试。复跑 `check_workloads` 的两种树查询、五个 ci 规模和无锁安装通过。三方九轮测量及共用用例后的另一次单轮复跑通过。

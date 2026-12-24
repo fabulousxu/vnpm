@@ -5,6 +5,7 @@ import Vnpm.Config.Input
 import Vnpm.Config.Numeric
 import Vnpm.Commands.Help
 import Vnpm.Data.Utf16Prefix
+import Vnpm.Data.Kmp
 import Vnpm.Package.Manifest
 
 namespace Vnpm.Completion
@@ -66,8 +67,14 @@ def firstMatch (word : List Nat) : List Nat → List Nat
   | c :: rest =>
     if (c :: rest).isPrefixOf word then c :: rest else firstMatch word rest
 
+/-- Only the last word-length units can participate. Preserve the small
+    direct scan and skip table construction on an exact cursor suffix. -/
 def overlap (word text : List Nat) : List Nat :=
-  firstMatch word (text.drop (text.length - word.length))
+  let width := word.length
+  let part := text.drop (text.length - width)
+  if width ≤ 32 then firstMatch word part
+  else if part.isPrefixOf word then part
+  else Kmp.longest word part
 
 structure Cursor where
   index : Option Config.Value

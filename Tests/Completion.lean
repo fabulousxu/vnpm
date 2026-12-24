@@ -52,6 +52,26 @@ def run : IO Unit := do
   unless overlap [1,2,1,2] [9,1,2,1,2,1] == [1,2,1] && overlap [1,2] [2] == [] &&
       overlap [] [2] == [] && overlap [1,2] [] == [] do
     throw <| IO.userError "proper suffix of cursor text"
+  -- Differential unit check against the independent direct scan on every
+  -- pair of binary words of length zero through six.
+  let binary := (List.range 7).flatMap fun width =>
+    (List.range (2^width)).map fun mask =>
+      (List.range width).map fun bit => if mask.testBit bit then 0xd83d else 0xde80
+  unless binary.length == 127 do
+    throw <| IO.userError "missing binary completion words"
+  for word in binary do
+    for text in binary do
+      unless Kmp.longest word text == firstMatch word text do
+        throw <| IO.userError s!"KMP overlap mismatch {word} {text}"
+  let pat := [1,2,1,2,1,3,1]
+  unless Kmp.build pat.toArray pat.tail == #[0,0,1,2,3,0,1] &&
+      Kmp.longest pat (pat ++ pat) == pat &&
+      Kmp.advance #[1] #[1] 1 2 == 0 do
+    throw <| IO.userError "failure links or a full match followed by more units"
+  let long := List.replicate 65536 97
+  unless overlap long (long ++ [98]) == [] &&
+      overlap (long ++ [0xd83d,0xde80]) ([98] ++ long ++ [0xd83d]) == long ++ [0xd83d] do
+    throw <| IO.userError "long overlap with mismatch or a trailing high surrogate"
   -- Fish descriptions and cursor fragments use code unit limits, including
   -- the first and last code points of the supplementary planes.
   for input in ["", "abc", "�測", "πe\u0301", "a🚀b🪟", "𐀀", String.singleton (Char.ofNat 0x10ffff)] do

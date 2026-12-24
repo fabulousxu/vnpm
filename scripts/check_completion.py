@@ -93,6 +93,40 @@ def spelling_cases():
             yield candidate(["npm","run",raw], line="npm run "+query, point=p, files=files)
 
 
+def benchmark_cases():
+    cases = {"short": candidate(["npm", "conf"])}
+    for size in [32, 33, 2048, 4096, 8192, 16384, 32768]:
+        # Every suffix fails at its final unit. The empty fragment lists commands.
+        cases[f"late-{size}"] = candidate(["npm", "a" * size], line="npm " + "a" * (size-1) + "b")
+    # A long full match exercises the direct path and must produce nonempty output.
+    script = "ab" * 8192
+    files = {"project/package.json": '{"name":"local","scripts":{"' + script + '":"echo done"}}'}
+    cases["exact-16384"] = candidate(["npm", "run", script], files=files)
+    return cases
+
+
+def long_cursor_cases():
+    # A partial match can end in a single high surrogate. The candidate set
+    # makes both fragment choice and escaping visible at the CLI boundary.
+    for width in [31, 32, 33, 96, 513, 2048]:
+        base = "a" * (width - 1)
+        cycle = ("ab" * width)[:width]
+        scripts = {word: "echo done" for word in [
+            "abc", "a", "b", base + "a", base + "b", base + "cc", base + "😀", base + "🚀z",
+            cycle, cycle + "more", cycle[:width//2] + "c", cycle + "x"]}
+        files = {"project/package.json": json.dumps({"name":"local","version":"1.0.0","scripts":scripts})}
+        for raw, query, remove in [
+            (base + "a", base + "b", 0), (base + "b", "a" + base + "c", 1),
+            (base + "b", "q" + base + "b", 0), (base + "🚀z", "a" + base + "😀", 1),
+            (base + "🚀z", base + "😀", 0), (cycle, cycle[1:] + cycle, 1),
+            (cycle, cycle + "c" + cycle[:width//2], 0), (cycle, "ab" + cycle, 0),
+            (cycle, "xyz", 3), (cycle, cycle[:-1] + "a", 0)]:
+            line = "npm run " + query
+            point = len(line.encode("utf-16-le")) // 2 - remove
+            for fish in [False, True]:
+                yield candidate(["npm","run",raw], line=line, point=point, files=files, fish=fish)
+
+
 def fish_description_cases():
     # lib/commands/run.js takes 30 UTF-16 units of the body. No script runs.
     for pad in ["x", "测", "e\u0301", "🚀"]:
@@ -269,6 +303,8 @@ def check_completion(npm, binary, isolated_env):
     check_cases("Completion", cases(), npm, binary, isolated_env)
     check_cases("Completion positions", list(position_cases()), npm, binary, isolated_env)
     check_cases("Completion spelling", list(spelling_cases()), npm, binary, isolated_env)
+    check_cases("Completion benchmarks", list(benchmark_cases().values()), npm, binary, isolated_env)
+    check_cases("Completion long overlaps", list(long_cursor_cases()), npm, binary, isolated_env)
     check_cases("Fish descriptions", list(fish_description_cases()), npm, binary, isolated_env)
     check_cases("Completion directories", list(directory_cases()), npm, binary, isolated_env)
     check_cases("Completion installed", list(installed_deep_cases()), npm, binary, isolated_env)

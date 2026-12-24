@@ -533,3 +533,11 @@
 ### P2.15d CI 快速路径的充要条件
 
 `Config.CI.vendor_table` 在内核中检查所有固定规则。多变量规则至少一项属于通用列表，等值规则要求非空通用值，子串规则与实际检查的路径一致且存在，所有名称非空。其余规则由 `simpleMarkers` 提取。`simple_hit`、`node_hit`、`matched_marker` 双向连接快捷条件与规则命中。`vendor_iff` 关联逆序扫描。`detect_iff` 对任意输入环境证明实际 `detect` 的充要条件。`defaults_vendor` 和 `Exec.vendor_disabled` 应用到真实配置与交互选择。供应商表提取由独立检查覆盖，未形式化 JS 源码求值。
+
+### P11.14m 前缀表与最长匹配
+
+[14 条 KMP 定理](Vnpm/Proofs/Kmp.lean)从指定长度的前后缀出发。失配时任何仍可扩展的非空匹配都来自更短的前后缀，最长真前后缀是回退上界。`advance_from` 沿严格下降的链接归纳，`valid_build` 证明每一项确实对应最长真前后缀，`scan` 证明扫描始终保存最长匹配。`longest_spec` 与 `unique` 给出最大性和唯一性。[入口](Vnpm/Proofs/Completion.lean)的 `overlap_eq_firstMatch` 证明包含两条快捷路径在内的真实函数等于原始扫描，原 `overlap_spec` 和 UTF-16 投影定理继续成立。
+
+### P11.14n 真实折叠中的模式查询
+
+`Kmp.Checks` 按 `advance` 的命中、停止和回退条件计一次模式查询。`Checks.bound` 证明查询次数加实际返回长度不超过旧长度加 2。`Pass` 对建表与扫描共用的折叠累加该不等式，`last_link` 将建表状态和实际返回值联系起来。`work_exists`、`work_unique` 排除不存在或任意指定的计数，`work_bound` 对两个真实折叠合计。`Completion.overlap_lookups` 代入实际截取和分支条件后得到上界，计数仅含模式查询，未计 UTF-16 转换、直接前缀比较、内存及运行时开销。

@@ -198,6 +198,13 @@ def process(driver, argv, cwd, env, raw):
 
 
 def measure(base, raw, samples, previous=None):
+    cases = workloads()
+    cases.update(measured_installs())
+    tasks = [(name, True) for name in ("version","prefix")]+[(name, False) for name in cases]
+    measure_tasks(base, raw, samples, previous, cases, tasks)
+
+
+def measure_tasks(base, raw, samples, previous, cases, tasks):
     driver = base/"measure"
     subprocess.run(["/usr/bin/cc","-std=c11","-Wall","-Wextra","-Werror","-O2",
                     ROOT/"scripts/measure.c","-o",driver],check=True,cwd=base)
@@ -225,11 +232,8 @@ def measure(base, raw, samples, previous=None):
         metadata["previous_sha256"] = hashlib.sha256(prior.read_bytes()).hexdigest()
     (raw/"environment.json").write_text(json.dumps(metadata,indent=2)+"\n")
     print(json.dumps(metadata),flush=True)
-    cases = workloads()
-    cases.update(measured_installs())
     root = base/"fixture"
     rows = []
-    tasks = [(name, True) for name in ("version","prefix")]+[(name, False) for name in cases]
     for name,cold in tasks:
         case = cases[name]
         label = ("cold-" if cold else "warm-")+name
@@ -269,8 +273,8 @@ def measure(base, raw, samples, previous=None):
                   f"rss(MiB) median={median(rss):.2f} max={max(rss):.2f}",flush=True)
 
 
-def main():
-    args = argparse.ArgumentParser(description=__doc__)
+def main(run=measure, description=__doc__):
+    args = argparse.ArgumentParser(description=description)
     args.add_argument("--samples",type=int,default=9,help="measured samples per command and implementation")
     args.add_argument("--previous",type=Path,help="trusted locally built vnpm executable for a three-way run")
     options = args.parse_args()
@@ -286,7 +290,7 @@ def main():
     raw = Path(tempfile.mkdtemp(dir=parent))
     print(f"Raw measurements: {raw}",flush=True)
     with tempfile.TemporaryDirectory(dir=BIN.parent,prefix="perf-") as tmp:
-        measure(Path(tmp),raw,n,options.previous)
+        run(Path(tmp),raw,n,options.previous)
 
 
 if __name__ == "__main__":
