@@ -1,4 +1,4 @@
-import Vnpm.Archive.PackageOrder
+import Vnpm.Data.NameOrder
 
 namespace Vnpm.Runtime.PackageOrder
 
@@ -56,5 +56,16 @@ def order {α : Type} (node : String) (mode : Mode) (items : List α) (name : α
     | .ok reply => pure reply
   let some sorted := applyReply mode items reply | return .error "Invalid collation rank count or bounds"
   return .ok sorted
+
+/-- Ask for a single set of English ranks across all dependency groups.
+    The response can supply only numbers for the submitted names. -/
+def tableFor (node : String) (names : List String) : IO (Except String (Option NameOrder.Table)) := do
+  if NameOrder.printable names then return .ok none
+  let keys := names.eraseDups
+  let reply ← match ← request node .workspace keys id with
+    | .error msg => return .error msg
+    | .ok result => pure result
+  let some table := NameOrder.table? keys reply | return .error "Invalid name rank count or bounds"
+  return .ok (some table)
 
 end Vnpm.Runtime.PackageOrder

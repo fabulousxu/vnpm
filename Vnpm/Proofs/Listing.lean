@@ -1,5 +1,5 @@
 import Vnpm.Commands.List
-import Vnpm.Proofs.PackageOrder
+import Vnpm.Proofs.NameOrder
 
 namespace Vnpm.Graph.Listing
 
@@ -62,42 +62,15 @@ theorem missing_in_inputs {tree : Tree} {n : Node} {e : Edge}
 
 theorem map_checked {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
     (h : xs.mapM f = some ys) :
-    xs.length = ys.length ∧ ∀ x ∈ xs, ∃ y ∈ ys, f x = some y := by
-  induction xs generalizing ys with
-  | nil => simp at h; subst ys; simp
-  | cons x xs ih =>
-    simp [List.mapM_cons,Option.bind_eq_some_iff] at h
-    obtain ⟨y,found,ys,more,rfl⟩ := h
-    obtain ⟨len,complete⟩ := ih more
-    refine ⟨by simp [len],fun item mem => ?_⟩
-    rcases List.mem_cons.mp mem with rfl | later
-    · exact ⟨y,List.mem_cons_self,found⟩
-    · obtain ⟨z,member,some_z⟩ := complete item later
-      exact ⟨z,List.mem_cons_of_mem _ member,some_z⟩
+    xs.length = ys.length ∧ ∀ x ∈ xs, ∃ y ∈ ys, f x = some y :=
+  NameOrder.map_checked h
 
 theorem table_valid {names : List String} {reply : Json} {table : Map Rank}
     (h : rankTable names reply = some table) :
     (∀ name, name ∈ table ↔ name ∈ names) ∧
     ∃ rows, reply = .arr rows ∧ rows.length = names.length ∧
-      ∀ row ∈ rows, ∃ rank < names.length, indices? row = some [0,0,rank] := by
-  cases reply with
-  | arr rows =>
-    simp [rankTable,guard,Option.bind_eq_some_iff] at h
-    obtain ⟨count,ranks,read,rfl⟩ := h
-    obtain ⟨len,all⟩ := map_checked read
-    constructor
-    · intro name
-      rw [Std.HashMap.mem_ofList,List.map_fst_zip (by omega)]
-      simp
-    · refine ⟨rows,rfl,count,fun row mem => ?_⟩
-      obtain ⟨rank,_,valid⟩ := all row mem
-      obtain ⟨indices,parse,bounds⟩ := Option.bind_eq_some_iff.mp valid
-      match indices with
-      | [a,b,c] =>
-        obtain ⟨rfl,rfl,ok,_⟩ := (Archive.PackageOrder.workspace_bounds _ _ _ _ _).mp bounds
-        exact ⟨c,ok,parse⟩
-      | [] | [_] | [_,_] | _::_::_::_::_ => contradiction
-  | _ => contradiction
+      ∀ row ∈ rows, ∃ rank < names.length, indices? row = some [0,0,rank] :=
+  NameOrder.table_valid h
 
 theorem incomplete_rankings {table : Map Rank} {items : List Item} {item : Item}
     (mem : item ∈ items) (absent : item.pkgid ∉ table) :

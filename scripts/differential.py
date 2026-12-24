@@ -129,7 +129,7 @@ from check_env_views import expanded_cases, spelling_cases
 from check_config_input import interpolation_cases
 from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
-from check_pkg import edit_cases, fix_cases, get_cases
+from check_pkg import dependency_order_cases, edit_cases, fix_cases, get_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
 from check_prompt import check_prompt
@@ -934,6 +934,7 @@ def main():
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
+        check_cases("Package dependency ordering", list(dependency_order_cases()), npm, local_bin, isolated_env)
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Installed listings", listing_cases(), npm, local_bin, isolated_env)
         check_cases("Graph overrides", list(override_cases()), npm, local_bin, isolated_env)

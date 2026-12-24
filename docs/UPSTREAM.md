@@ -1571,3 +1571,7 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 ### P2.16c 名称展开与环境导出
 
 对应 `workspaces/config/lib/index.js` 的 `loadEnv`、`#loadObject` 及 `lib/set-envs.js`。`scripts/check_env_views.py` 对 tag、message、ca、fetch-retries、save-dev 和 expect-result-count 各构造 12 种别名与覆盖顺序，分别带和不带命令行选项。144 组检查配置对象、进程字符串和原始字段次序，连同原来的 3,283 组均通过。另有 144 次读取和 144 次运行固定的本地输出脚本，比较退出、双流及文件系统。
+
+### P11.14r 包编辑顺序
+
+对照 `lib/commands/pkg.js`、`test/lib/commands/pkg.js` 的 set、delete、workspaces 和 `node_modules/@npmcli/package-json/lib/update-dependencies.js`。新增 `scripts/check_pkg.py` 的 `dependency_order_cases`，覆盖标点、大小写、数字属性、非 BMP 字符、组合与分解形式、整组 JSON 写入、同名依赖和工作区。234 个初始差异均为清单字节，根目录 221 个、工作区 13 个。复测新增 288 组和原有编辑 101、查询 147、修复 59 组，退出、双流、权限和文件内容一致。

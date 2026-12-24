@@ -1,5 +1,6 @@
 import Vnpm.Package.Format
 import Vnpm.Package.Query
+import Vnpm.Data.NameOrder
 
 namespace Vnpm.Package.Update
 
@@ -18,18 +19,22 @@ def entries : Json → Json.Fields
 def depTypes := ["dependencies", "optionalDependencies", "devDependencies", "peerDependencies"]
 
 def sorted (fields : Json.Fields) : Json.Fields :=
-  fields.mergeSort fun x y => x.1.toLower <= y.1.toLower
+  Collate.sortBy fields Prod.fst
+
+def dependencyNames (data : Json) : List String :=
+  depTypes.flatMap fun group => (entries (data.get group)).map Prod.fst
 
 private def update (fields : Json.Fields) (key : String) (value : Option Json) : Json.Fields :=
   Query.assignObject fields key value
 
-def dependencies (data : Json) : Json.Fields := Id.run do
+def dependencies (data : Json) (order : Option NameOrder.Table) : Except Error Json.Fields := do
   let mut result := entries data
   let optional := entries (data.get "optionalDependencies")
   for key in depTypes do
     let groupValue := data.get key
     if !truthy groupValue then continue
-    let values := sorted (entries groupValue)
+    let some values := NameOrder.sortBy? order (entries groupValue) Prod.fst |
+      throw ⟨"", "Incomplete dependency ordering"⟩
     let values := if key == "dependencies" then values.filter (fun p => (optional.lookup p.1).isNone)
       else values
     result := update result key (if values.isEmpty then none else some (Json.object values))
@@ -54,11 +59,11 @@ def validateWorkspaces (data : Json) : Except Error Unit := do
   | .str _ => throw ⟨"", "newWorkspaces.some is not a function"⟩
   | _ => throw invalid
 
-def normalize (data : Json) : Except Error Json := do
+def normalize (data : Json) (order : Option NameOrder.Table := none) : Except Error Json := do
   let scripts := data.get "scripts"
   validateScripts scripts
   validateWorkspaces (data.get "workspaces")
-  let fields := dependencies data
+  let fields ← dependencies data order
   if truthy scripts then return Json.object (Json.put "scripts" (Json.object (entries scripts)) fields)
   return Json.object fields
 
@@ -89,12 +94,22 @@ def change (data : Json) (op : Operation) (argument : String) : Except Error Jso
       else pure (Json.str text)
     Query.write data key (some value) force
 
+/-- The last argument may introduce a dependency name. Collect names
+    only after every change has succeeded. -/
+def prepare (doc : Document) (op : Operation) (args : List String) : Except Error Json :=
+  if args.isEmpty then .error op.usage
+  else args.foldlM (fun data arg => change data op arg) doc.content
+
+def finish (doc : Document) (order : Option NameOrder.Table) (edited : Except Error Json) :
+    Except Error (Option String) :=
+  match edited with
+  | .error err => .error err
+  | .ok data => (normalize data order).map doc.write?
+
 /-- All requested changes and the known package fields must validate before
     a document can be offered for writing. -/
-def plan (doc : Document) (op : Operation) (args : List String) : Except Error (Option String) :=
-  if args.isEmpty then .error op.usage
-  else match args.foldlM (fun data arg => change data op arg) doc.content with
-    | .error err => .error err
-    | .ok data => (normalize data).map doc.write?
+def plan (doc : Document) (op : Operation) (args : List String)
+    (order : Option NameOrder.Table := none) : Except Error (Option String) :=
+  finish doc order (prepare doc op args)
 
 end Vnpm.Package.Update

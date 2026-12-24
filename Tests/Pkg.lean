@@ -33,6 +33,34 @@ def run : IO Unit := do
   for changes in [["x=1", "bad"], ["x=1", "scripts.test=false"], ["workspaces=[]"]] do
     let .error _ := Package.Update.plan sample (.set true false) changes |
       throw (IO.userError "partial change from invalid batch")
+  -- @npmcli/package-json/lib/update-dependencies.js sorts each group
+  -- after all edits. A rank reply cannot supply values or new names.
+  let .ok letters := Package.decode "/x/package.json"
+    "{\"dependencies\":{\"A\":\"first\",\"a\":\"second\",\"a-\":\"x\",\"a_\":\"y\"}}" |
+    throw (IO.userError "dependency ordering fixture")
+  let .ok (some sorted) := Package.Update.plan letters .delete ["unused"] |
+    throw (IO.userError "ASCII dependency order not applied")
+  unless sorted == "{\"dependencies\":{\"a\":\"second\",\"A\":\"first\",\"a_\":\"y\",\"a-\":\"x\"}}" do
+    throw (IO.userError "ASCII ordering or values changed")
+  let names := ["z", "é", "e\u0301"]
+  let primary := Json.arr [.num 0,.num 0,.num 0]
+  let later := Json.arr [.num 0,.num 0,.num 1]
+  for bad in [Json.null, .arr [primary], .arr [primary,later,primary,primary],
+      .arr [primary,later,.arr [.num 0,.num 0,.num 3]],
+      .arr [primary,later,.arr [.num 0,.num 1,.num 0]]] do
+    unless (NameOrder.table? names bad).isNone do throw (IO.userError "invalid name ranks accepted")
+  let some ranked := NameOrder.table? names (.arr [later,primary,primary]) |
+    throw (IO.userError "equivalent names in ranking")
+  let op := Package.Update.Operation.set true false
+  let args := ["dependencies={\"z\":\"z\",\"é\":\"composed\",\"e\\u0301\":\"decomposed\"}"]
+  let .ok (some changed) := Package.Update.plan sample op args (some ranked) |
+    throw (IO.userError "new group was not included when ordering names")
+  unless changed.contains "\"é\": \"composed\",\r\n\t\t\"e\u0301\": \"decomposed\",\r\n\t\t\"z\": \"z\"" do
+    throw (IO.userError "equivalent names lost insertion order")
+  let .error _ := Package.Update.plan sample op args |
+    throw (IO.userError "missing Unicode ranks accepted")
+  let .error _ := Package.Update.plan sample op (args ++ ["dependencies.more=1"]) (some ranked) |
+    throw (IO.userError "incomplete ranks accepted after the last edit")
   IO.println "Package update plan, validation, no-op and formatting tests passed."
   -- test/lib/commands/pkg.js "fix".
   let .ok name := Package.Fix.fixName (.str "foo ") | throw (IO.userError "fix name")

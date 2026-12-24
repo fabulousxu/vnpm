@@ -155,3 +155,35 @@ def fix_cases():
         Case("pkg fix", files={"project/package.json": "{\n  \"name\": \"foo \"\n}\n"}),
     ]
     return cases
+
+
+def dependency_order_cases():
+    # lib/commands/pkg.js set/delete call @npmcli/package-json
+    # lib/update-dependencies.js. Inputs include equivalent ICU weights.
+    groups = ("dependencies", "optionalDependencies", "devDependencies", "peerDependencies")
+    orders = (
+        ["Z", "a", "b", "A", "B", "z", "a-", "a_"],
+        ["@", "a", "_pkg", "pkg.1", "-pkg", "pkg-1", "pkg_1", "@s/pkg"],
+        ["0", "9", "10", "01", "1", "a10", "a1", "a2"],
+        ["z", "é", "a", "e\u0301", "E", "ø", "x", "Ξ"],
+        ["𐐀", "😀", "中", "ß", "ss", "e", "ẞ", "Ż"],
+        ["@s/Z", "@s/a", "@s/Ä", "@s/a\u0308", "@s/ä", "@s/_", "@s/-"],
+        ["x", "Ｘ", "K", "K", "k", "가", "가", "가A"],
+        ["A-", "a-", "A", "a", "A1", "a1", "_", "X"],
+    )
+    for names in orders:
+        for order in (names, names[::-1]):
+            original = {name: "1." + str(i) + ".0" for i, name in enumerate(order)}
+            for group in groups:
+                manifest = {"name": "ordering", "version": "1.0.0", group: original, "keep": True}
+                for args in (["pkg", "set", "description=edited"], ["pkg", "delete", "keep"],
+                             ["pkg", "set", group + ".middle=latest"]):
+                    yield Case(args, files=project(manifest))
+            overlap = {"name": "ordering", "dependencies": original, "peerDependencies":
+                       {k: "*" for k in order[::2]}, "optionalDependencies": {k: "2" for k in order[:2]}}
+            yield Case(["pkg", "delete", "missing"], files=project(overlap))
+            extra = {**workspaces(), "project/pkgs/a/package.json": json.dumps(dict(overlap, name="aa"))}
+            yield Case(["pkg", "set", "description=fixed", "-w", "aa"], files=extra)
+            for group in groups:
+                yield Case(["pkg", "set", "--json", group + "=" + json.dumps(original)],
+                           files=project({"name": "ordering"}))

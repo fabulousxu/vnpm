@@ -561,3 +561,7 @@
 ### P2.16c 环境输入
 
 [EnvironmentWrites](../Vnpm/Proofs/EnvironmentWrites.lean) 证明没有起始符的字符串保持原样。结合环境字段唯一性与逐键写入证明，`EnvironmentInput.input` 对两条运行路径给出相同的绑定投影，涵盖列表拆分、动态路径和反向存储。`kept_iff` 以原始名称的互斥判断及渲染关系刻画入选条件，`scalar_missing_iff`、`text_iff` 分别刻画标量缺失及文本值。`declarations` 保留全部规范化名称。15 条声明仅依赖标准逻辑基础。进程启动与 JS 环境对象转换由对照覆盖。
+
+### P11.14r 包编辑时的英文排序
+
+[NameOrder](../Vnpm/Proofs/NameOrder.lean) 证明可打印名称的精确范围，外部表的长度、范围及名称覆盖，缺项拒绝、按权重有序、相等稳定和多重集不变。列表命令共用同一解码。[Update](../Vnpm/Proofs/Update.lean) 证明按修改后数据收集的名称覆盖每一组，成功写入必须完成所有编辑、字段校验和最终渲染。复核 20 条相关声明，仅使用标准逻辑基础。英语地区的 Unicode 权重由 Node ICU 提供，未形式化证明其算法。

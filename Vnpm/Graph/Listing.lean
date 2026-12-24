@@ -1,6 +1,5 @@
 import Vnpm.Graph.Tree
-import Vnpm.Data.Collate
-import Vnpm.Archive.PackageOrder
+import Vnpm.Data.NameOrder
 
 namespace Vnpm.Graph.Listing
 
@@ -97,11 +96,7 @@ def orderInputs (tree : Tree) : List String :=
     n.pkgid :: (tree.edgesOut n.target).filterMap fun e =>
       if (e.dest.bind tree.node?).isNone then some (missing tree e).pkgid else none
 
-def rankTable (names : List String) (reply : Json) : Option (Map Rank) := do
-  let .arr rows := reply | none
-  guard (rows.length == names.length)
-  let ranks ← rows.mapM fun row => (indices? row).bind (decode .workspace names.length)
-  return Std.HashMap.ofList (names.zip ranks)
+abbrev rankTable := NameOrder.table?
 
 def childrenInOrder (priority : Option (Map Rank)) (items : List Item) : Option (List Item) := do
   match priority with

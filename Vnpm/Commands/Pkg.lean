@@ -2,6 +2,7 @@ import Vnpm.Data.Inspect
 import Vnpm.CLI.Run
 import Vnpm.Package.Query
 import Vnpm.Runtime.PackageFile
+import Vnpm.Runtime.PackageOrder
 import Vnpm.Package.Update
 import Vnpm.Runtime.Write
 import Vnpm.Package.Fix
@@ -68,14 +69,21 @@ def get (cfg : Layers) (items : List Target) (args : List String) : IO Result :=
     | .ok none => pure ()
   return { stdout := output }
 
-def edit (cfg : Layers) (doc : CommandDoc) (items : List Target) (op : Update.Operation)
+def edit (node : String) (cfg : Layers) (doc : CommandDoc) (items : List Target) (op : Update.Operation)
     (args : List String) : IO Result := do
   if args.isEmpty then return usageError cfg doc "" op.usage.message
   for item in items do
     let file ← match ← readDocument cfg item.path with
       | .error err => return err
       | .ok file => pure file
-    match Update.plan file op args with
+    let edited := Update.prepare file op args
+    let order ← match edited with
+      | .error _ => pure none
+      | .ok data =>
+        match ← Runtime.PackageOrder.tableFor node (Update.dependencyNames data) with
+        | .error msg => return commandError cfg "" msg
+        | .ok order => pure order
+    match Update.finish file order edited with
     | .error err =>
       if err.code == "EUSAGE" then return usageError cfg doc "" err.message
       return commandError cfg err.code err.message
@@ -135,8 +143,8 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
     | .ok items => pure items
   match args with
   | "get" :: keys => get cfg items keys
-  | "set" :: changes => edit cfg doc items (.set (cfg.flag "json") (cfg.flag "force")) changes
-  | "delete" :: keys => edit cfg doc items .delete keys
+  | "set" :: changes => edit loaded.ctx.nodeExe cfg doc items (.set (cfg.flag "json") (cfg.flag "force")) changes
+  | "delete" :: keys => edit loaded.ctx.nodeExe cfg doc items .delete keys
   | "fix" :: _ => fix loaded items
   | _ => return usageError cfg doc
 
