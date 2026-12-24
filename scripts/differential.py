@@ -158,6 +158,7 @@ from check_semver import check_coerce, check_increment, check_ranges, check_vers
 from check_relations import check_relations
 from check_selectors import check_selectors
 from check_query_cli import cases as query_cli_cases, unicode_query_cases
+from check_workspace_names import cases as workspace_name_cases
 from check_query_updates import cases as query_update_cases
 from check_sbom import check_sbom
 from check_proxy import check_proxy_rules, check_cli as check_proxy_cli
@@ -830,6 +831,7 @@ def main():
         if len(replacements) != 384:
             raise AssertionError(("replacement CLI coverage", len(replacements)))
         check_cases("Graph child replacement", replacements, npm, local_bin, isolated_env)
+        check_cases("Workspace spellings", list(workspace_name_cases()), npm, local_bin, isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
         check_catalog(npm, env)

@@ -56,11 +56,27 @@ def workspaceLink (opts : Options) (known : Map Node) (pkg : Json)
   guard ((target.place opts known).fsParent == some "")
   return {Node.create opts.root loc target.pkg (some target.target) with name,synthesized := true}
 
+/-- The root's children use normalized names, unlike the exact keys of
+    manifest declarations. A nested package cannot occupy a root slot. -/
+def occupied (nodes : List Node) : Std.HashSet String :=
+  Std.HashSet.ofList (nodes.filterMap fun n =>
+    if n.location == Location.dependency "" n.name then some (slotKey n.name) else none)
+
+/-- The first synthesized link also occupies a slot for all later entries
+    in the workspace map. Missing targets never reserve a slot. -/
+def fillSlots (used : Std.HashSet String) : List Node → List Node
+  | [] => []
+  | n :: ns =>
+    let key := slotKey n.name
+    if used.contains key then fillSlots used ns
+    else n :: fillSlots (used.insert key) ns
+
 def workspaces (opts : Options) (nodes : List Node) : List Node := Id.run do
   if !opts.linked || opts.global || opts.workspaces.isEmpty then return nodes
   let known := Std.HashMap.ofList (nodes.map fun n => (n.location,n))
   let some root := known[""]? | return nodes
-  return nodes ++ opts.workspaces.filterMap fun (name,path) => workspaceLink opts known root.pkg name path
+  let candidates := opts.workspaces.filterMap fun (name,path) => workspaceLink opts known root.pkg name path
+  return nodes ++ fillSlots (occupied nodes) candidates
 
 def build (opts : Options) (nodes : List Node) (packages : Json) : Except Error Tree := do
   let tree ← Tree.build opts (workspaces opts (records opts nodes packages)) packages

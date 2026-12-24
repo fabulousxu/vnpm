@@ -1446,3 +1446,9 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 依据 `workspaces/arborist/lib/node.js` 的 root setter 及 `arborist/load-{actual,virtual}.js`，在[节点矩阵](../scripts/check_slot_names.py)比较完整 inventory、父包、文件系统父包、链接、边与 flags。旧实现双包 768 组中的树与标志各有 440 组不同，修复后 768 组与新增三包 702 组全部匹配。另检查原树 224、flags 524、overrides 162、实际目录 125、虚拟树 294 组。
 
 同一项目同时含两种拼写，两个方向各比较实际目录和 lock v3 下的 ls 文本、JSON 和 query。P11.13x 记录的 176/384 组差异在 P11.13y 和本项修复后，默认并发仍有 3 组磁盘 query 的胜出目录不同。单独重复第 56、176、218 个输入（从 0 编号）各 40 次，有 4/120 次不同。复现用 `list(duplicate_slots(serialized=False))` 代入 `check_cases` 的原始隔离环境，比较所有输出。上游的 readdirScoped 后并发读取清单，登记次序可变化。新回归矩阵用相同的 `UV_THREADPOOL_SIZE=1` 固定两端输入次序，384/384 通过；两种登记顺序在纯构造器测试中均逐项比较。未修改原有测试，也未把默认并发计作通过。
+
+### P11.14e 名称选择与 linked 工作区
+
+按 `workspaces/arborist/lib/arborist/load-actual.js` 的 #linkActualWorkspaces 及 `lib/commands/{ls,query,explain}.js` 核对[工作区拼写矩阵](../scripts/check_workspace_names.py)。单工作区 624 组、双工作区 672 组比较磁盘和锁文件的 ls、query，再用实际目录 explain。A/B 大小写、组合重音、作用域、全角及不同键均包含。用原名、路径、反向多选、禁用工作区和包含根包区分目标选择及显示。
+
+另 720 组指定 `--install-strategy=linked`，覆盖现有别名链接、两个虚拟位置、混合、显式声明、双方已有链接和普通依赖占位。旧实现有 330 组差异，按实际根子项和已补链接分配位置后归零。三组共 2,016 个命令的退出、双流与文件比较全部一致。两端固定单个 libuv 工作线程。

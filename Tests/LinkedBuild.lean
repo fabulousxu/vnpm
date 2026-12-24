@@ -24,6 +24,20 @@ def run : IO Unit := do
       (Actual.workspaces opts used).length == 3 &&
       (Actual.workspaces {opts with linked := false} nodes).length == 2 do
     throw (IO.userError "workspace link shadowed a real slot or missing dependency")
+  -- load-actual.js #linkActualWorkspaces compares root.children by
+  -- normalized name, and pkg declarations by their literal keys.
+  let second := Node.create "/app" "second" (pkg.set "name" (.str "Ｐ"))
+  let alias := Node.create "/app" "node_modules/Ｐ" second.pkg (some "second")
+  let both := opts.withWorkspaceMap [("p","/app/p"),("Ｐ","/app/second")]
+  let ws := [root,member,second]
+  let extra := fun (o : Graph.Options) (xs : List Node) =>
+    ((Actual.workspaces o xs).filter (·.synthesized)).map (fun n => (n.name,n.target))
+  unless extra both (ws ++ [alias]) == [] && extra both ws == [("p","p")] &&
+      extra (opts.withWorkspaceMap both.workspaces.reverse) ws == [("Ｐ","second")] &&
+      extra both [root,second] == [("Ｐ","second")] &&
+      extra both [{root with pkg := declared},member,second] == [("Ｐ","second")] &&
+      extra both (ws ++ [Node.create "/app" "node_modules/x/node_modules/Ｐ" second.pkg]) == [("p","p")] do
+    throw (IO.userError "linked workspace names, occupancy and declaration keys")
   let nested := Node.create "/app" "node_modules/x" pkg
   let under := Node.create "/app" "node_modules/x/inner" pkg
   let internal := Node.create "/app" "node_modules/x/node_modules/p" pkg (some under.location)

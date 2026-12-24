@@ -43,6 +43,74 @@ theorem declared_missing {opts : Options} {known : Map Node} {pkg : Json}
   rw [miss]
   simp [guard]
 
+theorem missing_target {opts : Options} {known : Map Node} {pkg : Json}
+    {name path : String} (absent : Config.Path.relative opts.root path ∉ known) :
+    workspaceLink opts known pkg name path = none := by
+  simp [workspaceLink,Std.HashMap.getElem?_eq_none absent]
+
+theorem occupied_iff {key : String} {nodes : List Node} :
+    key ∈ occupied nodes ↔
+      ∃ n ∈ nodes, n.location = Location.dependency "" n.name ∧ slotKey n.name = key := by
+  simp only [occupied,Std.HashSet.mem_ofList,List.contains_iff_mem,List.mem_filterMap]
+  constructor
+  · rintro ⟨n,mem,hit⟩
+    refine ⟨n,mem,?_⟩
+    split at hit
+    · rename_i child
+      exact ⟨beq_iff_eq.mp child,Option.some.inj hit⟩
+    · contradiction
+  · rintro ⟨n,mem,child,rfl⟩
+    exact ⟨n,mem,by simp [child]⟩
+
+theorem fill_sublist (used : Std.HashSet String) (xs : List Node) :
+    (fillSlots used xs).Sublist xs := by
+  induction xs generalizing used with
+  | nil => exact List.Sublist.refl _
+  | cons n ns ih =>
+    simp only [fillSlots]
+    split
+    · exact (ih _).cons _
+    · exact (ih _).cons_cons _
+
+theorem fill_keys (used : Std.HashSet String) (xs : List Node) (key : String) :
+    key ∈ (fillSlots used xs).map (fun n => slotKey n.name) ↔
+      key ∉ used ∧ key ∈ xs.map (fun n => slotKey n.name) := by
+  induction xs generalizing used with
+  | nil => simp [fillSlots]
+  | cons n ns ih =>
+    simp only [fillSlots,Std.HashSet.contains_iff_mem]
+    split <;> simp only [List.map_cons,List.mem_cons,ih,Std.HashSet.mem_insert] <;> grind
+
+theorem fill_unique (used : Std.HashSet String) (xs : List Node) :
+    ((fillSlots used xs).map fun n => slotKey n.name).Nodup := by
+  induction xs generalizing used with
+  | nil => simp [fillSlots]
+  | cons n ns ih =>
+    simp only [fillSlots]
+    split
+    · exact ih _
+    · rw [List.map_cons,List.nodup_cons]
+      exact ⟨by simp [fill_keys],ih _⟩
+
+theorem first_available (used : Std.HashSet String) (n : Node) (before after : List Node)
+    (free : slotKey n.name ∉ used) (first : ∀ x ∈ before, slotKey x.name ≠ slotKey n.name) :
+    n ∈ fillSlots used (before ++ n :: after) := by
+  induction before generalizing used with
+  | nil => simp [fillSlots,Std.HashSet.contains_iff_mem,free]
+  | cons x xs ih =>
+    have ne := first x (by simp)
+    have rest := fun y (h : y ∈ xs) => first y (by simp [h])
+    simp only [List.cons_append,fillSlots]
+    split
+    · exact ih _ free rest
+    · exact List.mem_cons_of_mem _ (ih _ (by simp [free,ne]) rest)
+
+theorem real_child_protected {nodes : List Node} {n : Node} (candidates : List Node)
+    (mem : n ∈ nodes) (child : n.location = Location.dependency "" n.name) :
+    slotKey n.name ∉ (fillSlots (occupied nodes) candidates).map (fun x => slotKey x.name) := by
+  rw [fill_keys]
+  exact fun h => h.1 (occupied_iff.mpr ⟨n,mem,child,rfl⟩)
+
 end Graph.Actual
 
 namespace Lifecycle.LinkedBuild
