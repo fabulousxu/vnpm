@@ -17,6 +17,12 @@ def sextet (c : Char) : Option Nat :=
   else if c == '/' || c == '_' then some 63
   else none
 
+/-- Each four Base64 characters encode exactly one 24-bit integer.
+    Read only the cells visited during a lookup. -/
+def cell24 (data : ByteArray) (i : Nat) : Nat :=
+  let digit := fun j => (sextet (Char.ofNat (data[4*i+j]?.getD 0).toNat)).getD 0
+  digit 0 * 262144 + digit 1 * 4096 + digit 2 * 64 + digit 3
+
 /-- Match Buffer.from(text, "base64") for display of existing integrity
     metadata. This deliberately tolerant decoder is not a verifier. -/
 def displayBase64 (s : String) : ByteArray := Id.run do

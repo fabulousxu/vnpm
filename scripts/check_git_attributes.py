@@ -380,12 +380,19 @@ def legacy_bytes(npm, env):
     all_chars = [chr(i) for i in range(256)] + list(symbols)
     common = ["", "é€Ÿ\r\n", "aé\n中", "中é\n", "é🧡", "🧡é", "$Id$\né", "$I$Id$\n",
               "æœ", "¤¦¨´¸¼½¾", "\u0081é", "ÿ\0é", symbols]
-    total = 0
+    cases = []
     for names, values in [
         (["ISO-8859-1", "ISO-8859-15", "CP1252"], all_chars),
         ([*LEGACY, *LEGACY_CONTROLS], common),
     ]:
         bodies = [v.encode() for v in values] + [b"\xff", b"A\xed\xa0\x80", b"\xc3\xa9\xfe"]
+        cases.append((names, bodies))
+    checkout_encoding_bytes(npm, env, "legacy", cases)
+
+
+def checkout_encoding_bytes(npm, env, label, cases):
+    total = 0
+    for names, bodies in cases:
         for j, flags in enumerate([" ident text eol=crlf", " ident text=auto eol=crlf", " ident"]):
             rules = ["working-tree-encoding=" + name + flags for name in names]
             with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
@@ -402,10 +409,175 @@ def legacy_bytes(npm, env):
                     if got != list(expected):
                         raise AssertionError((rule, path, raw, oid, expected, got))
                 total += len(rows)
-    print(f"Git legacy encoding: {total} byte conversions match checkout-index.")
+    print(f"Git {label} encoding: {total} byte conversions match checkout-index.")
 
 
-def encoding_cli(npm, env, binary, isolated_env):
+CHINESE = [
+    "GB2312", "CN-GB", "EUC-CN", "EUCCN", "CSGB2312", "GBK", "GB13000", "cp936", "MS936", "windows-936",
+    "GB18030", "Big5", "BIG-5", "BIG-FIVE", "BIGFIVE", "CN-BIG5", "CP950",
+]
+CHINESE_BODIES = [
+    b"", b"bad\xff\n", b"\0\n$Id$", *[s.encode() for s in [
+        "中文\n$Id$\n", "電腦軟體\r\n", "汉字\n", "中文€", "\x80", "小𠂇\U0010ffff", "\U000e0061文",
+        "\x80\x80\ue78d中", "中\n🧡文", "，。！？$Id$\n",
+    ]],
+]
+
+
+def chinese_bytes(npm, env):
+    holes = [*range(0xe78d, 0xe797), 0xe816, 0xe817, 0xe818, 0xe81e, 0xe826, 0xe82b, 0xe82c, 0xe831,
+             0xe832, 0xe83b, 0xe843, 0xe854, 0xe855, 0xe864]
+    short = [0x20087, 0x20089, 0x200cc, 0x215d7, 0x2298f, 0x241fe]
+    extra = [0x7f, 0x80, 0xff, 0x100, 0xd7ff, 0xe000, 0xffff, 0x10000, 0xe0000, 0xe007f, 0xe0080]
+    controls = ["GB-18030", "GB_2312", "GB-2312", "BIG_5", "WINDOWS-950", "HZ"]
+    chars = sorted({c + d for c in short for d in (-1, 0, 1)} | set(holes) | set(extra))
+    bodies = [*CHINESE_BODIES, b"A\xed\xa0\x80", b"\xf0\x90\x80", b"\xc0\x80\n",
+              *(("中" + chr(c) + "\n文").encode() for c in chars)]
+    checkout_encoding_bytes(npm, env, "Chinese", [([*CHINESE, *controls], bodies)])
+
+
+JAPANESE_KOREAN = [
+    "SJIS", "Shift-JIS", "Shift_JIS", "CSSHIFTJIS", "MS_KANJI",
+    "CP932", "MS932", "SJIS-OPEN", "SJIS-WIN", "windows-31j",
+    "EUC-JP", "EUCJP", "CSEUCPKDFMTJAPANESE", "UJIS",
+    "EUC-JP-MS", "EUCJP-MS", "EUCJP-OPEN", "EUCJP-WIN",
+    "EUC-KR", "EUCKR", "CSEUCKR", "CP949", "MSCP949", "uhc", "JOHAB", "MSCP1361", "CP1361",
+    "IBM932", "IBM-932", "CSIBM932", "IBM943", "IBM-943", "CSIBM943",
+]
+JAPANESE_KOREAN_BODIES = [
+    b"", b"bad\xff\n", b"\0\n$Id$", b"\x1a\x1c\x7f", *[s.encode() for s in [
+        "日本語\n$Id$\n", "円¥\\", "㈱ｶ髙①", "～〜", "˘", "˘˘˘あ\n", "漢🧡字",
+        "한국어\r\n", "한\\국", "갂값힣", "한₩", "\U000e0001漢",
+    ]],
+]
+
+
+def japanese_korean_bytes(npm, env):
+    controls = ["SHIFTJIS", "MS-KANJI", "SJIS-MS", "WINDOWS-932", "X-EUC-JP", "EUC_KR",
+                "KSC5601", "MS949", "WINDOWS-949", "KOREAN", "KS_C_5601-1987"]
+    values = ["$Id$\n" + s + "\n" for s in [
+        "ꥠ", "㍻", "￦", "¥", "ⅰ", "˘", "¡", "Γειά", "ｶﾞ", "が", "か\u3099", "한", "한글",
+        "髙", "①", "℃", "Ａ１", "—", "―", "〓", "\\", "\x1a", "\x7f", "\x1c", "€", "\ufeff",
+    ]]
+    controls_raw = [bytes([i]) for i in range(128)]
+    checkout_encoding_bytes(npm, env, "Japanese and Korean", [
+        ([*JAPANESE_KOREAN, *controls], [*JAPANESE_KOREAN_BODIES, *(s.encode() for s in values)]),
+        (["IBM932", "IBM943", "JOHAB"], controls_raw),
+    ])
+
+
+DESKTOP = [
+    "CP1250 WINDOWS-1250 MS-EE", "CP1251 WINDOWS-1251 MS-CYRL", "CP1253 WINDOWS-1253 MS-GREEK",
+    "CP1254 WINDOWS-1254 MS-TURK", "CP1255 WINDOWS-1255 MS-HEBR", "CP1256 WINDOWS-1256 MS-ARAB",
+    "CP1257 WINDOWS-1257", "CP1258 WINDOWS-1258", "CP874 WINDOWS-874",
+    "TIS620 TIS-620 TIS620-0 TIS620.2529-1 TIS620.2533-0",
+    "KOI8-R KOI8R CSKOI8R", "KOI8-U KOI8U", "KOI8-RU", "KOI8-T", "KOI8 KOI-8",
+    "MACINTOSH MAC CSMACINTOSH", "MAC-CYRILLIC MACCYRILLIC MACUK MACUKRAINIAN MAC-UK",
+    "MS-MAC-CYRILLIC MSMACCYRILLIC", "MAC-IS MACIS", "MAC-CENTRALEUROPE", "MAC-SAMI",
+    "CP437 IBM437 437 CSPC8CODEPAGE437", "CP850 IBM850 CSPC850MULTILINGUAL 850", "CP866 IBM866 866 CSIBM866",
+    "ASCII US-ASCII ANSI_X3.4-1968 ANSI_X3.4-1986 ANSI_X3.4 CP367 CSASCII IBM367 ISO-IR-6 ISO646-US US",
+]
+DESKTOP_BODIES = [
+    b"", b"\0\xff\n", b"$Id$\n", *[s.encode() for s in [
+        "$Id$\nŁ", "Яє", "αΩ", "İğ", "ש\uFB2C", "ع", "Ā", "ấ", "\u0e01\n",
+        "Ця", "é", "€", "é🧡", "x\U000e0001\n", "ÆØ", "│─┌", "Å\n", "Ґ\r\n",
+    ]],
+]
+
+
+def desktop_bytes(npm, env):
+    controls = ["CP-1251", "WINDOWS1250", "CP-866", "MAC-ROMAN", "US_ASCII", "KOI_8", "WIN1258"]
+    bodies = [*DESKTOP_BODIES, *[s.encode() for s in [
+        "Łódź\n", "АБВ", "ı", "גּ", "\uFB2D", "اَلْعَرَبِيَّةُ", "س", "ا", "Ã", "a\u0301",
+        "Ț", "₫", "Привет", "Ї", "ў", "Ё", "№", "₴", "ẞ", "ß", "©", "é€", "\x81", "\ufeff",
+    ]]]
+    checkout_encoding_bytes(npm, env, "desktop", [
+        (" ".join(DESKTOP).split() + controls, bodies),
+        (["CP1255", "CP1258"], [chr(cp).encode() for cp in [*range(0xfb1d, 0xfb50), *range(0x1ea0, 0x1efa)]]),
+    ])
+
+
+ISO_PAGES = [
+    "ISO-8859-2 ISO8859-2 ISO88592 ISO_8859-2 ISO_8859-2:1987 ISO-IR-101 LATIN2 L2 CSISOLATIN2",
+    "ISO-8859-3 ISO8859-3 ISO88593 ISO_8859-3 ISO_8859-3:1988 ISO-IR-109 LATIN3 L3 CSISOLATIN3",
+    "ISO-8859-4 ISO8859-4 ISO88594 ISO_8859-4 ISO_8859-4:1988 ISO-IR-110 LATIN4 L4 CSISOLATIN4",
+    "ISO-8859-5 ISO8859-5 ISO88595 ISO_8859-5 ISO_8859-5:1988 ISO-IR-144 CYRILLIC CSISOLATINCYRILLIC",
+    "ISO-8859-6 ISO8859-6 ISO88596 ISO_8859-6 ISO_8859-6:1987 ISO-IR-127 ECMA-114 ASMO-708 ARABIC CSISOLATINARABIC",
+    "ISO-8859-7 ISO8859-7 ISO88597 ISO_8859-7 ISO_8859-7:1987 ISO_8859-7:2003 ISO-IR-126 ECMA-118 ELOT_928 GREEK GREEK8 CSISOLATINGREEK",
+    "ISO-8859-8 ISO8859-8 ISO88598 ISO_8859-8 ISO_8859-8:1988 ISO-IR-138 HEBREW CSISOLATINHEBREW",
+    "ISO-8859-9 ISO8859-9 ISO88599 ISO_8859-9 ISO_8859-9:1989 ISO-IR-148 LATIN5 L5 CSISOLATIN5",
+    "ISO-8859-10 ISO8859-10 ISO885910 ISO_8859-10 ISO_8859-10:1992 ISO-IR-157 LATIN6 L6 CSISOLATIN6",
+    "ISO-8859-11 ISO8859-11 ISO885911",
+    "ISO-8859-13 ISO8859-13 ISO885913 LATIN7 L7 ISO-IR-179",
+    "ISO-8859-14 ISO8859-14 ISO885914 ISO_8859-14 ISO_8859-14:1998 ISO-IR-199 LATIN8 L8 ISO-CELTIC",
+    "ISO-8859-16 ISO8859-16 ISO885916 ISO_8859-16 ISO_8859-16:2001 ISO-IR-226 LATIN10 L10",
+    "ISO-8859-9E ISO8859-9E ISO88599E ISO_8859-9E",
+]
+ISO_BODIES = [
+    b"", b"bad\xff", b"\0\n$Id$", *[s.encode() for s in [
+        "Ł\n", "Ħ", "ĸ", "Я", "\u0639", "α", "\u05e9", "İ", "Ə", "ŧ", "ก", "Ā", "Ẁ",
+        "Ț", "$Id$\n€", "\U000e0001\n", "Ł🧡", "\x80\x9f",
+    ]],
+]
+
+
+def iso_bytes(npm, env):
+    controls = ["ISO_8859-11", "ISO_8859-13", "ISO-8859-12", "ISO-8859_2", "ISO8859_2", "L9", "LATIN0"]
+    bodies = [*ISO_BODIES, *[s.encode() for s in [
+        "Ą", "ģ", "ğ", "Ċ", "Ђ", "ԁ", "΅", "ΑΩ", "Ṫ", "א", "ص", "¤", "§", "€", "₯", "\ufffd",
+    ]]]
+    names = " ".join(ISO_PAGES).split() + controls
+    checkout_encoding_bytes(npm, env, "ISO-8859", [(names[:60], bodies), (names[60:], bodies)])
+
+
+UCS_NAMES = [
+    "CSUCS4", "CSUNICODE", "UNICODE", "UNICODELITTLE", "UNICODEBIG", "10646-1:1993",
+    "10646-1:1993/UCS4", "ISO-10646", "ISO-10646/UCS2", "ISO-10646/UCS4",
+]
+TAG = chr(0xe0061)
+TAG_BODIES = [
+    b"", b"bad\xff", b"\0\n$Id$", *[s.encode() for s in [
+        "A" + TAG + "B", "é" + TAG + "é", "€" + TAG, "中" + TAG, TAG, TAG + "🧡",
+        TAG + "\n$Id$", "🧡" + TAG + "€", "é\n", "A", "AB", "A\ufeffB", TAG * 2,
+    ]],
+]
+
+
+def legacy_tags(npm, env):
+    bodies = [*TAG_BODIES, b"\xc0\x80", b"a\xed\xa0\x80", b"\xf4\x90\x80\x80",
+              *[("A" + chr(c) + "B\n").encode() for c in [0xdffff, 0xe0000, 0xe0001, 0xe007f, 0xe0080, 0x10ffff]]]
+    controls = ["ISO-10646/UTF8", "ISO-10646/UTF-8", "UNICODE-LE", "UCS-2-INTERNAL", "UCS-4-INTERNAL"]
+    tags = [("é" + chr(cp) + "A").encode() for cp in range(0xdffff, 0xe0081)]
+    checkout_encoding_bytes(npm, env, "legacy tags", [
+        ([*LEGACY, *WIDE, *UCS_NAMES, *controls], bodies),
+        (["ISO-8859-1", "ISO-8859-15", "CP1252", "UCS-2LE", "UCS-2BE", "UNICODE", "UCS-4BE"], tags),
+    ])
+
+
+UCS4_NAMES = [
+    "UCS4", "UCS-4", "UCS-4BE", "UCS-4LE", "CSUCS4", "ISO-10646",
+    "ISO-10646/UCS4", "10646-1:1993", "10646-1:1993/UCS4",
+]
+UCS4_BODIES = [bytes.fromhex(s) for s in (
+    "", "00", "c080", "ed9fbf", "eda080", "efbfbe", "f08fbfbf", "f48fbfbf", "f4908080", "f7bfbfbf",
+    "f887bfbfbf", "f888808080", "fbbfbfbfbf", "fc83bfbfbfbf", "fc8480808080", "fdbfbfbfbfbf",
+    "fe808080808080", "f4908080ff41", "41f4908080", "f490808041", "f4908080edbfbf",
+)] + [b"$Id$\n\xf4\x90\x80\x80\n"]
+
+
+def ucs4_bytes(npm, env):
+    varied = [bytes([i]) for i in range(256)]
+    for source in [*UCS4_BODIES, b"\xc2\x80", b"\xe0\xa0\x80", b"\xf0\x90\x80\x80"]:
+        for j in range(1, len(source)):
+            varied.extend([source[:j], source[:j] + b"\x7f" + source[j+1:], source[:j] + b"\xc0" + source[j+1:]])
+    cases = [*UCS4_NAMES, "UTF-32", "UTF-32BE", "UTF-32LE", "UCS-2", "UNICODE", "UTF-16", "GB18030"]
+    checkout_encoding_bytes(npm, env, "UCS-4", [
+        (cases, UCS4_BODIES),
+        (["UCS-4LE", "UCS-4BE", "UTF-32BE"], list(dict.fromkeys(varied))),
+    ])
+
+
+def encoding_cli(npm, env, binary, isolated_env, extra=None):
     totals = []
     with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
         base = Path(temp)
@@ -419,7 +591,11 @@ def encoding_cli(npm, env, binary, isolated_env):
             files = {"package.json": b'{"name":"wide","version":"1.0.0"}\n'}
             bodies = [b"", b"$Id$\nline2\r\n", "中文🧡é\n".encode(), b"\0\n$Id$",
                       b"$I$Id$\n", b"\xef\xbb\xbf", b"bad\xff\n"]
-            for j, encoding in enumerate([*WIDE, *LEGACY, "UTF8", "set", "unset", "unspecified", "unknown"]):
+            group = "encoding"
+            encodings = [*WIDE, *LEGACY, "UTF8", "set", "unset", "unspecified", "unknown"]
+            if extra is not None:
+                group, encodings, bodies = extra
+            for j, encoding in enumerate(encodings):
                 rules.append(f"enc{j}/** working-tree-encoding={encoding}{flags}\n")
                 for k, body in enumerate(bodies):
                     files[f"enc{j}/{k}.txt"] = body
@@ -437,7 +613,7 @@ def encoding_cli(npm, env, binary, isolated_env):
             expected = {path: (repo / path).read_bytes() for path in files}
             sha = git(repo, env, "rev-parse", "HEAD").decode().strip()
             for action in ["pack", "install"]:
-                key = f"attribute-encoding-{action}-{i}"
+                key = f"attribute-{group}-{action}-{i}"
                 url = "git+" + repo.as_uri() + "#" + sha
                 cmd = f"{action} {url} --allow-git=all --json --ignore-scripts --no-progress"
 
@@ -466,7 +642,7 @@ def encoding_cli(npm, env, binary, isolated_env):
                 totals.append(assert_cleanup_boundary(key, raw, js))
                 if js != vnpm:
                     raise AssertionError((key, js[:3], vnpm[:3], sorted(js[3].keys() ^ vnpm[3].keys())))
-    print(f"Git encoding: {len(totals)} archive and installed tree pairs match. "
+    print(f"Git {group}: {len(totals)} archive and installed tree pairs match. "
           f"Separate upstream temporary file counts: {totals}")
 
 
@@ -480,3 +656,15 @@ def check_git_attributes(npm, env, binary, isolated_env):
     check_encoding(npm, env)
     legacy_bytes(npm, env)
     encoding_cli(npm, env, binary, isolated_env)
+    chinese_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("chinese", CHINESE, CHINESE_BODIES))
+    japanese_korean_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("jp-kr", JAPANESE_KOREAN, JAPANESE_KOREAN_BODIES))
+    desktop_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("desktop", [s.split()[0] for s in DESKTOP], DESKTOP_BODIES))
+    iso_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("iso", [s.split()[0] for s in ISO_PAGES], ISO_BODIES))
+    legacy_tags(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("tags", [*LEGACY, *UCS_NAMES], TAG_BODIES))
+    ucs4_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env, ("ucs4", [*UCS4_NAMES, "UTF-32BE"], UCS4_BODIES))

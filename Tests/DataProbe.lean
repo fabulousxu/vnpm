@@ -116,6 +116,7 @@ private def inspectJson (s : String) : Lean.Json :=
   | .ok j => Lean.toJson [j.render, j.render "  "]
 
 def main (args : List String) : IO Unit := do
+  if let ["gitEncodingRows",name] := args then return ← Tests.GitAttributes.mapping name
   let stdin ← IO.getStdin
   let .ok doc := Lean.Json.parse (← stdin.readToEnd) | throw <| IO.userError "invalid input"
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"

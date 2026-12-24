@@ -6,11 +6,7 @@ namespace Vnpm.Idna
 
 namespace Data
 
-/-- Each four Base64 characters encode exactly one 24-bit integer.
-    Read only the cells visited during a lookup. -/
-def cell (data : ByteArray) (i : Nat) : Nat :=
-  let digit := fun j => (Binary.sextet (Char.ofNat (data[4*i+j]?.getD 0).toNat)).getD 0
-  digit 0 * 262144 + digit 1 * 4096 + digit 2 * 64 + digit 3
+abbrev cell := Binary.cell24
 
 /-- First index whose key is greater than the target in [lo,hi). -/
 def upper (key : Nat → Nat) (target lo hi : Nat) : Nat :=

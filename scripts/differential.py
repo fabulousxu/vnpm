@@ -339,6 +339,7 @@ from check_api_version import check_api_version, check_api_documents, check_hook
 from check_api_values import check_api_values
 from check_chars import check_chars
 from check_url_data import check_url_data
+from check_git_pages import check_git_pages
 from check_api_funding import check_api_tree
 from check_api_read import check_api_read
 from check_api_membership import check_membership_plan, check_membership_live, check_api_access
@@ -435,6 +436,7 @@ def main():
         check_api_values(npm, env)
         check_chars(env)
         check_url_data(env)
+        check_git_pages(env)
         check_api_tree(npm, env)
         check_api_read(npm)
         check_membership_plan(npm, env)

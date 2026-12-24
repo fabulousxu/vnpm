@@ -1,4 +1,6 @@
 import Vnpm.Archive.GitEncoding
+import Vnpm.Archive.GitUcs4
+import Vnpm.Archive.GitCodePage
 
 namespace Vnpm.Archive.GitLegacyEncoding
 
@@ -45,29 +47,60 @@ def byte (p : Page) (c : Char) : Option UInt8 :=
 def push (p : Page) (out : Option ByteArray) (c : Char) : Option ByteArray := do
   return (← out).push (← byte p c)
 
+/-- glibc consumes Unicode tags without producing bytes for these legacy
+    encodings. Other unrepresentable scalars still cancel conversion. -/
+def keep (c : Char) : Bool :=
+  c.toNat < 0xe0000 || 0xe0080 ≤ c.toNat
+
+def emit (p : Page) (out : Option ByteArray) (c : Char) : Option ByteArray :=
+  if keep c then push p out c else out
+
 /-- If any code point cannot be represented, discard the entire partial
     conversion. No replacement byte is introduced. -/
 def single (p : Page) (raw : ByteArray) : ByteArray := Id.run do
   let some s := String.fromUTF8? raw | return raw
-  return (s.foldl (push p) (some .empty)).getD raw
+  return (s.foldl (emit p) (some .empty)).getD raw
 
-def supplementary (raw : ByteArray) : Bool :=
-  (String.fromUTF8? raw).any fun s => s.foldl (fun yes c => yes || c.toNat ≥ 65536) false
-
-/-- UCS-2 cannot encode a surrogate pair. UCS-4 without a suffix uses
-    big-endian order here. Neither encoding implies a byte order mark. -/
-def wideName (name : String) (raw : ByteArray) : String :=
+def ucs2 (name : String) : Option GitEncoding.Wide :=
   match name.toUpper with
-  | "UCS-2" | "UCS2" | "UCS-2LE" => if supplementary raw then "" else "UTF-16LE"
-  | "UCS-2BE" => if supplementary raw then "" else "UTF-16BE"
-  | "UCS-4" | "UCS4" | "UCS-4BE" => "UTF-32BE"
-  | "UCS-4LE" => "UTF-32LE"
-  | _ => name
+  | "UCS-2" | "UCS2" | "UCS-2LE" | "UNICODELITTLE" | "ISO-10646/UCS2" => some ⟨false,false,false⟩
+  | "UCS-2BE" | "UNICODEBIG" => some ⟨false,true,false⟩
+  | "UNICODE" | "CSUNICODE" => some ⟨false,false,true⟩
+  | _ => none
+
+def addVisible (s : String) (c : Char) : String :=
+  if keep c then s.push c else s
+
+def visible (s : String) : String := s.foldl addVisible ""
+
+def supplementary (s : String) : Bool :=
+  s.foldl (fun yes c => yes || c.toNat ≥ 65536) false
+
+/-- UCS-2 rejects non-tag supplementary scalars. Even if every scalar
+    is omitted, a non-empty file may still require the byte order mark.
+    Account for growth relative to the original, unfiltered blob. -/
+def narrow (f : GitEncoding.Wide) (raw : ByteArray) (left : Balance) :
+    Option (ByteArray × Balance) := do
+  if raw.size == 0 then return (raw,left)
+  let some s := String.fromUTF8? raw | return (raw,left)
+  let text := visible s
+  if supplementary text then return (raw,left)
+  let next ← left.reserve (GitEncoding.size f text - raw.size) 0
+  return (GitEncoding.encode f text,next)
 
 def convert (name : String) (raw : ByteArray) (left : Balance) : Option (ByteArray × Balance) :=
   if name.isEmpty then some (raw,left)
   else match page name with
   | some p => some (single p raw,left)
-  | none => GitEncoding.convert (wideName name raw) raw left
+  | none =>
+    match GitCodePage.table name with
+    | some index => GitCodePage.convert index raw left
+    | none =>
+      match ucs2 name with
+      | some f => narrow f raw left
+      | none =>
+        match GitUcs4.order name with
+        | some big => GitUcs4.convert big raw left
+        | none => GitEncoding.convert name raw left
 
 end Vnpm.Archive.GitLegacyEncoding
