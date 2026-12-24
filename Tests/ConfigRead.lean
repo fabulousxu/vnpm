@@ -71,6 +71,22 @@ def run : IO Unit := do
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   let initial := ({} : Layers).set .defaults (defaults ctx)
+  -- @npmcli/config loadEnv and parse-field.js split at double newlines.
+  let inputs := {ctx with env := [("npm_config_ca","first"), ("npm_config_tag","middle"),
+    ("NPM_CONFIG_CA"," \n\nleft\n\nnull\n\n "), ("npm_config_TAG","")]}
+  let env := environmentLayer inputs
+  unless env.keys == ["ca","tag"] && env.declaredKeys == some ["ca","tag"] &&
+      env.bindings == [("tag",.text "middle"),("ca",.text "null"),("ca",.text "left")] do
+    throw (IO.userError "repeated environment names or trimmed list boundaries")
+  let (checked, diagnostics) := Validation.clean inputs .env env
+  let cfgEnv := initial.set .env checked
+  unless diagnostics == [] && cfgEnv.render "ca" == "left," &&
+      checked.asJson "ca" .env == .arr [.str "left",.null] do
+    throw (IO.userError "validated null list slot")
+  let alias := environmentLayer {ctx with env := [("opt","tag"), ("npm_config_${opt}","a"),
+    ("npm_config_tag","b")]}
+  unless alias.declaredKeys == some ["${opt}","tag"] && alias.bindings == [("tag",.text "b")] do
+    throw (IO.userError "declaration spelling must survive environment interpolation")
   -- workspaces/config/lib/index.js loadDefaults, #loadFile and save.
   let frozen := loadLayer initial .project {bindings := [("globalconfig", .null),
     ("global-ignore-file", .null), ("userconfig", .sequence [some (.str "here")])]}

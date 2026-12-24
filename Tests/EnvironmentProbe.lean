@@ -1,11 +1,21 @@
 import Lean.Data.Json
 import Vnpm.Lifecycle.Shell
 import Vnpm.Config.Export
+import Vnpm.Config.LogLimit
 import Vnpm.Runtime.Config
 
 namespace Tests.EnvironmentProbe
 
 open Vnpm Vnpm.Config
+
+def logLimit (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str size,value]) := Json.parse input | return .null
+  let some length := size.toNat? | return .null
+  let cap := LogLimit.ofValue (Value.ofJson value)
+  let removal := match cap.removal length with
+    | some (text,n) => Lean.Json.arr #[.str text,Lean.toJson n]
+    | none => .null
+  return .arr #[.bool cap.enabled,.bool cap.nonpositive,removal]
 
 def winPaths (input : String) : Lean.Json := Id.run do
   let .ok (.arr [.str cwd,.arr args]) := Json.parse input | return .null

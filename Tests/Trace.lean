@@ -121,6 +121,22 @@ def run : IO Unit := do
     unless limit? options == some limit do throw (IO.userError "retention")
   unless limit? (cfg.set .cli {bindings := [("logs-max",.number ⟨15,1⟩)]}) == some 2 do
     throw (IO.userError "fractional retention")
+  -- lib/utils/log-file.js compares the raw limit, logs the non-integral
+  -- difference and removes a bounded prefix of the sorted candidates.
+  let files := [now,prior,later,"untouched"]
+  let bad := LogLimit.ofValue (.text "bad")
+  unless !bad.enabled && !bad.nonpositive && rotation bad (some now) files == some ("NaN",[]) &&
+      rotation (.finite ⟨-12,1⟩) (some now) files == some ("3.2",[prior,later]) &&
+      rotation (.finite ⟨12,1⟩) (some now) files == some ("0.8",[]) &&
+      rotation (.finite ⟨5,1⟩) (some now) files == some ("1.5",[prior]) &&
+      rotation .unlimited (some now) files == none &&
+      rotation .invalid (some now) files == none &&
+      rotation .negativeInfinity (some now) files == some ("Infinity",[prior,later]) do
+    throw (IO.userError "unvalidated limit or fractional rotation")
+  unless limit? (cfg.set .cli {bindings := [("logs-max",.number ⟨-12,1⟩)]}) == some 0 &&
+      (LogLimit.ofValue (.sequence [some (.str "2")])).retained == some 2 &&
+      (LogLimit.ofValue (.sequence [some (.str "1"),some (.str "2")])) == .nan do
+    throw (IO.userError "raw array and negative limits")
   unless record 5 (event .error "" "failed\n\nwhy") ==
       "5 error failed\n5 error\n5 error why\n" do throw (IO.userError "log records")
   unless exitLog {cfg with logTarget := some (.file now)} ==

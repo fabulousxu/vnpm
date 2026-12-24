@@ -131,14 +131,7 @@ def conclude (cfg : Layers) (cwd os node : String) (code : UInt32) : List Event 
    event .verbose "exit" (toString code) true,
    if code == 0 then event .info "ok" "" else event .verbose "code" (toString code) true]
 
-def limit? (cfg : Layers) : Option Nat :=
-  match cfg.get "logs-max" with
-  | some (.number n) =>
-    let whole := Decimal.divide n.mantissa n.exponent
-    some (whole.toNat + if Decimal.fromInt whole < n then 1 else 0)
-  | some .negativeInfinity => some 0
-  | some .infinity => none
-  | _ => some 10
+def limit? (cfg : Layers) : Option Nat := (LogLimit.read cfg).retained
 
 def file? : Option LogTarget → Option String
   | some (.file name) => some name
@@ -165,6 +158,14 @@ def candidates (current : Option String) (names : List String) : List String :=
 def retire (current : Option String) (limit : Nat) (names : List String) : List String :=
   let sorted := candidates current names
   sorted.take (sorted.length - limit)
+
+/-- Compute the candidate count before forming the slice. The current
+    file and unrelated names never participate in the subtraction. -/
+def rotation (limit : LogLimit) (current : Option String) (names : List String) :
+    Option (String × List String) := do
+  let size := (candidates current names).length
+  let (label, n) ← limit.removal size
+  return (label, retire current (size - n) names)
 
 /-- The project cannot direct deletion into a new log directory, even
     indirectly via a config file that it selected. -/

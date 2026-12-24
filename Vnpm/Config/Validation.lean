@@ -8,9 +8,15 @@ import Vnpm.Config.Ini
 
 namespace Vnpm.Config
 
-def deprecationWarnings (layer : Layer) : List String :=
-  let keys := layer.keys
-  keys.filterMap fun key => do
+/-- Deprecation checks see each expanded name before assignment. Two
+    differently spelled keys can produce two warnings for the same option. -/
+def Layer.deprecationKeys (layer : Layer) (env : Environment) : List String :=
+  match layer.declaredKeys with
+  | some names => names.map (interpolate env)
+  | none => layer.keys
+
+def deprecationWarnings (layer : Layer) (env : Environment := []) : List String :=
+  (layer.deprecationKeys env).filterMap fun key => do
     let text := (← deprecated.lookup key).trimAscii.toString
     let lines := text.splitOn "\n"
     let lines := match lines with

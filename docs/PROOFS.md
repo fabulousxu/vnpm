@@ -356,3 +356,15 @@
 ### P2.10f 配置文件与启动日志
 
 [ConfigPaths](../Vnpm/Proofs/ConfigPaths.lean) 的 18 条定理覆盖首赋值、后续分层、前缀计算、文件路径的充要条件、数组与布尔值的源身份、拒绝写入和日志错误对分派的影响。复核 [ConfigSetup](../Vnpm/Proofs/ConfigSetup.lean) 和启动分派相关的 6 条定理，导出阶段要先求动态默认路径。共 24 条的 `#print axioms` 结果只出现 `propext`、`Classical.choice`、`Quot.sound`。这些性质约束实际选择函数和决策结果。文件系统、原版调用栈、日志时序与编辑器进程由差分另验。
+
+### P2.11a 环境字段
+
+[EnvironmentInput](../Vnpm/Proofs/EnvironmentInput.lean) 的 15 条定理覆盖空值跳过、末次赋值、重复键顺序、名称合并后的唯一性、绑定来源、列表切分、空值显示与诊断名称。复核 [ConfigLocation](../Vnpm/Proofs/ConfigLocation.lean) 的 `Layers.hidden_undefined`，保留原命题并用带来源的查询结论证明显示结果。16 条均仅依赖 Lean 的三项标准逻辑基础。操作系统返回环境变量的顺序和上游的字符串规则由实测约束。
+
+### P2.11b 日志保留上限
+
+[LogLimit](../Vnpm/Proofs/LogLimit.lean) 的 14 条定理覆盖输入分类、非数、精确整数分支、清理数量上界、候选资格、版本和转换错误顺序。对 [ConfigPaths](../Vnpm/Proofs/ConfigPaths.lean) 的目录拒绝路径同时检查限额转换的优先级。复核 20 条声明的传递依赖，只有标准逻辑基础。文件系统实际行为、JS 引擎及任意浮点输入的完整等价性仍需独立验证。
+
+### P2.11c 配置文件错误
+
+[CaFile](../Vnpm/Proofs/CaFile.lean) 新增 11 条定理，检查缺失文件、非目录、链接循环、来源附加信息、首项错误、可读路径、错误号到进程状态的映射和最终分派。原有 `failed_flatten_stops` 对每种错误给出对应状态，一般错误和参数类型错误仍由定理保证为 1。复查 15 条声明，传递依赖限于标准逻辑基础。文件元数据、打开操作及宿主系统错误类别属于 IO 信任边界。

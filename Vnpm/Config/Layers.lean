@@ -19,13 +19,33 @@ def Source.label : Source → String
 /-- Lookup order is independent of the order in which the files were discovered. -/
 def priority : List Source := [.cli, .env, .project, .user, .global, .builtin, .defaults]
 
+/-- A load error can be reported as JSON before the logger is available. -/
+structure SetupIssue where
+  message : String
+  code : String := ""
+  deriving Repr, DecidableEq
+
+/-- Node propagates the negative file errno through the process status. -/
+def SetupIssue.exitCode (issue : SetupIssue) : UInt32 :=
+  match issue.code with
+  | "EACCES" => 243
+  | "ENOTDIR" => 236
+  | "EISDIR" => 235
+  | "ENAMETOOLONG" => 220
+  | "ELOOP" => 216
+  | _ => 1
+
 structure Layer where
   bindings : Bindings := []
   path : Option String := none
   /-- Remember the rejected readFile argument for duplicate-source and save diagnostics. -/
   rejectedPath : Option Value := none
   raw : Option String := none
+  /-- Keys as checked for unknown options, before name interpolation. -/
+  declaredKeys : Option (List String) := none
   pendingScope : Option String := none
+  /-- Observed before flattening. Only the source owning the key can raise it. -/
+  caFileIssue : Option SetupIssue := none
   /-- Dynamic defaults already replaced by an explicit binding, including null. -/
   fixedPaths : List String := []
   /-- The raw array remains observable until a command validates the layer.
@@ -53,12 +73,6 @@ def OutputStreams.progressDefault (s : OutputStreams) (ci : Bool) : Bool :=
 
 def colorFor (option : Option Value) (tty : Bool) : Bool :=
   option == some (.text "always") || (option.any Value.truthy && tty)
-
-/-- A load error can be reported as JSON before the logger is available. -/
-structure SetupIssue where
-  message : String
-  code : String := ""
-  deriving Repr, DecidableEq
 
 def SetupIssue.plain (message : String) : SetupIssue := {message}
 

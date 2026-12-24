@@ -119,6 +119,7 @@ from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
 from check_trace import check_trace
+from check_log_limits import check_limits, check_log_numbers
 from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
 from check_config_roundtrip import check_projection
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
@@ -880,6 +881,8 @@ def main():
         check_viewer_terminals(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
         check_trace(npm, local_bin, isolated_env)
+        check_log_numbers(npm, env, BIN / 'dataProbe')
+        check_limits(npm, local_bin)
         check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("Local address sources", list(local_address_cases()), npm, local_bin, isolated_env)
         check_no_addresses(npm, local_bin, env)

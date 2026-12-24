@@ -121,17 +121,35 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
   if key == "umask" then return Umask.read expanded
   return .text expanded
 
-def fromEnvironment (ctx : Context) : Bindings := Id.run do
-  let mut entries : Bindings := []
-  for (raw, value) in ctx.env do
-    if value.isEmpty then continue
-    let some key := envKey? raw | continue
-    let key := interpolate ctx.env key
-    entries := entries.filter (·.1 != key)
-    let values := if (kinds.lookup key).any Kind.multiple then value.splitOn "\n\n" else [value]
-    for v in values do
-      entries := (key, field ctx key (.text v)) :: entries
-  return entries
+/-- parse-field trims a whole list before looking for blank lines.
+    Each resulting item later passes through field on its own. -/
+def splitFieldList (value : String) : List String :=
+  (JS.trim value).splitOn "\n\n"
+
+def environmentItems (key value : String) : List String :=
+  if (kinds.lookup key).any Kind.multiple then splitFieldList value else [value]
+
+def environmentEntry (entry : String × String) : Option (String × Json) := do
+  guard (!entry.2.isEmpty)
+  return (← envKey? entry.1, .str entry.2)
+
+/-- loadEnv fills a JS object first. Normalized aliases keep their first
+    position while the last nonempty value wins. Interpolation happens
+    only on the resulting object and can itself merge two names. -/
+def environmentFields (env : Environment) : Json.Fields :=
+  (Json.object (env.filterMap environmentEntry)).fields
+
+def expandedFields (env : Environment) (entries : Json.Fields) : Json.Fields :=
+  (Json.object (entries.map fun (k,v) => (interpolate env k,v))).fields
+
+def environmentLayer (ctx : Context) : Layer :=
+  let entries := environmentFields ctx.env
+  let bindings := ((expandedFields ctx.env entries).flatMap fun (key,value) =>
+    (environmentItems key (value.string?.getD "")).map fun v =>
+      (key, field ctx key (.text v))).reverse
+  {bindings, declaredKeys := some (entries.map Prod.fst)}
+
+def fromEnvironment (ctx : Context) : Bindings := (environmentLayer ctx).bindings
 
 namespace Ini
 
@@ -165,7 +183,7 @@ def fileValue (ctx : Context) (key : String) (isSection : Bool) (raw : Json) : V
   | .arr xs => .sequence (if many then xs.map element else xs.map some)
   | .obj fields => .record isSection fields
   | .str s =>
-    if many then .sequence (((JS.trim s).splitOn "\n\n").map fun text => element (.str text))
+    if many then .sequence ((splitFieldList s).map fun text => element (.str text))
     else field ctx key (.text s)
   | other => Value.ofJson other
 

@@ -86,7 +86,7 @@ theorem Layers.hidden_undefined (cfg : Layers) (key : String) (src : Source)
   have found : cfg.find key = some (src, .undefined) :=
     (find_iff cfg key src _).mpr ⟨unset, higher, lower, order, absent⟩
   have chosen : cfg.get key = some .undefined := by simp [get, found]
-  refine ⟨chosen, by simp [render, chosen, scalar, Value.render], ?_⟩
+  refine ⟨chosen, by simp [render, found, scalar, Value.render], ?_⟩
   intro v mem
   obtain ⟨k, member, repr⟩ := List.mem_filterMap.mp (Json.object_member mem)
   have equal : k = key := by

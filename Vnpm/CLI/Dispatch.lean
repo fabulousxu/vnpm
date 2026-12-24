@@ -167,7 +167,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
       return ⟨.command handler target rest cfg, initial⟩
 
 private def flattenError (cfg : Layers) (why : SetupIssue) : Decision :=
-  { action := .done { exitCode := 1, stdout := if cfg.flag "json" then jsonError why.code why.message else "" } }
+  { action := .done { exitCode := why.exitCode, stdout := if cfg.flag "json" then jsonError why.code why.message else "" } }
 
 def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let cfg := loaded.config
@@ -178,6 +178,10 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
     let why := "`extension-file` may only be set in project config or on the command line, " ++
       s!"not from {source.label} config"
     return ⟨.done (commandError cfg "ENPMEXTENSIONCONFIG" why), messages⟩
+  if LogLimit.read cfg == .invalid then
+    let text := Validation.conversionError
+    let detail := Trace.terminal cfg (Trace.event .verbose "stack" ("TypeError: " ++ text))
+    return ⟨.done (commandError cfg "" text), messages ++ detail⟩
   if let some value := invalidLogs? cfg then
     let issue := SetupIssue.pathType "paths[0]" value
     let detail := Trace.terminal cfg (Trace.event .verbose "stack" (Trace.typeMessage issue))
@@ -194,7 +198,7 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
 theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
     (failed : loaded.config.flattenFailure = some why) :
     ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args =
-      { action := .done { exitCode := 1, stdout :=
+      { action := .done { exitCode := issue.exitCode, stdout :=
           if loaded.config.flag "json" then jsonError issue.code issue.message else "" } } := by
   obtain ⟨msg,issue⟩ := Option.isSome_iff_exists.mp (setupFailure_flatten loaded why failed)
   refine ⟨msg,issue,?_⟩

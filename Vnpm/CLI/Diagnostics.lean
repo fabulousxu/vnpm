@@ -4,6 +4,7 @@ import Vnpm.Data.Json
 import Vnpm.CLI.Usage
 import Vnpm.Config.Auth
 import Vnpm.Config.Notice
+import Vnpm.Config.LogLimit
 
 namespace Vnpm.CLI
 
@@ -35,7 +36,7 @@ def exitMessage (cfg : Layers) : String :=
       "\nYou can rerun the command with `--loglevel=verbose` to see the logs in your terminal"
   | none =>
     let limit := ((cfg.get "logs-max").map Value.render).getD "10"
-    if limit == "0" || limit.startsWith "-" then
+    if (LogLimit.read cfg).nonpositive then
       "Log files were not written due to the config logs-max=" ++ limit
     else ""
 
@@ -115,7 +116,8 @@ private def known (key : String) : Bool := Id.run do
   return false
 
 def unknown (cfg : Layers) (source : Source) : List String :=
-  ((cfg.atSource source).bindings.reverse.map Prod.fst).eraseDups.filter (!known ·)
+  let layer := cfg.atSource source
+  (layer.declaredKeys.getD layer.keys).filter (!known ·)
 
 private def displayKey (key : String) (flag : Bool := false) : String :=
   let last := (key.splitOn ":").getLast?.getD key

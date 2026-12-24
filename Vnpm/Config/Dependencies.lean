@@ -167,8 +167,11 @@ def fieldFailure (cfg : Layers) (keys : List String) (key : String) : Option Set
     guard (!(v matches .text _))
     return .pathType "path" v
   | "cafile" =>
-    guard (v.truthy && !(v matches .text _))
-    return if v.noPrimitive then .plain Validation.conversionError else .pathType "path" v true
+    guard v.truthy
+    if v matches .text _ then
+      let (src,_) ← cfg.find key
+      (cfg.atSource src).caFileIssue
+    else return if v.noPrimitive then .plain Validation.conversionError else .pathType "path" v true
   | "min-release-age-exclude" =>
     let raw ← fileScalar cfg key
     return methodFailure "flatMap" raw

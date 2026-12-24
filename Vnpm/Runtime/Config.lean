@@ -55,8 +55,56 @@ def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
       let doc := Ini.decode contents
       if let some error := doc.sparse.error then return .error error
       let layer ← fileDates (parseDocument ctx doc)
-      return .ok { layer with path := some path, raw := some contents }
+      return .ok { layer with
+        path := some path, raw := some contents, declaredKeys := some (doc.entries.map Prod.fst) }
   return .ok { path := some path }
+
+namespace CaFile
+
+def directory : SetupIssue := ⟨"EISDIR: illegal operation on a directory, read", "EISDIR"⟩
+
+def openIssue (path code reason : String) : SetupIssue :=
+  ⟨s!"{code}: {reason}, open '{path}'", code⟩
+
+/-- A missing optional file contributes no error. Keep other failures
+    attached to their source until the flattener reaches that key. -/
+def failure (path : String) : IO.Error → Option SetupIssue
+  | .noFileOrDirectory .. => none
+  | .inappropriateType _ 20 _ => some (openIssue path "ENOTDIR" "not a directory")
+  | .inappropriateType _ 21 _ => some directory
+  | .permissionDenied _ 13 _ => some (openIssue path "EACCES" "permission denied")
+  | .invalidArgument _ 40 _ => some (openIssue path "ELOOP" "too many symbolic links encountered")
+  | .invalidArgument _ 36 _ => some (openIssue path "ENAMETOOLONG" "name too long")
+  | e => some (.plain e.toString)
+
+def attach (layer : Layer) (issue : Option SetupIssue) : Layer :=
+  {layer with caFileIssue := issue}
+
+/-- Collect only the local file observation needed during CLI setup.
+    Do not open devices or pipes. The HTTP adapter owns use of the file. -/
+private def observe (path : String) : IO (Option SetupIssue) := do
+  let file := System.FilePath.mk path
+  match ← file.metadata.toBaseIO with
+  | .error e => return failure path e
+  | .ok info =>
+    if info.type == .dir then return some directory
+    if info.type != .file then return some (.plain s!"Cannot read non-regular file '{path}'")
+    match ← (IO.FS.Handle.mk file .read).toBaseIO with
+    | .error e => return failure path e
+    | .ok _ => return none
+
+def prepare (cfg : Layers) : IO Layers := do
+  let mut prepared := cfg
+  for src in priority.reverse do
+    if src == .defaults then continue
+    let some (.text path) := cfg.read src "cafile" | continue
+    if path.isEmpty then continue
+    let issue ← observe path
+    if issue.isSome then
+      prepared := prepared.set src (attach (cfg.atSource src) issue)
+  return prepared
+
+end CaFile
 
 /-- Node groups the addresses of each interface together, in first-seen
     order. Both runtimes use libuv. Failure leaves only the null choice. -/
@@ -139,7 +187,8 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
   | .ok layer => cfg := loadLayer cfg .builtin layer
   let options ← prepareDates args.options
   let (cli, warnings) := Validation.clean ctx .cli { bindings := options }
-  let env := Validation.visibleEnv cli { bindings := ← prepareDates (fromEnvironment ctx) true }
+  let source := environmentLayer ctx
+  let env := Validation.visibleEnv cli {source with bindings := ← prepareDates source.bindings true}
   cfg := loadLayer (loadLayer cfg .cli cli) .env env
   let explicitPath := match cfg.read .cli "prefix" with
     | some (.text dir) => some dir
@@ -179,10 +228,10 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except LoadFailure Loaded) := d
   if let .error message := Validation.checkSources cfg then return .error {message := message}
   let exportConfig := resolvePaths cfg
   let flattenStart ← IO.monoMsNow
-  cfg := Dependencies.flatten (normalizeScope exportConfig)
+  cfg := Dependencies.flatten (← CaFile.prepare (normalizeScope exportConfig))
   let flattenEnd ← IO.monoMsNow
   for src in [Source.builtin, .cli, .env, .project, .user, .global] do
-    warnings := warnings ++ deprecationWarnings (cfg.atSource src)
+    warnings := warnings ++ deprecationWarnings (cfg.atSource src) ctx.env
   return .ok { ctx, config := cfg, paths := ⟨localDir, cfg.string "prefix"⟩, warnings, exportConfig, flattenStart, flattenEnd }
 
 end Vnpm.Runtime

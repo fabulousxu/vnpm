@@ -121,9 +121,10 @@ theorem rejected_log_stops (loaded : Runtime.Loaded) (args : Argv) (value : Valu
     (ready : setupFailure loaded = none) (cmd : args.isVersion = false)
     (ext : misplacedExtension loaded.config = none)
     (bad : invalidLogs? loaded.config = some value) :
-    (prepare loaded args).action = .done (commandError loaded.config "ERR_INVALID_ARG_TYPE"
-      (SetupIssue.pathType "paths[0]" value).message) := by
-  simp only [prepare,ready,cmd,ext,bad]
-  rfl
+    (prepare loaded args).action = .done (if LogLimit.read loaded.config == .invalid then
+      commandError loaded.config "" Validation.conversionError
+    else commandError loaded.config "ERR_INVALID_ARG_TYPE" (SetupIssue.pathType "paths[0]" value).message) := by
+  cases h : (LogLimit.read loaded.config == .invalid) <;>
+    simp only [prepare,ready,cmd,ext,bad,h] <;> rfl
 
 end Vnpm.CLI

@@ -9,12 +9,17 @@ namespace Vnpm.Config
 def Layer.keys (layer : Layer) : List String :=
   (layer.bindings.reverse.map Prod.fst).eraseDups
 
+/-- CLI and environment options represent lists as repeated bindings.
+    File arrays are explicit sequences, distinct from a scalar null. -/
+def repeatedList (src : Source) (key : String) : Bool :=
+  (src == .cli || src == .env) && (kinds.lookup key).any Kind.multiple
+
 def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
   let vals : List Value := layer.bindings.filterMap fun (k, v) => if k == key then some v else none
   match vals with
   | [] => .null
   | [.undefined] => if (kinds.lookup key).any Kind.multiple then .arr [.null] else .null
-  | [.null] => if src == .cli && (kinds.lookup key).any Kind.multiple then .arr [.null] else .null
+  | [.null] => if repeatedList src key then .arr [.null] else .null
   | [.text s] =>
     if key == "before" then
       ((Registry.ReleaseTime.millis s).map fun ms => Json.str (Registry.ReleaseTime.iso ms)).getD .null
@@ -28,10 +33,10 @@ def Layer.asJson (layer : Layer) (key : String) (src : Source) : Json :=
   | _ => .arr ((vals.reverse.filter (· != .emptyList)).map Value.json)
 
 def Layers.render (cfg : Layers) (key : String) : String :=
-  match cfg.get key with
+  match cfg.find key with
   | none => "undefined"
-  | some value =>
-    if value == .null && (cfg.read .cli key).isNone then "null"
+  | some (src,value) =>
+    if value == .null && !repeatedList src key then "null"
     else if (kinds.lookup key).any Kind.multiple then
       String.intercalate "," ((cfg.values key).map fun v => if v == .null || v == .undefined then "" else v.render)
     else value.render

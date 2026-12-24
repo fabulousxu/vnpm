@@ -2,6 +2,7 @@ import Vnpm.Config.Validation
 import Vnpm.Config.Before
 import Vnpm.CLI.Argv
 import Vnpm.Config.Dependencies
+import Vnpm.Runtime.Config
 import Vnpm.CLI.Diagnostics
 
 namespace Tests.Validation
@@ -218,6 +219,21 @@ def run : IO Unit := do
   let cache := ("cache", Value.sequence [])
   let age := ("min-release-age",noPrimitive)
   let before := ("before",Value.null)
+  -- A higher-priority path cannot erase an earlier file read failure.
+  let ca := ("cafile",Value.text "dir")
+  let dirIssue := Vnpm.Runtime.CaFile.directory
+  let globalFile := Vnpm.Runtime.CaFile.attach {bindings := [ca]} (some dirIssue)
+  let shadowed := (({} : Layers).set .global globalFile).set .cli
+    {bindings := [("cafile",.text "valid")]}
+  let result := Dependencies.flatten shadowed
+  unless result.flattenFailure == some dirIssue.message && result.flattenCode == "EISDIR" &&
+      result.string "cafile" == "valid" && dirIssue.exitCode == 235 &&
+      (Dependencies.flatten (shadowed.set .global {globalFile with bindings := [ca,cache]})).flattenCode ==
+        "ERR_INVALID_ARG_TYPE" &&
+      (Dependencies.flatten (shadowed.set .global {globalFile with bindings := [cache,ca]})).flattenCode ==
+        "EISDIR" &&
+      (Dependencies.flatten (shadowed.set .global {globalFile with bindings := [("cafile",.null)]})).flattenFailure.isNone do
+    throw (IO.userError "optional config file error ordering")
   let pathIssue := flattenFile [age,cache]
   let earlier := flattenFile [cache,age]
   unless pathIssue.flattenFailure == some "The \"path\" argument must be of type string. Received an instance of Array" &&
