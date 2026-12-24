@@ -179,6 +179,7 @@ inductive Source where
   | owners
   | packages
   | pages
+  | fields (spec : String)
   | shells
   deriving Repr, BEq
 
@@ -207,6 +208,9 @@ def plan (cursor : Cursor) : Source := Id.run do
   if raw.isEmpty then return .ready (commands cursor.fragment)
   if name == "completion" && shellPosition cursor.index && cursor.fragment.isEmpty then return .shells
   if name == "help" && args.isEmpty then return .pages
+  if name == "view" then
+    if let some spec := args.head? then return .fields spec
+    return .ready []
   if name == "run" && args.isEmpty then return .scripts
   if name == "install" || name == "install-test" then return .installFolder
   if name == "link" then return .linkNames

@@ -118,6 +118,7 @@ from config_data import check_defaults
 from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
+from check_completion_fields import check_completion_fields
 from check_trace import check_trace
 from check_log_limits import check_limits, check_log_numbers
 from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
@@ -899,6 +900,7 @@ def main():
         check_manual(npm, local_bin, isolated_env)
         check_viewer_terminals(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
+        check_completion_fields(npm, local_bin, isolated_env)
         check_trace(npm, local_bin, isolated_env)
         check_log_numbers(npm, env, BIN / 'dataProbe')
         check_limits(npm, local_bin)

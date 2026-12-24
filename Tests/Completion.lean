@@ -1,4 +1,5 @@
 import Vnpm.Commands.InstalledCompletion
+import Vnpm.Commands.CompletionFields
 
 namespace Tests.Completion
 
@@ -115,6 +116,23 @@ def run : IO Unit := do
   unless !multiline "--x\t" && !multiline "--\u000b" &&
       optionSource { cursor with word := "--" } none == some (.error "customDefs is not iterable") do
     throw <| IO.userError "only JS line terminators break a flag match"
+  -- test/lib/commands/view.js, completion and no package completion.
+  let view := { cursor with positional := ["npm","view"], word := "" }
+  unless plan view == .ready [] &&
+      plan { view with positional := ["npm","info","p@2","version"] } == .fields "p@2" do
+    throw <| IO.userError "view completion needs a package name"
+  let manifest := Json.obj [("_id", .null), ("private", .bool true), ("omit.me", .null),
+    ("authors", .arr [.obj [("name",.str "one")],.obj [("name",.str "two")],.null,
+      .arr [.num 3, .obj [("age",.num 1)]]])]
+  let doc := Json.obj [("name",.str "pkg"),
+    ("dist-tags", .obj [("next",.str "1.0.0"),("latest",.str "2.0.0")]),
+    ("versions",.obj [("2.0.0",manifest),("1.0.0",.obj [("oops",.null)])])]
+  let fields := ["name","dist-tags","dist-tags.next","dist-tags.latest","versions","versions[0]",
+    "versions[1]","private","authors","authors.name","authors.name","authors[2]","authors.0",
+    "authors.1","authors.1.age"]
+  unless Fields.fromDocument doc "latest" == some fields && (Fields.fromDocument doc "next").isNone &&
+      (Fields.fromDocument doc "missing").isNone && Fields.collect (.str "x💡") == some ["0","1","2"] do
+    throw <| IO.userError "view completion order, array notation and null errors"
   unless commands "conf" == ["config"] && commands "a" ==
       ["access", "approve-scripts", "audit", "author", "add"] && commands "compute" == [] do
     throw <| IO.userError "command name completion"

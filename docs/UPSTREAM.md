@@ -1509,3 +1509,9 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 `lib/commands/completion.js` 的 `configCompl`、`isFlag` 使用没有 dotAll 的模式。失败时当前词读取第 1 项，前一个词读取第 2 项，错误先于空定义集合。换行包括 LF、CR、U+2028 和 U+2029，水平或垂直制表符不属于此类。查找先匹配正式名，再按定义顺序匹配别名。
 
 `scripts/check_completion.py` 通过 `help_data.metadata` 获取命令描述，固定生成数量。992 组涵盖每个不同命令前缀、所有别名和各级子命令，536 组含自定义选项与否定前缀，112 组检查终止符和错误优先级。选项组首轮有 80 处差异，修复后与全部在先补全用例一起通过，目录只在基线的隔离导出中读取。
+
+### view 字段补全
+
+对照 `test/lib/commands/view.js` 的 `completion` 和 `no package completion`。按 `lib/commands/view.js` 的 `getCompletionFields` 遍历，不展示以 `_` 开头或含点的键。命令参数中有包名后按默认标签查找版本，即使给出了其他版本号。先在 96 组目录输入上复核，包括不完整与缺少清单的输入。原先 72 组文件归档均有输出或缓存差异，另加入 27 组损坏及缺失文件。386 组回环数据覆盖命令别名、标签、嵌套记录、版本比较、无效数据、错误与消息，逐项比较进程、文件和 HTTP 请求。
+
+使用已有 `scripts/check_fetch.py` 的归档索引核对，仅为新组 `completion-archive` 启用已有的 pacote 行时间规则。原始字节和起止时间留在 `.lake/build/completion-archive-raw/`。逐行验证校验值及写入时间范围，替换唯一的时间片段和随之变化的校验值，其余字节、文件权限和响应照常比较。

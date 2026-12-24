@@ -42,7 +42,7 @@ def pair(title, item, npm, binary, isolated_env):
                         stdin=subprocess.DEVNULL if title in {"matrix", "matrix-option", "login", "web_mfa", "token", "profile", "two_factor", "query_vuln", "audit_bulk", "quick_audit", "audit_fix", "audit_cli"} else None)
             if any("/_cacache/index-v5/" in k for k in r.files):
                 r.files = normalize_cache(r.files, BIN.parent / f"{title}-raw" / f"{i}-{label}", r.start, r.end,
-                                          pacote=title in INSTALL_CASES | {"tarball", "diff_cli", "bundles"},
+                                          pacote=title in INSTALL_CASES | {"tarball", "diff_cli", "bundles", "completion-archive"},
                                           audit=title in {"quick_audit", "audit_fix", "audit_cli"})
             if (title == "matrix" or (title == "matrix-option" and r.code == 0)) and case.args[0] == "sbom":
                 from check_sbom import normalize

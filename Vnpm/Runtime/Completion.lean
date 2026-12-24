@@ -1,4 +1,6 @@
 import Vnpm.Commands.InstalledCompletion
+import Vnpm.Commands.CompletionFields
+import Vnpm.Commands.View
 import Vnpm.Runtime.Actual
 import Vnpm.Runtime.AccountCompletion
 import Vnpm.Runtime.Docs
@@ -50,6 +52,22 @@ private def deepNames (loaded : Loaded) (cursor : Completion.Cursor) : IO (List 
     pure (Completion.Deep.names localTree bound)
   return Completion.Deep.combine global cursor.fragment globals locals
 
+/-- Complete fields of a specified package. Keep fetch notices even
+when npm's completion provider has no usable field list. -/
+private def viewFields (loaded : Loaded) (cursor : Completion.Cursor) (raw : String) :
+    IO CLI.Result := do
+  let ctx : Package.Spec.Context := ⟨loaded.ctx.cwd, loaded.ctx.home⟩
+  let .ok spec := Package.Spec.parse ctx raw | return {}
+  -- A shell lookup must not start a Git checkout and prepare lifecycle.
+  if let .git _ := spec.source then return {}
+  let cfg := AccountCompletion.options loaded cursor
+  let .ok cl ← HttpClient.client {loaded with config := cfg} "completion" | return {}
+  match ← ViewCommand.loadData cl spec with
+  | .error e => return {stderr := e.notice}
+  | .ok doc =>
+    let values := Completion.Fields.fromDocument doc.data (cfg.string "tag")
+    return {cursor.output (values.getD []) with stderr := doc.notice}
+
 def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
   let some cursor := Completion.cursor? loaded.ctx.env args |
     return { stdout := Completion.script }
@@ -61,6 +79,7 @@ def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
   | .linkNames =>
     let .ok entries ← (listNames (loaded.paths.modules true)).toBaseIO | return {}
     return respond (Completion.linkNames entries)
+  | .fields spec => return ← viewFields loaded cursor spec
   | .pages => return respond (Completion.pageNames (← readPages loaded.ctx.appRoot))
   | .installed => return respond (← installed loaded cursor)
   | .installedDeep => return respond (← deepNames loaded cursor)
