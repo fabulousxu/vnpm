@@ -46,6 +46,16 @@ def relativeParts : List String → List String → List String
 def relative (base target : String) : String :=
   String.intercalate "/" (relativeParts (components base) (components target))
 
+/-- Node's POSIX dirname drops trailing separators and a single final
+component. Preserve all earlier spelling, including dots and the double root. -/
+def dirname (path : String) : String :=
+  let trimmed := path.toList.reverse.dropWhile (· == '/')
+  match trimmed.dropWhile (· != '/') with
+  | [] => if path.startsWith "/" then "/" else "."
+  | [_] => "/"
+  | [_, '/'] => "//"
+  | _ :: rest => String.ofList rest.reverse
+
 def parent (path : String) : String := absolute path ".."
 
 /-- The directories examined for local projects, nearest first. -/
@@ -61,7 +71,7 @@ def resolveOn (windows : Bool) (base value : String) : String :=
 def systemAbsolute := resolveOn System.Platform.isWindows
 
 def systemParent (path : String) : String :=
-  if System.Platform.isWindows then WinPath.parent path else parent path
+  if System.Platform.isWindows then WinPath.parent path else dirname path
 
 def systemAncestors (path : String) : List String :=
   if System.Platform.isWindows then WinPath.ancestors path else ancestors path

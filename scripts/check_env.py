@@ -11,6 +11,40 @@ from check_env_views import check_views
 from check_config_windows import check_windows_paths, check_windows_fields, check_windows_parents, check_windows_drives
 
 
+def executable_paths(cwd):
+    from itertools import product
+
+    origins = ["", "/", "//", "///", "relative/", "./", "../x/", "pkg/./",
+               "pkg/../", "/usr//lib/", " /a/", "${ROOT}/", "~/", "/📁/工具/"]
+    middle = ["", ".", "..", "bin", "bin/..", "node env", "x///y", r"a\b"]
+    tails = ["", "/", "//", "/node", "///node", "/./node/", "/../node//", "/😀"]
+    names = sorted({a+b+c for a,b,c in product(origins,middle,tails)})
+    for platform, node, dest in product(("linux","win32"), names, ("", "/stage", "rel/../root", "//")):
+        env = {"HOME":"/home/u", "ROOT":"prefix/../resolved", "DESTDIR":dest}
+        yield json.dumps([str(cwd), platform, node, env])
+
+
+def posix_parents():
+    from itertools import product
+
+    for width in range(9):
+        for chars in product("/.a", repeat=width):
+            yield "".join(chars)
+    for base, value, trailing in product(
+        ["", "/", "//", "///", "ab/", "../", "/root//.", "~~/"],
+        ["x\\y", "é", "\n", " ", "a/b", "../📁", "α/...", "///🍋", "/中间//目录"],
+        ["", "/", "///", "//node///"],
+    ):
+        yield base + value + trailing
+
+
+def check_posix_parents(npm, env, binary):
+    check_values(npm, env, binary, "posixParents", list(posix_parents()), """
+      const {dirname} = require("node:path").posix
+      console.log(JSON.stringify(inputs.map(path => [dirname(path), dirname(dirname(path))])))
+    """, deny_tcp=True)
+
+
 def check_default_paths(npm, env, binary):
     # config/test/index.js "finding the global prefix" and parse-field.js.
     # Node's resolver belongs to the host even when Config.platform is overridden.
@@ -30,6 +64,7 @@ def check_default_paths(npm, env, binary):
             settings["DESTDIR"] = dest
         inputs.append(json.dumps([str(npm), platform, node, settings]))
 
+    inputs.extend(executable_paths(npm))
     check_values(npm, env, binary, "defaultPaths", inputs, """
       const Config = require('@npmcli/config')
       const definitions = require('@npmcli/config/lib/definitions')
@@ -45,6 +80,7 @@ def check_default_paths(npm, env, binary):
 
 def check_env(npm, env, binary):
     check_windows_paths(npm, env, binary)
+    check_posix_parents(npm, env, binary)
     check_windows_fields(npm, env, binary)
     check_windows_parents(npm, env, binary)
     check_windows_drives(npm, env, binary)

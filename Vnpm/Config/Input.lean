@@ -29,12 +29,12 @@ def PrefixSource.choose (supplied windows staged : Bool) : PrefixSource :=
 def Context.rawPrefix (ctx : Context) (windows : Bool) : String :=
   let supplied := (ctx.env.lookup "PREFIX").getD ""
   let dest := (ctx.env.lookup "DESTDIR").getD ""
-  let parent := Path.parent ctx.nodeExe
+  let parent := Path.dirname ctx.nodeExe
   match PrefixSource.choose (!supplied.isEmpty) windows (!dest.isEmpty) with
   | .env => supplied
   | .parent => parent
-  | .grandparent => Path.parent parent
-  | .dest => Path.staged dest (Path.parent parent)
+  | .grandparent => Path.dirname parent
+  | .dest => Path.staged dest (Path.dirname parent)
 
 namespace Interpolation
 

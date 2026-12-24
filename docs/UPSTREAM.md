@@ -1515,3 +1515,7 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 对照 `test/lib/commands/view.js` 的 `completion` 和 `no package completion`。按 `lib/commands/view.js` 的 `getCompletionFields` 遍历，不展示以 `_` 开头或含点的键。命令参数中有包名后按默认标签查找版本，即使给出了其他版本号。先在 96 组目录输入上复核，包括不完整与缺少清单的输入。原先 72 组文件归档均有输出或缓存差异，另加入 27 组损坏及缺失文件。386 组回环数据覆盖命令别名、标签、嵌套记录、版本比较、无效数据、错误与消息，逐项比较进程、文件和 HTTP 请求。
 
 使用已有 `scripts/check_fetch.py` 的归档索引核对，仅为新组 `completion-archive` 启用已有的 pacote 行时间规则。原始字节和起止时间留在 `.lake/build/completion-archive-raw/`。逐行验证校验值及写入时间范围，替换唯一的时间片段和随之变化的校验值，其余字节、文件权限和响应照常比较。
+
+### POSIX 可执行路径的父目录
+
+`workspaces/config/lib/index.js` 中的 `loadGlobalPrefix` 按平台参数决定取一层还是两层父目录，底层 `dirname` 由宿主机提供。依据 `workspaces/config/test/index.js` 的 `finding the global prefix` 扩展 `scripts/check_env.py`，组合相对可执行路径、连续分隔符、点号、原始环境变量、主目录、Unicode 与暂存目录。7,088 组新增输入中，修复前 1,721 组只差原始前缀，4,074 组同时影响解析后的配置。修复后原始前缀、prefix、globalconfig 和 global-ignore-file 在 10,784 组中一致。另有 10,129 组直接比较 Node `path.posix.dirname` 一次和两次的结果。Linux 中的 win32 平台参数和四项 `path.win32` 对照不能替代原生 Windows。

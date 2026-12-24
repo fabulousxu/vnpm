@@ -3,6 +3,86 @@ import Vnpm.Config.Input
 
 namespace Vnpm.Config.Path
 
+theorem remove_component (leaf rest : List Char) (valid : '/' ∉ leaf) :
+    (leaf ++ rest).dropWhile (· != '/') = rest.dropWhile (· != '/') := by
+  induction leaf with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.mem_cons,not_or] at valid
+    rw [List.cons_append,List.dropWhile_cons_of_pos (by simp [Ne.symm valid.1])]
+    exact ih valid.2
+
+theorem trim_separators (leaf rest : List Char) (n : Nat) (valid : '/' ∉ leaf) (ne : leaf ≠ []) :
+    (List.replicate n '/' ++ (leaf ++ rest)).dropWhile (· == '/') = leaf ++ rest := by
+  cases leaf with
+  | nil => contradiction
+  | cons c cs =>
+    have different : c ≠ '/' := by rintro rfl; simp at valid
+    rw [List.dropWhile_append,List.dropWhile_replicate,List.cons_append]
+    simp [different]
+
+theorem dirname_component (parent leaf : String) (n : Nat)
+    (valid : '/' ∉ leaf.toList) (ne : leaf ≠ "") :
+    dirname (parent ++ "/" ++ leaf ++ String.ofList (List.replicate n '/')) =
+      if parent = "" then "/" else if parent = "/" then "//" else parent := by
+  have leafValid : '/' ∉ leaf.toList.reverse := by simpa using valid
+  have leafNe : leaf.toList.reverse ≠ [] := by simpa using ne
+  unfold dirname
+  simp only [String.toList_append,String.toList_ofList,List.reverse_append,List.reverse_replicate,
+    show "/".toList = ['/'] by rfl, List.reverse_singleton,List.singleton_append,
+    trim_separators _ _ _ leafValid leafNe,remove_component _ _ leafValid]
+  rw [List.dropWhile_cons_of_neg (by decide)]
+  have restore : String.ofList parent.toList.reverse.reverse = parent := by simp
+  generalize parent.toList.reverse = parts at *
+  rw [← restore]
+  have empty : String.ofList parts.reverse = "" ↔ parts = [] := by
+    rw [← String.toList_inj,String.toList_ofList]
+    exact List.reverse_eq_nil_iff
+  have root : String.ofList parts.reverse = "/" ↔ parts = ['/'] := by
+    rw [← String.toList_inj,String.toList_ofList,← List.reverse_inj,List.reverse_reverse]
+    rfl
+  simp only [empty,root]
+  cases parts with
+  | nil => rfl
+  | cons c cs =>
+    cases cs with
+    | nil =>
+      by_cases slash : c = '/'
+      · subst c
+        rfl
+      · simp [slash]
+    | cons d ds => simp
+
+theorem dirname_leaf (leaf : String) (n : Nat) (valid : '/' ∉ leaf.toList) (ne : leaf ≠ "") :
+    dirname (leaf ++ String.ofList (List.replicate n '/')) = "." := by
+  have leafValid : '/' ∉ leaf.toList.reverse := by simpa using valid
+  have leafNe : leaf.toList.reverse ≠ [] := by simpa using ne
+  have raw : (leaf ++ String.ofList (List.replicate n '/')).startsWith "/" = false := by
+    cases h : leaf.toList with
+    | nil => simp [ne] at h
+    | cons x xs =>
+      have diff : '/' ≠ x := by rintro rfl; simp [h] at valid
+      simp [h,diff]
+  unfold dirname
+  simp only [raw,String.toList_append,String.toList_ofList,List.reverse_append,List.reverse_replicate]
+  have stripped := trim_separators _ [] n leafValid leafNe
+  have skipped := remove_component _ [] leafValid
+  simp only [List.append_nil] at stripped skipped
+  rw [stripped,skipped]
+  rfl
+
+theorem dirname_root (n : Nat) :
+    dirname (String.ofList (List.replicate (n+1) '/')) = "/" := by
+  have root : (String.ofList (List.replicate (n+1) '/')).startsWith "/" := by
+    simp [List.replicate_succ]
+  unfold dirname
+  simp [root]
+
+theorem dirname_nonempty (path : String) : dirname path ≠ "" := by
+  dsimp only [dirname]
+  generalize (path.toList.reverse.dropWhile (· == '/')).dropWhile (· != '/') = parts
+  cases path.startsWith "/" <;> split <;> simp_all
+
 theorem rooted_stage (parts stack : List String) :
     parts.foldl (stagePush true) stack = parts.foldl push stack := by
   simp [show stagePush true = push by funext s p; simp [stagePush]]
@@ -80,19 +160,19 @@ theorem Context.rawPrefix_override (ctx : Context) (windows : Bool) (s : String)
 
 theorem Context.rawPrefix_windows (ctx : Context)
     (empty : ((ctx.env.lookup "PREFIX").getD "").isEmpty = true) :
-    ctx.rawPrefix true = Path.parent ctx.nodeExe := by
+    ctx.rawPrefix true = Path.dirname ctx.nodeExe := by
   simp [rawPrefix, empty, PrefixSource.choose]
 
 theorem Context.rawPrefix_staged (ctx : Context) (dest : String)
     (empty : ((ctx.env.lookup "PREFIX").getD "").isEmpty = true)
     (found : ctx.env.lookup "DESTDIR" = some dest) (nonempty : dest.isEmpty = false) :
-    ctx.rawPrefix false = Path.staged dest (Path.parent (Path.parent ctx.nodeExe)) := by
+    ctx.rawPrefix false = Path.staged dest (Path.dirname (Path.dirname ctx.nodeExe)) := by
   simp [rawPrefix, empty, found, nonempty, PrefixSource.choose]
 
 theorem Context.rawPrefix_unstaged (ctx : Context)
     (empty : ((ctx.env.lookup "PREFIX").getD "").isEmpty = true)
     (absent : ((ctx.env.lookup "DESTDIR").getD "").isEmpty = true) :
-    ctx.rawPrefix false = Path.parent (Path.parent ctx.nodeExe) := by
+    ctx.rawPrefix false = Path.dirname (Path.dirname ctx.nodeExe) := by
   simp [rawPrefix, empty, absent, PrefixSource.choose]
 
 theorem Context.prefix_normalized (ctx : Context) (windows : Bool) :

@@ -30,6 +30,10 @@ def winDrives (input : String) : Lean.Json := Id.run do
   let env := vars.map fun (k,v) => (k, v.string?.getD "")
   return .str (WinPath.resolve cwd env (args.filterMap Json.string?))
 
+def posixParents (path : String) : Lean.Json :=
+  let parent := Path.dirname path
+  Lean.toJson [parent, Path.dirname parent]
+
 def winParents (path : String) : Lean.Json :=
   Lean.toJson (WinPath.parent path :: WinPath.ancestors path)
 

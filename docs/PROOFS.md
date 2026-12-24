@@ -513,3 +513,7 @@
 ### 视图补全
 
 [字段证明](../Vnpm/Proofs/CompletionFields.lean)中 16 项覆盖私有键跳过、公开空值的失败传播、数组中空值与对象的不同路径、版本字符串所对应的全部连续序号及置换不变性、默认标签查找、不可比较版本、对象遍历的拼接性质和成功结果的双向分解。均通过标准公理检查。元数据来源、缓存和命令最终呈现由差分复核，未证明任意 JavaScript 对象的行为。
+
+### POSIX 目录名
+
+`Vnpm/Proofs/ConfigPrefix.lean` 的 `remove_component`、`trim_separators` 证明移除末段和任意尾斜杠，`dirname_component` 给出单斜杠根、双斜杠根与普通父目录的结果。`dirname_leaf`、`dirname_root`、`dirname_nonempty` 分别覆盖无目录的名字、全分隔符和任意路径。三个前缀来源定理保留原条件，把结果中的规范化父目录改为实际使用的 `Path.dirname`。9 项公理检查仅有标准三项。

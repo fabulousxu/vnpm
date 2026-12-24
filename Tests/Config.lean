@@ -17,6 +17,15 @@ def run : IO Unit := do
   check "empty override, relative staging" (host.rawPrefix false) "../stage/opt/node"
   check "prefix after resolution" (host.prefixFor false) "/test/stage/opt/node"
   check "win32 ignores staging" (host.rawPrefix true) "/opt/node/bin"
+  -- loadGlobalPrefix applies the host dirname before interpolation and resolution.
+  for (path, expected) in [("", "."), ("node///", "."), ("./node", "."),
+      ("../bin/../node", "../bin/.."), ("a//bin//node///", "a//bin/"), ("//x", "//"),
+      ("///x", "//"), ("//", "/"), ("/x", "/"), ("/🍋/工具", "/🍋")] do
+    check s!"POSIX dirname of {path}" (Path.dirname path) expected
+  let relative := { host with nodeExe := "relative/./bin/node", env := [] }
+  check "raw dot spelling" (relative.rawPrefix false) "relative/."
+  check "platform override uses host dirname" (relative.rawPrefix true) "relative/./bin"
+  check "resolve after dirname" (relative.prefixFor false) "/test/repo/relative"
   let custom := { host with env := [("PREFIX"," ~/${DESTDIR}/../leaf "),("DESTDIR","build")] }
   check "override before staging" (custom.prefixFor false) "/home/u/leaf"
   check "relative home" (Path.resolveField "/base/cwd" "../user" "~/bin" false) "/base/user/bin"
