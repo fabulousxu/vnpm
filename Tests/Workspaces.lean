@@ -35,6 +35,14 @@ def run : IO Unit := do
   let ordered := compile ["packages/b", "packages/*", "!packages/c"]
   unless ordered.order ["packages/a", "packages/b", "packages/b", "packages/c"] ==
       ["packages/b", "packages/a"] do throw <| IO.userError "pattern order or deduplication"
+  let first := Pattern.start (Pattern.walk "**")
+  let below := Pattern.visit (Pattern.start (Pattern.walk "p/**/a")) "p" false
+  let consumed := Pattern.visit below "link" true
+  unless (Pattern.visit first "link" true).isEmpty &&
+      consumed == [⟨false,[.literal "a"]⟩] &&
+      Pattern.matched (Pattern.visit consumed "a" false) &&
+      (Pattern.visit below "node_modules" true).isEmpty do
+    throw (IO.userError "leading and trailing workspace globstar traversal through links")
   let priority := compile ["p/a/j", "q/*", "p/*", "p"]
   unless priority.order ["p/c","p","p/a","q/b","p/a/j","p/b"] ==
       ["p","p/a","p/a/j","q/b","p/b","p/c"] &&

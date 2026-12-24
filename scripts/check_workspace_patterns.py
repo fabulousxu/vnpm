@@ -173,6 +173,7 @@ def check_disk(npm, env, binary):
     with TemporaryDirectory(dir=npm.parent) as temp:
         check_values(npm, env, binary, "workspaceDisk", disk_cases(Path(temp)), DISK_JS, deny_tcp=True)
         check_values(npm, env, binary, "workspaceDisk", unicode_cases(Path(temp)), DISK_JS, deny_tcp=True)
+        check_values(npm, env, binary, "workspaceDisk", link_cases(Path(temp)), DISK_JS, deny_tcp=True)
 
 
 def cli_cases():
@@ -320,3 +321,45 @@ def filter_cli():
             for verb,field in [("set","private=true"), ("delete","version")]:
                 cases.append(Case(["pkg",verb,field,"-w",choice], cwd, files=packages))
     return cases
+
+
+
+def link_cases(base):
+    root = base / "linked"
+    make_tree(root, ["", ".data", ".data/a", ".data/a/deep", ".data/b", ".other", ".other/y",
+                     "p/plain", "p/plain/end", "q/more/child", "r/head"])
+    (root/"alias").symlink_to(".data", target_is_directory=True)
+    (root/"p/dir").symlink_to("../.data", target_is_directory=True)
+    (root/"q/more/ref").symlink_to("../../.other", target_is_directory=True)
+    (root/".data/next").symlink_to("../.other", target_is_directory=True)
+    (root/"p/self").symlink_to(".", target_is_directory=True)
+    (root/"missing").symlink_to("nonexistent", target_is_directory=True)
+    (root/"p/text").symlink_to("../package.json")
+    rules = [["alias","p/dir"],["alias/a","p/dir/a"],["p/*","alias/*"],["**","alias/**"],
+             ["**/*","!p/self/**"],["**/*","!p/self","!alias"],["p/**","!p/dir"],["alias/*","!alias/a/**"],
+             ["p/dir/**","!p/dir/a"],["p/**","q/**"],["q/more/ref","**/ref"],["p/dir","p/dir/**/deep"]]
+    for prefix in ["alias", "p", "p/dir", "p/self", "p/*", "q", "q/more", "q/more/ref", "missing", "**"]:
+        for suffix in ["", "/*", "/*/*", "/**", "/**/*", "/**/*/*", "/**/a", "/a", "/a/deep", "/**/deep",
+                       "/**/b", "/**/next/**", "/**/y", "/next/*", "/**/ref/*", "/self/plain", "/self/**",
+                       "/dir/**", "/**/dir", "/**/dir/*", "/**/dir/**", "/**/self/plain", "/**/child"]:
+            rules.append([prefix+suffix])
+    return [json.dumps([str(root),item]) for item in rules]
+
+
+def link_cli():
+    from check_cli import Case
+    base = ["p/plain", "p/plain/end", ".data", ".data/a", ".data/a/deep", ".other", ".other/y"]
+    packages = {"project/" + path + "/package.json": json.dumps(dict(name=f"w{i}", version=f"2.0.{i}"))
+                for i,path in enumerate(base)}
+    links = {"project/alias": ".data", "project/p/dir": "../.data", "project/p/self": ".",
+             "project/.data/next": "../.other", "project/dangling": "none",
+             "project/p/file": "../package.json"}
+    for rules in [["alias/*"], ["alias/**"], ["alias/**/deep"], ["alias/next/*"], ["alias/a", "p/dir/a"],
+                  ["p/dir/*"], ["p/self/plain"], ["p/**/a"], ["p/**/dir/*"], ["**/dir/**"],
+                  ["**"], ["**/*"], ["p/**"], ["p/self/**"], ["p/dir/**", "!p/dir/next/**"],
+                  ["dangling/*"], ["p/file"], ["p/dir/a", "p/dir/next/*"], ["alias", "p/dir"]]:
+        files = packages | {"project/package.json": json.dumps(dict(name="root", workspaces=rules))}
+        for args in ["pkg get name --workspaces", "pkg get version --workspaces --json",
+                     "pkg set description=local --workspaces", "pkg delete version -w p/dir/a"]:
+            yield Case(args, files=files, links=links)
+        yield Case("prefix", "project/.data/a/src", files=files, links=links)

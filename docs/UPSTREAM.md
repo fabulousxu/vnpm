@@ -1084,3 +1084,7 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 ### P2.8f 原始键与合并结果
 
 [类型与显示](../scripts/check_workspace_errors.py) 保留前批 374 例，另有 242 份异常名称和根包测试。616 例初次 139 处差异，经 P2.8e 剩余 35 处，现全部一致。再用 18 对近似名称 × 3 种根名称 × 11 个筛选组合 × 两种根开关，比较 `get-workspaces.js` 的原始 Map 键值对，1,188 组匹配。另 432 个命令对照 `lib/commands/pkg.js` 与 `lib/utils/display.js` 的外层合并。重复数组、对象按不同清单保留，数字和文本键不混同。缺少根名称时，根对象和带键的子对象合成同一输出。
+
+### P2.8g 工作区目录链接
+
+使用 `glob/dist/commonjs/processor.js` 的 testGlobstar 和 `pattern.js` 的 checkFollowGlobstar 作参照。[242 组目录与 95 组进程](../scripts/check_workspace_patterns.py) 只在临时树内建链接，含断链、普通文件链接、自引用、两条路径引用相同目标、开头与内层双星。原样比较逻辑路径、同名错误、`pkg` 输出、退出码、链接和写入结果。初次 104 处差异已消除。

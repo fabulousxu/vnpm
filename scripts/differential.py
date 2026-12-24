@@ -207,7 +207,7 @@ from check_workspace_errors import errors as workspace_errors, names as workspac
 from check_workspace_errors import check_keys as check_workspace_keys, key_cli as workspace_key_cases
 from check_workspace_patterns import check_virtual as check_workspace_virtual
 from check_workspace_patterns import check_disk as check_workspace_disk, cli_cases as workspace_disk_cases
-from check_workspace_patterns import locale_cli as workspace_locale_cases
+from check_workspace_patterns import locale_cli as workspace_locale_cases, link_cli as workspace_link_cases
 from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
 from check_cli import check_cases, path_cases, usage_cases, unknown_cases
 from help_data import check_data, metadata
@@ -771,6 +771,7 @@ def main():
         check_workspace_disk(npm, env, BIN / "dataProbe")
         check_cases("Workspace disk patterns", workspace_disk_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace collation", workspace_locale_cases(), npm, BIN / "vnpm", isolated_env)
+        check_cases("Workspace directory links", list(workspace_link_cases()), npm, BIN / "vnpm", isolated_env)
         check_workspace_filters(npm, env, BIN / "dataProbe")
         check_cases("Workspace filters", workspace_filter_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace metadata errors", workspace_errors(), npm, BIN / "vnpm", isolated_env)
