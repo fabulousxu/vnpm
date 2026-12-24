@@ -7,6 +7,31 @@ namespace Tests.EnvironmentProbe
 
 open Vnpm Vnpm.Config
 
+def winPaths (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str cwd,.arr args]) := Json.parse input | return .null
+  let segments := args.filterMap Json.string?
+  let dir := WinPath.resolve cwd [] segments
+  let paths : Paths := ⟨dir,dir⟩
+  return Lean.toJson (dir :: paths.modulesFor true false :: paths.modulesFor true true ::
+    WinPath.ancestors dir)
+
+def winFields (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str cwd,.str home,.str node,.obj vars,.str value]) := Json.parse input | return .null
+  let env := vars.map fun (key, value) => (key, value.string?.getD "")
+  let ctx : Context := {cwd, home, nodeExe := node, appRoot := cwd, env}
+  return Lean.toJson [ctx.windowsField (JS.trim value),ctx.windowsPrefix]
+
+def defaultPaths (input : String) : Lean.Json := Id.run do
+  let .ok (.arr [.str cwd,.str platform,.str node,.obj vars]) := Json.parse input | return .null
+  let env := vars.map fun (key, value) => (key, value.string?.getD "")
+  let ctx : Context := {cwd, appRoot := cwd, nodeExe := node, home := (env.lookup "HOME").getD "", env}
+  let windows := platform == "win32"
+  let dir := ctx.prefixFor windows
+  let cfg := resolvePaths (({} : Layers).set .defaults
+    {bindings := [("prefix",.text dir),("globalconfig",.null),("global-ignore-file",.null)]})
+  return Lean.toJson [ctx.rawPrefix windows, cfg.string "prefix", cfg.string "globalconfig",
+    cfg.string "global-ignore-file"]
+
 def run (input : String) : IO Lean.Json := do
   let .ok data := Json.parse input | throw (IO.userError "bad export fixture")
   let args := (data.get "args").items.filterMap Json.string?

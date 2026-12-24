@@ -202,6 +202,9 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["winPaths"] => pure Tests.EnvironmentProbe.winPaths
+    | ["winFields"] => pure Tests.EnvironmentProbe.winFields
+    | ["defaultPaths"] => pure Tests.EnvironmentProbe.defaultPaths
     | ["ini"] => pure fun s =>
       let doc := Vnpm.Config.Ini.decode s
       Lean.toJson [(Vnpm.Json.obj doc.entries).render, Vnpm.Config.Ini.encode doc]

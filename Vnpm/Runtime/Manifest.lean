@@ -11,6 +11,6 @@ def readJson (path : String) : IO (Except String Json) := do
   | .ok contents => return Json.parseFile contents
 
 def readPackage (dir : String) : IO (Except String Json) :=
-  readJson (Config.Path.absolute dir "package.json")
+  readJson (Config.Path.systemAbsolute dir "package.json")
 
 end Vnpm.Runtime

@@ -9,6 +9,35 @@ private def check [BEq α] [Repr α] (label : String) (got expected : α) : IO U
     throw <| IO.userError s!"{label}: expected {repr expected}, got {repr got}"
 
 def run : IO Unit := do
+  -- workspaces/config/test/index.js "finding the global prefix".
+  let host : Context := {
+    cwd := "/test/repo", appRoot := "/opt/npm", nodeExe := "/opt/node/bin/node"
+    home := "/home/u", env := [("DESTDIR","../stage"),("PREFIX","")] }
+  check "empty override, relative staging" (host.rawPrefix false) "../stage/opt/node"
+  check "prefix after resolution" (host.prefixFor false) "/test/stage/opt/node"
+  check "win32 ignores staging" (host.rawPrefix true) "/opt/node/bin"
+  let custom := { host with env := [("PREFIX"," ~/${DESTDIR}/../leaf "),("DESTDIR","build")] }
+  check "override before staging" (custom.prefixFor false) "/home/u/leaf"
+  check "relative home" (Path.resolveField "/base/cwd" "../user" "~/bin" false) "/base/user/bin"
+  check "win32 home marker on POSIX host" (Path.resolveField "/cwd" "/home" "~\\bin" true) "/home/bin"
+  check "literal backslash" (Path.resolveField "/cwd" "/home" "~\\bin" false) "/cwd/~\\bin"
+  check "leading parent segments" (Path.staged "../a/../../.." "/usr") "../../../usr"
+  check "root escape is clamped" (Path.staged "/../a/../../.." "/usr") "/usr"
+  -- lib/npm.js globalDir and config/test/index.js platform overrides.
+  let drives := [("=D:", "D:\\cache\\work")]
+  check "drive-relative input" (WinPath.resolve "C:\\app" drives ["d:pkg"]) "d:\\cache\\work\\pkg"
+  check "unknown drive directory" (WinPath.resolve "C:\\app" drives ["F:pkg"]) "F:\\pkg"
+  check "fixed suffix" (WinPath.resolve "C:\\app" drives ["x:/prior","D:\\pkg","..","item"]) "D:\\item"
+  check "share root" (WinPath.absolute "//server/share/dir" "../../../etc") "\\\\server\\share\\etc"
+  check "share ancestry" (WinPath.ancestors "\\\\host\\share\\a\\b")
+    ["\\\\host\\share\\a\\b","\\\\host\\share\\a","\\\\host\\share\\"]
+  check "namespace ancestry" (WinPath.ancestors "\\\\?\\C:\\top\\child")
+    ["\\\\?\\C:\\top\\child","\\\\?\\C:\\top","\\\\?\\C:\\"]
+  check "namespace resolution" (WinPath.absolute "//?/C:/a" "..") "\\\\?\\C:"
+  let paths : Paths := ⟨"D:\\my project", "C:\\node"⟩
+  check "windows root" (paths.modulesFor true false) "D:\\my project\\node_modules"
+  check "windows root -g" (paths.modulesFor true true) "C:\\node\\node_modules"
+  check "POSIX root -g" (Paths.modulesFor ⟨"/local","/global"⟩ false true) "/global/lib/node_modules"
   -- config/lib/umask.js requires digits after the base marker.
   for value in ["0", "0o", "08", "0o9", "00a", "08.2", "-1", "0O7", ""] do
     check ("invalid mask " ++ value) (Umask.parse value) none

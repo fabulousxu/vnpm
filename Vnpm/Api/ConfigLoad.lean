@@ -48,7 +48,11 @@ def register : Json → Result
   | _ => .error invalid
 
 def location (override windows dest : Bool) : String :=
-  if override then "env" else if windows then "parent" else if dest then "dest" else "grandparent"
+  match Config.PrefixSource.choose override windows dest with
+  | .env => "env"
+  | .parent => "parent"
+  | .dest => "dest"
+  | .grandparent => "grandparent"
 
 def global : Json → Result
   | .arr [.bool active,.bool override,.bool windows,.bool dest] =>

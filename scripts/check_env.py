@@ -7,9 +7,45 @@ import shutil
 import tempfile
 
 from check_data import check_values
+from check_config_windows import check_windows_paths, check_windows_fields
+
+
+def check_default_paths(npm, env, binary):
+    # config/test/index.js "finding the global prefix" and parse-field.js.
+    # Node's resolver belongs to the host even when Config.platform is overridden.
+    from itertools import product
+    prefixes = [None, "", "./x/../pkg", "../../relative", "/opt//pkg", "~", "~/d", r"~\d",
+                "~//other", " \t~/spaces  ", "${HOME}/d", "${STAGE}/dir", "null", "undefined"]
+    dests = [None, "", "/sysroot", "../../rel", "~/stage", r"~\stage", "./a/../../../b/",
+             "${STAGE}/../build", "unused/${MISSING?}/dist", "relative/./pkg", "/../parent/../../deep"]
+    homes = ["/home/user", "relative/home", ".."]
+    nodes = ["/bin/node", "/node", "/deep path/dir/node", "/usr/bin/node"]
+    inputs = []
+    for platform, node, home, supplied, dest in product(("linux", "win32"), nodes, homes, prefixes, dests):
+        settings = {"HOME": home, "STAGE": "dir/root"}
+        if supplied is not None:
+            settings["PREFIX"] = supplied
+        if dest is not None:
+            settings["DESTDIR"] = dest
+        inputs.append(json.dumps([str(npm), platform, node, settings]))
+
+    check_values(npm, env, binary, "defaultPaths", inputs, """
+      const Config = require('@npmcli/config')
+      const definitions = require('@npmcli/config/lib/definitions')
+      console.log(JSON.stringify(inputs.map(row => {
+        const [cwd, platform, execPath, env] = JSON.parse(row)
+        const c = new Config({...definitions, cwd, npmPath: cwd, platform, execPath, env})
+        c.loadDefaults()
+        const d = c.data.get('default').data
+        return [c.globalPrefix, d.prefix, d.globalconfig, d['global-ignore-file']]
+      })))
+    """, deny_tcp=True)
 
 
 def check_env(npm, env, binary):
+    check_windows_paths(npm, env, binary)
+    check_windows_fields(npm, env, binary)
+    check_default_paths(npm, env, binary)
     node = str(Path(shutil.which("node", path=env["PATH"])).resolve())
     with tempfile.TemporaryDirectory(dir=npm.parent, prefix="env-") as temp:
         cases = []

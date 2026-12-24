@@ -30,8 +30,8 @@ private def initial (ctx : Context) (key : String) (raw : Value) : Value :=
   match key with
   | "prefix" => .text ctx.defaultPrefix
   | "globalconfig" | "global-ignore-file" => .null
-  | "node-gyp" => .text (Path.absolute ctx.appRoot raw.render)
-  | _ => (environmentDefault ctx.env false key).getD (field ctx key raw)
+  | "node-gyp" => .text (Path.systemAbsolute ctx.appRoot raw.render)
+  | _ => (environmentDefault ctx.env System.Platform.isWindows key).getD (field ctx key raw)
 
 def defaults (ctx : Context) (toolVersion := CLI.npmVersion) : Layer :=
   let entries := defaultEntries.map fun (key, value) => (key, initial ctx key value)
@@ -57,7 +57,7 @@ def resolvePaths (cfg : Layers) : Layers := Id.run do
   for key in dynamicPaths do
     if base.bindings.lookup key == some .null then
       let name := if key == "globalconfig" then "etc/npmrc" else "etc/npmignore"
-      base := base.replace key (.text (Path.absolute (cfg.string "prefix") name))
+      base := base.replace key (.text (Path.systemAbsolute (cfg.string "prefix") name))
   return cfg.set .defaults base
 
 /-- The npm loader normalizes the winning source after exporting child

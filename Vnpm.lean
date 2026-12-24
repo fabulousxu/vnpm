@@ -92,6 +92,8 @@ import Vnpm.CLI.Dispatch
 import Vnpm.Proofs.Config
 import Vnpm.Proofs.ConfigScope
 import Vnpm.Proofs.ConfigLocation
+import Vnpm.Proofs.ConfigPrefix
+import Vnpm.Proofs.WinPath
 import Vnpm.Proofs.Ini
 import Vnpm.Proofs.IniArray
 import Vnpm.Proofs.IniLayer

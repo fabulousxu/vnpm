@@ -1,4 +1,5 @@
 import Vnpm.Config.Layers
+import Vnpm.Config.WinPath
 
 namespace Vnpm.Config
 
@@ -9,17 +10,33 @@ namespace Path
 def sections (path : String) : List String :=
   (path.split '/').toList.map String.Slice.copy
 
-def push (stack : List String) (part : String) : List String :=
-  if part == "" || part == "." then stack
-  else if part == ".." then stack.tail
-  else part :: stack
-
 def components (path : String) : List String :=
   ((sections path).foldl push []).reverse
 
 def absolute (cwd value : String) : String :=
   let full := if value.startsWith '/' then value else cwd ++ "/" ++ value
   "/" ++ String.intercalate "/" (components full)
+
+/-- path.join with a staging directory must preserve leading parent segments
+    until the joined string goes through config interpolation and resolution. -/
+def stagePush (rooted : Bool) (stack : List String) (part : String) : List String :=
+  if !rooted && part == ".." && (stack.isEmpty || stack.head? == some "..") then ".." :: stack
+  else push stack part
+
+def staged (dest base : String) : String :=
+  let combined := if dest.isEmpty then base else dest ++ "/" ++ base
+  let rooted := combined.startsWith '/'
+  let parts := ((sections combined).foldl (stagePush rooted) []).reverse
+  let path := (if rooted then "/" else "") ++ String.intercalate "/" parts
+  let path := if path.isEmpty then "." else path
+  if combined.endsWith '/' && path != "/" then path ++ "/" else path
+
+/-- Config.platform selects the home marker. The host resolves the path.
+    A relative HOME uses the actual working directory. -/
+def resolveField (cwd home value : String) (windows : Bool) : String :=
+  if !home.isEmpty && (value.startsWith "~/" || (windows && value.startsWith "~\\")) then
+    absolute (absolute cwd home) (value.drop 2).toString
+  else absolute cwd value
 
 def resolveHome (cwd home value : String) : String :=
   if value.startsWith "~/" && !home.isEmpty then absolute home (value.drop 2).toString
@@ -41,6 +58,19 @@ def parent (path : String) : String := absolute path ".."
 def ancestors (cwd : String) : List String :=
   (components cwd).foldl (fun dirs name =>
     absolute (dirs.headD "/") name :: dirs) ["/"]
+
+/-- Host-specific configuration paths. Paths recorded in package
+    manifests and registry names keep their own portable grammar. -/
+def resolveOn (windows : Bool) (base value : String) : String :=
+  if windows then WinPath.absolute base value else absolute base value
+
+def systemAbsolute := resolveOn System.Platform.isWindows
+
+def systemParent (path : String) : String :=
+  if System.Platform.isWindows then WinPath.parent path else parent path
+
+def systemAncestors (path : String) : List String :=
+  if System.Platform.isWindows then WinPath.ancestors path else ancestors path
 
 end Path
 
@@ -65,7 +95,11 @@ structure Paths where
 def Paths.base (paths : Paths) (isGlobal : Bool) : String :=
   if isGlobal then paths.globalPrefix else paths.localPrefix
 
+def Paths.modulesFor (paths : Paths) (windows isGlobal : Bool) : String :=
+  Path.resolveOn windows (paths.base isGlobal)
+    (if isGlobal && !windows then "lib/node_modules" else "node_modules")
+
 def Paths.modules (paths : Paths) (isGlobal : Bool) : String :=
-  Path.absolute (paths.base isGlobal) (if isGlobal then "lib/node_modules" else "node_modules")
+  paths.modulesFor System.Platform.isWindows isGlobal
 
 end Vnpm.Config

@@ -4,6 +4,7 @@ import ast
 import inspect
 import json
 from concurrent.futures import ThreadPoolExecutor
+from check_cli import build_path_cases
 from pathlib import Path
 import shutil
 import subprocess
@@ -770,7 +771,12 @@ def main():
             if expected != actual:
                 raise SystemExit(f"{args}: npm={expected!r}, vnpm={actual!r}")
         print(f"{len(version_args)} early-exit and argument error cases match.")
-        check_cases("prefix / root", path_cases(), npm, BIN / "vnpm", isolated_env)
+        # The JSON configuration and the help footer expose the install root.
+        # Use identical layouts and keep the original build-path cases as well.
+        local_bin = npm / "bin/vnpm"
+        shutil.copy2(BIN / "vnpm", local_bin)
+        check_cases("prefix / root", path_cases(), npm, local_bin, isolated_env)
+        check_cases("prefix / root (build)", build_path_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)
         check_data(npm, env)
         check_defaults(npm, env)
@@ -781,9 +787,6 @@ def main():
         check_allow_scripts(npm, env, BIN / "dataProbe")
         check_install_events(npm, env, BIN / "dataProbe")
         check_launchers(npm)
-        # Identical installation root keeps absolute paths in the help footer byte-comparable.
-        local_bin = npm / "bin/vnpm"
-        shutil.copy2(BIN / "vnpm", local_bin)
         shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")
         check_ini_limits(npm, local_bin, isolated_env)
         check_config_documents(npm, local_bin, isolated_env)

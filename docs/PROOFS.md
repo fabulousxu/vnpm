@@ -141,3 +141,13 @@
 
 - [ConfigLocation](../Vnpm/Proofs/ConfigLocation.lean) 证明目标状态逐键、逐层及完整合并后的一致性，全局标记对位置的作用与清除行为，可写来源的充要条件和无效位置时实际 mutate 等于错误处理。对给定优先级下的显式 undefined，标量读取保留值且公共 JSON 中无该键。序列中的 undefined 对应原位置，JSON 编为 null。
 - [IniLayer](../Vnpm/Proofs/IniLayer.lean) 的数组来源定理推广到可含 undefined 的槽位，原有 JSON 数组往返、索引、诊断和导出定理仍逐个核对。json_ofJson 和 ofJson_injective 现需 propext 与 Quot.sound。14 条新增及 19 条复核定理的 #print axioms 均限于 propext、Classical.choice、Quot.sound 的子集。错误分派等式不证明 IO 的文件系统效果，另用 [Tests/Edit](../Tests/Edit.lean) 及命令差分检查。
+
+### P2.6a 默认前缀
+
+- [ConfigPrefix](../Vnpm/Proofs/ConfigPrefix.lean) 对实际 stagePush 证明有根路径与既有路径栈等价。对相对路径，证明逐步规约保持有效分量，从任意基础目录栈回放规约后分量与直接执行原分量等价。另证路径字段与有效前缀带根且再次规范化不变，显式覆盖、win32、暂存与默认来源各自的取值。
+- PrefixSource.dest_iff 和复核的两个 [API 选择定理](../Vnpm/Proofs/ApiConfigLoad.lean) 无公理依赖。其余 13 项只依赖 propext、Classical.choice、Quot.sound。路径栈性质不涉及符号链接或实际 Windows 文件系统。
+
+### P2.6b Windows 目录
+
+- [WinPath](../Vnpm/Proofs/WinPath.lean) 的 12 条定理覆盖盘符不变、外来驱动器的排除、指定根与设备后不受先行参数和当前目录影响、跨盘缺少当前目录时从根开始、分量规约及实际 modulesFor 的目录结构。
+- 用内核化简 node_modules 的实际字符解析结果，再套用一般单分量追加定理。全部定理只依赖 propext、Classical.choice 和 Quot.sound。未证明所有 Windows 拼写的解析与 Node 等价，也未证明原生文件系统的行为。

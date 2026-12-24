@@ -43,8 +43,8 @@ def workspaceMapWith (read : String → IO (Except String Json)) (root : String)
     | .error err => return .error (.io err.toString)
   let mut found := []
   for name in rules.order dirs do
-    let path := Path.absolute root name
-    if !(← isFile (Path.absolute path "package.json")) then continue
+    let path := Path.systemAbsolute root name
+    if !(← isFile (Path.systemAbsolute path "package.json")) then continue
     match ← read path with
     | .ok content => found := member path content :: found
     | .error err => return .error (.invalidManifest path err)

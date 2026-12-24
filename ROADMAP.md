@@ -100,6 +100,8 @@
 - [x] P2.4c 保留配置数组和对象的类型，核对读取、校验、写入和子进程环境。
 - [x] P2.5a 归一化 scope 时保持所选来源和原始文件快照。
 - [x] P2.5b 按扁平化顺序确定可写来源，区分显式 undefined、空值和缺失。
+- [x] P2.6a 解析默认前缀与暂存路径，对照两种平台参数下的来源选择。
+- [x] P2.6b 接入 Windows 配置目录、UNC 根与全局模块目录的词法解析。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -3246,3 +3248,14 @@
 - [配置编辑](Vnpm/Config/Edit.lean)按来源及键的赋值顺序合并 global 和 location。只有 user、project、global 可以取得写入目标。其他值按 [命令](Vnpm/Commands/Config.lean) 的校验顺序报告失败，不回落到用户文件。
 - [配置值](Vnpm/Config/Schema.lean)保留显式 undefined 和列表中的位置。读取、JSON 省略、数组 null、环境输出和诊断分别处理。[14 条定理](Vnpm/Proofs/ConfigLocation.lean)覆盖来源选择、无效目标分派、数组位置和下层值遮蔽，其中 slot_json 位于 [IniLayer](Vnpm/Proofs/IniLayer.lean)。
 - [默认差分](scripts/check_ini.py)新增 393 组位置及 320 组 undefined。实际核对 6,361 组配置命令，含这 713 组。更复杂的逐项告警、路径及平台行为继续跟踪。
+
+### P2.6a 默认前缀和 DESTDIR
+
+- [默认差分](scripts/differential.py)使用相同临时安装根比较完整配置中的绝对路径，并单独复跑开发版原有的 67 组前缀命令。
+- [默认前缀](Vnpm/Config/Input.lean)和[配置库](Vnpm/Api/ConfigLoad.lean)共享来源选择。非空 PREFIX 优先。未显式指定时，win32 参数取 node 可执行文件所在目录，其他平台取上一级并考虑 DESTDIR。选中的文本再按配置路径展开。[相对暂存路径](Vnpm/Config/Paths.lean)保留多余的上级目录分量，能从工作目录继续解析。
+- [14 条定理](Vnpm/Proofs/ConfigPrefix.lean)及 [3,696 组数据](scripts/check_env.py)、[307 组命令](scripts/check_cli.py)通过。最初 160 组新增命令里有 147 处差异。另 80 组经过真实临时目录和派生的全局配置文件，验证各层覆盖。这里的 win32 是 Linux 主机上的 Config.platform 输入。
+
+### P2.6b 盘符、共享目录与模块布局
+
+- [WinPath](Vnpm/Config/WinPath.lean)按从右到左的参数顺序解析盘符、每盘当前目录、共享目录和设备路径。项目发现、读取配置和 [root](Vnpm/Config/Paths.lean) 使用宿主路径。Windows 全局目录直接取前缀下的 node_modules。现有 POSIX 路径和 Windows 路径共用分量规约。
+- [12 条定理](Vnpm/Proofs/WinPath.lean)及 [10,401 组路径和 4,725 组字段](scripts/check_config_windows.py)通过。以 Linux Node 的 path.win32 为参照。没有运行原生 Windows 进程、驱动器环境和文件系统，启动器及其他命令仍有平台限制。

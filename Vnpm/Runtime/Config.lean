@@ -46,8 +46,10 @@ def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
   return .ok { path := some path }
 
 private def findNode (env : Environment) (cwd : String) : IO String := do
-  for dir in ((env.lookup "PATH").getD "").splitOn ":" do
-    let candidate := Path.absolute (Path.absolute cwd dir) "node"
+  let windows := System.Platform.isWindows
+  let var := if windows then env.find? (fun p => p.1.toLower == "path") |>.map Prod.snd else env.lookup "PATH"
+  for dir in (var.getD "").splitOn (if windows then ";" else ":") do
+    let candidate := Path.systemAbsolute (Path.systemAbsolute cwd dir) (if windows then "node.exe" else "node")
     if ← isFile candidate then
       if let .ok path ← (IO.FS.realPath candidate).toBaseIO then return path.toString
   return (← IO.appPath).toString
@@ -65,14 +67,14 @@ def context : IO Context := do
   let env := (← Std.Internal.UV.System.osEnviron).toList
   let cwd := (← IO.Process.getCurrentDir).toString
   let home ← Std.Internal.UV.System.osHomedir
-  let appRoot := Path.parent (Path.parent (← IO.appPath).toString)
+  let appRoot := Path.systemParent (Path.systemParent (← IO.appPath).toString)
   return { env, cwd, home, appRoot, nodeExe := ← findNode env cwd, localAddresses := ← addresses }
 
 def markers (cwd : String) : IO (List Marker) := do
   let mut result := []
-  for path in Path.ancestors cwd do
-    let packageFile ← isFile (Path.absolute path "package.json")
-    let modulesDir ← (System.FilePath.mk (Path.absolute path "node_modules")).isDir
+  for path in Path.systemAncestors cwd do
+    let packageFile ← isFile (Path.systemAbsolute path "package.json")
+    let modulesDir ← (System.FilePath.mk (Path.systemAbsolute path "node_modules")).isDir
     result := { path, packageFile, modulesDir : Marker } :: result
   return result.reverse
 
@@ -95,7 +97,7 @@ private def conflict? (cfg : Layers) (source : Source) (path : String) : Option 
     Final effective values are selected in priority order by Layers.find. -/
 def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   let mut cfg := ({} : Layers).set .defaults (defaults ctx (← Launcher.installedVersion ctx.appRoot))
-  match ← readConfig ctx (Path.absolute ctx.appRoot "npmrc") with
+  match ← readConfig ctx (Path.systemAbsolute ctx.appRoot "npmrc") with
   | .error reason => return .error reason
   | .ok layer => cfg := loadLayer cfg .builtin layer
   let options ← prepareDates args.options
@@ -113,11 +115,11 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   | .error why => return .error why
   | .ok none => pure ()
   | .ok (some root) =>
-    let rc := Path.absolute nearest ".npmrc"
+    let rc := Path.systemAbsolute nearest ".npmrc"
     if ← isFile rc then warnings := warnings ++ [s!"config ignoring workspace config at {rc}"]
     cfg := cfg.set .defaults (Workspaces.implicitLayer (cfg.atSource .defaults) nearest)
     localDir := root
-  let project := Path.absolute localDir ".npmrc"
+  let project := Path.systemAbsolute localDir ".npmrc"
   if !cfg.isGlobal && project != cfg.string "userconfig" then
     if let some error := conflict? cfg .project project then return .error error
     match ← readConfig ctx project with
@@ -128,7 +130,7 @@ def load (ctx : Context) (args : CLI.Argv) : IO (Except String Loaded) := do
   match ← readConfig ctx user with
   | .error reason => return .error reason
   | .ok layer => cfg := loadLayer cfg .user layer
-  let system := cfg.string "globalconfig" (Path.absolute (cfg.string "prefix") "etc/npmrc")
+  let system := cfg.string "globalconfig" (Path.systemAbsolute (cfg.string "prefix") "etc/npmrc")
   if let some error := conflict? cfg .global system then return .error error
   match ← readConfig ctx system with
   | .error reason => return .error reason

@@ -102,7 +102,40 @@ def check_cases(title, cases, npm, binary, isolated_env):
     print(f"{title}: {len(cases)} CLI cases match (exit, stdout, stderr, filesystem).")
 
 
-def path_cases():
+def default_prefix_cases():
+    # loadGlobalPrefix -> loadDefaults (#loadObject parses the selected path).
+    envs = [dict(PREFIX=value) for value in (
+        "{BASE}/bin/../app", "relative", ".", "..", "../pkg", "~/local", "~", " ~/staged/ ",
+        "foo//../bar", "./δ/目录", r"~\Windows", "${HOME}/app", "${TARGET}/my-prefix",
+        "  ", "x/..", "./a:directory", "null", "false", "undefined",
+    )]
+    for dest in ("", "{BASE}/dest", "./stage", "packaging/../stage", "../relative", "~/build", "${HOME}/stage"):
+        envs.extend([{"DESTDIR": dest}, {"PREFIX": "", "DESTDIR": dest},
+                     {"PREFIX": "local", "DESTDIR": dest}])
+    for extra in envs:
+        for cmd in ("prefix --global", "root -g", "config get prefix global-ignore-file", "config list --json"):
+            yield Case(cmd, env={"npm_config_prefix": None, "TARGET": "{BASE}/test", **extra})
+
+    # Read a real derived globalconfig inside the fixture. Exercise both
+    # variables before allowing the CLI or an npmrc to choose another path.
+    for setting, folder in [
+        ("../global", "global"), ("./pkg", "project/pkg"), ("~/local", "home/local"),
+        ("${HOME}/other", "home/other"), ("{BASE}/opt/root/../dir", "opt/dir"),
+    ]:
+        for layer in ("none", "user", "env", "cli"):
+            files = {f"{folder}/etc/npmrc": "tag=stage\n", "custom/etc/npmrc": "tag=explicit\n"}
+            env = {"npm_config_prefix": None, "npm_config_globalconfig": None,
+                   "PREFIX": setting, "DESTDIR": "{BASE}/unused"}
+            if layer == "user":
+                files["home/.npmrc"] = "prefix=../custom\n"
+            if layer == "env":
+                env["npm_config_prefix"] = "../custom"
+            opts = " --prefix=../custom" if layer == "cli" else ""
+            for command in ("get tag", "config list", "config get prefix globalconfig", "root -g"):
+                yield Case(command + opts, files=files, env=env)
+
+
+def build_path_cases():
     # npm test/lib/commands/{prefix,root}.js and config/test/index.js, 'finding the local prefix'.
     cases = [Case(args) for args in [
         "prefix", "root", "ro", "pre", "root -g", "--global prefix", "root --location=global",
@@ -154,6 +187,12 @@ def path_cases():
         Case("root", env={"npm_config_globalconfig": "{BASE}/home/.npmrc"}),
         Case("root", "home", dirs=("home/node_modules",), files={"home/.npmrc": "global=true\n"}),
     ]
+    return cases
+
+
+def path_cases():
+    cases = build_path_cases()
+    cases.extend(default_prefix_cases())
     return cases
 
 

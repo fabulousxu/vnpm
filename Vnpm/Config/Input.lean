@@ -17,13 +17,23 @@ structure Context where
   localAddresses : List String := []
   deriving Inhabited
 
-def Context.defaultPrefix (ctx : Context) : String :=
-  let base := Path.parent (Path.parent ctx.nodeExe)
-  match ctx.env.lookup "PREFIX" with
-  | some dir => if dir.isEmpty then base else dir
-  | none => match ctx.env.lookup "DESTDIR" with
-    | some dest => Path.absolute "/" (dest ++ "/" ++ base)
-    | none => base
+inductive PrefixSource where
+  | env | parent | grandparent | dest
+  deriving Repr, BEq, DecidableEq
+
+/-- Shared with the workspace API's loadGlobalPrefix plan. -/
+def PrefixSource.choose (supplied windows staged : Bool) : PrefixSource :=
+  if supplied then .env else if windows then .parent else if staged then .dest else .grandparent
+
+def Context.rawPrefix (ctx : Context) (windows : Bool) : String :=
+  let supplied := (ctx.env.lookup "PREFIX").getD ""
+  let dest := (ctx.env.lookup "DESTDIR").getD ""
+  let parent := Path.parent ctx.nodeExe
+  match PrefixSource.choose (!supplied.isEmpty) windows (!dest.isEmpty) with
+  | .env => supplied
+  | .parent => parent
+  | .grandparent => Path.parent parent
+  | .dest => Path.staged dest (Path.parent parent)
 
 namespace Interpolation
 
@@ -66,6 +76,24 @@ end Interpolation
 def interpolate (env : Environment) (value : String) : String :=
   (Interpolation.split value).foldl (fun out p => out ++ Interpolation.expand env p) ""
 
+def Context.pathField (ctx : Context) (windows : Bool) (trimmed : String) : String :=
+  Path.resolveField ctx.cwd ctx.home (interpolate ctx.env trimmed) windows
+
+/-- loadDefaults subjects even an environment-provided prefix to parseField. -/
+def Context.prefixFor (ctx : Context) (windows : Bool) : String :=
+  ctx.pathField windows (JS.trim (ctx.rawPrefix windows))
+
+def Context.windowsField (ctx : Context) (trimmed : String) : String :=
+  WinPath.resolveField ctx.cwd ctx.home ctx.env (interpolate ctx.env trimmed)
+
+def Context.windowsPrefix (ctx : Context) : String :=
+  let supplied := (ctx.env.lookup "PREFIX").getD ""
+  let raw := if supplied.isEmpty then WinPath.parent ctx.nodeExe else supplied
+  ctx.windowsField (JS.trim raw)
+
+def Context.defaultPrefix (ctx : Context) : String :=
+  if System.Platform.isWindows then ctx.windowsPrefix else ctx.prefixFor false
+
 def envKey? (raw : String) : Option String := do
   guard (raw.toLower.startsWith "npm_config_")
   let key := (raw.drop 11).toString
@@ -85,9 +113,9 @@ def field (ctx : Context) (key : String) (raw : Value) : Value := Id.run do
     | "null" => return .null
     | "undefined" => return .undefined
     | _ => pure ()
-  let expanded := interpolate ctx.env value
   if kind == some .path || kind == some .nullablePath then
-    return .text (Path.resolveHome ctx.cwd ctx.home expanded)
+    return .text (if System.Platform.isWindows then ctx.windowsField value else ctx.pathField false value)
+  let expanded := interpolate ctx.env value
   if kind == some .number || kind == some .nullableNumber then
     if let some n := Numeric.parse? expanded then return n
   if key == "umask" then

@@ -941,3 +941,15 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 - 对照 workspaces/config/lib/definitions/definitions.js 的 global、location，workspaces/config/lib/parse-field.js 和 lib/commands/config.js 的 set、delete、edit。上游把全局标记清为 false 时不恢复先前的 location。错误来源、无效键、未定义值与后续校验的错误顺序会影响命令输出。
 - 早期对照的 138 组位置中有 41 处不一致，320 组 undefined 中有 118 处不一致。扩展后又复现位置未定义并在第二项指定未知键时的错误顺序。全部保留在 [check_ini.py](../scripts/check_ini.py) 中。编辑器使用 /bin/true，检查两个输出流、状态、文件字节和权限。
 - 修复后配置专项 6,361 组命令、两轮各 36,401 组类型及选项比较、6,998 组 INI、176 组环境导出、URL 表及 12 组仅 vnpm 的稀疏数组拒绝用例通过。完整仓库差分单独核对。
+
+### P2.6a 默认路径的来源和解析
+
+- p2windowsPaths 全量差分中 40 组 `config list --json` 唯一差异为安装目录推导的 `node-gyp` 绝对路径。原测试运行的是构建目录的 vnpm 和导出目录的 npm，两个安装根不同。现在把同一可执行文件复制到临时导出的 bin 下，完整比较 307 组，另按原布局复跑原有 67 组。所有断言逐字节核对，未替换路径或配置项。终端和依赖配置所用的安装路径也须一致。
+- 参考 workspaces/config/test/index.js 的 finding the global prefix、workspaces/config/lib/index.js 的 loadGlobalPrefix、loadDefaults、load 以及 lib/npm.js 的 globalDir。prefix 先由平台和环境决定，随后被当作路径类型解析。空 PREFIX 不能遮蔽 DESTDIR。暂存目录拼接先按 path.join 化简，再做变量展开，最后按 path.resolve 取绝对路径。
+- [默认值测试](../scripts/check_env.py)逐项比较 c.globalPrefix、默认层 prefix、globalconfig 和 global-ignore-file。覆盖两组平台参数、4 个可执行路径、3 个家目录、14 个 PREFIX 和 11 个 DESTDIR。3,696 组通过，原 176 组环境导出仍通过。未访问测试目录外的用户配置。win32 参数仅改变上游显式处理的平台条件，宿主的路径模块仍为 POSIX。
+- [prefix 与 root](../scripts/check_cli.py)扩展 240 组后共 307 组，含覆盖前缀后实际加载的全局文件和两套来源，比较原始输出流、状态、文件内容与模式。
+
+### P2.6b Windows 配置路径
+
+- lib/npm.js 的 localDir、globalDir 和 workspaces/config/lib/index.js 的祖先目录、默认前缀由 [路径对照](../scripts/check_config_windows.py)核对。Node 24 的 win32.resolve 与 win32.dirname 对设备前缀的根界定不同。初版 7,944 组有 162 处差异，保留种子和原序列后追加 2,457 组，修正后全部一致。另以 672249、672250、672251 三个种子各检查 21,220 组含重复边界的扩展输入。
+- 4,725 组字段用固定提交的 env-replace 与显式 Node win32 操作组合。原 3,696 组默认路径、307 组命令及 176 组环境导出继续通过。每驱动器环境变量的模拟由 [Lean 单测](../Tests/Config.lean)覆盖。没有在 Linux 上读写任何 Windows 路径，也未验证 Windows 原生安装。
