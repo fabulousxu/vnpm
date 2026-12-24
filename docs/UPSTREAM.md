@@ -1234,3 +1234,8 @@ Git 的 `check-attr -z` 把真、假和同名字面量显示成相同的 set、u
 - 对照 `lib/npm.js` 的两个 mkdir、`lib/utils/log-file.js` 的打开与清理、计时文件输出。traceBadA 初测 48 组有 33 组不一致。[目录处理](../Vnpm/Runtime/Trace.lean)保留 `mkdir`、`open`、`scandir` 的不同错误位置，不再因预先递归创建父目录而把 ENOTDIR 混成 EEXIST。非目录和符号链接均不进入删除分支。保留已禁用日志时的清理语义和日志独占创建。
 - traceBadD 的 72 组目录冲突包含普通文件、两种父路径深度、单独的日志目录、负数和零日志上限、定时、静默与彩色终端。沿用既有时间戳和毫秒检查，保留原始流、状态、文件和命令。54 组完整比较。其余 18 组仅 npm 含 Node 的 readdir 及 #cleanLogs 两个真实调用点，核对内部文件、行列结构、固定上游文件路径和源码位置，要求原生侧没有 JS 帧，其余内容含 ANSI、错误对象、状态和文件逐字节匹配。另通过 108 组原始对照、5 组异步清理、4 组 ci 诊断、10 项保护及 32 个并发写入。
 - 同一临时目录的 prefixInstallD 核对 307 组前缀、67 组开发版、180 组环境、528 组终端、504 和 208 组颜色、2,668 组依赖配置。p2configDestination 的旧构建也复现 P2.4c 第 208 项，p2registryColors 复现 P2.6a 的 40 处安装根差异。旧结果保留，后续完整测试使用修复后的输入。
+
+### P11.14d 保存锁文件时的物理状态
+
+- p5gitAttrs 首轮在 `arb-lock-save-ow214kcv` 的父目录链接用例中，递归 readdir 跟随 `node_modules -> .`，测试快照重复记录相同文件，最终 lstat 返回 ELOOP，遮住被测调用。相同构建 save363B 复跑通过。改用 [arb-tree](../scripts/js/arb-tree.cjs) 已有的递归 lstat，保存实际文件树的根、名称、模式、链接数、目标与完整内容。保留所有原用例、EUNSAFEFILE 和文件一致性断言。另检查循环链接时可见节点的完整列表，以及拒绝时原文件身份、修改时间和标记内容不变。
+- save403A 前两轮通过，第三轮第 105 项启动 vnpm-api 时与另一个构建链接重叠，收到 ENOENT。原始记录在 `arb-lock-save-s6eid3nj`。构建后单独执行 save403B 连续三轮，每轮 187 组直接对照和 9 项保护均通过。

@@ -4,18 +4,17 @@
 // package-lock fixture used by the native lockfile save checks.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const { resolve, join } = require('node:path')
+const { resolve, relative, join } = require('node:path')
+const { files } = require('./arb-tree.cjs')
 const { run } = require('./arb-live.cjs')
 const { call } = require('../../workspaces/arb-client.cjs')
 const Native = require('../../workspaces/arborist/lib/shrinkwrap.js')
 
 const path = resolve('sample')
-const snapshot = () => fs.readdirSync(path, { recursive: true }).sort().map(name => {
-  const file = join(path, name)
-  const info = fs.lstatSync(file)
-  return [name, info.mode, info.nlink, info.isSymbolicLink() ? fs.readlinkSync(file)
-    : info.isFile() ? fs.readFileSync(file, 'base64') : null]
-})
+// lstat each entry, including the root. Recursive readdir may descend
+// through the fixture's node_modules -> . symlink until the OS rejects it.
+const snapshot = () => files(path).map(([file, mode, count, , , data]) =>
+  [relative(path, file), mode, count, data])
 const isolated = (seed, action) => async (C, effects) => {
   fs.mkdirSync(path)
   try {
@@ -75,8 +74,18 @@ const tests = async (compare, protect) => {
           fs.linkSync(keep, s.filename)
         }
       }
+      const before = files(path)
       effects.push(snapshot())
-      return s.save()
+      if (kind === 'parent') {
+        assert.deepEqual(effects[1].map(entry => entry[0]), ['', 'node_modules', 'sentinel'])
+        assert.equal(effects[1][1][3], '.')
+      }
+      try {
+        return await s.save()
+      } finally {
+        assert.deepStrictEqual(files(path), before, 'including identity and modification time')
+        assert.equal(fs.readFileSync(keep, 'utf8'), 'unchanged')
+      }
     }))
     assert.equal(state.error.properties[1][0][3][1], 'EUNSAFEFILE')
     assert.deepEqual(effects[2], effects[1])
