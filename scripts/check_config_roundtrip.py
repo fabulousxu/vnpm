@@ -10,7 +10,7 @@ import tempfile
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
 from check_config_conflicts import conflict_inputs, conflict_order
-from check_config_edits import indexed_options, mutation_cases, rechecked_lists, section_rows, slot_forms
+from check_config_edits import indexed_options, mutation_cases, nested_arrays, rechecked_lists, section_rows, slot_forms
 from check_config_input import ca_order, ca_paths, input_cases, prefix_cases, prefix_sequence, source_cases
 from check_config_paths import LOAD_FIELDS, check_verbose_paths, path_cases as load_path_cases
 from check_registry_cli import pair
@@ -326,6 +326,8 @@ def check_option_group(npm, binary, label, cases, expected):
 
 
 def check_sources(npm, binary, configs):
+    check_option_group(npm, binary, "Nested array elements and section origins",
+                       list(nested_arrays()), {0: 496, 1: 272})
     indexed = list(indexed_options(configs))
     if Counter(k for k, _ in indexed) != Counter({k: 20 for k, _ in configs}):
         raise AssertionError("incomplete array and section coverage")

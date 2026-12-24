@@ -36,7 +36,7 @@ theorem exclude_array (cfg : Layers) (keys : List String) (v : Value)
 theorem exclude_section (cfg : Layers) (keys : List String) (xs : List ArrayItem) (obj : Json.Fields)
     (raw : cfg.get "min-release-age-exclude" = some (.indexed xs)) (member : .section obj ∈ xs) :
     fieldFailure cfg keys "min-release-age-exclude" = some (.plain Validation.conversionError) := by
-  have bad : (Value.indexed xs).noPrimitive := List.any_eq_true.mpr ⟨_,member,rfl⟩
+  have bad : (Value.indexed xs).noPrimitive := List.any_eq_true.mpr ⟨_,member,by simp [ArrayItem.hasSection]⟩
   simp [exclude_array cfg keys _ raw rfl,bad]
 
 theorem exclude_holes (cfg : Layers) (keys : List String) (n : Nat)
@@ -44,7 +44,7 @@ theorem exclude_holes (cfg : Layers) (keys : List String) (n : Nat)
     fieldFailure cfg keys "min-release-age-exclude" = none := by
   rw [exclude_array cfg keys _ raw rfl]
   have clear : (Value.indexed (List.replicate n .hole)).noPrimitive = false := by
-    simp [Value.noPrimitive,badStringSlot,ArrayItem.slot]
+    simp [Value.noPrimitive,badStringSlot,ArrayItem.slot,ArrayItem.hasSection]
   simp [clear]
 
 theorem search_string (cfg : Layers) (keys : List String) (s : String)

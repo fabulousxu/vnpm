@@ -209,12 +209,29 @@ def classify (isSection missing : Bool) (slot : Option Json) : ArrayItem :=
     | some (.obj fields) => if isSection then .section fields else .value slot
     | _ => .value slot
 
+/-- Annotate just the array path leading to this section. An unmodified
+    JSON child needs no extra representation. -/
+def markItem (item : ArrayItem) : List Nat → ArrayItem
+  | [] => match item with
+    | .value (some (.obj fields)) => .section fields
+    | x => x
+  | i :: rest =>
+    match item with
+    | .nested xs => .nested (xs.modify i (fun x => markItem x rest))
+    | .value (some (.arr xs)) =>
+      .nested ((xs.map fun x => ArrayItem.value (some x)).modify i (fun x => markItem x rest))
+    | x => x
+
+def markSlot (items : List ArrayItem) : List Nat → List ArrayItem
+  | [] => items
+  | i :: rest => items.modify i (fun x => markItem x rest)
+
 def Document.annotate (doc : Document) (name : String) (v : Value) : Value := Id.run do
   let .sequence slots := v | return v
-  let indices := doc.arraySections.filterMap fun (key,i) => if key == name then some i else none
-  if indices.isEmpty && !doc.sparse.gaps.any (·.path == [name]) then return v
-  return .indexed (slots.mapIdx fun i slot =>
-    classify (indices.contains i) (doc.sparse.missing [name] i) slot)
+  let paths := doc.arraySections.filterMap fun (key,indices) => if key == name then some indices else none
+  if paths.isEmpty && !doc.sparse.gaps.any (·.path == [name]) then return v
+  let items := slots.mapIdx fun i slot => classify false (doc.sparse.missing [name] i) slot
+  return .indexed (paths.foldl markSlot items)
 
 end Ini
 

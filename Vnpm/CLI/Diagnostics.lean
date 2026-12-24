@@ -201,7 +201,7 @@ def validateFiles (ctx : Context) (cfg : Layers) : String × Except Result Layer
   let mut messages := ""
   for src in [Source.global, .user, .project, .env] do
     let input := cfg.atSource src
-    let (ready, failed) := Validation.prepareFile (Validation.dateView input)
+    let (ready, failed) := Validation.prepareInput input
     let (layer, lines) := Validation.clean ctx src ready
     messages := messages ++ String.join (lines.map (configWarning cfg))
     if failed then return (messages, .error (commandError cfg "" Validation.conversionError))

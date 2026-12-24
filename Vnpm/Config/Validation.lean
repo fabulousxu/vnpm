@@ -194,6 +194,10 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
     match v with
     | .flag b => return .number (if b then 1 else 0)
     | .null => return .number 0
+    | .sequence _ | .indexed _ =>
+      -- nopt's numeric validator calls isNaN and unary plus on the
+      -- entire member. Keep its original JSON if conversion fails.
+      return (Numeric.parse? v.render).getD v
     | _ => return v
   | some .text | some .nullableText | some .strings | some .nullableStrings => return .text v.render
   | _ => return v
@@ -255,8 +259,9 @@ def fillLists (entries valid : Bindings) : Bindings :=
     if group.isEmpty && (kinds.lookup key).any Kind.multiple then [(key,.emptyList)]
     else group
 
-def validationEntries (bindings : Bindings) : Bindings :=
+def validationEntries (bindings : Bindings) (datesExpanded := false) : Bindings :=
   bindings.flatMap fun (key,v) =>
+    if datesExpanded && key == "before" then [(key,v)] else
     match v with
     | .sequence [] => []
     | .sequence xs => xs.reverse.map fun x => (key,Value.ofSlot x)
@@ -284,10 +289,19 @@ def dateView (layer : Layer) : Layer :=
     { layer with bindings, dateItems := none }
 
 /-- Keep diagnostics emitted before a conversion fails, in source order. -/
-def prepareFile (layer : Layer) : Layer × Bool :=
-  let entries := (validationEntries layer.bindings).reverse
+def prepareFile (layer : Layer) (datesExpanded := false) : Layer × Bool :=
+  let entries := (validationEntries layer.bindings datesExpanded).reverse
   let checked := entries.takeWhile fun (key,v) => !primitiveFailure key v
   ({ layer with bindings := checked.reverse }, checked.length != entries.length)
+
+/-- The date view has already expanded one level of its original array.
+    A nested array is one nopt input, including when its length is zero. -/
+def hasDateView (layer : Layer) : Bool :=
+  layer.dateItems.any fun (original,_) =>
+    original.slots?.isSome && layer.bindings.lookup "before" == some original
+
+def prepareInput (layer : Layer) : Layer × Bool :=
+  prepareFile (dateView layer) (hasDateView layer)
 
 /-- nopt checks arrays one item at a time. It reassembles the surviving
     sequence even for a scalar option. For that option an empty sequence
@@ -298,7 +312,7 @@ def validatedArray (key : String) (values : List Value) : Option Value :=
   else some (.sequence items)
 
 def validatedIndexed (key : String) (values : List Value) : Option Value :=
-  if values.any (fun v => v matches .record true _) then
+  if values.any (fun v => v matches .record true _ | .indexed _) then
     some (.indexed ((values.filter (· != .emptyList)).map Value.toItem))
   else validatedArray key values
 

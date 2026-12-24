@@ -8,7 +8,7 @@ namespace Vnpm.Config.Ini
 structure Document where
   entries : Json.Fields := []
   sections : List String := []
-  arraySections : List (String × Nat) := []
+  arraySections : List (String × List Nat) := []
   sparse : Sparse := {}
   deriving Repr, BEq
 
@@ -97,7 +97,9 @@ def decodeSlot (s : Sparse) (name : String) (xs : List Json) (line : String) : L
   | none => (xs,s)
   | some (key, array, value) =>
     let old := getProperty? s [name] xs key
-    setProperty s [name] xs key (appendValue array old value)
+    -- A JS array always owns length. Even a length[] line assigns a
+    -- scalar after wrapping the previous length and coercing it back.
+    setProperty s [name] xs key (if key == "length" then value else appendValue array old value)
 
 def section? (line : String) : Option String := do
   guard (line.startsWith "[")
@@ -140,7 +142,7 @@ def readEntry (doc : Document) (current : Option String) (line : String) : Docum
 
 def step (state : Reader) (raw : String) : Reader :=
   let line := JS.trim raw
-  if line.isEmpty || line.startsWith "#" || line.startsWith ";" then state
+  if line.isEmpty || line.startsWith "#" || line.startsWith ";" || state.doc.sparse.error.isSome then state
   else match section? raw with
     | some name => ⟨openSection state.doc name, some name⟩
     | none => { state with doc := readEntry state.doc state.current raw }
@@ -157,12 +159,13 @@ def splitSections (name : String) : List String := Id.run do
     else part := part.push c
   return out.toList ++ [part]
 
-def nest (s : Sparse) (entries : Json.Fields) (leaf : String) (value : Json) :
-    List String → Json.Fields × Sparse
+def nest (s : Sparse) (entries : Json.Fields) (leaf : String) (value : Json) (parents : List String)
+    (sectionLeaf := false) : Json.Fields × Sparse :=
+  match parents with
   | [] => (Json.put leaf value entries, s)
   | key :: rest =>
     let old := (entries.lookup key).getD (.obj [])
-    let (child, sparse) := insertAt s [key] old value (rest ++ [leaf])
+    let (child, sparse) := insertAt s [key] old value (rest ++ [leaf]) sectionLeaf
     (Json.put key child entries, sparse)
 
 /-- The original name is still accessible until the end of the pass.
@@ -185,19 +188,32 @@ def sectionValue : Json → Bool
   | .obj _ | .null => true
   | _ => false
 
-/-- Remember whether an indexed object is a null-prototype INI section.
-    A direct assignment replaces its identity. A deeper child reuses an
-    existing object or creates a new section when replacing a scalar. -/
-def recordSlot (marks : List (String × Nat)) (entries : Json.Fields) (parents : List String)
-    (leaf : String) (isSection : Bool) : List (String × Nat) := Id.run do
+/-- Only arrays contribute descendants to Array.join. Once the traversal
+    reaches an ordinary object it is the object's own conversion that matters.
+    A scalar used as an intermediate parent becomes a new section. -/
+def slotTarget (xs : List Json) (isSection : Bool) :
+    List String → Option (List Nat × Bool)
+  | [] => none
+  | key :: rest => do
+    let i ← Json.index? key
+    if rest.isEmpty then return ([i],isSection)
+    match xs[i]? with
+    | some (.arr children) =>
+      let (indices, mark) ← slotTarget children isSection rest
+      return (i :: indices, mark)
+    | some (.obj _) => none
+    | _ => return ([i],true)
+
+abbrev Sections := List (String × List Nat)
+
+/-- A replacement removes the old identity and all marks below it. -/
+def recordSlot (marks : Sections) (entries : Json.Fields) (parents : List String)
+    (leaf : String) (isSection : Bool) : Sections := Id.run do
   let root :: rest := parents | return marks
   let some (.arr xs) := entries.lookup root | return marks
-  let some i := Json.index? (rest.headD leaf) | return marks
-  let key := (root,i)
-  let keep := marks.filter (· != key)
-  if rest.isEmpty then return if isSection then key :: keep else keep
-  if xs[i]?.any (fun x => x matches .obj _ | .arr _) then return marks
-  return key :: keep
+  let some (path, mark) := slotTarget xs isSection (rest ++ [leaf]) | return marks
+  let keep := marks.filter fun (k,p) => k != root || !path.isPrefixOf p
+  return if mark then (root,path) :: keep else keep
 
 /-- Resolve dotted names only after all lines have been read. A later
     parent can therefore supply its own fields before a previously seen child. -/
@@ -208,6 +224,7 @@ def regroup (doc : Document) : Document := Id.run do
   let mut sparse := doc.sparse
   let mut remove := []
   for (key, _) in entries do
+    if sparse.error.isSome then break
     let some value := entries.lookup key | continue
     if !sectionValue value then continue
     let value := match value with
@@ -229,7 +246,7 @@ def regroup (doc : Document) : Document := Id.run do
       | some (.arr _) => pure ()
       | _ => sections := first :: sections
     marked := recordSlot marked entries parents leaf (sections.contains key)
-    let (updated, next) := nest sparse entries leaf value parents
+    let (updated, next) := nest sparse entries leaf value parents (sections.contains key)
     entries := updated
     sparse := next
     remove := key :: remove

@@ -77,6 +77,31 @@ theorem nest_direct (s : Sparse) (entries : Json.Fields) (leaf : String) (v : Js
     (nest s entries leaf v []).1.lookup leaf = some v :=
   Json.lookup_put ..
 
+theorem length_assignment (s : Sparse) (name : String) (xs : List Json)
+    (raw : String) (brackets : Bool) (value : Json)
+    (found : assignment? raw = some ("length",brackets,value)) :
+    decodeSlot s name xs raw = setProperty s [name] xs "length" value := by
+  simp [decodeSlot,found]
+
+theorem failed_line (r : Reader) (lines : List String) (e : String)
+    (failed : r.doc.sparse.error = some e) : lines.foldl step r = r := by
+  induction lines with
+  | nil => rfl
+  | cons line lines ih =>
+    have skip : step r line = r := by simp [step,failed]
+    simp [skip,ih]
+
+theorem null_root (s : Sparse) (entries : Json.Fields) (key leaf : String) (v : Json)
+    (ready : s.error = none) (root : entries.lookup key = some .null) (origin : Bool := false) :
+    (nest s entries leaf v [key] origin).2.error = some (nullParentError leaf []) := by
+  simp [nest, root, insertAt, ready]
+
+theorem null_root_parent (s : Sparse) (entries : Json.Fields) (key mid leaf : String)
+    (rest : List String) (v : Json) (ready : s.error = none) (root : entries.lookup key = some .null) (origin : Bool := false) :
+    (nest s entries leaf v (key :: mid :: rest) origin).2.error =
+      some "Cannot convert undefined or null to object" := by
+  cases rest <;> simp [nest, root, insertAt, ready, nullParentError]
+
 theorem renamed_parent (moved : List String) (key : String) (rest : List String)
     (movedKey : key ∈ moved) :
     parentKeys moved (key :: rest) = key.replace "\\." "." :: rest := by

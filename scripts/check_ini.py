@@ -146,6 +146,58 @@ def documents():
                 "[a.b.c]\nk=v\n[a]\ny=z\n[a.b]\nu=v", "a.b=null\nx.y.z=null"]
 
 
+def parent_documents():
+    # ini/lib/ini.js first decodes the lines, then attaches dotted sections.
+    bases = [
+        ("a=null", "a"), ("a[]=null", "a.0"), ("a='[0,null]'", "a.1"),
+        ("""a='{"x":null}'""", "a.x"), ("""a='{"x":[null]}'""", "a.x.0"),
+        ("""a[]='{"x":null}'""", "a.0.x"), ("a.b=null", "a.b"),
+        ("[a]\nx=null", "a.x"), ("[a]\ny[]=null", "a.y.0"),
+        ("a[]=v\n[a]\nlength=3", "a.2"), ("a[]=v\n[a]\n2=null", "a.2"),
+        ("a=null\n[a]", "a"), ("a=true", "a"), ("a=abc", "a"),
+        ("a[]=null", "a.1"), ("a[]=null\n[a]\nlength=0", "a.0"),
+        ("a[]=null\n[a.0]", "a.0"), ("a.b=null\n[a.b]", "a.b"),
+    ]
+    for (base, parent), child, tail in product(
+            bases, ("x", "0", "01", "sub.key", ".deep", "", "人", r"x\.y", "a b", "a'b", "😀"),
+            ("", "\n[z.other]\nk=true", "\n[a]\nx=null")):
+        yield base + "\n[" + parent + "." + child + "]\ny=true" + tail + "\n"
+    for value, child in product(("-1", "no", "0", "1.5", "3"), ("x", "x.y", "1", "子")):
+        yield f"a=null\nb[]=1\n[a.{child}]\nx=true\n[b]\nlength={value}\n"
+        yield f"a=null\nb[]=1\n[b]\nlength={value}\n[a.{child}]\nx=true\n"
+
+
+def length_documents():
+    settings = [
+        "0", "1", "3", "true", "false", "null", "-0", "-1", "0b11", "0o4", "0x3", ".0", ".2",
+        "  ", "1e-1", "1.0e0", "'[]'", "'[0]'", "'[1]'", "'[2]'", """'["3"]'""", "'[null]'", "'[false]'",
+        "'[[],2]'", "'[2,1]'", "'[[[2]]]'", "'[{}]'", "'{}'", """'{"k":true}'""",
+        """'{"toString":true}'""", """'[{"toString":"s"}]'""", """'[["0x3"]]'""",
+        "Infinity", "+Infinity", "NaN", "x", "4294967296", "9e21", "-4294967296", "1e-200", "1.0000000000000001",
+    ]
+    for existing, spelling, value in product(("", "a[]=y\n", "a[]=y\na[]=z\n"),
+                                             ("length", "length[]", "'length'", "length[][]"), settings):
+        yield "a[]=x\n" + existing + "[a]\n" + spelling + "=" + value + "\n"
+    for base, suffix in product(("a[]=one", "a='[0]'", "a='[]'", "a[]='{}'", "a[]=null"),
+                                ("[a.length]", "[a.length.more]", "a.length=null", "[a]\nlength=2\n[a.length]")):
+        yield base + "\n" + suffix + "\nkey=true\n"
+
+
+def length_commands():
+    forms = (
+        "length[]='[]'", "length[]=false", "length[]='[2]'", "length[]=3", "length='[null]'",
+        "length='[[[2]]]'", "length='[false]'", "length='[1,2]'", "length='[{}]'",
+        """length='{"toString":2}'""", """length='[[{"toString":"s"}]]'""",
+        "length=4294967296", "length=4.294967296e9", "length=0x100000000", "length=0",
+        "length=1.0000000000000001", "length=3\n1=value\nlength[]=2", "[tag.length]\ny=2",
+        "[tag.length.sub]\nx=a", "length[]=1\n[tag.length]\nv=x",
+    )
+    for form, path, args in product(forms, ("home/.npmrc", "project/.npmrc", "prefix/npmrc"), (
+            ["config", "get", "tag"], ["config", "list", "--json"], ["config", "delete", "tag"],
+            ["config", "set", "color=true"], ["prefix"])):
+        yield Case(args, files={path: "tag[]=x\ntag[]=y\n[tag]\n" + form + "\n"})
+
+
 def check_ini(npm, env, binary):
     check_values(npm, env, binary, "ini", list(documents()), r"""
 const ini = require('ini')
@@ -155,9 +207,61 @@ console.log(JSON.stringify(inputs.map(text => {
   return [JSON.stringify(parsed), saved ? saved + '\n' : '']
 })))
 """, deny_tcp=True)
+    lengths = list(length_documents())
+    if len(lengths) != 512:
+        raise AssertionError("incomplete INI length coverage")
+    check_values(npm, env, binary, "iniResult", [*parent_documents(), *lengths], r"""
+const ini = require('ini')
+console.log(JSON.stringify(inputs.map(text => {
+  let parsed
+  try {
+    parsed = ini.parse(text)
+  } catch (err) {
+    if (!(err instanceof TypeError || err instanceof RangeError)) throw err
+    return [false, err.message]
+  }
+  const saved = ini.stringify(parsed).trim()
+  return [true, JSON.stringify(parsed), saved ? saved + '\n' : '']
+})))
+""", deny_tcp=True)
+
+
+def null_parents():
+    # workspaces/config/lib/index.js loadFile, config get/list/set and prefix.
+    for key in ("tag", "before", "unknown", "workspaces", "color", "depth", "user-agent"):
+        forms = [
+            f"{key}=null\n[{key}.x]\na=b\n", f"{key}=null\n[{key}.x.y]\na=b\n",
+            f"{key}=null\n[{key}]\na=b\n", f"{key}[]=null\n[{key}.0.deep]\nx=y\n",
+            f"{key}[]=null\n[{key}.0.deep.a]\nx=y\n", f"{key}[]=null\n[{key}.0]\nx=y\n",
+            f"""{key}='{{"x":null}}'\n[{key}.x.more]\na=b\n""",
+            f"""{key}='{{"x":null}}'\n[{key}.x.more.deep]\na=b\n""",
+            f"{key}[]=abc\n[{key}]\nlength=3\n[{key}.2.x]\ny=2\n",
+            f"{key}=abc\n[{key}]\nx=y\n", f"{key}=abc\n[{key}.x]\ny=z\n",
+        ]
+        commands = (["config", "get", key], ["config", "list", "--json"], ["config", "set", "tag=next"], ["prefix"])
+        for raw, args, path in product(forms, commands, ("home/.npmrc", "project/.npmrc", "prefix/npmrc")):
+            yield Case(args, files={path: raw})
+    paths = ("home/.npmrc", "project/.npmrc", "prefix/npmrc")
+    for path, prior in product(paths, ("tag=null\n[tag.x]\ny=z\n", "a=null\n[a.b.c]\ny=z\n", "k[]=ok\n[k]\nlength=no\n")):
+        for other in paths:
+            if path != other:
+                for args in (["config", "set", "fund=true"], ["config", "delete", "tag"], ["prefix", "--json"]):
+                    yield Case(args, files={path: prior, other: "tag[]=null\n[tag.0.next]\na=true\n"})
+    for home, project, global_file in product(
+            ("tag=ok\n", "tag=null\n[tag.home]\ny=z\n", "x[]=a\n[x]\nlength=-1\n"),
+            ("color=false\n", "a=null\n[a.project]\ny=z\n", "d=null\n[d.x.y]\nk=true\n"),
+            ("depth=1\n", "p[]=null\n[p.0.global]\nv=2\n", "q=null\n[q.more.keys]\nk=1\n")):
+        files = {"home/.npmrc": home, "project/.npmrc": project, "prefix/npmrc": global_file}
+        for args in (["config", "list", "--json"], ["config", "set", "all=true"], ["config", "delete", "depth"]):
+            yield Case(args, files=files)
 
 
 def check_ini_limits(npm, binary, isolated_env):
+    parents = list(null_parents())
+    if len(parents) != 1059:
+        raise AssertionError("incomplete config parent coverage")
+    check_cases("Null INI parents and layer order", parents, npm, binary, isolated_env)
+    check_cases("Array length conversions", list(length_commands()), npm, binary, isolated_env)
     # Small invalid array lengths are safe to compare against both implementations.
     cases = [
         Case(cmd, files={"home/.npmrc": "a[]=x\n[a]\nlength=" + length + "\n"})

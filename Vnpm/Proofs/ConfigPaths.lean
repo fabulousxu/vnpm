@@ -67,7 +67,7 @@ theorem file_argument_array (xs : List (Option Json)) :
 theorem file_argument_indexed (xs : List ArrayItem) (fields : Json.Fields)
     (member : ArrayItem.section fields ∈ xs) :
     fileArgument (.indexed xs) = .error Validation.conversionError := by
-  have bad : (Value.indexed xs).noPrimitive := List.any_eq_true.mpr ⟨_,member,rfl⟩
+  have bad : (Value.indexed xs).noPrimitive := List.any_eq_true.mpr ⟨_,member,by simp [ArrayItem.hasSection]⟩
   simp [fileArgument,bad]
 
 theorem distinct_arrays (xs ys : List (Option Json)) :

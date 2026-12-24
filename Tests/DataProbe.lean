@@ -220,6 +220,11 @@ def main (args : List String) : IO Unit := do
     | ["ini"] => pure fun s =>
       let doc := Vnpm.Config.Ini.decode s
       Lean.toJson [(Vnpm.Json.obj doc.entries).render, Vnpm.Config.Ini.encode doc]
+    | ["iniResult"] => pure fun s =>
+      let doc := Vnpm.Config.Ini.decode s
+      match doc.sparse.error with
+      | some msg => .arr #[.bool false, .str msg]
+      | none => .arr #[.bool true, .str (Vnpm.Json.obj doc.entries).render, .str (Vnpm.Config.Ini.encode doc)]
     | ["patterns"] => pure fun s => Id.run do
       let .ok (.arr [.str pat, .str text]) := Vnpm.Json.parse s | return .null
       match Vnpm.Pattern.parse pat with

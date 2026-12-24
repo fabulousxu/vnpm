@@ -31,9 +31,9 @@ theorem Value.present_hole (left right : List ArrayItem) :
   simp [presentItems]
 
 theorem Value.toItem_slot (v : Value) : v.toItem.slot = v.slot := by
-  cases v <;> try rfl
+  cases v <;> simp [toItem,slot,json,jsonItems,ArrayItem.slot,Function.comp_def]
   rename_i mark xs
-  cases mark <;> rfl
+  cases mark <;> simp [ArrayItem.slot]
 
 theorem Value.fromValues_slots (values : List Value) :
     (Value.fromValues values).slots? = some (values.map Value.slot) := by
@@ -50,15 +50,15 @@ theorem Value.fromValues_section (values : List Value) (fields : Json.Fields)
   simp only [Value.values,noPrimitive]
   have member : ArrayItem.section fields ∈ values.map Value.toItem :=
     List.mem_map.mpr ⟨_,seen,rfl⟩
-  exact ⟨List.any_eq_true.mpr ⟨_,member,rfl⟩,List.mem_map.mpr ⟨_,member,rfl⟩⟩
+  exact ⟨List.any_eq_true.mpr ⟨_,member,by simp [ArrayItem.hasSection]⟩,List.mem_map.mpr ⟨_,member,rfl⟩⟩
 
 namespace Ini
 
 theorem classify_slot (s : Bool) (slot : Option Json) :
     (classify s false slot).slot = slot := by
   cases slot with
-  | none => rfl
-  | some j => cases j <;> cases s <;> rfl
+  | none => simp [classify,ArrayItem.slot]
+  | some j => cases j <;> cases s <;> simp [classify,ArrayItem.slot]
 
 theorem classify_hole (s : Bool) (slot : Option Json) : classify s true slot = .hole := by
   rfl
@@ -68,16 +68,95 @@ theorem classify_section (s : Bool) (fields : Json.Fields) :
       (s || (fields.lookup "toString").isSome) := by
   cases s <;> rfl
 
-theorem direct_slot (marks : List (String × Nat)) (entries : Json.Fields)
+theorem slot_target (xs : List Json) (key : String) (i : Nat) (s : Bool)
+    (index : Json.index? key = some i) :
+    slotTarget xs s [key] = some ([i],s) := by
+  simp [slotTarget,index]
+
+theorem slot_descend (xs children : List Json) (key first : String) (rest : List String)
+    (i : Nat) (s : Bool) (index : Json.index? key = some i) (child : xs[i]? = some (.arr children)) :
+    slotTarget xs s (key :: first :: rest) =
+      (slotTarget children s (first :: rest)).map fun p => (i :: p.1,p.2) := by
+  rw [slotTarget]
+  cases h : slotTarget children s (first :: rest) <;> simp [index,child,h]
+
+theorem modify_slots (items : List ArrayItem) (i : Nat) (f : ArrayItem → ArrayItem)
+    (equal : ∀ item, (f item).slot = item.slot) :
+    (items.modify i f).map ArrayItem.slot = items.map ArrayItem.slot := by
+  induction items generalizing i with
+  | nil => simp
+  | cons item items ih => cases i <;> simp [equal,ih]
+
+theorem markItem_slot (path : List Nat) (item : ArrayItem) : (markItem item path).slot = item.slot := by
+  induction path generalizing item with
+  | nil =>
+    cases item with
+    | value v =>
+      cases v with
+      | none => rfl
+      | some x => cases x <;> simp [markItem,ArrayItem.slot]
+    | _ => rfl
+  | cons i rest ih =>
+    have nested (xs : List ArrayItem) :
+        (ArrayItem.nested (xs.modify i (fun x => markItem x rest))).slot =
+          some (.arr (Value.jsonItems (xs.map ArrayItem.slot))) := by
+      rw [ArrayItem.slot]
+      have keep := modify_slots xs i (fun x => markItem x rest) ih
+      simp only [Value.jsonItems, ← keep]
+      simp only [List.map_map,Function.comp_def]
+    cases item with
+    | nested xs => simp only [markItem,nested]; simp [ArrayItem.slot,Value.jsonItems,Function.comp_def]
+    | value v =>
+      cases v with
+      | none => rfl
+      | some x =>
+        cases x <;> try rfl
+        simp only [markItem,nested]
+        simp [ArrayItem.slot,Value.jsonItems,Function.comp_def]
+    | _ => rfl
+
+theorem marked_slots (paths : List (List Nat)) (items : List ArrayItem) :
+    (paths.foldl markSlot items).map ArrayItem.slot = items.map ArrayItem.slot := by
+  induction paths generalizing items with
+  | nil => rfl
+  | cons path paths ih =>
+    rw [List.foldl_cons,ih]
+    cases path with
+    | nil => rfl
+    | cons i rest => exact modify_slots _ _ _ (markItem_slot rest)
+
+theorem marked_length (paths : List (List Nat)) (items : List ArrayItem) :
+    (paths.foldl markSlot items).length = items.length := by
+  simpa using congrArg List.length (marked_slots paths items)
+
+theorem marked_section (xs : List Json) (i : Nat) (fields : Json.Fields)
+    (member : xs[i]? = some (.obj fields)) :
+    (markItem (.value (some (.arr xs))) [i]).hasSection = true := by
+  let items := xs.map fun x => ArrayItem.value (some x)
+  let marked := items.modify i (fun x => markItem x [])
+  have entry : marked[i]? = some (.section fields) := by
+    simp [marked,items,member,markItem]
+  have seen : ArrayItem.section fields ∈ marked := List.mem_of_getElem? entry
+  have bad : (ArrayItem.nested marked).hasSection = true := by
+    rw [ArrayItem.hasSection]
+    exact List.any_eq_true.mpr ⟨⟨_,seen⟩,by simp,by simp [ArrayItem.hasSection]⟩
+  simpa [marked,items,markItem] using bad
+
+theorem section_to_array (items : List ArrayItem) (fields : Json.Fields)
+    (member : ArrayItem.section fields ∈ items) :
+    (Value.ofItem (.nested items)).noPrimitive = true := by
+  exact List.any_eq_true.mpr ⟨_,member,by simp [ArrayItem.hasSection]⟩
+
+theorem direct_slot (marks : Sections) (entries : Json.Fields)
     (root leaf : String) (xs : List Json) (i : Nat) (isSection : Bool)
     (array : entries.lookup root = some (.arr xs)) (key : Json.index? leaf = some i) :
-    (root,i) ∈ recordSlot marks entries [root] leaf isSection ↔ isSection := by
-  cases isSection <;> simp [recordSlot,array,key]
+    (root,[i]) ∈ recordSlot marks entries [root] leaf isSection ↔ isSection := by
+  cases isSection <;> simp [recordSlot,array,slot_target _ _ _ _ key]
 
 theorem annotated_length (doc : Document) (key : String) (slots : List (Option Json)) :
     (doc.annotate key (.sequence slots)).values.length = slots.length := by
   simp [Document.annotate]
-  split <;> simp [Value.values]
+  split <;> simp [Value.values,marked_length]
 
 theorem untyped_array (ctx : Context) (key : String) (isSection : Bool) (xs : List Json)
     (single : (kinds.lookup key).any Kind.multiple = false) :
@@ -122,12 +201,17 @@ theorem Export.no_record (cfg : Layers) (key : String) (src : Source)
 
 namespace Validation
 
-theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
-    (mem : (key,v) ∈ validationEntries bindings) :
+theorem entries_origin (bindings : Bindings) (key : String) (v : Value) (dates : Bool)
+    (mem : (key,v) ∈ validationEntries bindings dates) :
     (key,v) ∈ bindings ∨
       (∃ xs x, (key,.sequence xs) ∈ bindings ∧ x ∈ xs ∧ Value.ofSlot x = v) ∨
       ∃ xs, (key,.indexed xs) ∈ bindings ∧ v ∈ Value.presentItems xs := by
-  obtain ⟨⟨name,raw⟩,original,seen⟩ := List.mem_flatMap.mp mem
+  simp only [validationEntries,List.mem_flatMap,Prod.exists] at mem
+  obtain ⟨name,raw,original,seen⟩ := mem
+  split at seen
+  · simp at seen
+    obtain ⟨rfl,rfl⟩ := seen
+    exact Or.inl original
   cases raw <;> simp at seen
   all_goals try (obtain ⟨rfl,rfl⟩ := seen; exact Or.inl original)
   case indexed xs =>
@@ -142,36 +226,62 @@ theorem entries_origin (bindings : Bindings) (key : String) (v : Value)
     subst name
     exact Or.inr (Or.inl ⟨_,y,original,hy,matchValue⟩)
 
-theorem prepared_origin (layer : Layer) (key : String) (v : Value)
-    (mem : (key,v) ∈ (prepareFile layer).1.bindings) :
+theorem prepared_origin (layer : Layer) (key : String) (v : Value) (dates : Bool)
+    (mem : (key,v) ∈ (prepareFile layer dates).1.bindings) :
     (key,v) ∈ layer.bindings ∨
       (∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = v) ∨
       ∃ xs, (key,.indexed xs) ∈ layer.bindings ∧ v ∈ Value.presentItems xs := by
-  apply entries_origin
+  apply entries_origin _ _ _ dates
   simp only [prepareFile, List.mem_reverse] at mem
   exact List.mem_reverse.mp ((List.takeWhile_prefix _).subset mem)
 
 /-- A diagnostic on a file must come from the binding itself or from
     a specific array in the original, unflattened layer. -/
-theorem file_event_origin (ctx : Context) (src : Source) (layer : Layer) (event : List Value)
-    (h : event ∈ (cleanEvents ctx src (prepareFile layer).1).2) :
+theorem file_event_origin (ctx : Context) (src : Source) (layer : Layer) (event : List Value) (dates : Bool)
+    (h : event ∈ (cleanEvents ctx src (prepareFile layer dates).1).2) :
     ∃ key raw reason, ((key,raw) ∈ layer.bindings ∨
         (∃ xs x, (key,.sequence xs) ∈ layer.bindings ∧ x ∈ xs ∧ Value.ofSlot x = raw) ∨
         ∃ xs, (key,.indexed xs) ∈ layer.bindings ∧ raw ∈ Value.presentItems xs) ∧
       check ctx src key raw = .error reason ∧
       ∃ origin, event ∈ invalidEvents key (coerce (kinds.lookup key) key raw) origin reason := by
   obtain ⟨key,raw,reason,mem,rest⟩ := event_origin ctx src _ event h
-  exact ⟨key,raw,reason,prepared_origin layer key raw mem,rest⟩
+  exact ⟨key,raw,reason,prepared_origin layer key raw dates mem,rest⟩
 
-theorem prepared_complete (layer : Layer) (ok : (prepareFile layer).2 = false) :
-    (prepareFile layer).1.bindings = validationEntries layer.bindings := by
+theorem prepared_complete (layer : Layer) (dates : Bool) (ok : (prepareFile layer dates).2 = false) :
+    (prepareFile layer dates).1.bindings = validationEntries layer.bindings dates := by
   simp only [prepareFile, bne_eq_false_iff_eq] at ok
   simp only [prepareFile, (List.takeWhile_prefix _).eq_of_length ok, List.reverse_reverse]
 
-theorem prepared_convertible (layer : Layer) (key : String) (v : Value)
-    (mem : (key,v) ∈ (prepareFile layer).1.bindings) : primitiveFailure key v = false := by
+theorem prepared_date_entry (v : Value) (bindings : Bindings) :
+    validationEntries (("before",v) :: bindings) true =
+      ("before",v) :: validationEntries bindings true := by
+  simp [validationEntries]
+
+theorem prepared_input (layer : Layer) (ok : (prepareInput layer).2 = false) :
+    (prepareInput layer).1.bindings =
+      validationEntries (dateView layer).bindings (hasDateView layer) :=
+  prepared_complete _ _ ok
+
+theorem date_view_matched (layer : Layer) (v : Value) (dates : List Value)
+    (computed : layer.dateItems = some (v,dates)) (array : v.slots?.isSome)
+    (original : layer.bindings.lookup "before" = some v) : hasDateView layer = true := by
+  simp [hasDateView,computed,array,original]
+
+theorem date_view_changed (layer : Layer) (v : Value) (dates : List Value)
+    (computed : layer.dateItems = some (v,dates))
+    (changed : layer.bindings.lookup "before" ≠ some v) : hasDateView layer = false := by
+  simp [hasDateView,computed,changed]
+
+theorem nested_number (key : String) (ordinary : key ≠ "replace-registry-host")
+    (v : Value) (array : v.slots?.isSome) :
+    coerce (some .number) key v = (Numeric.parse? v.render).getD v ∧
+    coerce (some .nullableNumber) key v = (Numeric.parse? v.render).getD v := by
+  cases v <;> simp [Value.slots?,coerce,ordinary] at *
+
+theorem prepared_convertible (layer : Layer) (key : String) (v : Value) (dates : Bool)
+    (mem : (key,v) ∈ (prepareFile layer dates).1.bindings) : primitiveFailure key v = false := by
   simp only [prepareFile, List.mem_reverse] at mem
-  generalize (validationEntries layer.bindings).reverse = xs at mem
+  generalize (validationEntries layer.bindings dates).reverse = xs at mem
   induction xs with
   | nil => contradiction
   | cons p rest ih =>

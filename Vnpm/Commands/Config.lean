@@ -138,7 +138,7 @@ def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : E
     if (Edit.keyError? key).isSome then break
     let parsed ← if value.isEmpty then pure none else some <$> prepareValue key (.text value)
     let input := editBinding copy key parsed
-    let (ready, failed) := Validation.prepareFile (Validation.dateView input)
+    let (ready, failed) := Validation.prepareInput input
     let (cleaned, lines) := Validation.clean loaded.ctx src ready
     warnings := warnings ++ String.join (lines.map (logLines loaded.config "warn"))
     if failed then return (warnings, some Validation.conversionError)

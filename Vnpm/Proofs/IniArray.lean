@@ -99,4 +99,85 @@ theorem named_property (s : Sparse) (path : List String) (xs : List Json) (key :
     setProperty s path xs key value = (xs,s) := by
   simp [setProperty, other, named]
 
+theorem length_range (v : Json) (n : Nat) :
+    arrayLength? v = some n ↔ lengthNumber? v = some n ∧ n < 2^32 := by
+  cases h : lengthNumber? v with
+  | none => simp [arrayLength?,h]
+  | some m =>
+    by_cases bound : m < 2^32 <;> simp [arrayLength?,h,guard,bound]
+    · intro eq
+      exact eq ▸ bound
+    · change (none : Option Nat) = some n ↔ _
+      simp
+      omega
+
+theorem length_invalid (s : Sparse) (path : List String) (xs : List Json) (v : Json)
+    (convert : badStringInput v = false) (invalid : arrayLength? v = none) :
+    setProperty s path xs "length" v = (xs,{s with error := some "Invalid array length"}) := by
+  simp [setProperty,convert,invalid]
+
+theorem length_overflow (s : Sparse) (path : List String) (xs : List Json) (v : Json)
+    (n : Nat) (convert : badStringInput v = false)
+    (found : lengthNumber? v = some n) (large : 2^32 ≤ n) :
+    setProperty s path xs "length" v = (xs,{s with error := some "Invalid array length"}) := by
+  apply length_invalid _ _ _ _ convert
+  simp [arrayLength?,found,guard, Nat.not_lt.mpr large]
+
+theorem length_conversion (s : Sparse) (path : List String) (xs : List Json) (v : Json)
+    (origin : Bool) (bad : origin = true ∨ badStringInput v = true) :
+    setProperty s path xs "length" v origin =
+      (xs,{s with error := some "Cannot convert object to primitive value"}) := by
+  rcases bad with h | h <;> simp [setProperty,h]
+
+theorem property_length (s : Sparse) (path : List String) (xs : List Json) (v : Json)
+    (n : Nat) (found : arrayLength? v = some n)
+    (ok : (setProperty s path xs "length" v).2.error = none) :
+    (setProperty s path xs "length" v).1.length = n := by
+  cases h : badStringInput v <;> simp [setProperty,h,found] at ok ⊢
+  exact resize_length _ _ _ _ ok
+
+theorem bad_array (xs : List Json) :
+    badStringInput (.arr xs) = true ↔ ∃ item ∈ xs, badStringInput item = true := by
+  simp [badStringInput,List.any_eq_true]
+
+theorem null_set (s : Sparse) (path : List String) (key : String) (v : Json)
+    (ready : s.error = none) :
+    (insertAt s path .null v [key]).2.error =
+      some ("Cannot set properties of null (setting '" ++ key ++ "')") := by
+  simp [insertAt,ready,nullParentError]
+  rfl
+
+theorem null_read (s : Sparse) (path : List String) (key next : String) (rest : List String)
+    (v : Json) (ready : s.error = none) :
+    (insertAt s path .null v (key :: next :: rest)).2.error =
+      some "Cannot convert undefined or null to object" := by
+  simp [insertAt,ready,nullParentError]
+
+theorem array_child_error (s : Sparse) (path : List String) (xs : List Json)
+    (key : String) (rest : List String) (v : Json) (err : String) (origin : Bool)
+    (ready : s.error = none)
+    (failed : (insertAt s (key :: path) ((getProperty? s path xs key).getD (.obj [])) v rest origin).2.error =
+      some err) :
+    (insertAt s path (.arr xs) v (key :: rest) origin).1 = .arr xs ∧
+    (insertAt s path (.arr xs) v (key :: rest) origin).2.error = some err := by
+  simp [insertAt,ready,failed]
+
+theorem object_child_error (s : Sparse) (path : List String) (xs : Json.Fields)
+    (key : String) (rest : List String) (v : Json) (err : String) (origin : Bool)
+    (ready : s.error = none)
+    (failed : (insertAt s (key :: path) (((Json.obj xs).get? key).getD (.obj [])) v rest origin).2.error =
+      some err) :
+    (insertAt s path (.obj xs) v (key :: rest) origin).1 = .obj xs ∧
+    (insertAt s path (.obj xs) v (key :: rest) origin).2.error = some err := by
+  simp [insertAt,ready,failed]
+
+theorem explicit_null_item (s : Sparse) (path : List String) (xs : List Json)
+    (key leaf : String) (i : Nat) (rest : List String) (v : Json) (ready : s.error = none)
+    (index : Json.index? key = some i) (present : s.missing path i = false)
+    (atIndex : xs[i]? = some .null) (origin : Bool := false) :
+    (insertAt s path (.arr xs) v (key :: leaf :: rest) origin).1 = .arr xs ∧
+    (insertAt s path (.arr xs) v (key :: leaf :: rest) origin).2.error = some (nullParentError leaf rest) := by
+  apply array_child_error _ _ _ _ _ _ _ origin ready
+  simp [getProperty?,index,present,atIndex,guard,insertAt,ready]
+
 end Vnpm.Config.Ini

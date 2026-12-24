@@ -61,19 +61,27 @@ def setIndex (s : Sparse) (path : List String) (xs : List Json) (i : Nat) (value
     let (padded, next) := resize s path xs i
     if next.error.isSome then (xs,next) else (padded ++ [value], next)
 
-def arrayLength? : Json → Option Nat
+/-- The length setter converts arrays through join before numeric coercion.
+    Apply the JS range check before the separate allocation limit. -/
+def lengthNumber? : Json → Option Nat
   | .null | .bool false => some 0
   | .bool true => some 1
-  | .str raw => do
-    let .number n ← Numeric.parse? raw | none
-    n.render.toNat?
   | .num n => n.render.toNat?
-  | _ => none
+  | v => do
+    let .number n ← Numeric.parse? (Inspect.asString v) | none
+    n.render.toNat?
 
-def setProperty (s : Sparse) (path : List String) (xs : List Json) (key : String) (value : Json) :
-    List Json × Sparse :=
+def arrayLength? (value : Json) : Option Nat := do
+  let n ← lengthNumber? value
+  guard (n < 2^32)
+  return n
+
+def setProperty (s : Sparse) (path : List String) (xs : List Json) (key : String) (value : Json)
+    (sectionObject := false) : List Json × Sparse :=
   if key == "length" then
-    match arrayLength? value with
+    if sectionObject || badStringInput value then
+      (xs, {s with error := some "Cannot convert object to primitive value"})
+    else match arrayLength? value with
     | some n => resize s path xs n
     | none => (xs, { s with error := some "Invalid array length" })
   else match Json.index? key with
@@ -85,22 +93,33 @@ def getProperty? (s : Sparse) (path : List String) (xs : List Json) (key : Strin
   guard (!s.missing path i)
   xs[i]?
 
+/-- Under ini's typeof test, an explicit null remains a parent. Setting
+    its last property and looking for another child fail differently. -/
+def nullParentError (key : String) (rest : List String) : String :=
+  if rest.isEmpty then s!"Cannot set properties of null (setting '{key}')"
+  else "Cannot convert undefined or null to object"
+
 /-- During the dotted-name pass, prefix components may refer to arrays.
     Ordinary named properties on an array are not enumerated by either
     JSON.stringify or ini.stringify. -/
-def insertAt (s : Sparse) (path : List String) (current value : Json) :
-    List String → Json × Sparse
+def insertAt (s : Sparse) (path : List String) (current value : Json) (keys : List String)
+    (sectionLeaf := false) : Json × Sparse :=
+  match keys with
   | [] => (value,s)
   | key :: rest =>
+    if s.error.isSome then (current, s) else
     match current with
+    | .null => (.null, {s with error := some (nullParentError key rest)})
     | .arr xs =>
       let old := (getProperty? s path xs key).getD (.obj [])
-      let (child, next) := insertAt s (key :: path) old value rest
-      let (ys, result) := setProperty next path xs key child
+      let (child, next) := insertAt s (key :: path) old value rest sectionLeaf
+      if next.error.isSome then (current, next) else
+      let (ys, result) := setProperty next path xs key child (sectionLeaf || !rest.isEmpty)
       (.arr ys, result)
     | _ =>
       let old := (current.get? key).getD (.obj [])
-      let (child, next) := insertAt s (key :: path) old value rest
+      let (child, next) := insertAt s (key :: path) old value rest sectionLeaf
+      if next.error.isSome then (current, next) else
       (Json.object (Json.put key child current.fields), next)
 
 end Vnpm.Config.Ini

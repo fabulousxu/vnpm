@@ -119,8 +119,36 @@ def run : IO Unit := do
     "a[]=one\na[]={\"b\":{\"x\":\"2\"}}\n"
   check "array length truncates gaps" (Ini.encode (Ini.decode "a[]=x\n[a]\nlength=6\nlength=2"))
     "a[]=x\na[]=undefined\n"
+  -- ini.decode in workspaces/config loadFile distinguishes holes and own null values.
+  let setting := some "Cannot set properties of null (setting 'child')"
+  let reading := some "Cannot convert undefined or null to object"
+  for raw in ["a=null\n[a.child]\nx=1", "a[]=null\n[a.0.child]\nx=1",
+      "a='{\"x\":null}'\n[a.x.child]\nx=1", "a.b=null\n[a.b.child]\nx=y"] do
+    check "explicit null parent" (Ini.decode raw).sparse.error setting
+  for raw in ["a=null\n[a.child.more]\nx=1", "a[]=null\n[a.0.b.c]\nx=1",
+      "a='{\"x\":[null]}'\n[a.x.0.1.z]\ny=1"] do
+    check "explicit null intermediate object" (Ini.decode raw).sparse.error reading
+  let vacant := Ini.decode "a[]=one\n[a]\nlength=3\n[a.2.child]\nx=1"
+  check "a hole accepts a new child" vacant.sparse.error none
+  check "a hole becomes defined" (vacant.sparse.missing ["a"] 2) false
+  check "earlier array error wins before regrouping"
+    (Ini.decode "a=null\nb[]=1\n[a.child]\ny=x\n[b]\nlength=-1").sparse.error
+    (some "Invalid array length")
   check "negative array length" (Ini.decode "a[]=x\n[a]\nlength=-1").sparse.error
     (some "Invalid array length")
+  for (raw,n) in [("length[]='[3]'",3), ("length='[null]'",0), ("length[]=true",1),
+      ("length='[[\"0x2\"]]'",2), ("length=+3.000",3)] do
+    let adjusted := Ini.decode ("a[]=v\n[a]\n" ++ raw)
+    check "converted length" adjusted.sparse.error none
+    check "resize after conversion" ((Vnpm.Json.obj adjusted.entries).get "a").items.length n
+  check "length algebraic overflow" (Ini.decode "a[]=x\n[a]\nlength=4294967296").sparse.error
+    (some "Invalid array length")
+  check "length inside JS range beyond allocation cap"
+    (Ini.decode "a[]=x\n[a]\nlength=4294967295").sparse.error
+    (some "npmrc array expansion exceeds the supported size")
+  for raw in ["[a.length]\nk=v", "[a.length.more]\ny=2", "[a]\nlength='[[{\"toString\":true}]]'"] do
+    check "array length object conversion" (Ini.decode ("a[]=x\n" ++ raw)).sparse.error
+      (some "Cannot convert object to primitive value")
   check "large sparse index rejected" (Ini.decode "a[]=x\n[a.4294967294]\nx=1\n").sparse.error
     (some "npmrc array expansion exceeds the supported size")
   check "escaped and dotted names in order" (Ini.encode (Ini.decode "[a\\.b]\n[a.b]\n[a\\.b.z]\ny=z\n"))

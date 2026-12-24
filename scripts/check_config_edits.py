@@ -3,6 +3,8 @@
 The fixtures use local files only. Each CLI invocation starts from the same
 unmodified files. Compare diagnostics, file bytes and modes even after errors.
 """
+from itertools import product
+
 from check_cli import Case
 
 
@@ -46,6 +48,22 @@ def mutation_cases():
 
 
 # Dotted ini sections and sparse JS arrays in all upstream definitions.
+def nested_arrays():
+    keys = ("tag", "before", "depth", "omit", "include", "workspace", "cache", "scope", "noproxy", "cidr",
+            "min-release-age-exclude", "progress", "color", "init-version", "allow-scripts", "user-agent")
+    for key in keys:
+        values = [
+            '[{"toString":true}]', '[["dev"], null, ["prod"]]', '[[{"a":"b"}]]', '[{"a":{"toString":0}}]',
+            '[1,false,null]', '[[1,"a"],null,0]', '[null]', '[]', '[[["a"]]]',
+        ]
+        args = (["config", "get", key], ["config", "list", "--json"], ["prefix"],
+                ["config", "set", "fund=true", "tag=after"])
+        for val, cmd in product(values, args):
+            yield key, Case(cmd, files={"home/.npmrc": key + "[]='" + val + "'\n"})
+        for extra, cmd in product(("0", "1", "1.sub"), args):
+            yield key, Case(cmd, files={"home/.npmrc": key + "[]='[0]'\n[" + key + ".0." + extra + "]\nx=true\n"})
+
+
 def indexed_options(configs):
     for key, _ in configs:
         forms = [

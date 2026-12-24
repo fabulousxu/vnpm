@@ -53,8 +53,15 @@ def fileDates (bindings : Bindings) : IO Layer := do
   let some before := bindings.lookup "before" | return {bindings}
   if before.slots?.isNone then return {bindings}
   let dates ← before.present.mapM fun value => do
-    let .text raw := value | return value
-    prepareValue "before" (.text (JS.trim raw))
+    if let .text raw := value then
+      prepareValue "before" (.text (JS.trim raw))
+    else if value.slots?.isSome && !value.noPrimitive then
+      -- Date.parse stringifies an array but the invalid handler receives
+      -- the original value. Keep arrays that did not produce a date.
+      let text := JS.trim value.render
+      if (Before.parse text).isNone then return value
+      prepareValue "before" (.text text)
+    else return value
   return {bindings, dateItems := some (before, dates)}
 
 /-- Match npm's nonfatal config reads (missing or inaccessible files). -/

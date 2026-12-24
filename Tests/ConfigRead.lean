@@ -104,12 +104,43 @@ private def checkIndexed (ctx : Context) : IO Unit := do
       (Validation.dateView {dates with bindings := [("before",dense)]}).bindings == [("before",dense)] do
     throw (IO.userError "dated section must stop after the last present prefix item")
 
+/-- nopt.clean applies each validator to one top-level item at a time. -/
+private def checkNested (ctx : Context) : IO Unit := do
+  let source := "tag[]='[0,1]'\n[tag.0.1]\nk=true\n[tag.0.0.child]\ny=ok\n"
+  let row := ArrayItem.nested [.section [("child",.obj [("y",.str "ok")])],.section [("k",.bool true)]]
+  let raw := Ini.decode source
+  let some value := (parseDocument ctx raw).lookup "tag" | throw (IO.userError "nested tag missing")
+  unless value == .indexed [row] && value.noPrimitive && value.json == (.obj raw.entries : Json).get "tag" &&
+      value.present == [Value.ofItem row] && (Value.ofItem row).noPrimitive &&
+      Value.fromValues value.values == value do
+    throw (IO.userError "nested sections and raw JSON projection")
+  let replaced := "tag[]='[0,1]'\n[tag.0.1]\nk=true\n[tag.0]\nx=1\n"
+  unless (parseDocument ctx (Ini.decode replaced)).lookup "tag" ==
+      some (.indexed [.section [("x",.str "1")]]) do
+    throw (IO.userError "replacement must discard the old nested section marks")
+  let dates ← Runtime.fileDates (parseDocument ctx (Ini.decode
+    "before[]='[1,false,null]'\nbefore[]='[\"2024-01-01\"]'\nbefore[]='[]'\n"))
+  let (prepared,failed) := Validation.prepareInput dates
+  let original : Value := .array [.num 1,.bool false,.null]
+  unless !failed && prepared.bindings == [("before",.array []),
+      ("before",.text "2024-01-01T00:00:00.000Z"), ("before",original)] &&
+      (Validation.cleanEvents ctx .user prepared).2.length == 4 do
+    throw (IO.userError "one diagnostic pair per invalid nested date")
+  let changed := {dates with bindings := [("before",Value.array [.str "changed"])]}
+  unless (Validation.prepareInput changed).1.bindings == [("before",.text "changed")] do
+    throw (IO.userError "a new array must not reuse an older date view")
+  for (v,n) in [(Value.array [.null],0),(.array [],0),(.array [.arr [.str "7"]],7)] do
+    let .ok (.number got) := Validation.check ctx .user "depth" v |
+      throw (IO.userError "array number conversion failed")
+    unless got == .fromInt n do throw (IO.userError "incorrect array number")
+
 def run : IO Unit := do
   checkUrls
   checkDomainTable
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
   checkIndexed ctx
+  checkNested ctx
   let initial := ({} : Layers).set .defaults (defaults ctx)
   -- @npmcli/config loadEnv and parse-field.js split at double newlines.
   let inputs := {ctx with env := [("npm_config_ca","first"), ("npm_config_tag","middle"),

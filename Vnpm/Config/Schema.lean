@@ -92,12 +92,52 @@ inductive ArrayItem where
   | value (slot : Option Json)
   | section (entries : Json.Fields)
   | hole
-  deriving Repr, DecidableEq
+  | nested (items : List ArrayItem)
+  deriving Repr
 
-def ArrayItem.slot : ArrayItem → Option Json
+namespace ArrayItem
+
+mutual
+def decideEq (a b : ArrayItem) : Decidable (a = b) := by
+  cases a <;> cases b <;> try (apply isFalse; intro h; cases h; done)
+  · simp only [value.injEq]; infer_instance
+  · simp only [«section».injEq]; infer_instance
+  · exact .isTrue rfl
+  · simp only [nested.injEq]; exact decideItems _ _
+
+def decideItems (a b : List ArrayItem) : Decidable (a = b) := by
+  cases a <;> cases b <;> try (apply isFalse; intro h; cases h; done)
+  · exact .isTrue rfl
+  · rename_i x xs y ys
+    simp only [List.cons.injEq]
+    letI := decideEq x y
+    letI := decideItems xs ys
+    infer_instance
+end
+
+instance : DecidableEq ArrayItem := decideEq
+
+def slot (item : ArrayItem) : Option Json :=
+  match item with
   | .value v => v
   | .section xs => some (.obj xs)
   | .hole => none
+  | .nested xs => some (.arr (xs.map fun i => i.slot.getD .null))
+termination_by sizeOf item
+decreasing_by decreasing_tactic
+
+def hasSection (item : ArrayItem) : Bool :=
+  match item with
+  | .section _ => true
+  | .nested xs => xs.attach.any (fun v => v.val.hasSection)
+  | _ => false
+termination_by sizeOf item
+decreasing_by
+  have lt := List.sizeOf_lt_of_mem v.property
+  simp_wf
+  omega
+
+end ArrayItem
 
 inductive Value where
   | text (s : String)
@@ -166,15 +206,17 @@ def Value.ofItem : ArrayItem → Value
   | .value slot => ofSlot slot
   | .section xs => .record true xs
   | .hole => .undefined
+  | .nested xs => .indexed xs
 
 def Value.toItem : Value → ArrayItem
   | .record true xs => .section xs
+  | .indexed xs => .nested xs
   | v => .value v.slot
 
 /-- Projecting a list through a dependency option must preserve section
     identity even when items are inherited from a different source. -/
 def Value.fromValues (values : List Value) : Value :=
-  if values.any (fun v => v matches .record true _) then .indexed (values.map toItem)
+  if values.any (fun v => v matches .record true _ | .indexed _) then .indexed (values.map toItem)
   else .sequence (values.map slot)
 
 def Value.slots? : Value → Option (List (Option Json))
@@ -206,14 +248,25 @@ def Value.present : Value → List Value
   | .indexed xs => presentItems xs
   | v => v.values
 
-def badStringSlot : Option Json → Bool
-  | some (.obj fields) => (fields.lookup "toString").isSome
+/-- Array.join converts its members recursively. Stringifying an ordinary
+    object, however, does not visit the object's data properties. -/
+def badStringInput (value : Json) : Bool :=
+  match value with
+  | .obj fields => (fields.lookup "toString").isSome
+  | .arr xs => xs.attach.any (fun x => badStringInput x.val)
   | _ => false
+termination_by sizeOf value
+decreasing_by
+  have lt := List.sizeOf_lt_of_mem x.property
+  simp_wf
+  omega
+
+def badStringSlot (slot : Option Json) : Bool := slot.any badStringInput
 
 def Value.noPrimitive : Value → Bool
   | .record isSection xs => isSection || (xs.lookup "toString").isSome
   | .sequence xs => xs.any badStringSlot
-  | .indexed xs => xs.any fun item => (item matches .section _) || badStringSlot item.slot
+  | .indexed xs => xs.any fun item => item.hasSection || badStringSlot item.slot
   | _ => false
 
 /-- Bindings are stored newest first, keeping repeated flags for list options. -/
