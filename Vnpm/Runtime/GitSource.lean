@@ -135,7 +135,7 @@ private def checkout (cfg : Layers) (dir : String) (tree : Layout)
         Vnpm.Archive.GitAttributes.attributes
       runGit cfg temp.toString args (some (Vnpm.Archive.GitAttributes.request paths))
     work.run
-  let fields ← gitResult cfg (Vnpm.Archive.GitAttributes.decodeFields paths (← text cfg response))
+  let fields ← gitResult cfg (Vnpm.Archive.GitAttributes.decodeFields paths (← text cfg response) true)
   gitResult cfg (Vnpm.Archive.GitAttributes.checkout (selected.map Prod.snd) fields files left)
 
 private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)

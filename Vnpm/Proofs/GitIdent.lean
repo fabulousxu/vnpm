@@ -1,4 +1,5 @@
 import Vnpm.Proofs.GitAttributes
+import Vnpm.Proofs.GitLegacyEncoding
 
 namespace Vnpm.Archive.GitIdent
 
@@ -95,8 +96,10 @@ theorem prepare_bound (f : Fields) (oid : Package.GitSource.Id)
     (ok : prepare f oid raw left = some (out,next)) :
     out.size + next.bytes ≤ raw.size + left.bytes ∧ left.modules = next.modules := by
   obtain ⟨⟨mid,remaining⟩,first,second⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨lines,after⟩,eol,encoded⟩ := Option.bind_eq_some_iff.mp second
   have a := GitIdent.convert_accounted _ _ _ _ _ _ _ first
-  have b := convert_accounted _ _ _ _ _ second
+  have b := convert_accounted _ _ _ _ _ eol
+  have c := GitLegacyEncoding.convert_accounted _ _ _ _ _ encoded
   omega
 
 end Vnpm.Archive.GitAttributes

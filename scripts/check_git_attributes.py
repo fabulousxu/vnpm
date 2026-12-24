@@ -323,6 +323,153 @@ def verify_literal(npm, env, binary, isolated_env):
           f"{sum(n > 0 for n in counts)} full matches after upstream clone cleanup.")
 
 
+WIDE = [
+    "UTF-16", "UTF16", "UTF-16LE", "UTF16LE", "utf-16Be", "UTF16BE",
+    "utf-16le-bom", "UTF16LE-BOM", "UTF-16BE-BOM", "utf16be-bom",
+    "UTF-32", "UTF32", "UTF-32LE", "UTF32LE", "UTF-32BE", "UTF32BE",
+]
+ENCODING_OPTIONS = ["", " ident", " ident text eol=crlf", " ident text=auto eol=crlf",
+                    " -text ident", " text eol=lf", " text=auto"]
+
+
+def check_encoding(npm, env):
+    names = [*WIDE, "utf8", "UTF-8", "UTF16-LE", "UTF-16-BOM", "UTF-32LE-BOM", "BAD-CODEC", "US-ASCII"]
+    rules = ["working-tree-encoding=" + name + flags for name, flags in product(names, ENCODING_OPTIONS)]
+    data = [b"", b"\0", b"\n", b"\r", b"\n\r", b"a\r\nb\n", b"abc\0d\n", b"\xef\xbb\xbf", b"\xff",
+            b"\xed\xa0\x80", b"A\xc0\x80", b"\xe2\x82", b"\xf4\x90\x80\x80", b"$I$Id$\n", b"$Id$\xff\n",
+            b"$Id:\tcomplex value$\n", b"$$Id$\r", b"ab$Id$cd\n", "🧡$Id$中\n".encode(), "é\n".encode()]
+    data += [chr(n).encode() for n in [1, 127, 128, 2047, 2048, 0xd7ff, 0xe000, 0xfffe, 0xffff,
+                                       0x10000, 0x103ff, 0x10400, 0x10fffe, 0x10ffff]]
+    with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
+        work = Path(temp) / "wide"
+        rows = list(checkout_files(work, env, rules, data))
+        keys = ["working-tree-encoding", "ident", "text", "crlf", "eol"]
+        paths = b"".join(name.encode() + b"\0" for _, name, *_ in rows)
+        records = git(work, env, "check-attr", "--cached", "-z", "--stdin", *keys, data=paths)
+        chunks = iter(records.decode().split("\0"))
+        inputs = []
+        for _, name, body, oid, _ in rows:
+            values = []
+            for key in keys:
+                if (next(chunks), next(chunks)) != (name, key):
+                    raise AssertionError((key, name))
+                values.append(next(chunks))
+            inputs.append("\n".join([*values[:2], oid, *values[2:], body.decode("latin-1")]))
+        if list(chunks) != [""]:
+            raise AssertionError("unexpected encoding fields")
+        lines = subprocess.check_output(guard([], [BIN / "dataProbe", "gitEncoding"]),
+                                        input=json.dumps(inputs).encode(), cwd=npm, env=env, timeout=45)
+        for (rule, path, raw, oid, expected), got in zip(rows, json.loads(lines), strict=True):
+            if got != list(expected):
+                raise AssertionError((rule, path, raw, oid, expected, got))
+    print(f"Git encoding: {len(rows)} byte conversions match checkout-index.")
+
+
+LEGACY = [
+    "ISO-8859-1", "latin1", "LATIN-1", "ISO8859-1", "ISO_8859-1", "ISO88591", "ISO_8859-1:1987",
+    "ISO-IR-100", "L1", "IBM819", "CP819", "CSISOLATIN1",
+    "ISO-8859-15", "latin9", "LATIN-9", "ISO8859-15", "ISO_8859-15", "ISO885915",
+    "iso_8859-15:1998", "ISO-IR-203", "CP1252", "Windows-1252", "MS-ANSI",
+    "UCS2", "UCS-2", "UCS-2LE", "UCS-2BE", "UCS4", "UCS-4", "UCS-4LE", "UCS-4BE",
+]
+LEGACY_CONTROLS = ["CP-1252", "windows1252", "UCS2LE", "UCS4BE", "L9", "LATIN0", "CP923"]
+
+
+def legacy_bytes(npm, env):
+    symbols = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
+    all_chars = [chr(i) for i in range(256)] + list(symbols)
+    common = ["", "é€Ÿ\r\n", "aé\n中", "中é\n", "é🧡", "🧡é", "$Id$\né", "$I$Id$\n",
+              "æœ", "¤¦¨´¸¼½¾", "\u0081é", "ÿ\0é", symbols]
+    total = 0
+    for names, values in [
+        (["ISO-8859-1", "ISO-8859-15", "CP1252"], all_chars),
+        ([*LEGACY, *LEGACY_CONTROLS], common),
+    ]:
+        bodies = [v.encode() for v in values] + [b"\xff", b"A\xed\xa0\x80", b"\xc3\xa9\xfe"]
+        for j, flags in enumerate([" ident text eol=crlf", " ident text=auto eol=crlf", " ident"]):
+            rules = ["working-tree-encoding=" + name + flags for name in names]
+            with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
+                rows = list(checkout_files(Path(temp) / "legacy", env, rules, bodies))
+                inputs = []
+                for rule, path, body, oid, _ in rows:
+                    name = rule.split("=", 1)[1].split()[0]
+                    text = ["set", "auto", "unspecified"][j]
+                    eol = "crlf" if j < 2 else "unspecified"
+                    inputs.append("\n".join([name, "set", oid, text, "unspecified", eol, body.decode("latin-1")]))
+                lines = subprocess.check_output(guard([], [BIN / "dataProbe", "gitEncoding"]),
+                                                input=json.dumps(inputs).encode(), cwd=npm, env=env, timeout=45)
+                for (rule, path, raw, oid, expected), got in zip(rows, json.loads(lines), strict=True):
+                    if got != list(expected):
+                        raise AssertionError((rule, path, raw, oid, expected, got))
+                total += len(rows)
+    print(f"Git legacy encoding: {total} byte conversions match checkout-index.")
+
+
+def encoding_cli(npm, env, binary, isolated_env):
+    totals = []
+    with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
+        base = Path(temp)
+        for i, flags in enumerate(ENCODING_OPTIONS):
+            # checkout-index also reads worktree rules. Start every case
+            # from an empty worktree, like a fresh clone.
+            repo = base / f"repository-{i}"
+            repo.mkdir()
+            git(repo, env, "init", "-q", "-b", "main", "--template=")
+            rules = []
+            files = {"package.json": b'{"name":"wide","version":"1.0.0"}\n'}
+            bodies = [b"", b"$Id$\nline2\r\n", "中文🧡é\n".encode(), b"\0\n$Id$",
+                      b"$I$Id$\n", b"\xef\xbb\xbf", b"bad\xff\n"]
+            for j, encoding in enumerate([*WIDE, *LEGACY, "UTF8", "set", "unset", "unspecified", "unknown"]):
+                rules.append(f"enc{j}/** working-tree-encoding={encoding}{flags}\n")
+                for k, body in enumerate(bodies):
+                    files[f"enc{j}/{k}.txt"] = body
+            rules.append("plain/** -working-tree-encoding ident\n")
+            files["plain/one.txt"] = b"$I$Id$\n"
+            files[".gitattributes"] = "".join(rules).encode()
+            # Store UTF-8 blob bytes verbatim, then inspect the worktree Git produced.
+            ids = {data: git(repo, env, "hash-object", "-w", "--stdin", data=data).decode().strip()
+                   for data in set(files.values())}
+            idx = b"".join(f"100644 {ids[data]}\t{path}\0".encode() for path, data in files.items())
+            git(repo, env, "update-index", "-z", "--index-info", data=idx)
+            git(repo, env, "commit", "-qm", str(i))
+            git(repo, env, "checkout-index", "--force", "--all")
+            before = snapshot(repo)
+            expected = {path: (repo / path).read_bytes() for path in files}
+            sha = git(repo, env, "rev-parse", "HEAD").decode().strip()
+            for action in ["pack", "install"]:
+                key = f"attribute-encoding-{action}-{i}"
+                url = "git+" + repo.as_uri() + "#" + sha
+                cmd = f"{action} {url} --allow-git=all --json --ignore-scripts --no-progress"
+
+                def run(lean, drain):
+                    label = key + ("-drain" if drain else "")
+                    result, requests = execute(npm, binary, isolated_env, None, None, "file", base / "fixture",
+                                               label, cmd, lean, drain=drain)
+                    if requests or result[0] != 0:
+                        raise AssertionError((key, lean, drain, requests, result[:3]))
+                    if action == "pack":
+                        data = result[3]["project/wide-1.0.0.tgz"][2]
+                        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                            if sorted(archive.getnames()) != sorted("package/" + path for path in expected):
+                                raise AssertionError((key, lean, drain, archive.getnames()))
+                            actual = {path: archive.extractfile("package/" + path).read() for path in expected}
+                    else:
+                        actual = {path: result[3]["project/node_modules/wide/" + path][2] for path in expected}
+                    for path, body in expected.items():
+                        if actual[path] != body:
+                            raise AssertionError((key, lean, drain, path, body, actual[path]))
+                    if snapshot(repo) != before:
+                        raise AssertionError((key, lean, drain, "source changed"))
+                    return result
+
+                raw, js, vnpm = run(False, False), run(False, True), run(True, False)
+                totals.append(assert_cleanup_boundary(key, raw, js))
+                if js != vnpm:
+                    raise AssertionError((key, js[:3], vnpm[:3], sorted(js[3].keys() ^ vnpm[3].keys())))
+    print(f"Git encoding: {len(totals)} archive and installed tree pairs match. "
+          f"Separate upstream temporary file counts: {totals}")
+
+
 def check_git_attributes(npm, env, binary, isolated_env):
     check_bytes(npm, env)
     verify_cli(npm, env, binary, isolated_env)
@@ -330,3 +477,6 @@ def check_git_attributes(npm, env, binary, isolated_env):
     check_ident(npm, env)
     check_ident_cli(npm, env, binary, isolated_env)
     verify_literal(npm, env, binary, isolated_env)
+    check_encoding(npm, env)
+    legacy_bytes(npm, env)
+    encoding_cli(npm, env, binary, isolated_env)

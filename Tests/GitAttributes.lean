@@ -23,6 +23,16 @@ def identProbe (s : String) : Lean.Json := Id.run do
   let some (out,_) := prepare {text,crlf,eol,ident := ident == "set"} oid raw ⟨65536,1⟩ | return .null
   return Lean.toJson (out.data.map UInt8.toNat)
 
+def encodingProbe (s : String) : Lean.Json := Id.run do
+  let encoding :: ident :: sha :: text :: crlf :: eol :: rest := s.splitOn "\n" | return .null
+  let some oid := Vnpm.Package.GitSource.id? sha | return .null
+  let chars := (String.intercalate "\n" rest).toList
+  if chars.any (·.toNat > 255) then return .null
+  let raw := ByteArray.mk (chars.map (·.toNat.toUInt8)).toArray
+  let f : Fields := {encoding,text,crlf,eol,ident := ident == "set"}
+  let some (out,_) := prepare f oid raw ⟨65536,1⟩ | return .null
+  return Lean.toJson (out.data.map UInt8.toNat)
+
 open Vnpm.Archive.GitAttributeRules
 
 def rules : IO Unit := do
@@ -39,6 +49,41 @@ def rules : IO Unit := do
   unless query (same ++ source).toUTF8 == (same ++ expected).toUTF8 &&
       query (ByteArray.mk #[255,0,1,2]) == ByteArray.mk #[255,0,1,2] do
     throw (IO.userError "Git attribute literals, quoted pattern and comments")
+
+def encoding (oid : Vnpm.Package.GitSource.Id) : IO Unit := do
+  let input := String.intercalate "\x00" ["p","text","set","p","crlf","unspecified","p","eol","crlf",
+    "p","ident","unspecified","p","working-tree-encoding","UTF-16",""]
+  let f : Fields := {text := "set", eol := "crlf", encoding := "UTF-16"}
+  unless (decodeFields #["p"] input true).toOption == some #[f] &&
+      !(decodeFields #["p"] (input.replace "UTF-16" "set") true).isOk &&
+      !(decodeFields #["p"] (input.replace "p\x00working-tree" "q\x00working-tree") true).isOk &&
+      !(decodeFields #["p"] (input.replace "working-tree-encoding" "ident") true).isOk &&
+      !(decodeFields #["p"] (input.dropEnd 1).toString true).isOk do
+    throw (IO.userError "encoding attribute path, type and framing")
+  let bytes := ByteArray.mk #[255,254,65,0,13,0,10,0]
+  let invalid := ByteArray.mk #[97,255,10]
+  unless prepare f oid "A\n".toUTF8 ⟨6,5⟩ == some (bytes,⟨0,5⟩) &&
+      (prepare f oid "A\n".toUTF8 ⟨5,5⟩).isNone &&
+      prepare f oid .empty ⟨0,5⟩ == some (.empty,⟨0,5⟩) &&
+      prepare f oid invalid ⟨1,5⟩ == some (ByteArray.mk #[97,255,13,10],⟨0,5⟩) &&
+      prepare {encoding := "UTF-16BE"} oid "🧡".toUTF8 ⟨0,1⟩ ==
+        some (ByteArray.mk #[216,62,221,225],⟨0,1⟩) &&
+      prepare {encoding := "UTF-32"} oid "A".toUTF8 ⟨7,3⟩ ==
+        some (ByteArray.mk #[255,254,0,0,65,0,0,0],⟨0,3⟩) do
+    throw (IO.userError "Unicode marker, invalid data, endian order and exact budget")
+
+def legacyEncoding (oid : Vnpm.Package.GitSource.Id) : IO Unit := do
+  let sample := "é€œŸ".toUTF8
+  let code := fun name raw => prepare {encoding := name} oid raw ⟨0,2⟩
+  unless code "latin1" sample == some (sample,⟨0,2⟩) &&
+      code "ISO-8859-15" sample == some (ByteArray.mk #[233,164,189,190],⟨0,2⟩) &&
+      code "WINDOWS-1252" sample == some (ByteArray.mk #[233,128,156,159],⟨0,2⟩) &&
+      code "CP1252" "é\u0081".toUTF8 == some ("é\u0081".toUTF8,⟨0,2⟩) &&
+      code "UCS-2" "A🧡".toUTF8 == some ("A🧡".toUTF8,⟨0,2⟩) &&
+      (code "UCS-4" "A".toUTF8).isNone &&
+      prepare {encoding := "UCS-4"} oid "A".toUTF8 ⟨3,2⟩ ==
+        some (ByteArray.mk #[0,0,0,65],⟨0,2⟩) do
+    throw (IO.userError "single-byte encoding, fallback and UCS limits")
 
 def run : IO Unit := do
   rules
@@ -61,6 +106,8 @@ def run : IO Unit := do
     throw (IO.userError "Git CRLF conversion, binary detection and size budget")
   let sha := String.ofList (List.replicate 40 'b')
   let some oid := Vnpm.Package.GitSource.id? sha | throw (IO.userError "missing Git ID")
+  encoding oid
+  legacyEncoding oid
   let tag := ("$Id: " ++ sha ++ " $").toUTF8
   let f : Fields := {ident := true}
   unless prepare f oid "$Id$".toUTF8 ⟨43,3⟩ == some (tag,⟨0,3⟩) &&

@@ -81,8 +81,16 @@ def distinguish (raw : ByteArray) (c : Cursor) (i : Nat) (b : UInt8) : UInt8 :=
 
 abbrev State := Cursor × ByteArray
 
+/-- A string encoding named "set", "unset" or "unspecified" is an
+    unknown codec, distinct from a true, false or absent attribute. -/
+def queryByte (raw : ByteArray) (c : Cursor) (i : Nat) (b : UInt8) : UInt8 :=
+  if c == .fields && (b == 115 || b == 117) && keyBefore raw i "working-tree-encoding=".toUTF8 &&
+      (wordAt raw i "set".toUTF8 || wordAt raw i "unset".toUTF8 || wordAt raw i "unspecified".toUTF8)
+  then b - 32
+  else distinguish raw c i b
+
 def step (raw : ByteArray) (s : State) (b : UInt8) : State :=
-  (advance s.1 b, s.2.push (distinguish raw s.1 s.2.size b))
+  (advance s.1 b, s.2.push (queryByte raw s.1 s.2.size b))
 
 def query (raw : ByteArray) : ByteArray :=
   if raw.data.contains 61 then

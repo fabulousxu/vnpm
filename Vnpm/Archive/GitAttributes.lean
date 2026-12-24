@@ -1,5 +1,6 @@
 import Vnpm.Archive.GitModules
 import Vnpm.Archive.GitIdent
+import Vnpm.Archive.GitLegacyEncoding
 import Vnpm.Archive.GitAttributeRules
 
 namespace Vnpm.Archive.GitAttributes
@@ -13,9 +14,10 @@ structure Fields where
   crlf : String := "unspecified"
   eol : String := "unspecified"
   ident : Bool := false
+  encoding : String := ""
   deriving Repr, BEq
 
-def attributes := #["text","crlf","eol","ident"]
+def attributes := #["text","crlf","eol","ident","working-tree-encoding"]
 
 def request (paths : Array String) : ByteArray :=
   (String.join (paths.toList.map (· ++ "\x00"))).toUTF8
@@ -27,15 +29,24 @@ def take (path : String) : List String → Option (Fields × List String)
     if a == path && b == path && c == path then some ({text,crlf,eol},rest) else none
   | _ => none
 
-def decodeFields (paths : Array String) (response : String) : Except String (Array Fields) := do
+def takeEncoding (path : String) : List String → Except String (String × List String)
+  | actual :: "working-tree-encoding" :: value :: tail =>
+    if actual != path then .error "Invalid Git encoding path"
+    else if value == "set" then .error "true/false are no valid working-tree-encodings"
+    else .ok (if value == "unset" || value == "unspecified" then "" else value,tail)
+  | _ => .error "Missing Git encoding attribute"
+
+def decodeFields (paths : Array String) (response : String) (withEncoding := false) :
+    Except String (Array Fields) := do
   let mut remaining := response.splitOn "\x00"
   let mut out := #[]
   for path in paths do
     let some (fields,rest) := take path remaining | throw "Invalid Git attribute record"
     let name :: "ident" :: ident :: tail := rest | throw "Missing Git ident attribute"
     unless name == path do throw "Invalid Git ident path"
-    out := out.push {fields with ident := ident == "set"}
-    remaining := tail
+    let (encoding,rest) ← if withEncoding then takeEncoding path tail else pure ("",tail)
+    out := out.push {fields with ident := ident == "set",encoding}
+    remaining := rest
   unless remaining == [""] do throw "Unexpected trailing Git attributes"
   return out
 
@@ -49,7 +60,7 @@ def textMode (f : Fields) : String :=
   if ["set","unset","auto","input"].contains f.text then f.text else f.crlf
 
 def buffered (f : Fields) : Bool :=
-  textMode f == "auto" && f.eol != "lf"
+  (textMode f == "auto" && f.eol != "lf") || GitEncoding.buffered f.encoding
 
 def mode (f : Fields) : Mode :=
   let setting := textMode f
@@ -108,7 +119,8 @@ def convert (f : Fields) (raw : ByteArray) (left : Balance) : Option (ByteArray 
 def prepare (f : Fields) (oid : Package.GitSource.Id) (raw : ByteArray) (left : Balance) :
     Option (ByteArray × Balance) := do
   let (expanded,next) ← GitIdent.convert f.ident (buffered f) oid raw left
-  convert f expanded next
+  let (lines,after) ← convert f expanded next
+  GitLegacyEncoding.convert f.encoding lines after
 
 def checkout (blobs : Array Blob) (fields : Array Fields) (files : Files) (left : Balance) :
     Except String (Files × Balance) := do
