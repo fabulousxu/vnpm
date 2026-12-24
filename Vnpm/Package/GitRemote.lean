@@ -118,11 +118,8 @@ def references (raw : String) : Option (List Ref) := do
 
 /-- Pin advertised branches and tags to the ID observed before fetching.
     Leave expressions like HEAD~1 to Git's object lookup. -/
-def announced (refs : List Ref) (ref : String) : String := _root_.Id.run do
-  let index := Std.HashMap.ofList (refs.map fun r => (r.name, r.sha))
-  for key in [ref, "refs/tags/" ++ ref, "refs/heads/" ++ ref, "refs/" ++ ref ++ "/head"] do
-    if let some sha := index[key]? then return index[key ++ "^{}"]?.getD sha
-  return ref
+def announced (refs : List Ref) (ref : String) : String :=
+  (indexRefs refs)[ref]?.getD ref
 
 def pin (refs : List Ref) (ref : String) : String :=
   if validId ref then ref else announced refs ref

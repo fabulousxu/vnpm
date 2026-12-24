@@ -88,24 +88,52 @@ private def findVersion : List Char → Option String
 
 def version (tag : String) : Option String := findVersion tag.toList
 
+/-- @npmcli/git assigns both the raw spelling and this shorter name
+    in advertisement order. An annotated tag refers to the peeled commit. -/
+def shortName (raw : String) : String :=
+  if raw.startsWith "refs/tags/" then (raw.drop 10).toString
+  else if raw.startsWith "refs/heads/" then (raw.drop 11).toString
+  else if raw.startsWith "refs/pull/" then
+    let pull := (raw.drop 5).toString
+    if pull.endsWith "/head" then (pull.dropEnd 5).toString else pull
+  else raw
+
+abbrev RefIndex := Std.HashMap String String
+
+def register (raw acc : RefIndex) (r : Ref) : RefIndex :=
+  if r.name.endsWith "^{}" then acc
+  else
+    let sha := raw[r.name ++ "^{}"]?.getD r.sha
+    (acc.insert (shortName r.name) sha).insert r.name sha
+
+def indexRefs (entries : List Ref) : RefIndex :=
+  let raw := Std.HashMap.ofList (entries.map fun r => (r.name, r.sha))
+  entries.foldl (register raw) {}
+
+/-- Only a version whose commit matches latest or HEAD may supply a
+    distribution tag. An explicit latest suppresses the HEAD fallback. -/
+def distTags (index : RefIndex) (versions : Json) : Json := _root_.Id.run do
+  let mut tags := Json.obj []
+  let latest := index["latest"]?
+  for (v, data) in versions.fields do
+    let sha := some (data.text "sha")
+    if latest == sha then tags := tags.set "latest" (.str v)
+    else if sha == index["HEAD"]? then
+      tags := tags.set "HEAD" (.str v)
+      if latest.isNone then tags := tags.set "latest" (.str v)
+  return tags
+
 /-- Build the version and tag fields consumed by npm-pick-manifest from
     git show-ref --head --dereference, peeling annotated tags. -/
 def catalog (entries : List Ref) (name : Option String) : Json := _root_.Id.run do
-  let byName := Std.HashMap.ofList (entries.map fun ref => (ref.name, ref.sha))
+  let byName := indexRefs entries
   let mut versions := Json.obj []
   for r in entries do
     if !r.name.startsWith "refs/tags/" || r.name.endsWith "^{}" then continue
     let some v := version (r.name.drop 10).toString | continue
-    let sha := byName[r.name ++ "^{}"]?.getD r.sha
+    let sha := byName[r.name]?.getD r.sha
     versions := versions.set v (.obj [("sha", .str sha)])
-  let mut tags := Json.obj []
-  let latest := byName["refs/heads/latest"]?.orElse fun _ => byName["refs/tags/latest"]?
-  for (v, data) in versions.fields do
-    let sha := some (data.text "sha")
-    if latest == sha then tags := tags.set "latest" (.str v)
-    else if sha == byName["HEAD"]? then
-      tags := tags.set "HEAD" (.str v)
-      if latest.isNone then tags := tags.set "latest" (.str v)
+  let tags := distTags byName versions
   return (Json.obj [("versions", versions), ("dist-tags", tags)]).assign "name" (name.map Json.str)
 
 def requested (g : Git) (name : Option String) (entries : List Ref) (opts : Registry.Pick.Options) :

@@ -9,6 +9,12 @@ def probe (s : String) : Lean.Json := Id.run do
   let refs := (s.splitOn "\n").filterMap readRef
   return Lean.Json.parse (catalog refs none).render |>.toOption.getD .null
 
+def names (s : String) : Lean.Json := Id.run do
+  let [queries,raw] := s.splitOn "\n\n" | return .null
+  let byName := indexRefs ((raw.splitOn "\n").filterMap readRef)
+  return .arr <| ((queries.splitOn "\n").map fun key =>
+    (byName[key]?.map Lean.Json.str).getD .null).toArray
+
 def run : IO Unit := do
   let sha := String.ofList (List.replicate 40 '1')
   let .ok #[b] := records "" ("100755 blob " ++ sha ++ "       3\ta/b\nc\x00") |
@@ -29,6 +35,18 @@ def run : IO Unit := do
       !verify (String.ofList (List.replicate 40 '2')) b.hash &&
       !(records "" ("160000 commit " ++ sha ++ " -\tsub\x00")).isOk do
     throw (IO.userError "Git source boundaries")
+  let id2 := String.ofList (List.replicate 40 '2')
+  let id3 := String.ofList (List.replicate 40 '3')
+  let refs := [Ref.mk "HEAD" id2, ⟨"refs/heads/latest", id2⟩,
+    ⟨"refs/pull/7/head", id3⟩, ⟨"refs/pull/7/merge", id2⟩, ⟨"refs/tags/latest", id3⟩,
+    ⟨"refs/tags/latest^{}",sha⟩, ⟨"refs/tags/v1.0.0",sha⟩, ⟨"refs/tags/v2.0.0",id2⟩]
+  let index := indexRefs refs
+  let tags := (catalog refs none).get "dist-tags"
+  unless index["latest"]? == some sha && index["refs/heads/latest"]? == some id2 &&
+      index["refs/tags/latest"]? == some sha && index["latest^{}"]?.isNone &&
+      index["pull/7"]? == some id3 && index["pull/7/merge"]? == some id2 &&
+      index["pull/7/head"]?.isNone && tags.text "latest" == "1.0.0" && tags.text "HEAD" == "2.0.0" do
+    throw (IO.userError "Git reference aliases, raw names and tag peeling")
   IO.println "Git ref, batch object framing, subdirectory and commit checks passed."
 
 end Tests.GitSource

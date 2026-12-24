@@ -235,6 +235,7 @@ def main (args : List String) : IO Unit := do
     | ["arboristInventory"] => pure Tests.Arborist.inventory
     | ["gitHosted"] => pure Tests.GitHosted.probe
     | ["gitRefs"] => pure Tests.GitSource.probe
+    | ["gitNames"] => pure Tests.GitSource.names
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules

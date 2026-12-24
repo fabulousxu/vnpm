@@ -996,3 +996,9 @@ P11.12c.2a 后的首轮并发修正快照在第 742 例也遇到双父分支的�
 `workspaces/config/lib/index.js` 的 flat 遍历继承链，`buildOmitList` 先修改旧数组，再在当前对象上重绑定。初次 840 组中 192 组长列表和 58 组脚本输出不同。另增 648 组环境与别名组合、216 组全局配置到命令行五层配置，同时核对默认层和导出。共 2,668 组原始流、退出和文件树匹配。命令层的产物与配置快照独立，未改系统环境。
 
 早期完整回归两次在原版的 `scripts/check_arborist_labels.py` 触发既有外层时长断言。labels-iuvqu55z/default-engine/registry-0 的两段和 132119437 ns、外层 127544896 ns。labels-j2owmr_v/registry-77 的两段和 58583370 ns、外层 58037347 ns。原树另一次复查 labels-be8fbwf5/preview/registry-22 也触发，和 139273362 ns、外层 136721484 ns。各自固定快照限制到四个逻辑核后，192 项、48 项预览及 6 项默认引擎、18 项拒绝全部保留并通过，完整回归另行复跑。
+
+### P5 复杂的 Git 引用
+
+对应 `test/lib/commands/view.js` 的 package from git、package with semver range 和随附 `@npmcli/git/lib/{lines-to-revs,clone}.js`。首次 54 项有 11 处差异。修正 pull 短名和同名 latest 后，根与子目录合计 98 组退出、原始流、文件树一致。[额外 10 组](../scripts/check_git_refs.py)覆盖同名分支、完整标签名及固定提交。原版把标签指向的提交写进 _resolved，实际清单却对应同名分支。两边分别以 Git 对象独立断言，未计为等价。临时仓库包括未提交的文件，执行前后完整快照相同。
+
+同时复跑原有 144 组版本目录、129 组 CLI、9 组直接库调用、96 组本地库接口、3 组子模块和 4 组已知摘要。原版 CLI 临时目录残留仍单独核验，原有 12 个子目录差异及 4 个错误摘要、10 个拒绝也保留。

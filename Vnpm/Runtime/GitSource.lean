@@ -151,10 +151,11 @@ private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Sp
     | some ref => pure ref
     | none => do
       let mut refs := []
-      if g.attrs.range.isSome then
+      if g.attrs.range.isSome || g.attrs.commit.any (fun ref => !validId ref) then
         let data ← text cfg (← runGit cfg dir #["show-ref", "--head", "--dereference"])
         refs := (data.splitOn "\n").filterMap readRef
-      select refs
+      let wanted ← select refs
+      pure (Package.GitRemote.pin refs wanted)
   let sha ← commit cfg dir ref o
   if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
   let root : Child := ⟨← originOf cfg g dir, "", sha⟩
