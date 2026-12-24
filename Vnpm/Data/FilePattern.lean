@@ -1,5 +1,6 @@
 import Vnpm.Data.Glob
 import Vnpm.Data.Brace
+import Vnpm.Data.ExtGlob
 
 namespace Vnpm.FilePattern
 
@@ -12,10 +13,17 @@ structure Component where
   star : Bool
   hidden : Bool
   tokens : List Glob.Token
+  expr : Option ExtGlob.Expr := none
   deriving BEq
 
 def component (s : String) : Component :=
-  ⟨s == "**", s.startsWith ".", Glob.tokenize s.toList⟩
+  let expr := ExtGlob.parse s
+  ⟨s == "**", s.startsWith ".", if expr.isSome then [] else Glob.tokenize s.toList, expr⟩
+
+def Component.accepts (part : Component) (name : String) : Bool :=
+  match part.expr with
+  | some e => ExtGlob.accepts e name
+  | none => Glob.accepts part.tokens name.toList
 
 structure Pattern where
   parts : List Component
@@ -41,8 +49,15 @@ private def advance (name : String) (dot : Bool) : List Component → List (List
     if part.star then
       let more := if dot || !name.startsWith "." then [part :: rest, rest] else []
       more ++ advance name dot rest
-    else if (dot || part.hidden || !name.startsWith ".") && Glob.accepts part.tokens name.toList then [rest]
+    else if (dot || part.hidden || !name.startsWith ".") && part.accepts name then [rest]
     else []
+
+/-- ignore-walk tries a trailing slash when deciding whether to descend.
+    A nullable final extglob can consume the resulting empty component. -/
+def acceptsTrailing : List Component → Bool
+  | [] => true
+  | [part] => part.star || part.expr.any (fun e => ExtGlob.accepts e "")
+  | part :: next :: more => part.star && acceptsTrailing (next :: more)
 
 def Pattern.test (p : Pattern) (path : String) (partialMatch := false) : Bool := Id.run do
   if p.anchored && !path.startsWith "/" then return false
@@ -55,7 +70,7 @@ def Pattern.test (p : Pattern) (path : String) (partialMatch := false) : Bool :=
   if partialMatch then return !states.isEmpty
   let slash := path.endsWith "/"
   if p.trailing && !slash then return false
-  return states.any fun remaining => remaining.isEmpty || (slash && remaining.all (·.star))
+  return states.any fun remaining => remaining.isEmpty || (slash && acceptsTrailing remaining)
 
 def test (patterns : List Pattern) (path : String) (partialMatch := false) : Bool :=
   patterns.any (·.test path partialMatch)

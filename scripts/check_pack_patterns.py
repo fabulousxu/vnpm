@@ -121,6 +121,69 @@ def check_relative(npm, env, binary, isolated_env):
     git_cases(npm, env, binary, isolated_env, "relative", extra + cases[::13])
 
 
+def extended_segments():
+    from itertools import product
+    choices = ["a|b","a|ab","a|bc|d","ab|b","[ab]|c","a?|b","a*|c","a|?b","a|*b","a|","|b",
+               "@(a|b)|c","a|?(b|c)","*(a|b)|c","+(a|b)|c","!(a|b)|c","a|é|ß","🧡|a","[[:digit:]]|b"]
+    rules = [f"{left}{op}({choice}){right}" for op,choice,(left,right) in
+             product("@?*+!",choices,[("",""),("x","z"),("",".js"),("a","b"),("a",""),("","?"),("","*")])]
+    rules += ["!(a)!(b)", "@(a|b)@(c|d)", "+(a|b)*(@(a|b)|c)", "*(!(x)|y)", "!(*.test).js",
+              "!(a|b)*.js", "x!(a|b)*.js", "a*!(b)*.js", "@(a*|b[0-2]).js",
+              "a!(b|c)??", "?()", "@()", "*()", "+()", "!()", "+(a|b", "a|b)", r"\+(a|b)",
+              "*(+(a|b))", "*(@(a|b)|c)", "?(@(a|b)|c)", "@(@(@(a|b)|c)|d)", "!(b|+(a|c))",
+              "+(a|@(b|c))", "*(|a)", "a@(b|*)", "!(ab|cd).txt", "+(file[12]|x).js", "@(a|*b)"]
+    names = ["".join(cs) for n in range(1,5) for cs in product("abcd",repeat=n)]
+    names += ["0","5","a2","209","xaz","xabz","xz","xcz","xabcz","xzz","ab.js","a.js","b.js",
+              "aab.js","a2.js","b2.js","c.js","test.js","a.test.js","ab.txt","abc.txt","a.a",
+              "file2file1.js","X","xy","x","y","z","*()","+()","@()","?()","!()","+(a|b",
+              "a|b)","é","éa","ça","🧡","🧡a","🧡🧡",".a",".a.js","ßßß","ßaßb"]
+    return rules,names
+
+
+def extended_cases():
+    words = ["a", "b", "c", "aa", "ab", "abc", "bc", "cd", "abab", "a1", "a0", "b3", "12", "ba", ".a"]
+    names = {f"lib/{word}{ext}": word for word in words for ext in ["", ".js", ".test.js"]}
+    names["other"] = "unchanged"
+    for pattern in [
+        "+(a|b)", "*(a|b)", "?(a|b)", "@(a|b)", "!(a|b)", "!(a|b)*",
+        "!(a|b).js", "a!(a|b).js", "a!(b|c)??", "!(a)!(b)", "!(*.test).js", "a*!(b)*.js",
+        "+(a|bc|d)", "@(a|b)@(a|b)", "+(a?|b)", "*(a|)", "@(|b)*", "a!(|b)",
+        "a!(b|)", "*(a|b).js", "a+(?|b).js", "@(a|*b).js", "+([[:digit:]]|a)",
+        "@(a|b[0-9])", "?([a-b]|12)", "@(a|b).@(js|ts)", "+(a|@(b|c))", "*(+(a|b))",
+        "@(!(a|b)|c).js", "+(@(a|b)|c)", "*(@(a|b)|c)", "!(a|?(b|c))",
+    ]:
+        rule = "lib/" + pattern
+        yield {"files": [rule]}, names
+        yield {"files": ["lib", "!" + rule]}, names
+        yield {}, {**names, ".npmignore": rule + "\n"}
+        yield {}, {**names, ".npmignore": "*\n!" + rule + "\n"}
+
+
+def check_extended(npm, env, binary, isolated_env):
+    rules, names = extended_segments()
+    inputs = ["\0".join([r, *names]) for r in rules]
+    check_values(npm, env, BIN / "dataProbe", "packPatterns", inputs, """
+      const {Minimatch} = require("minimatch")
+      const options = {dot:true,nonegate:true,nocomment:true,optimizationLevel:2}
+      console.log(JSON.stringify(inputs.map(line => {
+        const [pattern,...names] = line.split("\\x00")
+        const m = new Minimatch(pattern, options)
+        return names.map(name => m.match(name))
+      })))
+    """, deny_tcp=True)
+    cases = list(extended_cases())
+    walker_cases(npm, env, cases)
+    extra = [
+        ({"files": ["lib/+(T|yes).js"]}, {n: n for n in ["x.js", "lib/T.js", "lib/.hidden.js",
+                                                           "lib/yes.js", "lib/no.js"]}),
+        ({"files": ["lib/@(A|B)"]}, {f"lib/{n}": n for n in "ABCZ"}),
+        ({"files": ["lib/!(aa|bb)"]}, {f"lib/{n}": n for n in ["aa", "bb", "bc", "cc"]}),
+        ({"files": ["lib/file?(a|b)"]}, {f"lib/{n}": n for n in ["filea", "fileb", "fileab", "file", "max"]}),
+        ({"files": ["**/!(test)"]}, {n: n for n in [".test", "lib/file", "test/f", "dir/f", "test1", "lib/.test"]}),
+    ]
+    git_cases(npm, env, binary, isolated_env, "extglob", extra + cases[::11])
+
+
 def check_pack_patterns(npm, env, binary, isolated_env):
     cases = list(brace_cases())
     walker_cases(npm, env, cases)
@@ -130,3 +193,4 @@ def check_pack_patterns(npm, env, binary, isolated_env):
     ]
     git_cases(npm, env, binary, isolated_env, "braces", extra + cases[::9])
     check_relative(npm, env, binary, isolated_env)
+    check_extended(npm, env, binary, isolated_env)

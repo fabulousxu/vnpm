@@ -240,6 +240,7 @@ def main (args : List String) : IO Unit := do
     | ["gitCheckout"] => pure Tests.GitAttributes.probe
     | ["gitIdent"] => pure Tests.GitAttributes.identProbe
     | ["gitEncoding"] => pure Tests.GitAttributes.encodingProbe
+    | ["packPatterns"] => pure Tests.Packlist.patterns
     | ["displayControl"] => pure fun s => Lean.Json.str (Vnpm.CLI.Display.format s)
     | ["utf8Lossy"] => pure Tests.DiffFiles.decode
     | ["proxyRules"] => pure proxyRules

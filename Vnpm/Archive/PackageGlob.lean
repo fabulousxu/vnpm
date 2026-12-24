@@ -31,7 +31,7 @@ def exact : Glob.Token → Bool
 def includeSelf (parts : List String) : Bool :=
   match parts.reverse with
   | "**" :: name :: rest =>
-    rest.head? != some "**" && (Glob.tokenize name.toList).all exact
+    rest.head? != some "**" && (ExtGlob.parse name).isNone && (Glob.tokenize name.toList).all exact
   | _ => false
 
 structure Query where
@@ -50,7 +50,8 @@ def Query.test (q : Query) (name : String) (dir : Bool) : Bool :=
   (dir || !q.dirsOnly) && q.bases.any fun base =>
     (relative base name).any fun localName =>
       q.pattern.test localName ||
-        ((dir || q.self) && q.pattern.test (localName ++ "/"))
+        ((dir || q.self) && q.pattern.parts.getLast?.any (·.star) &&
+          q.pattern.test (localName ++ "/"))
 
 /-- Resolve an outstanding parent step using only ordinary directories
     already in the package inventory. The root itself has no parent here. -/
