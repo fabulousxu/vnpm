@@ -118,7 +118,7 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let dir := directory cfg
   let invalid := invalidLogs? cfg
   let timing := cfg.flag "timing"
-  let mode := cfg.string "loglevel"
+  let mode := displayLevel cfg
   let limit := LogLimit.read cfg
   let enabled := limit.enabled
   let invalidLimit := limit == .invalid
@@ -189,9 +189,10 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   if !early && !invalidLimit && invalid.isNone && !completion && hasCommand then
     let cleaned ← cleanup cfg dir
     let completed := cleaned ++ [event .silly "logfile" "done cleaning log files"]
-    -- An unparseable limit produces no log stream. npm's async readdir
-    -- completes after command validation has emitted its warning.
-    if limit == .nan then delayed := completed else events := events ++ completed
+    -- With no debug stream, npm's async readdir completes after the
+    -- initial command validation messages. A log file records its own
+    -- cleanup as part of the prelude.
+    if !enabled then delayed := completed else events := events ++ completed
   if !(← writeRecords dest 0 events) then
     dest := {id := dest.id, target := some (.failed dir.toString)}
   let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
@@ -248,10 +249,12 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
     failure := failure ++ result.errorDetails.map (fun (title, text) => event .error title (redact text))
   let showFooter := printed || (cfg.string "loglevel" == "silent" && !code.isEmpty)
   let extra := if showFooter then [event .error "" (exitMessage cfg)] else []
-  let records := timers ++ failure ++ done ++ last ++ extra
+  let edits := result.configEdits.filterMap settingEvent
+  let records := edits ++ timers ++ failure ++ done ++ last ++ extra
   let wrote ← writeRecords session.dest session.events.length records
   let cfg := if wrote then cfg else {cfg with logTarget := some (.failed (directory cfg).toString)}
-  let stderr := String.join ((session.delayed ++ timers).map (terminal cfg)) ++ body ++
+  let stderr := String.join (session.delayed.map (terminal cfg)) ++
+    insertTiming body result.beforeTiming (String.join (timers.map (terminal cfg))) ++
     String.join ((done ++ last).map (terminal cfg)) ++ (if printed then exitLog cfg else "")
   return {result with stderr}
 

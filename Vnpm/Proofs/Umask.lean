@@ -1,5 +1,6 @@
 import Vnpm.Config.Umask
 import Vnpm.Proofs.Binary64
+import Vnpm.Proofs.Scalars
 
 namespace Vnpm.Config.Umask
 
@@ -77,5 +78,27 @@ theorem read_overflow (s : String) :
   | some n =>
     simp only [read, h, Numeric.convert]
     split <;> simp_all
+
+theorem valid_iff (v : Value) : valid v = (validated v).isSome := by
+  cases v <;> simp [valid,validated,parse]
+
+theorem validated_number (d : Decimal) (out : Value) :
+    validated (.number d) = some out ↔
+      ∃ n : Int, n = d.mantissa / 10 ^ d.exponent ∧ 0 ≤ n ∧ n ≤ 511 ∧
+        out = .number (.fromInt n) := by
+  simp only [validated, Decimal.divide_exact, Bool.and_eq_true, inRange, decide_eq_true_eq]
+  split <;> simp_all <;> grind
+
+theorem validated_text (s : String) (out : Value) :
+    validated (.text s) = some out ↔ (parse s).isSome ∧ out = read s := by
+  cases h : parse s <;> simp [validated,read,h,eq_comm]
+
+theorem validated_again (s : String) (n : Nat) (parsed : parse s = some n)
+    (small : n < 2 ^ 53) :
+    (validated (.text s)).bind validated =
+      if n ≤ 511 then some (.number (.fromInt n)) else none := by
+  have h := read_integer s n parsed small
+  rw [(validated_text _ _).mpr ⟨by simp [parsed], h.symm⟩]
+  simp [validated, Decimal.fromInt, Decimal.divide_exact,inRange]
 
 end Vnpm.Config.Umask

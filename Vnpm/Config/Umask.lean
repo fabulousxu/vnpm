@@ -37,4 +37,21 @@ def read (s : String) : Value :=
     checked against the permission bits when nopt cleans a layer. -/
 def inRange (n : Nat) : Bool := n ≤ 511
 
+/-- The nopt validator sees the original type of each array member.
+    A string uses the radix grammar once. A numeric input, including a
+    result validated again during config set, is floored before checking
+    the permission bits. -/
+def validated : Value → Option Value
+  | .text s => (parse s).map (fun n => Numeric.convert false n 0)
+  | .number d =>
+    let n := Decimal.divide d.mantissa d.exponent
+    if 0 ≤ n && inRange n.toNat then some (.number (.fromInt n)) else none
+  | _ => none
+
+/-- An invalid input has to retain its spelling in the warning. Avoid
+    converting a long digit string twice on the successful path. -/
+def valid : Value → Bool
+  | .text s => (classify s.toList).isSome
+  | v => (validated v).isSome
+
 end Vnpm.Config.Umask

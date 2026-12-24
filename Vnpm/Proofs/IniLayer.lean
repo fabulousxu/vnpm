@@ -197,7 +197,7 @@ theorem Layers.getLines_convertible (cfg : Layers) (keys lines : List String)
 theorem Export.no_record (cfg : Layers) (key : String) (src : Source)
     (isSection : Bool) (entries : Json.Fields) (found : cfg.find key = some (src,.record isSection entries)) :
     entry? cfg key = none := by
-  simp [entry?, found, guard]
+  simp [entry?, found, guard, exportable]
 
 namespace Validation
 
@@ -301,6 +301,43 @@ theorem validated_array_nonempty (key : String) (xs : List Value)
   have present : x ∈ xs.filter (· != .emptyList) := List.mem_filter.mpr ⟨h,by simpa⟩
   have hn : xs.filter (· != .emptyList) ≠ [] := List.ne_nil_of_mem present
   simp [validatedArray, hn]
+
+theorem validated_indexed_nonempty (key : String) (xs : List Value)
+    (nonempty : ∃ x ∈ xs, x ≠ .emptyList) :
+    validatedIndexed key xs = some (Value.fromValues (xs.filter (· != .emptyList))) := by
+  have seen : (xs.filter (· != .emptyList)).any Value.needsIndex =
+      xs.any Value.needsIndex := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.any_eq_true,List.mem_filter]
+    constructor
+    · rintro ⟨v,⟨mem,_⟩,h⟩
+      exact ⟨v,mem,h⟩
+    · rintro ⟨v,mem,h⟩
+      have ne : v ≠ .emptyList := by rintro rfl; contradiction
+      exact ⟨v,⟨mem,by simpa⟩,h⟩
+  simp [validatedIndexed,validated_array_nonempty key xs nonempty,Value.fromValues,seen]
+  split <;> rfl
+
+theorem validated_indexed_slots (key : String) (xs : List Value)
+    (nonempty : ∃ x ∈ xs, x ≠ .emptyList) :
+    (validatedIndexed key xs).bind Value.slots? =
+      some ((xs.filter (· != .emptyList)).map Value.slot) := by
+  rw [validated_indexed_nonempty _ _ nonempty]
+  exact Value.fromValues_slots _
+
+theorem validated_infinity (key : String) (xs : List Value) (v : Value)
+    (seen : v ∈ xs) (inf : v = .infinity ∨ v = .negativeInfinity) :
+    ∃ out, validatedIndexed key xs = some out ∧ v ∈ out.values := by
+  have ne : v ≠ .emptyList := by rcases inf with rfl | rfl <;> simp
+  have mem : v ∈ xs.filter (· != .emptyList) := List.mem_filter.mpr ⟨seen,by simpa⟩
+  rw [validated_indexed_nonempty key xs ⟨v,seen,ne⟩]
+  refine ⟨_,rfl,?_⟩
+  unfold Value.fromValues
+  split
+  · simp only [Value.values,List.mem_map]
+    exact ⟨v.toItem,⟨v,mem,rfl⟩,by rcases inf with rfl | rfl <;> rfl⟩
+  · rename_i no
+    exact False.elim (no (List.any_eq_true.mpr ⟨v,mem,by rcases inf with rfl | rfl <;> rfl⟩))
 
 end Validation
 

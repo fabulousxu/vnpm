@@ -35,9 +35,28 @@ def sensitive (word : String) : Bool :=
 def privateCommand (cmd : Option String) : Bool :=
   cmd.any (["login", "logout", "adduser", "profile", "token", "set"].contains ·)
 
+/-- Only schema-defined switches and finite literal domains can be
+    included in a config assignment record. No arbitrary string fields. -/
+def finiteSetting (key value : String) : Bool :=
+  !sensitive key && !sensitive value &&
+    (((kinds.lookup key).any Kind.boolean && ["true","false"].contains value) ||
+      (domains.lookup key).any (·.contains value))
+
+def settingWord (arg : String) : Bool :=
+  match arg.splitOn "=" with
+  | [key,value] => finiteSetting key value
+  | _ => false
+
+/-- Require the complete cooked vector to be the same closed list of
+    assignments. Even one extra or ambiguous word keeps the title hidden. -/
+def listedSettings (remain cooked : List String) : Bool :=
+  match remain with
+  | "config" :: "set" :: args => !args.isEmpty && args.all settingWord && cooked == remain
+  | _ => false
+
 def privateArgs (remain cooked : List String) : Bool :=
   let cmd := remain.head?.bind resolve?
-  privateCommand cmd || (cmd == some "config" && remain[1]? == some "set") ||
+  privateCommand cmd || (cmd == some "config" && remain[1]? == some "set" && !listedSettings remain cooked) ||
     remain.any sensitive || cooked.any sensitive
 
 def hidden : Arguments := ⟨"npm ***", ["***"]⟩
@@ -79,6 +98,11 @@ structure Event where
 def event (level : Level) (key body : String) (numeric := false) : Event :=
   { level, key, body, numeric }
 
+def settingEvent (entry : String × String) : Option Event :=
+  if finiteSetting entry.1 entry.2 then
+    some (event .info "config" ("set " ++ Json.quote entry.1 ++ " " ++ Json.quote entry.2))
+  else none
+
 def timed (key : String) (start stop : Nat) : Event :=
   let ms := stop - start
   { level := .timing, key, body := s!"Completed in {ms}ms", elapsed := some ms }
@@ -99,13 +123,19 @@ def format (lead key body : String) : String :=
     pre ++ (if line.isEmpty then "" else " " ++ line) ++ "\n")
 
 def terminal (cfg : Layers) (ev : Event) : String :=
-  if visible (cfg.string "loglevel") (cfg.flag "timing") ev.level then
+  if visible (displayLevel cfg) (cfg.flag "timing") ev.level then
     let color := cfg.logColor
     let heading := paint color "1" "22" (cfg.string "heading" "npm")
     let lead := heading ++ " " ++ ev.decorate color
     let body := if color then ev.styled.getD (paint ev.numeric "33" "39" ev.body) else ev.body
     format lead (paint color "94" "39" ev.key) body
   else ""
+
+/-- Preserve the command's own stderr while inserting timer events
+    between collected output and final diagnostics. -/
+def insertTiming (body : String) (start : Nat) (timing : String) : String :=
+  if start == 0 then timing ++ body
+  else (body.take start).copy ++ timing ++ (body.drop start).copy
 
 def record (index : Nat) (ev : Event) : String :=
   format (toString index ++ " " ++ ev.level.name) ev.key ev.body

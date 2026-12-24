@@ -178,6 +178,77 @@ theorem local_ok {ctx : Context} {src : Source} {raw v : Value}
   · contradiction
   · exact (local_reason_valid _ _).mp (by assumption)
 
+theorem enum_shape (key : String) (options : List String) (v : Value) :
+    enumMember key options v = true ↔
+      (∃ s ∈ options, v = .text s) ∨
+      (key = "lockfile-version" ∧ ∃ n : Decimal, n.render ∈ options ∧ v = .number n) ∨
+      ("null" ∈ options ∧ v = .null) := by
+  cases v <;> simp [enumMember]
+
+theorem enum_array (key : String) (options : List String) (v : Value)
+    (array : v.slots?.isSome) : enumMember key options v = false := by
+  cases v <;> simp [Value.slots?,enumMember] at *
+
+theorem enum_checked (ctx : Context) (key : String) (options : List String) (v : Value)
+    (ordinaryKey : key ≠ "local-address") (listed : domains.lookup key = some options)
+    (real : v ≠ .emptyList) (ok : invalidReason? ctx key v = none) :
+    enumMember key options v = true := by
+  cases h : enumMember key options v with
+  | true => rfl
+  | false =>
+    simp [invalidReason?,ordinaryKey,listed,real,h] at ok
+    split at ok <;> (try split at ok) <;> contradiction
+
+theorem checked_enum (ctx : Context) (src : Source) (key : String) (options : List String)
+    (raw value : Value) (ordinaryKey : key ≠ "local-address") (listed : domains.lookup key = some options)
+    (real : browserValue src key (coerce (kinds.lookup key) key raw) ≠ .emptyList)
+    (ok : check ctx src key raw = .ok value) :
+    enumMember key options (browserValue src key (coerce (kinds.lookup key) key raw)) = true := by
+  unfold check at ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  · apply enum_checked ctx key options _ ordinaryKey listed real
+    assumption
+
+theorem choice_trim (key s : String) (ordinary : key ≠ "replace-registry-host")
+    (proxy : key ≠ "proxy") :
+    coerce (some .choices) key (.text s) = .text (JS.trim s) := by
+  simp [coerce,ordinary,proxy,Kind.nullable]
+
+set_option maxRecDepth 4096 in
+theorem kinds_count : kinds.length = 191 := by decide
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2200000 in
+theorem kinds_unique : (kinds.map Prod.fst).Nodup := by decide +kernel
+
+theorem mask_check (ctx : Context) (src : Source) (raw : Value) :
+    check ctx src "umask" raw =
+      match Umask.validated (coerce (some .value) "umask" raw) with
+      | some v => .ok v
+      | none => .error (.single "octal number in range 0o000..0o777 (0..511)") := by
+  have kind : kinds.lookup "umask" = some .value := by decide
+  have literals : domains.lookup "umask" = none := by decide
+  have url (v : Value) : checkedUrl? "umask" v = some v := by rfl
+  unfold check
+  simp [kind,literals,url,browserValue,invalidReason?,Kind.nullable,Kind.multiple,Umask.valid_iff]
+  cases Umask.validated (coerce (some .value) "umask" raw) <;> rfl
+
+theorem number_text (s key : String) (ordinary : key ≠ "replace-registry-host")
+    (proxy : key ≠ "proxy") :
+    coerce (some .number) key (.text s) =
+      (Numeric.parse? (JS.trim s)).getD (.text (JS.trim s)) := by
+  simp [coerce,ordinary,proxy,Kind.nullable]
+
+theorem nullable_number_text (s key : String) (ordinary : key ≠ "replace-registry-host")
+    (proxy : key ≠ "proxy") :
+    coerce (some .nullableNumber) key (.text s) =
+      if JS.trim s == "null" then .null
+      else (Numeric.parse? (JS.trim s)).getD (.text (JS.trim s)) := by
+  simp [coerce,ordinary,proxy,Kind.nullable]
+  split <;> rfl
+
 theorem validated_scalar (key : String) (v : Value) (group : Bindings) (editing : Bool)
     (scalar : v.slots? = none) :
     validatedGroup key (some v) group editing =
@@ -190,7 +261,7 @@ theorem validated_empty (key : String) (xs : List (Option Json)) (editing : Bool
     (many : (kinds.lookup key).any Kind.multiple) :
     validatedGroup key (some (.sequence xs)) [] editing = [(key,.sequence [])] := by
   cases h : kinds.lookup key <;> simp [h] at many
-  simp [validatedGroup,validatedArray,h,many]
+  simp [validatedGroup,validatedIndexed,validatedArray,h,many]
 
 theorem rejected_scalar (input output : Layer) (key : String) (v : Value)
     (present : input.bindings.lookup key = some v)

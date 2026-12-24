@@ -201,6 +201,9 @@ def main (args : List String) : IO Unit := do
   if args == ["lock"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.LockProbe.run)).compress
     return
+  if args == ["envViews"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.EnvironmentProbe.views)).compress
+    return
   if args == ["env"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.EnvironmentProbe.run)).compress
     return

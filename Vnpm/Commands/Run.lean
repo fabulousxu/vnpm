@@ -73,7 +73,7 @@ private def one (loaded : Loaded) (session : Script.Session) (item : Target)
   for step in steps do
     if step.script.isEmpty then continue
     let r ← Script.invoke loaded session item.path pkg step.event (.str step.script) step.args
-      (restart := step.restart) (nodeGyp := cfg.string "node-gyp")
+      (restart := step.restart) (nodeGyp := CLI.Run.nodeGyp cfg)
     if let .error err := r then
       if item.workspace.isNone && ["install-test","install-ci-test"].contains session.command then
         return err.result cfg

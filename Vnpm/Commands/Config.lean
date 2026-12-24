@@ -1,4 +1,5 @@
 import Vnpm.CLI.Diagnostics
+import Vnpm.CLI.Trace
 import Vnpm.Config.Display
 import Vnpm.Runtime.Node
 import Vnpm.Runtime.Manifest
@@ -129,23 +130,33 @@ def editBinding (layer : Layer) (key : String) (value : Option Value) : Layer :=
   let inserted := value.toList.map (key,·)
   { layer with bindings := (before ++ inserted ++ after).reverse }
 
+def withEditMessages (result : Result) (configEdits : List (String × String))
+    (messages : String) : Result :=
+  {result with configEdits, beforeTiming := messages.length, stderr := messages ++ result.stderr}
+
 def editWarnings (loaded : Loaded) (layer : Layer) (src : Source) (operation : Edit.Operation) :
-    IO (String × Option String) := do
-  let .set changes := operation | return ("", none)
+    IO (String × List (String × String) × Option String) := do
+  let .set changes := operation | return ("", [], none)
+  let finite := changes.all fun p => Trace.finiteSetting p.1 p.2
+  let mut edits := []
   let mut copy := layer
   let mut warnings := ""
   for (key, value) in changes do
+    if finite then
+      if let some ev := Trace.settingEvent (key,value) then
+        edits := (key,value) :: edits
+        warnings := warnings ++ Trace.terminal loaded.config ev
     if (Edit.keyError? key).isSome then break
     let parsed ← if value.isEmpty then pure none else some <$> prepareValue key (.text value)
     let input := editBinding copy key parsed
     let (ready, failed) := Validation.prepareInput input
     let (cleaned, lines) := Validation.clean loaded.ctx src ready
     warnings := warnings ++ String.join (lines.map (logLines loaded.config "warn"))
-    if failed then return (warnings, some Validation.conversionError)
+    if failed then return (warnings, edits.reverse, some Validation.conversionError)
     if !lines.isEmpty then
       warnings := warnings ++ logLines loaded.config "warn" "config omitting invalid config values"
     copy := Validation.restoreArrays input cleaned (editing := true)
-  return (warnings, none)
+  return (warnings, edits.reverse, none)
 
 /-- Some sources, such as the environment, accept in-memory changes but
     cannot be saved. Keep their diagnostics without opening a file. -/
@@ -165,10 +176,10 @@ def invalidTarget (loaded : Loaded) (target : Value) (operation : Edit.Operation
   let some src := Edit.nonFile? target | return fail (Edit.invalidLocation target)
   let layer := cfg.atSource src
   let layer := {layer with path := some (sourcePath src layer)}
-  let (warnings, failed) ← editWarnings loaded layer src operation
+  let (warnings, configEdits, failed) ← editWarnings loaded layer src operation
   let reason := failed <|> changes.findSome? (fun p => Edit.keyError? p.1)
   let result := fail (reason.getD (Edit.invalidLocation target))
-  return {result with stderr := warnings ++ result.stderr}
+  return withEditMessages result configEdits warnings
 
 /-- An empty document requests removal, whose failure npm ignores for
     this invalid argument. Nonempty output and editor templates require
@@ -184,10 +195,10 @@ def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
   let target := (Edit.destination cfg).target
   let some location := Edit.file? target | invalidTarget loaded target operation
   let layer := cfg.atSource location.source
-  let (messages, failure) ← editWarnings loaded layer location.source operation
+  let (messages, configEdits, failure) ← editWarnings loaded layer location.source operation
   if let some reason := failure then
     let result := commandError cfg "" reason
-    return { result with stderr := messages ++ result.stderr }
+    return withEditMessages result configEdits messages
   let result ← match Edit.edit layer.document operation with
     | .error reason => pure (commandError cfg "" reason)
     | .ok updated =>
@@ -196,7 +207,7 @@ def mutate (loaded : Loaded) (operation : Edit.Operation) : IO Result := do
       else match ← (saveConfig layer location content).toBaseIO with
         | .error err => pure (commandError cfg "" err.toString)
         | .ok () => pure ({} : Result)
-  return { result with stderr := messages ++ result.stderr }
+  return withEditMessages result configEdits messages
 
 def fix (cfg : Layers) : IO Result := do
   let some scope := Auth.scope? (cfg.string "registry") |

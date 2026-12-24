@@ -7,7 +7,7 @@ def asString (value : Json) : String :=
   match value with
   | .str s => s
   | .obj _ => "[object Object]"
-  | .arr xs => String.intercalate "," (xs.map fun x => if x == .null then "" else asString x)
+  | .arr xs => String.intercalate "," (xs.map fun x => if x matches .null then "" else asString x)
   | v => v.render
 termination_by sizeOf value
 decreasing_by decreasing_tactic

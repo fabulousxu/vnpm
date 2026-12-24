@@ -9,7 +9,7 @@ private def style (text code : String) (color : Bool) (reset := "39") : String :
   if !color || text.isEmpty then text else "\x1b[" ++ code ++ "m" ++ text ++ "\x1b[" ++ reset ++ "m"
 
 def line (cfg : Layers) (level key text : String) (numeric := false) : String := Id.run do
-  let filter := cfg.string "loglevel"
+  let filter := displayLevel cfg
   if filter == "silent" || (level == "notice" && ["error", "warn"].contains filter) then return ""
   let color := cfg.logColor
   let lead := [style (cfg.string "heading" "npm") "1" color "22",

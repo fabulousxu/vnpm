@@ -42,7 +42,7 @@ def defaultPaths (input : String) : Lean.Json := Id.run do
   return Lean.toJson [ctx.rawPrefix windows, cfg.string "prefix", cfg.string "globalconfig",
     cfg.string "global-ignore-file"]
 
-def run (input : String) : IO Lean.Json := do
+private def loadEnvironment (input : String) : IO (Context × Layers × Paths × String) := do
   let .ok data := Json.parse input | throw (IO.userError "bad export fixture")
   let args := (data.get "args").items.filterMap Json.string?
   let .ok parsed := CLI.Argv.parse args | throw (IO.userError s!"bad argv: {args}")
@@ -54,8 +54,23 @@ def run (input : String) : IO Lean.Json := do
     | .error err => throw (IO.userError err.message)
     | .ok loaded => pure loaded
   let npmBin := Path.absolute ctx.appRoot "bin/npm-cli.js"
-  let entries := Export.apply ctx loaded.exportConfig loaded.paths npmBin
-  return Lean.Json.mkObj (entries.map fun (k,v) => (k, .str v))
+  return (ctx,loaded.exportConfig,loaded.paths,npmBin)
+
+private def processEnv (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : String) : Lean.Json :=
+  let entries := Export.apply ctx cfg paths npmBin
+  Lean.Json.mkObj (entries.map fun (k,v) => (k, .str v))
+
+def views (input : String) : IO Lean.Json := do
+  let (ctx,cfg,paths,npmBin) ← loadEnvironment input
+  let fields := (Export.fields ctx cfg paths npmBin).filterMap fun (k,v) =>
+    if v == .undefined then none else some (k,v.json)
+  let .ok data := Lean.Json.parse (Json.obj fields).render |
+    throw (IO.userError "invalid exported environment")
+  return .arr #[data,processEnv ctx cfg paths npmBin]
+
+def run (input : String) : IO Lean.Json := do
+  let (ctx,cfg,paths,npmBin) ← loadEnvironment input
+  return processEnv ctx cfg paths npmBin
 
 def scriptEnv (input : String) : Lean.Json := Id.run do
   let .ok data := Json.parse input | return .null

@@ -12,6 +12,11 @@ structure Result where
   errorUsage : Option String := none
   /-- Typed diagnostic records for the debug log, without terminal color sequences. -/
   errorDetails : List (String × String) := []
+  /-- Closed-domain config assignments reached before validation stopped. -/
+  configEdits : List (String × String) := []
+  /-- Number of initial stderr characters emitted by the command before
+      its timer closes. Error and exit diagnostics follow the timer. -/
+  beforeTiming : Nat := 0
   /-- An interactive child has released the display. -/
   resumeProgress : Bool := false
   deriving BEq, Repr

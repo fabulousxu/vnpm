@@ -425,3 +425,17 @@
 ### P2.12f 分节路径和日期项
 
 [IniLayer](../Vnpm/Proofs/IniLayer.lean) 证明路径查找的直接与递归分支，任意标记序列不改变所有位置的 JSON 投影或数组长度，命中对象的标记和嵌套分节会影响转换。日期展开时每个数组成员只作为一个值进入校验，输入替换后停用缓存。证明普通和可空数字的数组转换，以及经过日期视图后的条目与诊断来源。日期解析和数组重建的全语义等价仍由样本检查。
+
+### P2.12g 严格枚举与日志
+
+- [Validation](../Vnpm/Proofs/Validation.lean) 证明枚举接受值的形状、拒绝数组、通过校验时的成员资格及选择列表的字符串修剪。
+- [Trace](../Vnpm/Proofs/Trace.lean) 证明日志等级的有效投影、单项数组的静默和详细输出规则。原 `failure_hidden` 的字符串前提无法排除数组形式的 verbose，现以前端实际读取的等级刻画可见性，并给出详细级别可见的充要条件。为使数组的 null 判断可归约，[Inspect](../Vnpm/Data/Inspect.lean) 按构造器判断。赋值记录只能来自指定布尔值或枚举，非限定赋值使标题整体隐藏。计时行位置与前后文拼接相符，空计时不改变原文本。
+
+### P2.12h 数字与数组
+
+[配置表](../Vnpm/Config/Schema.lean)使用显式键名列表，保留原 37 组及顺序。[Validation](../Vnpm/Proofs/Validation.lean)中的 kinds_count、kinds_unique 由内核计算 191 个键的总数与无重复性。mask_check 直接化简实际配置表、枚举和地址分支，涵盖成功与失败。number_text、nullable_number_text 说明两类文本转换的差别。
+[Umask](../Vnpm/Proofs/Umask.lean) 的 validated_number 通过 Decimal.divide_exact 把取整关联到整数除以十的幂。validated_text 刻画文本结果。validated_again 涵盖解析值小于 2^53 的二次校验，区间外只沿用已有的二进制舍入证明。[IniLayer](../Vnpm/Proofs/IniLayer.lean) 证明保留至少一个实际成员时的重建结果、JSON 槽位和正负无穷成员。复核 19 条定理的依赖，含原有命令行和路径性质。
+
+### P2.13a 环境中的数组
+
+[Export](../Vnpm/Proofs/Export.lean)证明显式数组与标量默认值相异，允许导出的非环境来源数组在该条件下写入完整编码。命令行把值重置到默认时，以来源移除后的形状和成员为准。render_lookup 与 direct_lookup 关联进程变量、普通对象和直接赋值。原有不导出对象、排除键和环境来源的性质保持成立。[node_gyp_array](../Vnpm/Proofs/CommandColors.lean)证明 run 对实际读取到的路径数组采用数组渲染。复核 13 条定理，仅依赖标准逻辑基础。

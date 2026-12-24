@@ -6,6 +6,13 @@ namespace Vnpm.CLI.Run
 
 open Config Lifecycle.Run
 
+/-- npm run passes the validated node-gyp option to makeSpawnArgs.
+    A surviving path array is truthy and is joined by the process layer. -/
+def nodeGyp (cfg : Layers) : String :=
+  match cfg.get "node-gyp" with
+  | some value => if value.truthy then value.render else ""
+  | none => ""
+
 def commands := ["prepare", "prepublishOnly", "prepack", "postpack", "dependencies",
   "preinstall", "install", "postinstall", "prepublish", "publish", "postpublish",
   "prerestart", "restart", "postrestart", "prestart", "start", "poststart",

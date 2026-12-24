@@ -1384,3 +1384,23 @@ Git 属性快照的第二次完整差分在 `check_progress.py` 的三组前台�
 
 - [嵌套组](../scripts/check_config_edits.py)对照 `ini/lib/ini.js`、`nopt/lib/nopt-lib.js`、`nopt/lib/type-defs.js` 与 `test/lib/commands/config.js`。16 个字段、12 类嵌套输入、4 种命令。首轮 119 对差异中，99 对涉及数组内分节，16 对涉及日期，4 对涉及数字。按索引路径保留对象来源后剩 24 对错误流差异，包含 4 对日期先多发出一条警告。
 - 日期预处理已逐顶层元素准备结果，校验不能再拆开内部数组。值被替换时须放弃旧日期视图。数字验证按 JS 数值转换处理空数组和单项数组。修正后 496 对成功、272 对失败的全部可观察结果均匹配。另有 720 对数字和日期输入中 3 对 lockfile-version 枚举差异，留待下一步。
+
+### P2.12g 枚举、显示等级与配置赋值
+
+- 对照 `nopt/lib/nopt-lib.js` 的 clean 与 validate、`lib/utils/display.js` 的 LEVEL_OPTIONS、`lib/commands/config.js` 的 set。原版定义中 19 个静态枚举共 67 个非空字面值，含 lockfile-version 分别以数字和字符串声明的 1、2、3。动态选项 local-address 从同一导出读取。[枚举测试](../scripts/check_config_edits.py) 初次 828 对有 362 处差异，另 720 对数字日期有 3 处差异。按类型比较并修剪校验视图后合计剩 24 处日志差异。
+- 显示模块在校验前用属性名取等级，单元素数组也能选中等级。另加 144 对配置赋值后还剩 2 对清理消息早于警告，修正无文件输出时的显示次序后 1,692 对匹配。另 60 对启用调试文件，18 对计时行过早，改为在已收集的赋值消息后插入计时行。保留自由文本、混合及歧义参数隐藏。只有已知开关和固定枚举允许记录，显示完整标题还要求所有赋值使用单个等号且参数向量相同。任意配置文本的日志字节兼容仍有限制。
+- [默认入口](../scripts/check_config_roundtrip.py) 跑通 1,668 对固定输入（1,573 对成功、95 对失败）、本机 36 对动态输入（含额外无效值）和 60 对带文件输入。沿用 [check_trace](../scripts/check_trace.py) 对原始流、文件、调用时间戳和持续时间的检查。复跑原有 108 对命令、54 对目录冲突、18 组原版栈、5 组异步清理、4 组 ci、10 项保护及 32 路并发写入。
+- 较早的相对路径打包快照在 libnpmexec 的 `test/registry.js` 用例 packages with different versions in the global tree 超过 30 秒，报告 30,126.639 ms。在同快照用 `taskset --cpu-list 24-39` 执行原 `scripts/api_tap.py` 的十个 libnpm 工作区及 config，118 个文件均通过，含 libnpmexec 的 27 个。保留限时、断言和原始失败记录，已重排完整验证。
+
+### P2.12h 数字数组的来源与校验
+
+- 对照 `workspaces/config/test/index.js` 的 `umask`、`load from files and environment variables`，以及 `parse-field.js`、`umask.js` 和 nopt 的 clean。数组文本不会走标量的环境展开，空白文本转成 0。掩码的八进制字符串 07777 第一次得到 4095，第二次作为数值校验会触发超范围警告。数值 511.9 则取整到 511。
+- [输入构造](../scripts/check_config_edits.py)由[配置回归](../scripts/check_config_roundtrip.py)调用。六个键各用 44 组数字和三种命令，共 792 对。另有 176 对变量引用、间接引用和两种选项位置，均正常退出。191 个键各 16 对包含制表符和不换行空格的输入，2,882 对正常、174 对同样失败。逐对比较流、状态、文件内容及模式。计时相关键使用已有日志校验。
+- 初次 684 对数字格式中有 109 对差异。扩展的掩码样例又发现较长数字溢出时数组字符串错误地显示为空。以上用例和 3,056 对空白输入均在修正后重跑。未运行真实注册表或依赖安装脚本。
+
+### P2.13a 配置对象和子进程
+
+- 对照 `workspaces/config/lib/set-envs.js`、`workspaces/config/test/index.js`、`lib/commands/run.js` 和 `@npmcli/run-script/lib/make-spawn-args.js`。原始数组与单个相同成员的标量不相等。before 的日期对象不能导出，原始数组和布尔值可以导出。直接赋给 EDITOR、NODE_OPTIONS、npm_config_node_gyp 的值在普通对象上保留原类型，传给子进程时由 String 转换。
+- [新增入口](../scripts/check_env_views.py)逐个核对完整的环境对象和字符串映射。191 个定义中，构造路径用的三个键分别用五种标量，其余键各九种文件输入。另有 1,248 个继承场景、72 个语言环境场景。测试启动器会在缺少区域设置时向 Node 补入 LC_CTYPE=C.UTF-8，初测导致 unicode=false 两端默认值不同。加载定义前将测试进程的三个语言环境变量与输入逐项对齐，保留未设置和多个显式值的对照。未修改原环境断言。
+- [受控脚本](../scripts/check_run.py)通过 shell 内建 printf 读取选定变量，不调用所配置的任何编辑器或构建器。首次 110 对中单个相对路径数组落回内置路径。修正后扩展到 132 对，全套 run 和生命周期共 660 对通过。原 176 组环境测试仍通过。P2.12h 验证时另跑了完整 INI 和配置投影套件，其中 191 个键的三来源写回周期全部匹配。
+- P5 检出排序的独立快照在原版 Node 执行 `check_pack_patterns.check_extended` 的 128 组列表时超过原 40 秒限制。保留超时结果，同一快照限定在逻辑处理器 16–27，原入口 `check_pack_patterns` 全部通过，已原样重新排入完整回归。

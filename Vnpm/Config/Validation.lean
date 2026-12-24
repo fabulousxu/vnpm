@@ -45,11 +45,6 @@ def loadMessages (cfg : Layers) (env : Environment) (invalid : List String)
   early.map LoadMessage.warning ++ (cfg.atSource .project).prefixMessage.toList ++
     late.map LoadMessage.warning
 
-private def validUmask : Value → Bool
-  | .number n => (toString n).toNat?.any Umask.inRange
-  | .text s => (Umask.classify s.toList).isSome
-  | _ => false
-
 /-- Preserve the logger arguments. With a single null choice the CLI
     formats the value as "null", whereas JS Array.join leaves it empty. -/
 structure ValidationMessage where
@@ -71,6 +66,15 @@ def localReason? (ctx : Context) (value : Value) : Option ValidationMessage :=
   else some (if ctx.localAddresses.isEmpty then ⟨"Must be",.null⟩
     else .choice (String.intercalate ", " ("null" :: ctx.localAddresses)))
 
+/-- Strict literal alternatives in nopt.validate. A list which happens to
+    render like an option is still an array. The pinned lockfile format
+    definition explicitly accepts both numbers and decimal strings. -/
+def enumMember (key : String) (options : List String) : Value → Bool
+  | .text s => options.contains s
+  | .number n => key == "lockfile-version" && options.contains n.render
+  | .null => options.contains "null"
+  | _ => false
+
 def invalidReason? (ctx : Context) (key : String) (value : Value) : Option ValidationMessage := Id.run do
   if key == "local-address" then return localReason? ctx value
   let kind := kinds.lookup key
@@ -79,17 +83,17 @@ def invalidReason? (ctx : Context) (key : String) (value : Value) : Option Valid
   if ["init-version", "init.version"].contains key && (SemVer.valid value.render).isNone then
     return some (.single "full valid SemVer string")
   if let some options := domains.lookup key then
-    if !options.contains value.render then
+    if !enumMember key options value then
       return some (.choice (String.intercalate ", " options) (kind == some .choices))
   if value == .null && kind.any Kind.nullable then return none
   if key == "before" && ((value matches .invalidDate _) || (Registry.ReleaseTime.millis value.render).isNone) then
     return some (.choice "null, valid Date string")
   if kind == some .number || kind == some .nullableNumber then
-    match field ctx key value with
+    match value with
     | .number _ | .infinity | .negativeInfinity => pure ()
     | _ => return some (if kind == some .nullableNumber then .choice "null, numeric value"
         else .single "numeric value")
-  if key == "umask" && !(validUmask value) then
+  if key == "umask" && !Umask.valid value then
     return some (.single "octal number in range 0o000..0o777 (0..511)")
   if (kind == some .path || kind == some .nullablePath) && !(value matches .text _) then
     return some (.single "valid filesystem path")
@@ -181,7 +185,12 @@ private def toBoolean (v : Value) : Bool :=
   | .null | .undefined => false
   | _ => true
 
-def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
+def coerce (kind : Option Kind) (key : String) (raw : Value) : Value := Id.run do
+  -- Only the validation view is trimmed. Unvalidated config and the
+  -- document used by config set/delete keep the original array members.
+  let v := match raw with
+    | .text s => Value.text (JS.trim s)
+    | other => other
   if (v == .flag false && key != "proxy" && !(kind.any Kind.boolean) || v == .text "null") &&
       kind.any Kind.nullable then return .null
   if v == .null && kind.any Kind.nullable then return .null
@@ -192,6 +201,7 @@ def coerce (kind : Option Kind) (key : String) (v : Value) : Value := Id.run do
   | some .color => return if v == .text "always" then v else .flag (toBoolean v)
   | some .number | some .nullableNumber =>
     match v with
+    | .text s => return (Numeric.parse? s).getD v
     | .flag b => return .number (if b then 1 else 0)
     | .null => return .number 0
     | .sequence _ | .indexed _ =>
@@ -235,7 +245,9 @@ def check (ctx : Context) (src : Source) (key : String) (v : Value) : Except Val
     let result := (checkedUrl? key val).getD val
     let result := if ["init-version", "init.version"].contains key then
         ((SemVer.valid result.render).map Value.text).getD result else result
-    .ok (checkedField ctx src key result)
+    -- Like a URL, umask has a type-specific result before field handling.
+    if key == "umask" then .ok ((Umask.validated result).getD result)
+    else .ok (checkedField ctx src key result)
 
 /-- nopt keeps insertion order even if a later scalar replaces a previous value. -/
 def cliEntries (entries : Bindings) : Bindings :=
@@ -312,7 +324,7 @@ def validatedArray (key : String) (values : List Value) : Option Value :=
   else some (.sequence items)
 
 def validatedIndexed (key : String) (values : List Value) : Option Value :=
-  if values.any (fun v => v matches .record true _ | .indexed _) then
+  if values.any Value.needsIndex then
     some (.indexed ((values.filter (· != .emptyList)).map Value.toItem))
   else validatedArray key values
 
@@ -322,10 +334,7 @@ def validatedIndexed (key : String) (values : List Value) : Option Value :=
 def validatedGroup (key : String) (original : Option Value) (group : Bindings)
     (editing : Bool) : Bindings :=
   match original with
-  | some (.sequence _) =>
-    let v := validatedArray key (group.reverse.map Prod.snd)
-    v.toList.map (key,·)
-  | some (.indexed _) =>
+  | some (.sequence _) | some (.indexed _) =>
     let v := validatedIndexed key (group.reverse.map Prod.snd)
     v.toList.map (key,·)
   | some _ =>

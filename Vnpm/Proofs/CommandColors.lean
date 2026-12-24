@@ -53,6 +53,11 @@ end Vnpm.Diff
 
 namespace Vnpm.CLI.Run
 
+theorem node_gyp_array (cfg : Config.Layers) (v : Config.Value)
+    (found : cfg.get "node-gyp" = some v) (array : v.slots?.isSome) :
+    nodeGyp cfg = v.render := by
+  cases v <;> simp [Config.Value.slots?,nodeGyp,Config.Value.truthy,found] at *
+
 theorem listing_stderr (cfg : Config.Layers) (err : Bool) (pkg : Json) (ws : Option String)
     (last : Bool) :
     listing {cfg with streams := {cfg.streams with stderrTTY := err}} pkg ws last =

@@ -86,7 +86,7 @@ theorem rejected_status (cfg : Config.Layers) (summary : String) (strict : Bool)
 theorem silent_rejection (cfg : Config.Layers) (summary : String) (strict : Bool)
     (r : Report) (pub : Publication) (quiet : cfg.string "loglevel" = "silent") :
     (failure cfg summary strict r pub).stderr = "" := by
-  cases pub <;> simp [failure, exitLog, logLines, quiet]
+  cases pub <;> simp [failure, exitLog, logLines, displayLevel, quiet]
 
 theorem failed_json (cfg : Config.Layers) (summary reason : String) (strict : Bool)
     (r : Report) (json : cfg.flag "json" = true) :

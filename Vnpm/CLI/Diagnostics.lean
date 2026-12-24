@@ -10,10 +10,17 @@ namespace Vnpm.CLI
 
 open Vnpm.Config Vnpm.Runtime
 
+/-- display.js indexes LEVEL_OPTIONS with the unvalidated property.
+    An array can select a display level without passing the strict
+    comparison used for the separate flatOptions.silent flag. -/
+def displayLevel (cfg : Layers) : String :=
+  let level := cfg.string "loglevel"
+  if level == "" then ((cfg.get "loglevel").map Value.render).getD "" else level
+
 /-- Format each line individually, preserving blank lines in multi-line usage errors. -/
 def logLines (cfg : Layers) (level text : String) : String := Id.run do
   if (cfg.get "heading").any Value.noPrimitive then return ""
-  let filter := cfg.string "loglevel"
+  let filter := displayLevel cfg
   if filter == "silent" || (filter == "error" && level == "warn") then return ""
   let color := cfg.logColor
   let label := paint color "1" "22" (cfg.string "heading" "npm")

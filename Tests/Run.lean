@@ -6,6 +6,10 @@ namespace Tests.Run
 open Vnpm Lifecycle.Run
 
 def run : IO Unit := do
+  let paths := ({} : Config.Layers).set .user
+    {bindings := [("node-gyp",.array [.str "/app/local",.str "/app/second"])]}
+  unless CLI.Run.nodeGyp paths == "/app/local,/app/second" do
+    throw (IO.userError "joined node-gyp paths")
   let scripts := [("pretest","echo pre"),("test","echo test"),("posttest","echo post"),
     ("restart",""),("preonly","pre"),("postonly","post")]
   let args := ["a b","--flag","'"]

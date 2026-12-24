@@ -1,4 +1,5 @@
 import Vnpm.Config.Export
+import Vnpm.Proofs.Edit
 
 namespace Vnpm.Config
 
@@ -27,6 +28,55 @@ theorem env_source_unchanged (cfg : Layers) (key : String) (v : Value)
     (source : cfg.find key = some (.env, v)) : entry? cfg key = none := by
   simp [entry?, source, guard, show (Source.env == Source.cli) = false from rfl,
     show (Source.env != Source.env) = false from rfl]
+
+theorem array_shape (cfg : Layers) (key : String) (src : Source) (v : Value)
+    (found : cfg.find key = some (src,v)) (array : v.slots?.isSome) :
+    arrayValue cfg key = true := by
+  simp [arrayValue,found,array]
+
+theorem array_distinct (cfg : Layers) (key : String) (src : Source) (v : Value)
+    (found : cfg.find key = some (src,v)) (array : v.slots?.isSome)
+    (scalar : defaultEntries.lookup key ≠ some .emptyList) :
+    isDefault cfg key (cfg.values key) = false := by
+  simp [isDefault,array_shape _ _ _ _ found array,scalar]
+
+theorem array_exported (cfg : Layers) (key : String) (src : Source) (v : Value)
+    (accepted : eligible key) (found : cfg.find key = some (src,v))
+    (array : v.slots?.isSome) (scalar : defaultEntries.lookup key ≠ some .emptyList)
+    (fresh : src ≠ .env) :
+    entry? cfg key = some (envName key,encodeList (cfg.values key)) := by
+  have allowed : exportable key v = true := by
+    cases v <;> simp [Value.slots?,exportable] at *
+  have changed : (src != .env) = true := by cases src <;> first | rfl | contradiction
+  simp [entry?,guard,accepted,found,allowed,array_distinct _ _ _ _ found array scalar,changed]
+
+theorem same_shape {cfg inherited : Layers} {key : String}
+    (same : sameSetting cfg inherited key) :
+    arrayValue cfg key = arrayValue inherited key ∧ cfg.values key = inherited.values key := by
+  simpa [sameSetting] using same
+
+theorem cli_reset (cfg : Layers) (key : String) (v : Value)
+    (accepted : eligible key) (found : cfg.find key = some (.cli,v))
+    (allowed : exportable key v) (defaulted : isDefault cfg key (cfg.values key)) :
+    (entry? cfg key).isSome = !sameSetting cfg (cfg.set .cli {}) key := by
+  cases h : sameSetting cfg (cfg.set .cli {}) key <;>
+    simp [entry?,guard,accepted,found,allowed,defaulted,h,show (Source.cli == Source.cli) = true from rfl]
+
+theorem render_lookup (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin name : String) :
+    (apply ctx cfg paths npmBin).lookup name =
+      ((fields ctx cfg paths npmBin).lookup name).map Value.render := by
+  exact Edit.map_values_lookup _ _ _
+
+theorem direct_lookup (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin name : String)
+    (v : Value) (explicit : (direct cfg).lookup name = some v) :
+    (fields ctx cfg paths npmBin).lookup name = some v ∧
+      (apply ctx cfg paths npmBin).lookup name = some v.render := by
+  simp [render_lookup,fields,List.lookup_append,explicit]
+
+theorem direct_gyp (ctx : Context) (cfg : Layers) (paths : Paths) (npmBin : String)
+    (v : Value) (found : cfg.get "node-gyp" = some v) :
+    (apply ctx cfg paths npmBin).lookup "npm_config_node_gyp" = some v.render :=
+  (direct_lookup ctx cfg paths npmBin _ v (by simp [direct,found])).2
 
 end Export
 end Vnpm.Config

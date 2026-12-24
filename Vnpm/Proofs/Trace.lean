@@ -1,4 +1,5 @@
 import Vnpm.CLI.TraceError
+import Vnpm.Commands.Config
 
 namespace Vnpm.CLI.Trace
 
@@ -32,9 +33,79 @@ theorem timing_private (cfg : Layers) (id : String) (events : List Event)
     timingFile cfg id (arguments remain (pre ++ "--otp" :: post)) events =
       timingFile cfg id hidden events := by rw [otp_private]
 
+theorem insert_at_boundary (before after timing : String) :
+    insertTiming (before ++ after) before.length timing = before ++ timing ++ after := by
+  apply String.toList_injective
+  simp only [insertTiming]
+  split
+  · rename_i empty
+    have h : before = "" := by simpa using empty
+    simp [h]
+  · simp [String.toList_copy_take,String.toList_copy_drop,← String.length_toList]
+
+theorem no_timer_preserves (body : String) (start : Nat) : insertTiming body start "" = body := by
+  apply String.toList_injective
+  simp only [insertTiming]
+  split <;> simp [String.toList_copy_take,String.toList_copy_drop]
+
+theorem edit_before_timing (r : Result) (edits : List (String × String)) (messages timing : String) :
+    let notified := ConfigCommand.withEditMessages r edits messages
+    insertTiming notified.stderr notified.beforeTiming timing = messages ++ timing ++ r.stderr ∧
+      notified.exitCode = r.exitCode ∧ notified.stdout = r.stdout ∧ notified.configEdits = edits := by
+  simp [ConfigCommand.withEditMessages,insert_at_boundary]
+
+theorem setting_domain (key value : String) (event : Event)
+    (shown : settingEvent (key,value) = some event) :
+    sensitive key = false ∧ sensitive value = false ∧
+      (((kinds.lookup key).any Kind.boolean ∧ (value = "true" ∨ value = "false")) ∨
+       ∃ options, domains.lookup key = some options ∧ value ∈ options) := by
+  unfold settingEvent at shown
+  split at shown
+  · rename_i safe
+    simpa [finiteSetting,Option.any_eq_true,and_assoc] using safe
+  · contradiction
+
+theorem public_set_words (args cooked : List String)
+    (shown : privateArgs ("config" :: "set" :: args) cooked = false) :
+    cooked = "config" :: "set" :: args ∧ ∀ word ∈ args, settingWord word = true := by
+  have config : resolve? "config" = some "config" := by decide
+  simp [privateArgs,config,listedSettings,List.all_eq_true] at shown
+  grind
+
+theorem mixed_set_hidden (args cooked : List String) (word : String)
+    (member : word ∈ args) (unknown : settingWord word = false) :
+    arguments ("config" :: "set" :: args) cooked = hidden := by
+  cases h : privateArgs ("config" :: "set" :: args) cooked with
+  | true => simp [arguments,h]
+  | false =>
+    have valid := (public_set_words _ _ h).2 _ member
+    simp [unknown] at valid
+
+theorem display_value (cfg : Layers) (v : Value) (found : cfg.get "loglevel" = some v) :
+    displayLevel cfg = v.render := by
+  cases v <;> simp [displayLevel,Layers.string,found,Value.render]
+
+theorem display_singleton (cfg : Layers) (mode : String)
+    (found : cfg.get "loglevel" = some (.array [.str mode])) :
+    displayLevel cfg = mode ∧ cfg.string "loglevel" = "" := by
+  rw [display_value cfg _ found]
+  simp [Layers.string,found,Value.array,Value.render,Value.jsonItems,Inspect.asString]
+
+theorem verbose_iff (cfg : Layers) (timing : Bool) :
+    visible (displayLevel cfg) timing .verbose = true ↔
+      displayLevel cfg = "verbose" ∨ displayLevel cfg = "silly" := by
+  simp [visible]
+  grind
+
+theorem silent_array (cfg : Layers) (ev : Event)
+    (found : cfg.get "loglevel" = some (.array [.str "silent"])) :
+    terminal cfg ev = "" ∧ cfg.string "loglevel" ≠ "silent" := by
+  obtain ⟨mode,raw⟩ := display_singleton cfg _ found
+  simp [terminal,visible,mode,raw]
+
 theorem silent (cfg : Layers) (mode : cfg.string "loglevel" = "silent") (ev : Event) :
     terminal cfg ev = "" := by
-  simp [terminal, visible, mode]
+  simp [terminal, visible, displayLevel, mode]
 
 theorem timing_off (cfg : Layers) (off : cfg.flag "timing" = false)
     (key : String) (a b : Nat) : terminal cfg (timed key a b) = "" := by
@@ -108,7 +179,7 @@ theorem failure_detail (step : LogStep) (path : String) (err : IO.Error)
   cases step <;> simp [LogStep.failure, event, fileMessage, mapped]
 
 theorem failure_hidden (cfg : Layers) (step : LogStep) (path : String) (err : IO.Error)
-    (quiet : cfg.string "loglevel" ≠ "verbose") (low : cfg.string "loglevel" ≠ "silly") :
+    (quiet : displayLevel cfg ≠ "verbose") (low : displayLevel cfg ≠ "silly") :
     terminal cfg (step.failure path err) = "" := by
   cases step <;> simp [terminal, LogStep.failure, event, visible, quiet, low]
 

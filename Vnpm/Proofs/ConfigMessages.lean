@@ -70,6 +70,6 @@ open Config
 
 theorem silent_prefix (cfg : Layers) (path : String) (quiet : cfg.string "loglevel" = "silent") :
     renderLoadMessage cfg (.projectPrefix path) = "" := by
-  simp [renderLoadMessage,logLines,quiet]
+  simp [renderLoadMessage,logLines,displayLevel,quiet]
 
 end Vnpm.CLI

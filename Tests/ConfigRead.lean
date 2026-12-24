@@ -1,4 +1,5 @@
 import Vnpm.Commands.Config
+import Vnpm.Config.Export
 
 namespace Tests.ConfigRead
 
@@ -134,11 +135,61 @@ private def checkNested (ctx : Context) : IO Unit := do
       throw (IO.userError "array number conversion failed")
     unless got == .fromInt n do throw (IO.userError "incorrect array number")
 
+-- workspaces/config/test/index.js "umask", nopt.clean and config set.
+private def checkNumeric (ctx : Context) : IO Unit := do
+  for n in [0:512] do
+    let .ok got := Validation.check ctx .user "umask" (.number ⟨(n : Int) * 10 + 9,1⟩) |
+      throw (IO.userError "permission floor rejected")
+    unless got == .number (.fromInt n) do throw (IO.userError "permission floor")
+  for bad in [Value.number ⟨-1,10⟩,.number 512,.text "0",.text "0o8",.text "0O1",.flag true,
+      .infinity,.negativeInfinity,.array [.num 1]] do
+    let .error why := Validation.check ctx .user "umask" bad |
+      throw (IO.userError "bad permission accepted")
+    unless why == .single "octal number in range 0o000..0o777 (0..511)" do
+      throw (IO.userError "permission warning")
+  let .ok first := Validation.check ctx .user "umask" (.text " 07777\t") |
+    throw (IO.userError "octal input rejected")
+  unless first == .number 4095 do throw (IO.userError "octal value")
+  let .error _ := Validation.check ctx .user "umask" first |
+    throw (IO.userError "permission bits not rechecked")
+  let numbers := [Value.infinity,.negativeInfinity,.null,.number 0]
+  let some values := Validation.validatedIndexed "depth" numbers |
+    throw (IO.userError "numeric array was removed")
+  unless values.values == numbers && values.render == "Infinity,-Infinity,,0" &&
+      values.json == .arr [.null,.null,.null,.num 0] &&
+      Export.encode values == "Infinity\n\n-Infinity\n\n\n\n0" do
+    throw (IO.userError "signed infinity in numeric array projections")
+  let some outer := Validation.validatedIndexed "depth" [values,.emptyList,.number 1] |
+    throw (IO.userError "nested numeric array was removed")
+  unless outer.render == "Infinity,-Infinity,,0,1" && outer.values == [values,.number 1] do
+    throw (IO.userError "nested array lost a non-finite element")
+  let envCtx := { ctx with env := [("VNPM_DIGITS","7")] }
+  for key in ["depth", "fetch-retries"] do
+    let raw := Value.text "${VNPM_DIGITS}"
+    unless field envCtx key raw == .number 7 do throw (IO.userError "numeric scalar expansion")
+    let .error _ := Validation.check envCtx .user key raw |
+      throw (IO.userError "validation repeated environment expansion")
+
 def run : IO Unit := do
   checkUrls
   checkDomainTable
   -- test/lib/commands/config.js "config get private key", "config redacted values".
   let ctx : Context := ⟨"/app", "/home/test", "/app/npm", "/usr/bin/node", [], []⟩
+  checkNumeric ctx
+  -- nopt validates literal choices by type, after trimming input strings.
+  for (key,options) in domains do
+    for option in options do
+      unless enumMember key options (.text option) &&
+          !enumMember key options (.array [.str option]) &&
+          !enumMember key options (.indexed [.value (some (.str option))]) do
+        throw (IO.userError "enumeration accepted an array")
+  for n in [1,2,3] do
+    let .ok _ := Validation.check ctx .user "lockfile-version" (.number (.fromInt n)) |
+      throw (IO.userError "invalid numeric literal")
+    let .ok _ := Validation.check ctx .user "lockfile-version" (.text ("  " ++ toString n ++ "\t")) |
+      throw (IO.userError "untrimmed lock version")
+    let .error _ := Validation.check ctx .user "lockfile-version" (.array [.num (.fromInt n)]) |
+      throw (IO.userError "array masquerading as a lock version")
   checkIndexed ctx
   checkNested ctx
   let initial := ({} : Layers).set .defaults (defaults ctx)

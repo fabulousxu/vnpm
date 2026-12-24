@@ -116,6 +116,24 @@ def environment():
         yield Case("test -w aa",files={**data,**child,**scripts},executable=tuple(scripts))
 
 
+# lib/commands/run.js passes the validated node-gyp path to run-script.
+# The fixture only prints selected variables with a shell builtin.
+def config_environment():
+    keys=("npm_config_before", "npm_config_depth", "npm_config_audit", "npm_config_fund",
+          "npm_config_yes", "npm_config_tag", "npm_config_omit", "npm_config_unicode",
+          "npm_config_node_options", "npm_config_node_gyp", "npm_config_editor", "EDITOR", "NODE_OPTIONS")
+    display = 'printf "<%s>\\n" ' + " ".join('"${' + key + '-absent}"' for key in keys)
+    for key, value in (("before","2023-05-01"), ("depth","2"), ("audit","true"), ("fund","true"),
+                       ("yes","false"), ("tag","latest"), ("omit","dev"), ("unicode","false"),
+                       ("node-options","--no-warnings"), ("node-gyp","./local"), ("editor","vi")):
+        for raw in (f"{key}[]={value}\n", f"{key}[]=false\n{key}[]=null\n", f"{key}='[]'\n",
+                    f"{key}='[null]'\n", f"{key}[]={value}\n{key}[]=./two\n",
+                    f"""{key}='[["a",1],["b",false],null,{{"x":1}}]'\n"""):
+            for args in ([], [f"--{key}={value}"]):
+                files = {**project(app({"readconfig": display})), "project/.npmrc":raw}
+                yield Case(["run", "readconfig", "--silent", *args], files=files)
+
+
 def restarts():
     # The reference child must also be the exported copy. npm_execpath is
     # absolute and points at the launcher of that side of the comparison.
@@ -146,9 +164,12 @@ def cases():
     yield from members()
     yield from environment()
     yield from restarts()
+    yield from config_environment()
 
 
 def check_run(npm,binary,isolated_env):
+    if len(list(config_environment())) != 132:
+        raise AssertionError("incomplete configuration script coverage")
     examples = list(cases())
 
     def compare(item):

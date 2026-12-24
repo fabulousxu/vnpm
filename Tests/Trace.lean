@@ -68,6 +68,28 @@ def run : IO Unit := do
   directoryErrors
   let cfg := ({} : Layers).set .defaults { bindings := [("heading",.text "npm"),
     ("logs-max",.number 10),("loglevel",.text "verbose")] }
+  -- lib/utils/display.js LEVEL_OPTIONS and config set emitted records.
+  let quiet := cfg.set .user {bindings := [("loglevel",Value.array [.str "silent"])]}
+  let noisy := cfg.set .user {bindings := [("loglevel",Value.array [.arr [.str "verbose"]])]}
+  unless displayLevel quiet == "silent" && quiet.string "loglevel" == "" &&
+      terminal quiet (event .error "a" "b") == "" &&
+      displayLevel noisy == "verbose" && terminal noisy (event .info "config" "ok") == "npm info config ok\n" do
+    throw (IO.userError "raw array display and strict string mode")
+  let words := ["config","set","fund=true","color=false"]
+  unless arguments words words == ⟨"npm config set fund=true color=false",words⟩ &&
+      (settingEvent ("color","false")).map (terminal cfg) ==
+        some "npm info config set \"color\" \"false\"\n" do
+    throw (IO.userError "literal assignments")
+  for (key,value) in [("tag","custom"),("color","custom"),("unknown","false"),("message","true")] do
+    let mixed := words ++ [key ++ "=" ++ value]
+    unless arguments mixed mixed == hidden && (settingEvent (key,value)).isNone do
+      throw (IO.userError "free-form assignment reached the trace")
+  unless arguments words (words ++ ["unrecognized"]) == hidden &&
+      arguments ["config","set","color","false"] ["config","set","color","false"] == hidden do
+    throw (IO.userError "ambiguous config assignment")
+  unless insertTiming "日志\n结束\n" "日志\n".length "计时\n" == "日志\n计时\n结束\n" &&
+      insertTiming "msg" 0 "t" == "tmsg" && insertTiming "msg" 4 "t" == "msgt" do
+    throw (IO.userError "command output, timing, exit message order")
   -- lib/npm.js load creates the cache independently of the log limit.
   let baseCfg := cfg.set .user {bindings := [("cache",.text "/selected")]}
   let loaded : Loaded := {ctx := default, config := baseCfg, paths := ⟨"/test","/prefix"⟩}

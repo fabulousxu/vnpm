@@ -25,6 +25,31 @@ def run : IO Unit := do
   unless (vars.lookup "npm_config_tools").isNone &&
       vars.lookup "npm_config_tags" == some "a\n\nb\n\ntrue\n\n" do
     throw (IO.userError "nested arrays and sections in the child environment")
+  -- Plain config.env keeps typed assignments. Process environments use
+  -- the JS string conversion even for empty and singleton path arrays.
+  let ctx : Context := ⟨"/project", "/home", "/app", "/node",
+    [("EDITOR","old"), ("NODE_OPTIONS","old"), ("npm_config_node_gyp","old")], []⟩
+  let paths : Paths := ⟨"/project","/global"⟩
+  let arrays := (({} : Layers).set .defaults {bindings := [
+      ("audit",.flag true), ("depth",.null), ("before",.null), ("include",.emptyList)]}).set
+    .user {bindings := [("audit",.array [.bool true]), ("depth",.array [.null]),
+      ("before",.array [.str "x",.null,.str "y"]), ("include",.array []),
+      ("editor",.array [.str "a",.str "b"]), ("node-options",.array []),
+      ("node-gyp",.flag false)]}
+  let env := Export.fields ctx arrays paths "/app/bin/npm-cli.js"
+  let process := Export.apply ctx arrays paths "/app/bin/npm-cli.js"
+  unless env.lookup "EDITOR" == some (.array [.str "a",.str "b"]) &&
+      env.lookup "NODE_OPTIONS" == some (.array []) &&
+      env.lookup "npm_config_node_gyp" == some (.flag false) &&
+      process.lookup "EDITOR" == some "a,b" && process.lookup "NODE_OPTIONS" == some "" &&
+      process.lookup "npm_config_node_gyp" == some "false" &&
+      process.lookup "npm_config_audit" == some "true" && process.lookup "npm_config_depth" == some "" &&
+      process.lookup "npm_config_before" == some "x\n\n\n\ny" && (process.lookup "npm_config_include").isNone do
+    throw (IO.userError "shape-sensitive environment assignment")
+  let reset := arrays.set .cli {bindings := [("audit",.flag true),("before",.text "2024-01-01")]}
+  unless Export.entry? reset "audit" == some ("npm_config_audit","true") &&
+      (Export.entry? reset "before").isNone && !Export.sameSetting reset arrays "audit" do
+    throw (IO.userError "scalar default over singleton array")
   IO.println "Configuration export, source precedence and private key tests passed."
 
 end Tests.Export

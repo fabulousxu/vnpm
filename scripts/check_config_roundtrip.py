@@ -10,7 +10,9 @@ import tempfile
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
 from check_config_conflicts import conflict_inputs, conflict_order
+from check_config_edits import deep_values, edit_levels, enum_definitions, enum_forms, file_levels
 from check_config_edits import indexed_options, mutation_cases, nested_arrays, rechecked_lists, section_rows, slot_forms
+from check_config_edits import numeric_arrays, numeric_expansion, spaced_options
 from check_config_input import ca_order, ca_paths, input_cases, prefix_cases, prefix_sequence, source_cases
 from check_config_paths import LOAD_FIELDS, check_verbose_paths, path_cases as load_path_cases
 from check_registry_cli import pair
@@ -386,6 +388,35 @@ def check_file_options(npm, binary, configs):
     check_sources(npm, binary, configs)
 
 
+def check_numeric_inputs(npm, binary, configs):
+    numeric = ("depth", "fetch-retries", "which", "cache-max", "min-release-age", "umask")
+    check_option_group(npm, binary, "Numeric and permission array members",
+                       list(numeric_arrays(numeric)), {0: 792})
+    check_option_group(npm, binary, "Single expansion for numeric fields",
+                       list(numeric_expansion()), {0: 176})
+    spaced = list(spaced_options(configs))
+    if len(configs) != 191 or Counter(k for k, _ in spaced) != Counter({k: 16 for k, _ in configs}):
+        raise AssertionError("incomplete array whitespace coverage")
+    timed = ("loglevel", "timing", "logs-max")
+    routed = [("timing" if key in timed else key, case) for key, case in spaced]
+    check_option_group(npm, binary, "Whitespace in array members", routed, {0: 2882, 1: 174})
+
+
+def check_enum_inputs(npm, env, binary):
+    definitions, addresses = enum_definitions(npm, env)
+    fixed = [*enum_forms(definitions), *deep_values(), *edit_levels()]
+    # The trace oracle keeps the original streams and checks the run-id
+    # timestamp against the measured invocation before comparing the bytes.
+    timed = ("loglevel", "timing", "logs-max")
+    routed = [("timing" if key in timed else key, case) for key, case in fixed]
+    check_option_group(npm, binary, "Enumerations, numeric arrays and display levels",
+                       routed, {0: 1573, 1: 95})
+    check_option_group(npm, binary, "Config edits with debug and timing files",
+                       list(file_levels()), {0: 60})
+    dynamic = list(enum_forms({"local-address": [*addresses, "invalid-address"]}))
+    check_option_group(npm, binary, "Local address literals", dynamic, {0: 12 * (1 + len(addresses))})
+
+
 def check_projection(npm, env, binary):
     check_cases("Source-dependent configuration", list(option_changes()), npm, binary, isolated_env)
 
@@ -408,6 +439,8 @@ def check_projection(npm, env, binary):
 
     configs = entries(npm, env)
     check_file_options(npm, binary, configs)
+    check_enum_inputs(npm, env, binary)
+    check_numeric_inputs(npm, binary, configs)
     locations = ("user", "project", "global")
     evidence = Path(tempfile.mkdtemp(prefix="config-cycle-", dir=BIN.parent))
 

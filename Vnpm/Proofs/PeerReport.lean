@@ -61,7 +61,7 @@ theorem quiet_warnings (cfg : Config.Layers) (warnings : List Place.Conflict)
     (level : cfg.string "loglevel" = "silent" ∨ cfg.string "loglevel" = "error") :
     peerWarnings cfg warnings = "" := by
   have muted (text : String) : CLI.logLines cfg "warn" text = "" := by
-    rcases level with h | h <;> simp [CLI.logLines, h]
+    rcases level with h | h <;> simp [CLI.logLines, CLI.displayLevel, h]
   induction warnings with
   | nil => rfl
   | cons c cs ih =>
