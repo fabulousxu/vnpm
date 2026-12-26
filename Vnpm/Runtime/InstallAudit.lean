@@ -145,10 +145,12 @@ def submit (node : String) (i : Input) (opts : Options) : IO Bool := do
 /-- None means that the observer owns a live request and must join it.
     Ordinary npm callers and empty or disabled lookups always return now. -/
 def run (node : String) (cl : HttpClient.Client) (tree : Graph.Tree) (names : List String)
-    (fix : Bool) (documents : Graph.Map Json) (opts : Options := {}) : IO (Option Output) := do
+    (fix : Bool) (documents : Graph.Map Json) (opts : Options := {})
+    (priorNames : List String := []) : IO (Option Output) := do
   let i ← match input cl tree names fix documents opts with
     | .error e => return some (some (.error e),"")
     | .ok ready => pure ready
+  let i := {i with scope.priorNames := priorNames}
   if ← submit node i opts then return none
   let (result,init) ← AuditClient.observed node {cl with cfg := i.registry} i.scope opts.observer
   return some (← receive i opts result init)

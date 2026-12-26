@@ -18,6 +18,14 @@ def run : IO Unit := do
   let .ok s := scope t [] {} | throw (IO.userError "bulk selection")
   let expected := Json.obj [("real",.arr [.str "1.2.3",.str "1.0.0"]),("other",.arr [.str "2.0.0"])]
   unless payload s == expected do throw (IO.userError "bulk version grouping, link and target exclusion")
+  -- dedupe.js: preserve the first occurrence of a promoted package's
+  -- name, while looking up versions and eligibility only in the new tree.
+  let prior := {s with priorNames := ["gone","other","other","missing","local"]}
+  let ordered := Json.obj [("other",.arr [.str "2.0.0"]),("real",.arr [.str "1.2.3",.str "1.0.0"])]
+  unless (payload prior).render == ordered.render &&
+      payload {prior with allowed := Std.HashSet.ofList ["node_modules/x"]} ==
+        .obj [("real",.arr [.str "1.0.0"])] do
+    throw (IO.userError "Historical names changed live audit membership or version order")
   unless payload {s with allowed := Std.HashSet.ofList ["node_modules/b"]} ==
       .obj [("other",.arr [.str "2.0.0"])] do throw (IO.userError "workspace selection")
   let called ← IO.mkRef 0

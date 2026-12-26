@@ -1,8 +1,11 @@
 """audit-report.js and vuln.js using synthetic loopback advisories and actual lockfile trees."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import gzip
 from itertools import product
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,7 +18,7 @@ from check_fetch import normalize_cache
 from reference import BIN
 from test_ports import guard
 from check_registry_cli import check_registry_cases, pair
-from mock_registry import Reply, Registry, compare_results
+from mock_registry import Reply, Registry, compare_results, run_cli
 
 
 def advisory(id=17, versions="<1.1.0", severity="moderate", **extra):
@@ -134,8 +137,59 @@ def cases():
 
 def check_audit_cli(npm,binary,isolated_env):
     check_registry_cases("audit_cli",cases(),npm,binary,isolated_env)
+    release_age(npm,binary,isolated_env)
     cache_cycles(npm,binary,isolated_env)
     safeguards(npm,binary,isolated_env)
+
+
+def recent_packument():
+    doc = pack("p",("1.0.0","1.0.1"))
+    doc["time"]["1.0.1"] = "2099-01-01T00:00:00.000Z"
+    return {"p":doc}
+
+
+def release_age(npm,binary,isolated_env):
+    # test/lib/commands/audit.js: fixBlockedByReleaseAge reflects the wall
+    # clock of each process. Keep the original bytes and bound that one value.
+    body = {"p":[advisory(versions="<1.0.1")]}
+    for exempt in (False,True):
+        args = "--json --min-release-age=30" + (" --min-release-age-exclude=p" if exempt else "")
+        case,handler = test(args,body,recent_packument(),env={"TZ":"UTC"})
+        outputs = []
+        with Registry(handler) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            root = Path(td)/"fixture"
+            for label,cmd in [("npm",["node","--no-global-search-paths",npm/"bin/npm-cli.js"]),
+                              ("vnpm",[binary])]:
+                obs = run_cli(server,root,case,guard([server.server.server_port],cmd),isolated_env)
+                raw = BIN.parent/"audit_cli-raw"/f"release-age-{exempt}-{label}"
+                raw.mkdir(exist_ok=True,parents=True)
+                (raw/"stdout").write_bytes(obs.stdout)
+                (raw/"time").write_text(f"{obs.start} {obs.end}\n")
+                if any("/_cacache/index-v5/" in k for k in obs.files):
+                    obs.files = normalize_cache(obs.files,raw,obs.start,obs.end,pacote=True,audit=True)
+                if (obs.code!=1 or obs.stderr or [r[:2] for r in obs.requests]!=[("POST",BULK),("GET","/p")] or
+                        json.loads(gzip.decompress(obs.requests[0][3]))!={"p":["1.0.0"]}):
+                    raise AssertionError(("audit release age",args,label,obs.result()))
+                entry = json.loads(obs.stdout)["vulnerabilities"]["p"]
+                if exempt:
+                    if "fixBlockedByReleaseAge" in entry:
+                        raise AssertionError(("exempt fix blocked",entry))
+                    outputs.append(obs.result())
+                else:
+                    block = entry["fixBlockedByReleaseAge"]
+                    stamp = block["before"]
+                    if (block["version"]!="1.0.1" or obs.stdout.count(stamp.encode())!=1 or
+                            not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z",stamp)):
+                        raise AssertionError(("audit blocked fix",entry))
+                    cutoff = datetime.strptime(stamp,"%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+                    now = round(cutoff.timestamp()*1000) + 30*86400000
+                    if not obs.start <= now <= obs.end:
+                        raise AssertionError(("audit cutoff outside process window",stamp,obs.start,obs.end))
+                    before,_,after = obs.stdout.partition(stamp.encode())
+                    outputs.append((obs.code,(before,after),obs.stderr,obs.files,obs.requests))
+                shutil.rmtree(root)
+        compare_results("audit "+args,*outputs)
+    print("Audit: blocked and exempt fixes match with the 30-day cutoff checked against each process.")
 
 
 def one_cycle(npm,binary,isolated_env,index):

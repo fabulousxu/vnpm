@@ -15,6 +15,7 @@ structure Scope where
   links : Locations
   allowed : Locations
   omitted : List String
+  priorNames : List String := []
 
 def filterSet (tree : Tree) (members : List String) (cfg : Layers) : Except Graph.Error Locations :=
   if cfg.get "workspaces" == some (.flag false) then Selection.withoutWorkspaces tree
@@ -25,7 +26,7 @@ def scope (tree : Tree) (members : List String) (cfg : Layers) : Except Graph.Er
   let allowed ← filterSet tree members cfg
   let links := Std.HashSet.ofList (tree.all.filterMap (·.link))
   let omitted := (Dependencies.resolve cfg).omitTypes.map Value.render
-  return ⟨tree,links,allowed,omitted⟩
+  return {tree, links, allowed, omitted}
 
 def Scope.accepts (s : Scope) (n : Node) : Bool :=
   !n.version.isEmpty && !n.isRoot && !n.isLink && !s.links.contains n.location &&
@@ -49,7 +50,10 @@ def versions (groups : Groups) (name : String) :=
   distinct {} ((groups[name]?.getD []).map (·.version))
 
 def fields (s : Scope) (groups : Groups) : Json.Fields :=
-  let names := distinct {} (s.tree.all.map (·.packageName))
+  -- Dedupe can hoist a dependency before deleting its last nested
+  -- copy. Arborist keeps that packageName bucket in insertion order.
+  -- Only the current, filtered inventory contributes any versions.
+  let names := distinct {} (s.priorNames ++ s.tree.all.map (·.packageName))
   names.filterMap fun name =>
     let values := versions groups name
     if values.isEmpty then none else some (name,Json.arr (values.map Json.str))

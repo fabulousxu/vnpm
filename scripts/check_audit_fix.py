@@ -4,12 +4,12 @@ import gzip
 from itertools import product
 import json
 
-from check_audit_cli import advisory, pack, project, BULK, ROOT
+from check_audit_cli import advisory, pack, project, recent_packument, BULK, ROOT
 from check_cli import Case
 from check_install_registry import package, archive, integrity, lock
 from check_ls import files
 from check_registry_cli import check_registry_cases, pair
-from mock_registry import Reply
+from mock_registry import Reply, compare_results
 
 VERSIONS=("1.0.0","1.1.0","2.0.0")
 FLAGS=("", "--json","--silent","--json --silent","--color=always","--long")
@@ -94,7 +94,29 @@ def cases():
 
 def check_audit_fix(npm,binary,isolated_env):
     check_registry_cases("audit_fix",cases(),npm,binary,isolated_env)
+    release_age(npm,binary,isolated_env)
     safeguards(npm,binary,isolated_env)
+
+
+def release_age(npm,binary,isolated_env):
+    # test/lib/commands/audit.js: a blocked fix must be reported again on
+    # the same version. Exempting that package allows the actual update.
+    warning = b"left at a vulnerable version because a fix is newer than the release-age cutoff"
+    for exempt in (False,True):
+        flags = "--min-release-age=30" + (" --min-release-age-exclude=p" if exempt else "")
+        item = job(flags,span="<1.0.1",documents=recent_packument())
+        a,b = pair("audit_fix",(f"release-age-{exempt}",item),npm,binary,isolated_env)
+        compare_results("audit fix "+flags,a,b)
+        version = "1.0.1" if exempt else "1.0.0"
+        checks = [json.loads(gzip.decompress(body)) for method,path,_,body in b[4]
+                  if method=="POST" and path==BULK]
+        lockfile = json.loads(b[3]["project/package-lock.json"][2])
+        installed = json.loads(b[3]["project/node_modules/p/package.json"][2])
+        if (b[0]!=int(not exempt) or b[2].count(warning)!=int(not exempt) or
+                checks!=[{"p":["1.0.0"]},{"p":[version]}] or
+                lockfile["packages"]["node_modules/p"]["version"]!=version or installed["version"]!=version):
+            raise AssertionError(("release-age policy",flags,b[:3],checks,lockfile,installed))
+    print("Audit fix: blocked and exempt updates checked on disk, in the lockfile and in both bulk requests.")
 
 
 def nested(workspace=False,deep=False,outer="1",pinned=True):

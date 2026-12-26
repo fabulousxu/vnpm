@@ -58,7 +58,7 @@ theorem included (s : Scope) (name version : String) :
     have := (version_member s name version).mp h
     obtain ⟨n,known,_,rfl,_⟩ := this
     refine ⟨(versions (index s) n.packageName).map Json.str,List.mem_filterMap.mpr ⟨n.packageName,?_,?_⟩,?_⟩
-    · exact (distinct_member ..).mpr ⟨List.mem_map.mpr ⟨n,known,rfl⟩,by simp⟩
+    · exact (distinct_member ..).mpr ⟨List.mem_append.mpr (.inr (List.mem_map.mpr ⟨n,known,rfl⟩)),by simp⟩
     · dsimp only
       split
       · rename_i eq
@@ -67,6 +67,29 @@ theorem included (s : Scope) (name version : String) :
         contradiction
       · rfl
     · exact List.mem_map.mpr ⟨_,h,rfl⟩
+
+theorem prior_names_preserve_versions (s : Scope) (prior : List String) (name version : String) :
+    let reordered := {s with priorNames := prior}
+    (∃ values, (name,Json.arr values) ∈ fields reordered (index reordered) ∧ Json.str version ∈ values) ↔
+    (∃ values, (name,Json.arr values) ∈ fields s (index s) ∧ Json.str version ∈ values) := by
+  dsimp only
+  rw [included, included]
+  rfl
+
+/-- Even an earlier package name cannot produce an empty or stale key. -/
+theorem field_has_live_node (s : Scope) (name : String) (value : Json)
+    (kept : (name,value) ∈ fields s (index s)) :
+    ∃ n ∈ s.tree.all, s.accepts n = true ∧ n.packageName = name := by
+  obtain ⟨key,_,found⟩ := List.mem_filterMap.mp kept
+  dsimp only at found
+  split at found <;> try contradiction
+  cases found
+  rename_i nonempty
+  cases h : versions (index s) name with
+  | nil => simp [h] at nonempty
+  | cons version _ =>
+    obtain ⟨n,mem,eligible,named,_⟩ := (version_member s name version).mp (by simp [h])
+    exact ⟨n,mem,eligible,named⟩
 
 theorem allowed (s : Scope) (n : Node) (h : s.accepts n = true) :
     n.version ≠ "" ∧ ¬n.isRoot ∧ ¬n.isLink ∧ n.location ∉ s.links ∧
