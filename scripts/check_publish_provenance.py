@@ -149,9 +149,34 @@ def check_identities(npm,binary,isolated_env):
     print(f"Publish: {len(samples)} scoped registry, workspace fallback and claim cases match.")
 
 
+def check_visibility_fallback(npm, binary, isolated_env):
+    # test/lib/commands/publish.js "provenance visibility check failure".
+    # Pair the diagnostic probes for thrown JS values with two real CLI
+    # failures of the optional lookup. Both must complete without a bundle.
+    pkg = {"name": "@npmcli/test-package", "version": "1.0.0"}
+    path = "@npmcli%2ftest-package"
+    case = Case("publish", files=project(pkg), env=PUBLIC)
+    for n, failure in enumerate((Reply({"error": "denied"}, 403), Reply(b"{"))):
+        a, b = pair("publish_provenance", (f"visibility-{n}", (case, mock(failure))),
+                    npm, binary, isolated_env)
+        if a != b or a[:2] != (0, b"+ @npmcli/test-package@1.0.0\n"):
+            raise AssertionError(("visibility lookup fallback", n, a[:3], b[:3]))
+        requests = [(method, url, headers.get("authorization")) for method, url, headers, _ in a[4]]
+        if requests != [("POST", API + path, "Bearer " + PUBLIC["NPM_ID_TOKEN"]),
+                        ("GET", "/-/package/" + path + "/visibility", "Bearer fixture-grant"),
+                        ("GET", "/" + path, "Bearer fixture-grant"),
+                        ("PUT", "/" + path, "Bearer fixture-grant")]:
+            raise AssertionError(("visibility lookup sequence", n, requests))
+        body = json.loads(a[4][-1][3])
+        if list(body["_attachments"]) != ["@npmcli/test-package-1.0.0.tgz"]:
+            raise AssertionError(("unexpected provenance attachment after lookup failure", n))
+    print("Publish: 2 optional visibility failures preserve the exchanged grant and CLI success.")
+
+
 def check_publish_provenance(npm,binary,isolated_env):
     check_registry_cases("publish_provenance",list(cases()),npm,binary,isolated_env)
     check_identities(npm,binary,isolated_env)
+    check_visibility_fallback(npm, binary, isolated_env)
     boundaries(npm,binary,isolated_env)
 
 

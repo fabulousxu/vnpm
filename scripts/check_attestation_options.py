@@ -129,6 +129,35 @@ run().catch(e => { console.error(e); process.exitCode = 1 })
 """
 
 
+def check_workspace_selection(samples, observed, cwd):
+    # test/lib/commands/publish.js "automatic provenance does not leak
+    # between workspace publishes". Check both orders and the original
+    # expected fields independently of the differential comparison.
+    manual = ("workspace-file-provenance", False, str(cwd / "valid-bundle.json"), 0, "file", "")
+    auto = ("workspace-auto-provenance", True, None, 1, "generate",
+            "npm verbose oidc Enabling provenance\n")
+    found = []
+    diagnostics = []
+    for sample, rows in zip(samples, observed, strict=True):
+        if len(sample["packages"]) > 1:
+            if not all(row["default"] is True for row in rows):
+                raise AssertionError("inferred provenance changed shared configuration")
+            found.append([(r["name"], r["provenance"], r["provenanceFile"], r["lookups"],
+                           r["mode"], r["diagnostic"]) for r in rows])
+        if type(sample["visibility"]) is not bool:
+            item, = rows
+            if (item["lookups"] != 1 or item["mode"] != "plain" or item["provenance"] is not False
+                    or item["provenanceFile"] is not None or item["default"] is not True):
+                raise AssertionError(("unexpected fallback after optional visibility failure", item))
+            diagnostics.append(item["diagnostic"])
+    if found != [[auto, manual], [manual, auto]]:
+        raise AssertionError(("workspace provenance selection", found))
+    # The original throws an Error and a string with identical text.
+    prefix = "npm verbose oidc Failed to set provenance with message: "
+    if diagnostics != [prefix + "Valid error\n", prefix + "Unknown error\n"]:
+        raise AssertionError(("visibility diagnostic", diagnostics))
+
+
 def check_attestation_options(npm, env):
     source = npm / "workspaces/libnpmpublish/test/fixtures"
     lib, sysroot = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH", "LEAN_SYSROOT"],
@@ -149,9 +178,12 @@ def check_attestation_options(npm, env):
             if result.returncode or result.stderr:
                 raise AssertionError((cmd[0], result.returncode, result.stderr))
             rows.append([json.loads(line) for line in result.stdout.splitlines()])
+        for observed in rows:
+            check_workspace_selection(samples, observed, cwd)
         files = 0
         for index, (sample, expected, actual) in enumerate(zip(samples, *rows, strict=True)):
-            if expected != actual or len(actual) != len(sample["packages"]):
+            if (expected != actual or len(actual) != len(sample["packages"]) or
+                    json.dumps(expected, sort_keys=True) != json.dumps(actual, sort_keys=True)):
                 raise AssertionError(("provenance options or attachments", index))
             if sample["attachments"]:
                 item, = actual
