@@ -101,6 +101,7 @@ from check_token import check_token, token_data
 from check_profile import check_profile
 from check_two_factor import check_two_factor
 from check_audit_bulk import check_audit_bulk
+from check_audit_error import check_audit_error
 from check_audit_cli import check_audit_cli
 from check_quick_audit import check_quick_audit
 from check_audit_fix import check_audit_fix
@@ -1064,6 +1065,7 @@ def main():
         check_profile(npm, local_bin, isolated_env)
         check_two_factor(npm, local_bin, isolated_env)
         check_audit_bulk(npm, local_bin, isolated_env)
+        check_audit_error(npm, env, BIN / "dataProbe")
         check_audit_cli(npm, local_bin, isolated_env)
         check_quick_audit(npm, local_bin, isolated_env)
         check_audit_fix(npm, local_bin, isolated_env)

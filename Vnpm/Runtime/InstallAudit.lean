@@ -91,11 +91,10 @@ def analyze (i : Input) (answer : AuditClient.Answer) (notice : String)
     (opts : Options) : Run (Option Report) := do
   let cfg := i.client.cfg
   log notice
-  match answer with
-  | .error failure =>
-    if i.fix && opts.verify.isNone then throw (AuditClient.error cfg failure)
-    return none
-  | .ok body =>
+  let selected := Diagnostic.select (i.fix && opts.verify.isNone) answer
+  match ← take (selected.mapError (AuditClient.error cfg)) with
+  | none => return none
+  | some body =>
     let entries ← match opts.verify with
       | none => value cfg (Bulk.advisories body)
       | some decode =>

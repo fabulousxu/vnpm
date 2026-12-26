@@ -82,6 +82,7 @@ import Tests.Profile
 import Tests.Qr
 import Tests.TwoFactor
 import Tests.AuditReport
+import Tests.AuditDiagnostic
 import Tests.AuditBulk
 import Tests.Advisory
 import Tests.AuditGraph
@@ -371,6 +372,7 @@ def main : IO Unit := do
   Tests.Qr.run
   Tests.TwoFactor.run
   Tests.AuditReport.run
+  Tests.AuditDiagnostic.run
   Tests.AuditBulk.run
   Tests.Advisory.run
   Tests.AuditGraph.run

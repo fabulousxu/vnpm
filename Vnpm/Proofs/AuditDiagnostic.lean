@@ -4,6 +4,23 @@ namespace Vnpm.Audit.Diagnostic
 
 open Registry.Http (Response)
 
+theorem optional_detects_error {ε α : Type} (report : Except ε α) :
+    (select false report).map Option.isNone =
+      .ok (match report with | .ok _ => false | .error _ => true) := by
+  cases report <;> rfl
+
+theorem required_preserves_result {ε α : Type} (report : Except ε α) :
+    select true report = report.map some := by
+  cases report <;> rfl
+
+theorem uri_redacted (msg : String) (d : Details) :
+    (Message.fields ⟨msg,some d⟩).lookup "uri" = some (.str (Config.redact d.uri)) := by
+  rfl
+
+theorem status_preserved (msg : String) (d : Details) :
+    (Message.fields ⟨msg,some d⟩).lookup "statusCode" = some d.statusCode := by
+  rfl
+
 theorem response_iff (f : Failure) (r : Response) :
     f.response = some r ↔ f = .status r := by
   cases f <;> simp [Failure.response]

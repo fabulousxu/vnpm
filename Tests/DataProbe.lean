@@ -11,6 +11,7 @@ import Tests.UpdateNotifier
 import Tests.ExitHandler
 import Tests.Qr
 import Tests.AuditReport
+import Tests.AuditDiagnostic
 import Tests.Signatures
 import Tests.PackageUrl
 import Tests.RegistrySignature
@@ -332,6 +333,7 @@ def main (args : List String) : IO Unit := do
     | ["ci"] => pure Tests.Ci.probe
     | ["cidr"] => pure fun s => Lean.toJson (Vnpm.Cidr.parse s)
     | ["auditReport"] => pure Tests.AuditReport.probe
+    | ["auditError"] => pure Tests.AuditDiagnostic.probe
     | ["signatures"] => pure Tests.Signatures.probe
     | ["packageUrl"] => pure Tests.PackageUrl.probe
     | ["advisory"] => pure Tests.Advisory.probe

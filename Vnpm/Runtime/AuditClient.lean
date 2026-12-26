@@ -62,20 +62,12 @@ def selector (node : String) (cl : Client) (body : Json) : RegistryAPI.Run Json 
 abbrev Failure := Diagnostic.Failure
 
 def error (cfg : Layers) (failure : Failure) : Result := Id.run do
-  let message := redact failure.message
-  let warning := Install.Command.warning cfg "audit" message
-  let base := commandError cfg "" "audit endpoint returned an error"
-  let body := failure.response.map fun r => r.json.getD (.str r.text)
-  let output := if cfg.flag "json" then
-      let info := failure.response.toList.flatMap fun r =>
-        [("method",Json.str "POST"),("uri",.str (redact r.url)),("headers",Diagnostic.headers r),
-          ("statusCode",.num r.status),("body",body.getD .null)]
-      let empty := Json.obj [("summary",.str ""),("detail",.str "")]
-      (Json.obj ([("message",.str message)] ++ info ++ [("error",empty)])).render "  "
-    else match body with
-      | some (.str text) => text
-      | value => Inspect.value value cfg.stdoutColor 2
-  return {base with stderr := warning ++ base.stderr,stdout := redact output ++ "\n"}
+  let issue := failure.diagnostic
+  let warning := Install.Command.warning cfg "audit" (redact issue.message)
+  let base := commandError cfg "" Diagnostic.failureText
+  let empty := Json.obj [("summary",.str ""),("detail",.str "")]
+  let output := issue.output (cfg.flag "json") cfg.stdoutColor [("error",empty)]
+  return {base with stderr := warning ++ base.stderr,stdout := output ++ "\n"}
 
 abbrev Answer := Except Failure Json
 
