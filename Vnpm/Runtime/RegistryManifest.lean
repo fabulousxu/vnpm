@@ -18,13 +18,10 @@ def selectionFailure (cfg : Config.Layers) (e : Registry.Pick.Error) : Result :=
       "In most cases you or one of your dependencies are requesting a package version that doesn't exist." "notarget"
   else commandError cfg e.code e.message
 
-/-- Fetch the registry identity after resolving any alias. Direct pacote
-    callers forward before without applying Arborist's per-name exemptions. -/
-def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false) :
+private def Client.selectResponse (cl : Client) (target : Package.Spec.Request)
+    (now : Int) (response : Except PackageError Packument) :
     IO (Except PackageError Packument) := do
-  let now ← DiskCache.clock
   let cfg := cl.cfg
-  let response ← cl.packument target full
   let opts ← localCutoff (Registry.ReleasePolicy.direct cfg now cl.platform.node)
   return do
     let packet ← response
@@ -33,5 +30,20 @@ def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false
       {code := e.code, result := {err with stderr := packet.notice ++ err.stderr}, notice := packet.notice,
        message := e.message}
     return {packet with data}
+
+/-- Fetch the registry identity after resolving any alias. Direct pacote
+    callers forward before without applying Arborist's per-name exemptions. -/
+def Client.manifest (cl : Client) (target : Package.Spec.Request) (full := false) :
+    IO (Except PackageError Packument) := do
+  let now ← DiskCache.clock
+  cl.selectResponse target now (← cl.packument target full)
+
+/-- A compact 404 leaves the full metadata request to the batch scheduler.
+    Selection and error formatting are shared with the ordinary lookup. -/
+def Client.firstManifest (cl : Client) (target : Package.Spec.Request) :
+    IO (Option (Except PackageError Packument)) := do
+  let now ← DiskCache.clock
+  let some packet ← cl.firstPackument target false | return none
+  return some (← cl.selectResponse target now packet)
 
 end Vnpm.Runtime.HttpClient

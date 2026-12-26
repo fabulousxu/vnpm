@@ -1,12 +1,36 @@
 import Vnpm.Runtime.Cache
 import Vnpm.Cache.Search
 import Vnpm.Cache.Verify
+import Vnpm.Commands.Cache
 
 namespace Tests.Cache
 
 open Vnpm Vnpm.Cache
 
+-- test/lib/commands/cache.js "cache add multiple pkgs".
+private def registryQueue : IO Unit := do
+  let ctx : Package.Spec.Context := ⟨"/project", "/home"⟩
+  let cfg := Config.Layers.set {} .cli {bindings := [
+    ("registry", .text "https://registry.invalid/"), ("@alt:registry", .text "https://other.invalid/")]}
+  let some jobs := CacheCommand.registryBatch cfg ctx ["a", "renamed@npm:b@1", "@scope/c"] |
+    throw (IO.userError "distinct registry keys were not batched")
+  unless jobs.map (·.name) == [some "a", some "b", some "@scope/c"] do
+    throw (IO.userError "cache alias or argument ordering")
+  for args in [[], ["a"], ["a", "a@2"], ["a", "x@npm:a"], ["a", "./b.tgz"],
+      ["a", "http://registry.invalid/b.tgz"], ["a", "@alt/b"], ["a", "@"]] do
+    unless (CacheCommand.registryBatch cfg ctx args).isNone do
+      throw (IO.userError ("ineligible cache batch " ++ reprStr args))
+  let deny := cfg.set .cli {bindings := [("allow-registry", .text "none")]}
+  unless (CacheCommand.registryBatch deny ctx ["a", "b"]).isNone do
+    throw (IO.userError "registry policy was ignored")
+  let first : CLI.Result := {exitCode := 1, errorCode := "E1", stderr := "error", stdout := "details"}
+  let actual := CacheCommand.combine [{stderr := "one"}, first, {stderr := "two"},
+    {exitCode := 2, errorCode := "E2", stderr := "other"}]
+  unless actual == {first with stderr := "onetwoerror"} do
+    throw (IO.userError "cache batch lost the first error or a success notice")
+
 def run : IO Unit := do
+  registryQueue
   -- cacache/lib/entry-index.js uses append order, including null-integrity tombstones.
   let old : Entry := {key := "a", integrity := "first", time := 7}
   let new := {old with integrity := "new", time := 2}

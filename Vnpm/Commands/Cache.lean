@@ -4,6 +4,7 @@ import Vnpm.Cache.Search
 import Vnpm.Runtime.CacheVerify
 import Vnpm.Runtime.Trees
 import Vnpm.Runtime.PackageFacts
+import Vnpm.Data.StringKeys
 
 namespace Vnpm.CacheCommand
 
@@ -153,17 +154,50 @@ def verifyCache (loaded : Loaded) : IO Result := do
   let stats ← DiskCache.verifyAll root
   return .output (stats.report path ((← DiskCache.clock) - start).toNat)
 
+def registryTarget (cfg : Layers) (ctx : Package.Spec.Context) (arg : String) :
+    Option Package.Spec.Request := do
+  let spec ← (Package.Spec.parse ctx arg).toOption
+  guard (Registry.SourcePolicy.check cfg spec true).isNone
+  match spec.source with
+  | .registry _ => some spec.request
+  | .alias target _ => some target
+  | _ => none
+
+/-- Independent metadata keys on one registry can be processed a phase at a
+    time. Repeated keys may read data from earlier writes. Leave those and
+    mixed sources on the original per-argument path. -/
+def registryBatch (cfg : Layers) (ctx : Package.Spec.Context) (args : List String) :
+    Option (List Package.Spec.Request) :=
+  (args.mapM (registryTarget cfg ctx)).filter fun targets =>
+    let keys := targets.map fun t => (HttpClient.packumentRequest cfg t false).url
+    1 < targets.length &&
+      targets.all (fun t => HttpClient.registry cfg t.scope? == HttpClient.registry cfg) &&
+      StringKeys.distinct keys == keys
+
+abbrev RegistryStep (α : Type) := Except Result (Package.Spec.Request × α)
+
+def lookup (cl : HttpClient.Client) (target : Package.Spec.Request) (full := false) :
+    IO (RegistryStep HttpClient.Packument) := do
+  match ← cl.manifest target full with
+  | .error e => return .error e.result
+  | .ok packet => return .ok (target, packet)
+
+def download (cl : HttpClient.Client) : RegistryStep HttpClient.Packument → IO (RegistryStep String)
+  | .error err => pure (.error err)
+  | .ok (target, packet) => do
+    match ← cl.registryTarball target packet.data with
+    | .error e => return .error {e.result with stderr := packet.notice ++ e.result.stderr}
+    | .ok blob => return .ok (target, packet.notice ++ blob.notice)
+
+def refresh (cl : HttpClient.Client) : RegistryStep String → IO Result
+  | .error err => pure err
+  | .ok (target, notice) => do
+    match ← cl.manifest target true with
+    | .error e => return {e.result with stderr := notice ++ e.result.stderr}
+    | .ok second => return {stderr := notice ++ second.notice}
+
 private def addRegistry (cl : HttpClient.Client) (target : Package.Spec.Request) : IO Result := do
-  let packet ← match ← cl.manifest target with
-    | .error e => return e.result
-    | .ok packet => pure packet
-  let blob ← match ← cl.registryTarball target packet.data with
-    | .error e => return {e.result with stderr := packet.notice ++ e.result.stderr}
-    | .ok blob => pure blob
-  let notice := packet.notice ++ blob.notice
-  match ← cl.manifest target true with
-  | .error e => return {e.result with stderr := notice ++ e.result.stderr}
-  | .ok second => return {stderr := notice ++ second.notice}
+  refresh cl (← download cl (← lookup cl target))
 
 def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := do
   if let some d := Registry.SourcePolicy.check cl.cfg spec true then
@@ -195,21 +229,57 @@ def addOne (cl : HttpClient.Client) (spec : Package.Spec.Result) : IO Result := 
       let err := commandError cl.cfg "" "GitFetcher requires an Arborist constructor to pack a tarball"
       return {err with stderr := packet.notice ++ err.stderr}
 
+def combine (results : List Result) : Result :=
+  let result := (results.find? (·.exitCode != 0)).getD {}
+  let notices := String.join (results.filterMap fun r =>
+    if r.exitCode == 0 then some r.stderr else none)
+  {result with stderr := notices ++ result.stderr}
+
+/-- Process a phase in argument order. On rejection, finish only the other
+    requests that fit into the same socket window. This models request
+    admission, not the completion timing of concurrent cache writes. -/
+def runQueue {α β : Type} (width : Nat) (request : α → IO (Except Result β))
+    (jobs : List α) (done : Array β := #[]) : IO (Except Result (List β)) := do
+  match jobs with
+  | [] => return .ok done.toList
+  | job :: rest =>
+    match ← request job with
+    | .ok value => runQueue width request rest (done.push value)
+    | .error err =>
+      for queued in rest.take (width - 1) do discard (request queued)
+      return .error err
+
+/-- npm queues independent compact lookups before a 404 can trigger a full
+    read. Keep order within each queue. A terminal error stops later phases. -/
+def addBatch (cl : HttpClient.Client) (targets : List Package.Spec.Request) : ExceptT Result IO Result := do
+  let width := max 1 (HttpClient.number cl.cfg "maxsockets" 15)
+  let initial ← ExceptT.mk <| runQueue width (fun target => do
+    match ← cl.firstManifest target with
+    | none => return .ok (target, none)
+    | some (.ok packet) => return .ok (target, some packet)
+    | some (.error err) => return .error err.result) targets
+  let ready := initial.filterMap fun (target, packet) => packet.map (target, ·)
+  let retries := initial.filterMap fun (target, packet) => if packet.isNone then some target else none
+  let retried ← ExceptT.mk <| runQueue width (fun t => lookup cl t true) retries
+  let blobs ← ExceptT.mk <| runQueue width (fun entry => download cl (.ok entry)) (ready ++ retried)
+  let results ← ExceptT.mk <| runQueue width (fun blob => do
+    let result ← refresh cl (.ok blob)
+    return if result.exitCode == 0 then .ok result else .error result) blobs
+  return combine results
+
 def add (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config
   let cl ← match ← HttpClient.client loaded "cache" with
     | .error e => return commandError cfg e.code e.message
     | .ok cl => pure cl
-  let mut notices := ""
-  let mut failure := none
-  for arg in args do
-    let result ← match Package.Spec.parse (context loaded) arg with
+  if let some targets := registryBatch cfg (context loaded) args then
+    match ← (addBatch cl targets).run with
+    | .ok result | .error result => return result
+  let results ← args.mapM fun arg =>
+    match Package.Spec.parse (context loaded) arg with
       | .error e => pure (commandError cfg e.code e.message)
       | .ok spec => addOne cl spec
-    if result.exitCode != 0 && failure.isNone then failure := some result
-    notices := notices ++ (if result.exitCode == 0 then result.stderr else "")
-  let result := failure.getD {}
-  return {result with stderr := notices ++ result.stderr}
+  return combine results
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   match args with

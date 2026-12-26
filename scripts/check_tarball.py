@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,11 +11,13 @@ import time
 from urllib.parse import unquote
 
 from check_archive import encoded, package_bytes
+from check_cache import run as cache_api
 from check_cli import Case, fixture, snapshot
 from check_fetch import normalize_cache
 from check_fund import viewer_case
-from mock_registry import Registry, Reply, compare_results
+from mock_registry import Registry, Reply, compare_results, run_cli
 from reference import BIN
+from test_ports import guard
 
 
 def local_cases():
@@ -146,8 +149,140 @@ def roundtrip(npm, binary, isolated_env, algo):
             shutil.rmtree(root)
 
 
+def multiple_packages(npm, binary, isolated_env):
+    """test/lib/commands/cache.js "cache add multiple pkgs"."""
+    names = ["test-package", "test-package-two"]
+    cache_batch(npm, binary, isolated_env, names, serial=False)
+    cache_batch(npm, binary, isolated_env, names, serial=True)
+    cache_batch(npm, binary, isolated_env, names + ["third", "fourth"], serial=False)
+    for retry in names:
+        cache_batch(npm, binary, isolated_env, names, serial=False, retry=retry)
+    cache_rejected(npm, binary, isolated_env)
+    print("Cache add: batch and sequential schedules, all metadata and archive keys read back on both sides.")
+
+
+def cache_rejected(npm, binary, isolated_env):
+    # Promise.all rejects the batch on a terminal response. maxsockets
+    # determines which other initial requests can already be in flight.
+    names = ["alpha", "beta", "gamma", "delta"]
+
+    def serve(url, method, path, headers, body):
+        if method != "GET" or body or path not in ["/" + name for name in names]:
+            raise AssertionError(("unexpected cache request", method, path))
+        if path == "/alpha":
+            return Reply({"error": "absent"}, 403)
+        name = path[1:]
+        pkg = {"name": name, "version": "1.0.0", "dist": {"tarball": url + name + ".tgz"}}
+        return Reply({"name": name, "versions": {"1.0.0": pkg}, "dist-tags": {"latest": "1.0.0"}},
+                     headers={"cache-control": "no-store"})
+
+    programs = [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]), ("vnpm", [binary])]
+    raw = Path(tempfile.mkdtemp(prefix="rejected-", dir=BIN.parent / "tarball-raw"))
+    for width in [1, 2, 3, 15]:
+        case = Case(["cache", "add", *names, "--json"],
+                    env={"npm_config_maxsockets": str(width), "UV_THREADPOOL_SIZE": "1"})
+        with Registry(serve, accept_order=True) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+            root = Path(tmp) / "fixture"
+            results = []
+            for label, cmd in programs:
+                result = run_cli(server, root, case, guard([server.server.server_port], cmd), isolated_env)
+                (raw / f"{width}-{label}").write_text(repr(result.result()))
+                if (result.code != 1 or json.loads(result.stdout)["error"]["code"] != "E403"
+                        or [r[1] for r in result.requests] != ["/" + n for n in names[:width]]
+                        or any("/_cacache/" in path for path in result.files)):
+                    raise AssertionError(("cache add rejected", width, label, result.result()))
+                results.append(result.result())
+                shutil.rmtree(root)
+            compare_results(f"cache add rejected with {width} sockets", *results)
+    print(f"Cache add rejection: 4 socket limits match, no archive or cache entry written (raw in {raw}).")
+
+
+def cache_batch(npm, binary, isolated_env, names, *, serial, retry=None):
+    version = "1.0.0"
+    bodies = {}
+    parent = BIN.parent / "tarball-raw"
+    parent.mkdir(exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="serial-" if serial else "multiple-", dir=parent))
+
+    def serve(url, method, path, headers, body):
+        if method != "GET" or body or path not in bodies:
+            raise AssertionError(("cache add unexpected request", method, path, body))
+        if retry and path == "/" + retry and headers["accept"] != "application/json":
+            return Reply({"error": "full metadata required"}, 404)
+        return Reply(bodies[path], headers={"cache-control": "public,max-age=300"})
+
+    with Registry(serve, accept_order=True) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+        urls = {}
+        for name in names:
+            path = f"/{name}/-/{name}-{version}.tgz"
+            pkg = {"name": name, "version": version}
+            bodies[path] = package_bytes(pkg)
+            dist = {"tarball": server.url + path[1:],
+                    "integrity": "sha512-" + encoded(hashlib.sha512(bodies[path]).digest())}
+            doc = {"name": name, "dist-tags": {"latest": version}, "versions": {version: {**pkg, "dist": dist}}}
+            bodies["/" + name] = json.dumps(doc, separators=(",", ":")).encode()
+            # A successful full retry can be reused by the final manifest call.
+            urls[name] = ["/" + name, "/" + name, path] if name == retry else ["/" + name, path, "/" + name]
+        root = Path(tmp) / "fixture"
+        keys = ["make-fetch-happen:request-cache:" + server.url + path[1:] for path in bodies]
+        operations = [dict(op="get", key=key) for key in keys]
+        results = []
+        programs = [("npm", ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]), ("vnpm", [binary])]
+        for label, cmd in programs:
+            root.mkdir()
+            cwd, env = fixture(Case("", env={"npm_config_maxsockets": "1", "UV_THREADPOOL_SIZE": "1"}),
+                               root, isolated_env)
+            server.requests.clear()
+            start = time.time_ns() // 1_000_000
+            raw = run / label
+            raw.mkdir()
+            for step, specs in enumerate([[n] for n in names] if serial else [names]):
+                args = guard([server.server.server_port], [*cmd, "cache", "add", *specs])
+                proc = subprocess.run(args, cwd=cwd, env=env | server.env(), capture_output=True, timeout=40)
+                (raw / f"{step}.stdout").write_bytes(proc.stdout)
+                (raw / f"{step}.stderr").write_bytes(proc.stderr)
+                (raw / f"{step}.exit").write_text(str(proc.returncode))
+                if proc.returncode or proc.stdout or proc.stderr:
+                    raise AssertionError(("cache add", label, step, proc))
+            end = time.time_ns() // 1_000_000
+            state = normalize_cache(snapshot(root), raw, start, end, pacote=True)
+            (raw / "requests").write_text(repr(server.requests))
+            reads = cache_api(npm, env, None, root / "cache/_cacache", operations)
+            for key, wanted, (metadata, data) in zip(keys, bodies.values(), reads, strict=True):
+                if metadata == "error" or json.loads(metadata)["key"] != key or data != encoded(wanted):
+                    raise AssertionError(("cache get", label, key, metadata))
+            # A batch starts with every lookup. Later requests on independent
+            # keys race in npm, even with one socket. Keep the complete wire
+            # trace and compare all three requests for each key. Separate
+            # invocations must still finish each package before the next.
+            paths = [req[1] for req in server.requests]
+            if serial:
+                if paths != urls[names[0]] + urls[names[1]]:
+                    raise AssertionError(("serial cache schedule", label, paths))
+            else:
+                if paths[:len(names)] != ["/" + name for name in names]:
+                    raise AssertionError(("initial cache schedule", label, paths))
+                first = ["/" + n for n in names]
+                direct = [n for n in names if n != retry]
+                retry_trace = ["/" + retry] if retry else []
+                transfers = [urls[n][1] for n in direct] + ([urls[retry][2]] if retry else [])
+                expected = first + retry_trace + transfers + ["/" + n for n in direct]
+                if label == "vnpm" and paths != expected:
+                    raise AssertionError(("vnpm cache phases", paths, expected))
+            traffic = {name: [req for req in server.requests if req[1] in urls[name]] for name in names}
+            for name in names:
+                if ([req[1] for req in traffic[name]] != urls[name] or
+                        "install-v1" not in traffic[name][0][2]["accept"] or
+                        traffic[name][1 if name == retry else 2][2]["accept"] != "application/json"):
+                    raise AssertionError(("cache add per-package schedule", label, paths))
+            results.append((proc.returncode, proc.stdout, proc.stderr, state, traffic))
+            shutil.rmtree(root)
+        compare_results("cache add multiple packages", *results)
+
+
 def check_roundtrips(npm, binary, isolated_env):
     algorithms = [None, "sha1", "sha256", "sha384", "sha512"]
     with ThreadPoolExecutor(max_workers=len(algorithms)) as pool:
         list(pool.map(lambda alg: roundtrip(npm, binary, isolated_env, alg), algorithms))
     print("Tarball cache: 75 steps match in both directions, with zero requests during offline reads.")
+    multiple_packages(npm, binary, isolated_env)

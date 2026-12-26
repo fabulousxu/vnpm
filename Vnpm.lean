@@ -249,6 +249,7 @@ import Vnpm.Proofs.Sbom
 import Vnpm.Proofs.Pick
 import Vnpm.Proofs.Integrity
 import Vnpm.Proofs.Cache
+import Vnpm.Proofs.CacheAdd
 import Vnpm.Proofs.CacheSearch
 import Vnpm.Proofs.CacheVerify
 import Vnpm.Proofs.Http
