@@ -118,8 +118,8 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
   | .pkg => Pkg.run loaded doc args
   | .version => VersionCommand.run loaded doc args
   | .completion => complete loaded args
-  | .root => return .output (loaded.paths.modules cfg.isGlobal)
-  | .prefixPath => return .output (loaded.paths.base cfg.isGlobal)
+  | .root => return .output loaded.moduleDir
+  | .prefixPath => return .output loaded.prefixPath
   | .helpSearch =>
     if args.isEmpty then return usageError cfg doc
     search loaded args

@@ -111,6 +111,7 @@ import Lean
 import Vnpm
 import Tests.Argv
 import Tests.Config
+import Tests.Loading
 import Tests.Usage
 import Tests.UpdateNotifier
 import Tests.ExitHandler
@@ -221,6 +222,7 @@ def main : IO Unit := do
   IO.println "Command resolution tests passed (68 commands, 56 aliases and edge cases)."
   Tests.Argv.run
   Tests.Config.run
+  Tests.Loading.run
   Tests.Usage.run
   Tests.UpdateNotifier.run
   Tests.ExitHandler.run

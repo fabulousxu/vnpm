@@ -34,9 +34,9 @@ def location (loaded : Loaded) (member : Option Target) (init := false) : RunAt 
   let cwd := (member.map (·.path)).getD loaded.ctx.cwd
   let pkgPath := if init then loaded.ctx.cwd else (member.map (·.path)).getD root
   let binRoot := if !init && member.isSome then pkgPath
-    else Path.parent (paths.modules loaded.config.isGlobal)
+    else Path.parent loaded.moduleDir
   let globalBin := if !init && root != paths.globalPrefix then
-    some (Path.absolute paths.globalPrefix "bin") else none
+    some (paths.binFor System.Platform.isWindows true) else none
   {root,pkgPath,binRoot,cwd,globalBin,workspace := member.bind (·.workspace)}
 
 def shellExit (cfg : Layers) (code : UInt32) : Result :=

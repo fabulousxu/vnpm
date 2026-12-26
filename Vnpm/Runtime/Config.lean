@@ -160,6 +160,20 @@ structure Loaded where
   /-- The foreground CLI pauses progress during terminal input. -/
   terminal : Progress.Input := {}
 
+/-- Public Npm getter in lib/npm.js. This metadata does not override the
+    requested or on-disk lockfile format selected by the installer. -/
+def Loaded.lockfileVersion (_ : Loaded) : Nat := 2
+
+/-- Re-evaluate global selection after changes to the loaded config. -/
+def Loaded.prefixPath (loaded : Loaded) : String :=
+  loaded.paths.base loaded.config.isGlobal
+
+def Loaded.moduleDir (loaded : Loaded) (windows := System.Platform.isWindows) : String :=
+  loaded.paths.modulesFor windows loaded.config.isGlobal
+
+def Loaded.binPath (loaded : Loaded) (windows := System.Platform.isWindows) : String :=
+  loaded.paths.binFor windows loaded.config.isGlobal
+
 inductive FileTarget where
   | path (name : String)
   | unreadable (value : Value)

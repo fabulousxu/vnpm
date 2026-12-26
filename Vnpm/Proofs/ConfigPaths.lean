@@ -94,6 +94,27 @@ theorem no_rejected_log_file (enabled : Bool) (v : Value) :
   unfold Trace.rejectedTarget
   split <;> rfl
 
+/-- Distinct local and global prefixes make the configuration selection
+    observable on the command path, including a location=global setting. -/
+theorem selected_prefix (loaded : Loaded)
+    (distinct : loaded.paths.localPrefix ≠ loaded.paths.globalPrefix) :
+    loaded.prefixPath = loaded.paths.globalPrefix ↔
+      loaded.config.enabled "global" = true ∨ loaded.config.string "location" = "global" := by
+  cases g : loaded.config.enabled "global" <;>
+    simp [Loaded.prefixPath, Paths.base, Layers.isGlobal, g, distinct]
+
+theorem local_bin (loaded : Loaded) (windows : Bool) (localMode : loaded.config.isGlobal = false) :
+    loaded.binPath windows = Path.resolveOn windows (loaded.moduleDir windows) ".bin" := by
+  simp [Loaded.binPath,Loaded.moduleDir,Paths.binFor,localMode]
+
+theorem global_locations (loaded : Loaded) (globalMode : loaded.config.isGlobal = true) :
+    loaded.binPath true = loaded.prefixPath ∧
+    loaded.binPath false = Path.absolute loaded.prefixPath "bin" ∧
+    loaded.moduleDir true = Path.resolveOn true loaded.prefixPath "node_modules" ∧
+    loaded.moduleDir false = Path.absolute loaded.prefixPath "lib/node_modules" := by
+  simp only [Loaded.binPath, Loaded.prefixPath, Loaded.moduleDir, globalMode]
+  exact ⟨rfl,rfl,rfl,rfl⟩
+
 end Vnpm.Runtime
 
 namespace Vnpm.ConfigCommand

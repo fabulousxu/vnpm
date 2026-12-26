@@ -106,4 +106,11 @@ def Paths.modulesFor (paths : Paths) (windows isGlobal : Bool) : String :=
 def Paths.modules (paths : Paths) (isGlobal : Bool) : String :=
   paths.modulesFor System.Platform.isWindows isGlobal
 
+/-- npm.globalBin is the prefix itself on Windows. Local binaries
+    always live in the project's node_modules/.bin. -/
+def Paths.binFor (paths : Paths) (windows isGlobal : Bool) : String :=
+  if isGlobal then
+    if windows then paths.globalPrefix else Path.absolute paths.globalPrefix "bin"
+  else Path.resolveOn windows (paths.modulesFor windows false) ".bin"
+
 end Vnpm.Config
