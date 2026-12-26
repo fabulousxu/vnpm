@@ -60,6 +60,14 @@ theorem bound {cfg : Layers} {tty : Bool} {req : Request} {r : Response}
   obtain ⟨⟨⟨⟨⟨t,online⟩,live⟩,auth⟩,url⟩,u,parsed,safe⟩ := ok
   exact ⟨t,online,live,unauthorized auth,url,u,parsed,safe⟩
 
+/-- A transport failure supplies no challenge. The same failure object
+    propagates even in an interactive terminal, without either callback. -/
+theorem failure_unchanged {m : Type → Type} [Monad m] (cfg : Layers) (tty : Bool)
+    (req : Request) (failure : Failure) (ask : Response → m (Option String)) (send : Layers → m Outcome) :
+    let out : Outcome := .error failure
+    retry cfg tty req out out.toOption ask send = pure (.error failure) := by
+  rfl
+
 theorem no_retry {m : Type → Type} [Monad m] {α : Type} (cfg : Layers) (tty : Bool)
     (req : Request) (first : α) (r : Response) (ask : Response → m (Option String)) (send : Layers → m α)
     (h : tty = false ∨ cfg.flag "offline" = true ∨ cfg.flag "dry-run" = true ∨

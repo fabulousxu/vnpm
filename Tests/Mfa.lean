@@ -4,7 +4,31 @@ namespace Tests.Mfa
 
 open Vnpm Registry Registry.Mfa Config
 
+-- test/lib/utils/auth.js "does not prompt for non-otp errors".
+def ordinaryFailure : IO Unit := do
+  let cfg := Layers.set {} .user {bindings := [("registry",.text "https://registry.invalid/")]}
+  let req : Http.Request := {url := "https://registry.invalid/fixture"}
+  let first : Http.Outcome := .error ⟨"", "nope"⟩
+  let ask := fun (_ : Http.Response) => throw (IO.userError "unexpected prompt")
+  let send := fun (_ : Layers) => throw (IO.userError "unexpected retry")
+  let .error err ← Mfa.retry (m := IO) cfg true req first first.toOption ask send |
+    throw (IO.userError "transport failure disappeared")
+  unless err == ⟨"", "nope"⟩ do throw (IO.userError "transport failure changed")
+  let cl : Runtime.HttpClient.Client := {
+    cfg, command := "publish", platform := ⟨"24","linux","x64"⟩, headers := []
+    notices := ← IO.mkRef {}, proxy := {}, gitRefs := ← IO.mkRef [], nodeExe := ""}
+  let failure : CLI.Result := {exitCode := 1, stderr := "nope"}
+  let calls ← IO.mkRef (0 : Nat)
+  let work := Runtime.RegistryAPI.once (α := Unit) cl true fun _ _ => do
+    calls.modify (·+1)
+    liftM (throw failure : Runtime.RegistryAPI.Run Unit)
+  let (.error actual, out) ← work.run.run {} | throw (IO.userError "ordinary failure disappeared")
+  unless actual == failure && (← calls.get) == 1 && out.errors.isEmpty &&
+      out.text.isEmpty && out.queued.isEmpty do
+    throw (IO.userError "ordinary failure retried, logged or rewritten")
+
 def run : IO Unit := do
+  ordinaryFailure
   for n in (List.range 261 ++ [511, 65535, 4294967295]) do
     let expected : Runtime.Terminal.Event :=
       if n == 257 then .timeout else if n == 4 || n == 256 then .eof
