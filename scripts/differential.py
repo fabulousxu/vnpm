@@ -57,6 +57,7 @@ from check_browse import check_browse
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
+from check_peer_optional_install import check_peer_optional_install
 from check_install_patch import check_install_patch
 from check_install_global import check_install_global
 from check_builtin import check_builtin
@@ -914,6 +915,7 @@ def main():
         check_linked_scripts(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
+        check_peer_optional_install(npm, local_bin, isolated_env)
         check_prefetch(npm, local_bin)
         check_install_order(npm, local_bin, isolated_env)
         check_manifest_order(npm, local_bin, isolated_env)

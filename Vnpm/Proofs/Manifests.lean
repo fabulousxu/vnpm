@@ -1,9 +1,29 @@
 import Vnpm.Runtime.Manifests
+import Vnpm.Proofs.ApiArbPackumentCache
 import Vnpm.Install.Options
 
 namespace Vnpm.Runtime.Manifests
 
 open Resolver Registry
+
+open Api.ArbPackumentCache in
+theorem remember_bypass_iff (docs : Graph.Map Json) (k : String) (doc : Json) :
+    (remember docs k doc)[k]? = none ↔ band.run (readSize (documentSize doc)) = .bypass := by
+  rw [bypass_exact]
+  unfold remember
+  dsimp only
+  split <;> simp <;> omega
+
+theorem remember_known (docs : Graph.Map Json) (k : String) (doc : Json)
+    (lo : 0 < documentSize doc) (hi : documentSize doc < Api.ArbPackumentCache.large) :
+    (remember docs k doc)[k]? = some doc := by
+  simp [remember, lo, hi]
+
+theorem remember_other (docs : Graph.Map Json) (k other : String) (doc : Json) (h : k ≠ other) :
+    (remember docs k doc)[other]? = docs[other]? := by
+  unfold remember
+  dsimp only
+  split <;> simp [Std.HashMap.getElem?_insert, Std.HashMap.getElem?_erase, h]
 
 theorem refusal_before_cache (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
     (d : SourcePolicy.Denial) (denied : SourcePolicy.check cfg q.spec q.root = some d) :

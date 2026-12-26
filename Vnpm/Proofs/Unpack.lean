@@ -77,4 +77,43 @@ theorem probe_reject (r : Request) (present : Bool) (sri : String) (claim : r.cl
   rw [(probe_preserves_request r present).2.2.1]
   exact missed_reject r sri claim payload bad
 
+theorem deferHttp_iff (b : Batch) (e : HttpClient.PackageError) :
+    b.deferHttp e = true ↔ b.settle = true ∧
+      ∃ status, e.status = some status ∧ 400 ≤ status ∧ status < 600 := by
+  cases status : e.status <;> simp [Batch.deferHttp, status]
+
+theorem dispatch_groups (jobs : List (Job × Bool)) (cold : ∀ p ∈ jobs, p.1.coldRemote = true)
+    (probe : jobs.any Prod.snd = true) (direct : jobs.any (fun p => !p.2) = true) :
+    dispatch jobs = ⟨(jobs.filter (fun p => !p.2)).map Prod.fst ++
+      (jobs.filter Prod.snd).map Prod.fst, true⟩ := by
+  simp [dispatch, List.all_eq_true.mpr cold, probe, direct, List.partition_eq_filter_filter, Function.comp_def]
+
+theorem dispatch_perm (jobs : List (Job × Bool)) : (dispatch jobs).jobs.Perm (jobs.map Prod.fst) := by
+  unfold dispatch
+  split
+  · rw [List.partition_eq_filter_filter]
+    exact (List.filter_append_perm _ _).map Prod.fst
+  · exact List.Perm.refl _
+
+theorem dispatch_barrier (jobs : List (Job × Bool)) (j : Job) (wasLookup : Bool)
+    (mem : (j, wasLookup) ∈ jobs) (barrier : j.coldRemote = false) :
+    dispatch jobs = ⟨jobs.map Prod.fst, false⟩ := by
+  unfold dispatch
+  split
+  · rename_i all
+    have := List.all_eq_true.mp all.1 (j, wasLookup) mem
+    simp [barrier] at this
+  · rfl
+
+theorem firstFailure_order (earlier rest : List Graph.Node) (n : Graph.Node)
+    (failures : Graph.Map HttpClient.PackageError) (e : HttpClient.PackageError)
+    (clear : ∀ p ∈ earlier, failures[p.location]? = none) (rejected : failures[n.location]? = some e) :
+    firstFailure (earlier ++ n :: rest) failures = some e := by
+  induction earlier with
+  | nil => simp [firstFailure, rejected]
+  | cons p tail ih =>
+    have head := clear p (by simp)
+    have next := ih (fun x member => clear x (List.mem_cons_of_mem _ member))
+    simpa [firstFailure, List.findSome?, head] using next
+
 end Vnpm.Runtime.Unpack

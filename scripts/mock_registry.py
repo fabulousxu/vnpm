@@ -11,6 +11,7 @@ class Reply:
     body: object = field(default_factory=dict)
     status: int = 200
     headers: dict = field(default_factory=lambda: {"cache-control": "no-store"})
+    content_length: bool = True
 
 
 class Registry:
@@ -51,7 +52,10 @@ class Registry:
                     self.send_header("content-type", "application/json")
                 for name, value in reply.headers.items():
                     self.send_header(name, str(value))
-                self.send_header("content-length", str(len(data)))
+                # A lengthless fixture is delimited by the connection close
+                # below, as in a registry that streams an unknown-size body.
+                if reply.content_length:
+                    self.send_header("content-length", str(len(data)))
                 self.send_header("connection", "close")
                 self.end_headers()
                 if self.command != "HEAD":

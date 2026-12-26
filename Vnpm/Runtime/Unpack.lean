@@ -177,7 +177,42 @@ def Job.node : Job → Node
   | .single n | .failed n _ => n
   | .queued r => r.node
 
-def batch (s : Reify.Scheduled) (nodes : List Node) : IO (List Job) := do
+def Job.coldRemote : Job → Bool
+  | .queued r => !r.lookup && (r.spec.source matches .remote _)
+  | _ => false
+
+def Job.servedBy (base : Address.URL) : Job → Bool
+  | .queued r =>
+    match r.spec.source with
+    | .remote url => (Address.parse url).any (Install.RegistrySource.covers base)
+    | _ => false
+  | _ => false
+
+structure Batch where
+  jobs : List Job
+  settle : Bool
+
+/-- Only received HTTP errors can be held until the batch settles.
+    Local, integrity and transport failures still stop the operation. -/
+def Batch.deferHttp (b : Batch) (e : HttpClient.PackageError) : Bool :=
+  b.settle && e.status.any (fun status => 400 ≤ status && status < 600)
+
+/-- Pacote can start a remote request immediately when there is no digest
+    to probe. A fallback waits for a cache miss. Keep the probe order and
+    the order of each group. Do not move work around failures, cache hits
+    or local sources (which can themselves run preparation hooks). -/
+def dispatch (jobs : List (Job × Bool)) : Batch :=
+  if jobs.all (fun p => p.1.coldRemote) ∧ jobs.any Prod.snd ∧ jobs.any (fun p => !p.2) then
+    let (early, later) := jobs.partition (fun p => !p.2)
+    ⟨(early ++ later).map Prod.fst, true⟩
+  else ⟨jobs.map Prod.fst, false⟩
+
+/-- promise-all-reject-late chooses the first error in the original visit
+    order, even when that transfer started after a cache probe. -/
+def firstFailure (nodes : List Node) (failures : Graph.Map HttpClient.PackageError) :=
+  nodes.findSome? (fun n => failures[n.location]?)
+
+def batch (s : Reify.Scheduled) (nodes : List Node) : IO Batch := do
   let client := s.ctx.session.client
   let queue ← nodes.mapM fun n => do
     if n.isLink then return Job.single n
@@ -185,12 +220,18 @@ def batch (s : Reify.Scheduled) (nodes : List Node) : IO (List Job) := do
     | .error e => return Job.failed n e
     | .ok r => return Job.queued r
   let prepared ← queue.mapM fun job => do
-    let .queued r := job | return job
-    return Job.queued (← probe client r)
+    let .queued r := job | return (job, false)
+    return (Job.queued (← probe client r), r.lookup)
   -- Package and advisory fetches share the installation cache. Join
   -- after probing, before consuming or replacing any of those blobs.
-  if prepared.any (fun j => !j.node.isLink) then discard s.ctx.observer.audit.join
-  return prepared
+  if prepared.any (fun p => !p.1.node.isLink) then discard s.ctx.observer.audit.join
+  -- Do not delay rejection across registries, optional branches or patches.
+  let plain := (Address.parse (s.ctx.cfg.string "registry")).any fun base =>
+    prepared.all fun (job, _) =>
+      let loc := job.node.location
+      job.servedBy base && !(s.tree.flagsAt loc).optional && !s.solution.patches.byLocation.contains loc
+  if !plain then return ⟨prepared.map Prod.fst, false⟩
+  return dispatch prepared
 
 def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
   let client := s.ctx.session.client

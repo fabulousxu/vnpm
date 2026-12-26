@@ -35,6 +35,12 @@ def reportDeprecated (s : Scheduled) (n : Node) : IO Unit := do
   if let some msg := deprecation n then
     s.ctx.observer.notify (.warning "deprecated" (Config.redact msg))
 
+private def checkInterrupted (s : Scheduled) (notes : String) : ExceptT Result IO Unit := do
+  if let some err ← BuildScripts.terminated s.ctx.cfg s.ctx.scripts then
+    throw (attach err notes)
+  if ← IO.checkCanceled then
+    throw (attach {commandError s.ctx.cfg "" "canceled" with errorCode := "ECANCELED"} notes)
+
 def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
     (initial : Staged := {}) (physical : Graph.Map String := {}) : ExceptT Result IO Staged := do
   let cfg := s.ctx.cfg
@@ -42,9 +48,11 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   let mut state := initial
   -- Arborist starts fetches during depth-first descent. Publication uses
   -- the separately validated task list in parent-before-child order.
-  let jobs ← Unpack.batch s nodes
+  let batch ← Unpack.batch s nodes
+  let mut failures : Graph.Map HttpClient.PackageError := {}
   if let some err ← s.ctx.observer.audit.blocked s.ctx.checked then throw err
-  for job in jobs do
+  for job in batch.jobs do
+    if batch.settle then checkInterrupted s state.notes
     let node := job.node
     let warning := deprecated s.ctx.cfg node
     let timer := "reifyNode:" ++ physical[node.location]?.getD node.location
@@ -77,6 +85,12 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
       reportDeprecated s node
       state := {state with notes := state.notes ++ warning}
     | .error e =>
+      if batch.deferHttp e then
+        -- Remote requests are already in flight in Arborist. Finish the
+        -- batch before surfacing its first failure in the input order.
+        failures := failures.insert node.location e
+        s.ctx.observer.stop timer
+        continue
       let failed := if e.code.isEmpty || e.code.startsWith Install.Retention.patchPrefix then none
         else Install.Retention.dropOnError s.tree state.failed node.location
       let some failed := failed | do
@@ -87,6 +101,12 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
       s.ctx.observer.build.dropped s.tree node node.location state.failed failed
       state := {state with failed, notes := state.notes ++ e.notice}
     s.ctx.observer.stop timer
+  if batch.settle then checkInterrupted s state.notes
+  if !failures.isEmpty then
+    let some e := Unpack.firstFailure nodes failures |
+      throw (commandError cfg "EINVALIDTREE" "Failed download missing from the installation plan")
+    s.ctx.observer.unpackFailure e
+    throw (attach e.result state.notes)
   return state
 
 def unpack (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)

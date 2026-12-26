@@ -73,6 +73,17 @@ def run : IO Unit := do
   unless Manifests.waiting cfg query {} && !Manifests.waiting cfg query {documents := docs} &&
       Manifests.waiting cfg query {documents := partialDocs} do
     throw (IO.userError "alias cache, metadata kind")
+  -- test/lib/commands/install.js #8726. Distinct dependency specifications
+  -- can reuse one packument only if its size is known and below the cutoff.
+  let k := Manifests.documentKey cfg target true
+  for (doc, cold) in [(sample, true), (sample.set "_contentLength" (.num 0), true),
+      (sample.set "_contentLength" (.num 1), false), (sample.set "_contentLength" (.num 999999), false),
+      (sample.set "_contentLength" (.num 1000000), true),
+      (sample.set "_contentLength" (.num 1000001), true), (sample.set "_contentLength" .null, true)] do
+    let stored := Manifests.remember docs k doc
+    unless Manifests.waiting cfg query {documents := stored} == cold &&
+        stored[k]? == (if cold then none else some doc) do
+      throw (IO.userError "packument cache size boundary")
   for (cores, front, rest) in [(1,[1,2,3,4],[]), (2,[1,2,3,4],[]), (3,[1,2,3],[4]),
       (4,[1,2],[3,4]), (6,[],[1,2,3,4])] do
     let mut queue := []

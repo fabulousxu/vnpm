@@ -196,6 +196,40 @@ def cacheRequests : IO Unit := do
       !Runtime.Unpack.eligible false false false "file:/archive" none do
     throw (IO.userError "Cache stream eligibility")
 
+-- install.js #8726, extending the locked case with a digest on the
+-- re-resolved dependency (see check_peer_optional_install.py).
+open Runtime.Unpack in
+def cacheDispatch : IO Unit := do
+  let some base := Registry.Address.parse "https://example.invalid/repo/" |
+    throw (IO.userError "registry URL")
+  let make := fun (name : String) (claim : Option String) => do
+    let url := base.format ++ name ++ ".tgz"
+    let .ok spec := Package.Spec.resolve ⟨"/project","/home/person"⟩ name url |
+      throw (IO.userError "registry archive")
+    let node := Graph.Node.create "/project" ("node_modules/" ++ name) (.obj [])
+    return ({node := {node with resolved := url, integrity := claim.getD ""}, spec,
+             direct := true, pinnedGit := false, claim, lookup := claim.isSome} : Request)
+  let digest := "sha512-" ++ String.ofList (List.replicate 86 'A') ++ "=="
+  let hit ← make "hit" (some digest)
+  let early ← make "early" none
+  let miss := hit.afterProbe false
+  let jobs := fun (r : Request) => dispatch [(.queued r, true), (.queued early, false)]
+  let delayed := jobs miss
+  let names := fun (b : Batch) => b.jobs.map (·.node.location)
+  unless delayed.settle && names delayed == [early.node.location, hit.node.location] &&
+      !(jobs hit).settle && names (jobs hit) == [hit.node.location, early.node.location] &&
+      !(dispatch [(.queued miss, true)]).settle && !(dispatch [(.queued early, false)]).settle do
+    throw (IO.userError "Only mixed cache misses defer the probed group")
+  let job := Job.queued miss
+  unless job.servedBy base && !job.servedBy {base with host := "elsewhere.invalid"} &&
+      !job.servedBy {base with path := "/rep/"} do
+    throw (IO.userError "Archive must be below the configured registry directory")
+  let rejected : Runtime.HttpClient.PackageError := {status := some 404, result := .failure "missing"}
+  unless delayed.deferHttp rejected && !(jobs hit).deferHttp rejected &&
+      !delayed.deferHttp {code := "ECANCELED", result := .failure "canceled"} &&
+      !delayed.deferHttp {code := "EINTEGRITY", result := .failure "bad digest"} do
+    throw (IO.userError "Interruption and integrity failures are immediate")
+
 def hooks : IO Unit := do
   let cfg : Config.Layers := {}
   let i : Lifecycle.Invocation :=
@@ -336,6 +370,7 @@ def run : IO Unit := do
   unless !Plan.repeated (.arr []) && !Plan.repeated (.arr [.bool true, .arr [.bool true]]) do
     throw (IO.userError "non-boolean or empty grants")
   cacheRequests
+  cacheDispatch
   previews
   let .ok o := Options.parse config ["reify","--dry-run=0","--ignore-scripts=1","--offline=always",
       "--package-lock-only=0","--dangerously-allow-all-scripts=anything"] |

@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Resolve
 import Vnpm.Api.ArbIdealTasks
+import Vnpm.Api.ArbPackumentCache
 import Vnpm.Registry.PickDetail
 import Vnpm.Runtime.RegistryManifest
 import Vnpm.Runtime.GitSource
@@ -59,6 +60,18 @@ def options (c : Client) (target : Package.Spec.Request) (now : Int) : Registry.
 def documentKey (cfg : Layers) (target : Package.Spec.Request) (full : Bool) : String :=
   (if full then "full:" else "corgi:") ++ (packumentRequest cfg target full).url
 
+/-- Arborist's packument cache skips documents with unknown size or at
+    least one million bytes. This admission rule is separate from both
+    the per-spec manifest cache and HTTP cache-control. -/
+def documentSize (doc : Json) : Nat :=
+  match doc.get "_contentLength" with
+  | .num ⟨.ofNat n, 0⟩ => n
+  | _ => 0
+
+def remember (docs : Graph.Map Json) (k : String) (doc : Json) : Graph.Map Json :=
+  let n := documentSize doc
+  if 0 < n ∧ n < Api.ArbPackumentCache.large then docs.insert k doc else docs.erase k
+
 def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal) :
     IO (Except Graph.Error Json) := do
   let c := s.client
@@ -75,7 +88,7 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
       | .error e => return ← s.exception e
       | .ok packet =>
         s.journal.modify fun j =>
-          {j with documents := j.documents.insert key packet.data, notices := j.notices ++ packet.notice}
+          {j with documents := remember j.documents key packet.data, notices := j.notices ++ packet.notice}
         if let some emit := c.report then emit (Registry.FetchLog.store key packet.data)
         pure packet.data
   match Registry.Manifest.select target doc opts with
