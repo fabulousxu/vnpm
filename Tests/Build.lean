@@ -25,6 +25,15 @@ def run : IO Unit := do
       (batch {} [{item with node.workspace := true}] true).hooks.length == 4 &&
       (batch {block with bypass := true} [item] false).hooks.length == 3 do
     throw (IO.userError "build queue authorization or phase order")
+  -- smoke-tests/test/large-install.js: no root grants, no workspaces.
+  -- The presence of all four commands and an explicit script marker
+  -- must not schedule even one hook, and must not suppress linking.
+  let marked := {item with target.pkg := pkg.set "hasInstallScript" (.bool true)}
+  for links in [false,true] do
+    let plan := batch {} [item, marked] links
+    unless plan.before.map List.length == (if links then [0,0] else [0]) &&
+        plan.after.map List.length == [0,0] && plan.bins.length == 2 do
+      throw (IO.userError "ungranted dependency events or bin targets")
   let strict : Settings := {strict := true}
   unless unreviewed strict false item && !unreviewed {block with strict := true} false item &&
       !unreviewed {strict with ignore := true} false item &&

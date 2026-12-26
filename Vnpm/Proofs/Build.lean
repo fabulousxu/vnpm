@@ -1,4 +1,5 @@
 import Vnpm.Lifecycle.Build
+import Vnpm.Runtime.BuildScripts
 
 namespace Vnpm.Lifecycle.Build
 
@@ -42,6 +43,29 @@ theorem refused {o : Settings} {xs : List Item} {links : Bool} {h : Hook}
     h ∉ (batch o xs links).hooks := by
   intro mem
   exact denied (requires_grant normal dependency (permitted mem).2.1).2
+
+/-- With no grants, an ordinary dependency cannot contribute a hook
+    to any phase, even when script execution has not been disabled. -/
+theorem ungranted_queue (o : Settings) (xs : List Item) (event : String)
+    (normal : o.bypass = false) (empty : o.entries = [])
+    (dependencies : ∀ x ∈ xs, x.node.workspace = false) :
+    queue o xs event = [] := by
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro h mem
+  obtain ⟨found, ready, _⟩ := scheduled mem
+  have grant := (requires_grant normal (dependencies _ found) ready).2
+  simp [AllowScripts.verdict, empty] at grant
+
+/-- Both calls made by BuildScripts.perform return immediately with no
+    IO effects. The bin-linking work between the calls remains independent. -/
+theorem ungranted_stages (b : Runtime.BuildScripts.Builder) (o : Settings) (xs : List Item)
+    (links : Bool) (normal : o.bypass = false) (empty : o.entries = [])
+    (dependencies : ∀ x ∈ xs, x.node.workspace = false) :
+    Runtime.BuildScripts.stages b (batch o xs links).before = pure none ∧
+    Runtime.BuildScripts.stages b (batch o xs links).after = pure none := by
+  have skip (event : String) := ungranted_queue o xs event normal empty dependencies
+  cases links <;> simp only [batch,skip, Bool.false_eq_true, ite_true, ite_false,
+    List.append_nil, List.cons_append, List.nil_append] <;> exact ⟨rfl,rfl⟩
 
 theorem bins_independent (o : Settings) (xs : List Item) (links : Bool) (hb : o.bins) :
     (batch o xs links).bins = xs.map (·.node) := by simp [batch,hb]
