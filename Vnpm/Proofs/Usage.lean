@@ -1,6 +1,49 @@
 import Vnpm.CLI.Usage
+import Vnpm.CLI.Definitions
 
 namespace Vnpm.CLI
+
+namespace Definitions
+
+theorem short_declared (defs : List Flag) (name : String) (words : List String) :
+    (name, words) ∈ (table defs).shorts ↔
+      ∃ d ∈ defs, name ∈ d.shortcuts ∧ words = ["--" ++ d.key] := by
+  simp [table,eq_comm]
+  constructor
+  · rintro ⟨d, mem, short, key, rfl, words⟩
+    exact ⟨d, mem, key, words⟩
+  · rintro ⟨d, mem, key, words⟩
+    exact ⟨d, mem, name, key, rfl, words⟩
+
+theorem select_absent (d : OptionDoc) (opts : Config.Bindings)
+    (missing : ∀ key ∈ d.key :: d.aliases, opts.lookup key = none) :
+    select opts d = .ok [] := by
+  have noneSeen : ((d.key :: d.aliases).filter fun key => (opts.lookup key).isSome) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro key mem
+    simp [missing key mem]
+  unfold select
+  rw [noneSeen]
+  rfl
+
+theorem projected_flags (cfg : Config.Layers) (args : Argv) (d : Flag)
+    (values : Config.Bindings) (h : select args.options d.toOptionDoc = .ok values) :
+    projectFlags cfg [d] args =
+      .ok ⟨{args with options := values}, withDefault d values⟩ := by
+  simp [projectFlags,List.mapM_cons,h,bind,Except.bind,pure,Except.pure,Except.mapError]
+
+theorem projected_default (cfg : Config.Layers) (args : Argv) (d : Flag) (v : Config.Value)
+    (declared : d.fallback = some v)
+    (missing : ∀ key ∈ d.key :: d.aliases, args.options.lookup key = none) :
+    projectFlags cfg [d] args = .ok ⟨{args with options := []}, [(d.key,v)]⟩ := by
+  rw [projected_flags cfg args d [] (select_absent _ _ missing)]
+  simp [withDefault,declared]
+
+theorem explicit_first (d : Flag) (value : Config.Value) (rest : Config.Bindings) :
+    withDefault d ((d.key,value) :: rest) = (d.key,value) :: rest := by
+  simp [withDefault]
+
+end Definitions
 
 /-- The exact short-help budget includes both endpoints of the gutter
     interval. A zero-width PTY takes the same path as a pipe. -/

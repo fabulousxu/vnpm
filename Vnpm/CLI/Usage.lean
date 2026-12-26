@@ -62,13 +62,13 @@ private def optionLines (opt : OptionDoc) : List String :=
     let required := if opt.required then " (required)" else ""
     ["  " ++ String.intercalate "|" names ++ required, "    " ++ opt.description, ""]
 
-def command (doc : CommandDoc) (parent := "") (descriptions := true)
+def render (doc : CommandDoc) (children : List CommandDoc) (defs : List OptionDoc)
+    (parent := "") (descriptions := true)
     (unicode := false) : String := Id.run do
   let path := if parent.isEmpty then doc.name else parent ++ " " ++ doc.name
   let mut lines := [doc.description, "", "Usage:"] ++
     doc.forms.map (fun form => ("npm " ++ path ++ " " ++ form).trimAscii.toString)
   if !doc.children.isEmpty then
-    let children := doc.children.filterMap (lookupDoc? doc.path)
     let forms := children.map fun child =>
       "npm " ++ path ++ " " ++ child.name ++ " " ++ String.intercalate "," child.forms
     let descriptions := children.map fun child =>
@@ -76,7 +76,6 @@ def command (doc : CommandDoc) (parent := "") (descriptions := true)
     lines := lines ++ forms ++ ["", "Subcommands:", String.intercalate "\n\n" descriptions, "",
       s!"Run \"npm {doc.name} <subcommand> --help\" for more info on a subcommand."]
   if doc.options.isSome then
-    let defs := flags doc
     lines := lines ++ ["", "Options:", optionSummary defs unicode]
     if descriptions && !defs.isEmpty then
       lines := lines ++ [""] ++ defs.flatMap optionLines
@@ -87,6 +86,10 @@ def command (doc : CommandDoc) (parent := "") (descriptions := true)
   let topic := if parent.isEmpty then doc.name else ((parent.splitOn " ").head?.getD parent)
   return String.intercalate "\n" (lines ++ ["", s!"Run \"npm help {topic}\" for more info"])
 
+def command (doc : CommandDoc) (parent := "") (descriptions := true)
+    (unicode := false) : String :=
+  render doc (doc.children.filterMap (lookupDoc? doc.path)) (flags doc) parent descriptions unicode
+
 private def spaces (n : Nat) : String := String.ofList (List.replicate n ' ')
 
 /-- npm-usage treats an unset or zero width as unknown. For a real
@@ -95,17 +98,19 @@ def nameWidth : Option Nat → Nat
   | none | some 0 => 60
   | some n => min 60 (max 24 (n - 16))
 
-def names (columns : Option Nat := none) : String := Id.run do
+def namesFor (commands : List Command) (columns : Option Nat := none) : String := Id.run do
   let width := nameWidth columns
   let mut lines := []
   let mut line := ""
-  for cmd in catalog do
+  for cmd in commands do
     if line.length + cmd.name.length + 2 < width then
       line := line ++ ", " ++ cmd.name
     else
       lines := (line ++ ",") :: lines
       line := cmd.name
   return "\n    " ++ ((String.intercalate "\n    " (line :: lines).reverse).drop 2).toString
+
+def names (columns : Option Nat := none) : String := namesFor catalog columns
 
 def allCommands (unicode := false) : String :=
   let width := catalog.foldl (fun n c => max n c.name.length) 0
@@ -115,8 +120,8 @@ def allCommands (unicode := false) : String :=
     return "\n    " ++ c.name ++ spaces (width - c.name.length + 1) ++
       (command doc "" false unicode).replace "\n" separator
 
-def overview (userconfig root : String) (long browser : Bool) (columns : Option Nat := none)
-    (unicode := false) (installed := npmVersion) : String :=
+def overviewText (userconfig root : String) (browser : Bool)
+    (commandList installed : String) : String :=
   let suffix := if browser then " (in a browser)" else ""
   String.intercalate "\n" [
     "npm <command>", "", "Usage:", "",
@@ -128,11 +133,15 @@ def overview (userconfig root : String) (long browser : Bool) (columns : Option 
     "npm -l             display usage info for all commands",
     "npm help <term>    search for help on <term>" ++ suffix,
     "npm help npm       more involved overview" ++ suffix,
-    "", "All commands:", if long then allCommands unicode else names columns, "",
+    "", "All commands:", commandList, "",
     "Specify configs in the ini-formatted file:", "    " ++ userconfig,
     "or on the command line via: npm <command> --key=value", "",
     "More configuration info: npm help config", "Configuration fields: npm help 7 config", "",
     "npm@" ++ installed ++ " " ++ root]
+
+def overview (userconfig root : String) (long browser : Bool) (columns : Option Nat := none)
+    (unicode := false) (installed := npmVersion) : String :=
+  overviewText userconfig root browser (if long then allCommands unicode else names columns) installed
 
 end Usage
 

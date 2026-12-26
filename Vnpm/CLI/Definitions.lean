@@ -1,4 +1,5 @@
 import Vnpm.CLI.Trace
+import Vnpm.CLI.FlagData
 
 namespace Vnpm.CLI.Definitions
 
@@ -8,10 +9,24 @@ def kind (d : OptionDoc) : Kind :=
   if d.key == "context-id" then .nullableStrings
   else (kinds.lookup d.key).getD (if d.boolean then .switch else .text)
 
-def table (defs : List OptionDoc) : Argv.Table :=
-  {types := defs.flatMap fun d => (d.key :: d.aliases).map fun key => (key,kind d)
-   shorts := defs.filterMap fun d =>
-     if d.short.isEmpty then none else some (d.short,["--" ++ d.key])}
+/-- Help displays a short option as text. The parser needs each spelling
+    separately, and must distinguish no default from an explicit null. -/
+structure Flag extends OptionDoc where
+  shortcuts : List String
+  fallback : Option Value := none
+
+instance : Coe OptionDoc Flag where
+  coe doc := ⟨doc, if doc.short.isEmpty then [] else [doc.short], none⟩
+
+def flags (doc : CommandDoc) : List Flag :=
+  (Usage.flags doc).map fun opt =>
+    match if doc.ownDefinitions then settings.lookup opt.ref else none with
+    | some (shortcuts, value) => ⟨opt, shortcuts, some value⟩
+    | none => opt
+
+def table (defs : List Flag) : Argv.Table :=
+  {types := defs.flatMap fun d => (d.key :: d.aliases).map fun key => (key,kind d.toOptionDoc)
+   shorts := defs.flatMap fun d => d.shortcuts.map fun short => (short,["--" ++ d.key])}
 
 def select (opts : Bindings) (d : OptionDoc) : Except String Bindings := do
   let keys := (d.key :: d.aliases).filter fun key => (opts.lookup key).isSome
@@ -32,13 +47,12 @@ def positionalWarnings (queued remains : List String) (hidden : Bool) : List Str
 
 /-- BaseCommand.flags parses the original words a second time with a
     command-specific schema. An alias is not an independent setting. -/
-def scan (cfg : Layers) (doc : CommandDoc) (raw : List String) (limit : Nat)
-    (queued : List String) : Except Result Argv := do
-  let defs := Usage.flags doc
+def scanFlags (cfg : Layers) (doc : CommandDoc) (raw : List String) (limit : Option Nat)
+    (queued : List String) (defs : List Flag) : Except Result Argv := do
   let words := raw.drop (doc.path.splitOn " ").length
   let state ← (words.foldlM (Argv.stepWith (table defs)) {}).mapError (commandError cfg "")
   let args := state.finish
-  let extra := args.positional.drop limit
+  let extra := (limit.map args.positional.drop).getD []
   unless extra.isEmpty do
     let many := if extra.length > 1 then "s" else ""
     throw (usageError cfg doc doc.parent ("Unknown positional argument" ++ many ++ ": " ++
@@ -48,12 +62,27 @@ def scan (cfg : Layers) (doc : CommandDoc) (raw : List String) (limit : Nat)
   let warnings := positionalWarnings queued args.positional (Trace.privateArgs [] raw)
   return {args with warnings}
 
-def project (cfg : Layers) (doc : CommandDoc) (args : Argv) : Except Result Argv := do
-  let groups ← ((Usage.flags doc).mapM (select args.options)).mapError (commandError cfg "")
-  return {args with options := groups.flatten}
+def scan (cfg : Layers) (doc : CommandDoc) (raw : List String) (limit : Nat)
+    (queued : List String) : Except Result Argv :=
+  scanFlags cfg doc raw (some limit) queued (flags doc)
+
+/-- Keep the explicit bindings available for presence checks. The merged
+    flags contain the declared defaults in definition order. -/
+structure Parsed extends Argv where
+  flags : Bindings
+
+def withDefault (d : Flag) (explicit : Bindings) : Bindings :=
+  if explicit.isEmpty then d.fallback.toList.map (d.key, ·) else explicit
+
+def projectFlags (cfg : Layers) (defs : List Flag) (args : Argv) : Except Result Parsed := do
+  let groups ← (defs.mapM fun d => select args.options d.toOptionDoc).mapError (commandError cfg "")
+  return ⟨{args with options := groups.flatten}, (defs.zipWith withDefault groups).flatten⟩
+
+def project (cfg : Layers) (doc : CommandDoc) (args : Argv) : Except Result Parsed :=
+  projectFlags cfg (flags doc) args
 
 def parse (cfg : Layers) (doc : CommandDoc) (raw : List String) (limit : Nat)
-    (queued : List String := []) : Except Result Argv := do
+    (queued : List String := []) : Except Result Parsed := do
   project cfg doc (← scan cfg doc raw limit queued)
 
 end Vnpm.CLI.Definitions

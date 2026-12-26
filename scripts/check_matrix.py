@@ -394,6 +394,22 @@ def check_connected(suites):
             raise AssertionError(f"{module} is missing or disconnected from the default differential suite")
 
 
+def check_load_all_commands(catalog, raw):
+    # test/lib/load-all-commands.js checks that each of the four counts
+    # is positive. Compare group membership as well where it is observable.
+    for key in ("completion", "ignoreImplicitWorkspace", "workspaces", "noParams"):
+        expected, observed = raw["groups"][key], catalog["groups"][key]
+        if not expected or not observed:
+            raise AssertionError(("empty command group", key, expected, observed))
+        if key == "completion":
+            # An async JS provider may legitimately return no words for
+            # this cursor. Every nonempty Lean response must have a provider.
+            if not set(observed).issubset(expected):
+                raise AssertionError(("completion without a provider", observed, expected))
+        elif observed != expected:
+            raise AssertionError(("command group mismatch", key, observed, expected))
+
+
 def check_routes(npm, env):
     catalog = json.loads(subprocess.check_output(
         [BIN / "resolveProbe"], env=env, cwd=npm.parent / "project", timeout=30))
@@ -406,6 +422,7 @@ def check_routes(npm, env):
         raise AssertionError("missing or unordered smoke test entries")
     if catalog["commands"] != [r[1] for r in raw["docs"] if not r[0]]:
         raise AssertionError("top level catalog differs")
+    check_load_all_commands(catalog, raw)
     for row, actual in zip(raw["docs"], catalog["routes"], strict=True):
         parent, name, _, _, flags, children, workspaces, implicit, _, skip = row
         path = (parent + " " + name).strip()

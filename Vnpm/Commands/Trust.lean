@@ -149,21 +149,21 @@ def revoke (loaded : Loaded) (name id : String) : Run Unit := do
     throw (commandError cfg "ETRUST" "Trust configuration was not revoked")
   dialogue cfg (blue cfg "Revoked trusted configuration for package " ++ suffix)
 
-def execute (loaded : Loaded) (doc : CommandDoc) (args : Argv) : Run Result := do
+def execute (loaded : Loaded) (doc : CommandDoc) (args : Definitions.Parsed) : Run Result := do
   let cfg := loaded.config
   let arg := args.positional.headD ""
   let pkg := match ← readDocument cfg (loaded.paths.base cfg.isGlobal) with
     | .ok data => data.content
     | .error _ => Json.null
   match doc.name with
-  | "github" => create loaded .github arg args.options pkg
-  | "gitlab" => create loaded .gitlab arg args.options pkg
-  | "circleci" => create loaded .circleci arg args.options pkg
+  | "github" => create loaded .github arg args.flags pkg
+  | "gitlab" => create loaded .gitlab arg args.flags pkg
+  | "circleci" => create loaded .circleci arg args.flags pkg
   | _ =>
     let name := if arg.isEmpty then pkg.text "name" else arg
     if name.isEmpty then throw (commandError cfg ""
       "Package name must be specified either as an argument or in the package.json file")
-    if doc.name == "revoke" then revoke loaded name (text args.options "id")
+    if doc.name == "revoke" then revoke loaded name (text args.flags "id")
     else
       let ep ← endpoint loaded name "trust" false
       let r ← otpRead (← start loaded "trust") ep.request true
