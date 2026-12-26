@@ -16,10 +16,11 @@ def graphOptions (loaded : Loaded) : Graph.Options :=
 def graphError (cfg : Layers) (command root : String) (e : Graph.Error) : Result := Id.run do
   let code := e.code
   if code == "ENOLOCK" then
-    let msg := "This command requires an existing lockfile."
-    let detail := "Try creating one first with: npm i --package-lock-only\nOriginal error: " ++ e.message
+    let m := ErrorMessage.lock command e.message
+    let msg := ErrorMessage.block m.summary
+    let detail := ErrorMessage.block m.detail
     let key := paint cfg.logColor "94" "39" command
-    let lines := (msg :: detail.splitOn "\n").map (key ++ " " ++ ·)
+    let lines := (msg :: detail.splitOn "\n").map (fun line => if key.isEmpty then line else key ++ " " ++ line)
     let err := commandError cfg code (String.intercalate "\n" lines)
     return {err with stdout := if cfg.flag "json" then jsonError code msg detail else ""}
   if code == "ENOENT" then

@@ -33,11 +33,19 @@ private def packageReads : IO Unit := do
   let .ok r := decode base.url 0 bytes "" | throw (IO.userError "package GET response")
   unless r.url == base.url && r.status == 404 && r.text == "lost" do
     throw (IO.userError "package GET error body")
-  for (rc, code) in [(0, "EINVALIDRESPONSE"), (7, "ECONNREFUSED"), (18, "EFETCH"),
+  for (rc, code) in [(0, "EINVALIDRESPONSE"), (6, "ENOTFOUND"), (7, "ECONNREFUSED"), (18, "EFETCH"),
       (28, "ETIMEDOUT"), (56, "ECONNRESET")] do
     let .error e := decode base.url rc (if rc == 0 then ByteArray.empty else bytes) "" |
       throw (IO.userError "package GET accepted incomplete bytes")
     unless e.code == code do throw (IO.userError "package GET error mapping")
+  -- test/lib/commands/ping.js. The lookup error names the host, not
+  -- the port, path, or transport diagnostic supplied by the process.
+  let url := "https://registry.invalid:4873/-/ping"
+  let .error failure := decode url 6 bytes "extra diagnostic" |
+    throw (IO.userError "unresolved host returned a response")
+  unless failure.code == "ENOTFOUND" && failure.message ==
+      "request to https://registry.invalid:4873/-/ping failed, reason: getaddrinfo ENOTFOUND registry.invalid" do
+    throw (IO.userError s!"lookup diagnostic: {failure.message}")
 
 def run : IO Unit := do
   packageReads

@@ -1,7 +1,7 @@
 import Vnpm.Registry.Http
 import Vnpm.Registry.WebMfa
 import Vnpm.CLI.ScriptLog
-import Vnpm.Package.Name
+import Vnpm.CLI.ErrorMessage
 import Vnpm.Package.Update
 
 namespace Vnpm.CLI.RegistryError
@@ -19,18 +19,8 @@ def describe (cfg : Layers) (code summary : String) (detail := "") (label := "")
   {exitCode := 1, stderr := header ++ ScriptLog.line cfg "error" label text ++ exitLog cfg,
    stdout := if cfg.flag "json" then jsonError code summary detail else ""}
 
-def missingDetail (id : String) : String := Id.run do
-  if id.isEmpty || id == "-" then return ""
-  let initial := s!"The requested resource '{id}' could not be found or you do not have permission to access it."
-  let name := (id.take 1).toString ++ ((id.drop 1).takeWhile (· != '@')).toString
-  let issues := Package.Name.errors name ++ Package.Name.warnings name
-  let mut extra := []
-  if !issues.isEmpty then
-    extra := ["This package name is not valid, because "] ++
-      (issues.zipIdx.map fun (msg, i) => s!" {i+1}. {msg}")
-  let rest := String.intercalate "\n" (extra ++ ["", "Note that you can also install from a",
-    "tarball, folder, http url, or git url."])
-  return initial ++ "\n" ++ rest
+def missingDetail (id : String) : String :=
+  ErrorMessage.block (ErrorMessage.missingRows id)
 
 def missing (cfg : Layers) (summary id : String) : Result := Id.run do
   let detail := missingDetail id
@@ -110,15 +100,26 @@ def responseError (cfg : Layers) (r : Response) (id : String := "") (method := "
     if let some d := Registry.WebMfa.dialog cfg r then return webChallenge cfg d
     return challenge cfg ((r.headers.lookup "www-authenticate").getD "") r.text full
   | 403 =>
-    return describe cfg "E403" full ("In most cases, you or one of your dependencies are requesting a package version " ++
-      "that is forbidden by your security policy, or on a server you do not have access to.") "403"
+    let m := ErrorMessage.format {} (.obj [("code", .str "E403"), ("message", .str full)])
+    return describe cfg "E403" full (ErrorMessage.block m.detail) "403"
   | 404 => return missing cfg message id
   | _ => return commandError cfg ("E" ++ toString r.status) full
+
+def lookupFailure (cfg : Layers) (err : Failure) : Result :=
+  let message := ErrorMessage.format {} (.obj [("code", .str err.code), ("message", .str err.message)])
+  let summary := ErrorMessage.block message.summary
+  let detail := ErrorMessage.block message.detail
+  let log := ScriptLog.line cfg "error"
+  let stderr := log "code" err.code ++ log "syscall" "getaddrinfo" ++ log "errno" err.code ++
+    String.join (message.lines.map fun (title, text) => log title text) ++ exitLog cfg
+  {exitCode := 1, errorCode := err.code, stderr,
+   stdout := if cfg.flag "json" then jsonError err.code summary detail else ""}
 
 def check (cfg : Layers) (req : Request) (result : Outcome) (method := "GET") : Except Result Response :=
   match result with
   | .error err =>
-    if ["EINVALIDREDIRECT", "EMAXREDIRECT", "DEPTH_ZERO_SELF_SIGNED_CERT"].contains err.code then
+    if err.code == "ENOTFOUND" then .error (lookupFailure cfg err)
+    else if ["EINVALIDREDIRECT", "EMAXREDIRECT", "DEPTH_ZERO_SELF_SIGNED_CERT"].contains err.code then
       let stderr := ScriptLog.line cfg "error" "code" err.code ++ ScriptLog.line cfg "error" "errno" err.code ++
         logLines cfg "error" err.message ++ exitLog cfg
       .error {exitCode := 1, stdout := if cfg.flag "json" then jsonError err.code err.message else "", stderr}

@@ -241,6 +241,8 @@ from check_spec import check_registry, check_specs
 from package_data import check_names_data
 from check_lifecycle import check_script_data, version_hooks
 from check_error_context import check_error_context
+from check_error_messages import check_error_messages
+from check_error_cli import check_error_cli
 from check_ini import check_config_documents, check_ini, check_ini_limits
 from check_data import check_ascii_order, check_interpolation, check_inspect, check_json, check_json_errors, check_query, check_suggest
 from check_help import check_search, check_manual
@@ -759,6 +761,7 @@ def main():
         check_ini(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")
         check_error_context(npm, env, BIN / "dataProbe")
+        check_error_messages(npm, BIN / "dataProbe", isolated_env)
         check_inspect(npm, env, BIN / "dataProbe")
         check_query(npm, env, BIN / "dataProbe")
         check_versions(npm, env, BIN / "dataProbe")
@@ -858,6 +861,7 @@ def main():
         # Use identical layouts and keep the original build-path cases as well.
         local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
+        check_error_cli(npm, local_bin, isolated_env)
         check_cases("prefix / root", path_cases(), npm, local_bin, isolated_env)
         check_cases("prefix / root (build)", build_path_cases(), npm, BIN / "vnpm", isolated_env)
         check_cases("Workspace detection", discovery_cases(), npm, BIN / "vnpm", isolated_env)

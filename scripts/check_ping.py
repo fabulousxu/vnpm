@@ -8,6 +8,7 @@ import shutil
 import tempfile
 
 from check_cli import Case, worker_count
+from check_ping_cached import check_cached_ping
 from mock_registry import Registry, Reply, compare_results, run_cli
 from reference import BIN
 
@@ -106,3 +107,4 @@ def check_ping(npm, binary, isolated_env):
                 normalized(b, raw / "offline-vnpm") != (1, b"", err, a.files, [])):
             raise AssertionError(("offline ping", a, b))
     print("Offline ping divergence checked: npm performed 1 loopback GET, vnpm refused without a request.")
+    check_cached_ping(npm, binary)

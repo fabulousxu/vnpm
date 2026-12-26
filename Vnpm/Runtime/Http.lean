@@ -86,9 +86,16 @@ def Client.prepare (cl : Client) (req : Request) : Request :=
   let defaults := headers.filter fun (k, _) => (req.headers.lookup k).isNone
   Registry.Credentials.attach cl.cfg {req with headers := req.headers ++ defaults}
 
+def requestFailure (url code reason : String) : Failure :=
+  ⟨code, "request to " ++ redact url ++ " failed, reason: " ++ reason⟩
+
 private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : String) : Failure :=
   let (code, reason) := match exitCode.toNat with
-    | 6 => ("ENOTFOUND", "could not resolve host")
+    | 6 =>
+      let reason := match Registry.Address.parse url with
+        | some address => "getaddrinfo ENOTFOUND " ++ redact (Registry.Proxy.hostname address)
+        | none => "could not resolve host"
+      ("ENOTFOUND", reason)
     | 7 => ("ECONNREFUSED", "connection refused")
     | 28 => ("ETIMEDOUT", "request timed out")
     | 60 =>
@@ -99,7 +106,7 @@ private def transportFailure (url : String) (exitCode : UInt32) (diagnostic : St
     | 35 => ("EPROTO", "TLS connection failed")
     | 56 => ("ECONNRESET", "connection reset")
     | _ => ("EFETCH", "transport failed")
-  ⟨code, "request to " ++ redact url ++ " failed, reason: " ++ reason⟩
+  requestFailure url code reason
 
 namespace PackageRead
 

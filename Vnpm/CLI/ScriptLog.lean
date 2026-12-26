@@ -1,5 +1,5 @@
 import Vnpm.CLI.Diagnostics
-import Vnpm.Config.Redact
+import Vnpm.CLI.ErrorMessage
 
 namespace Vnpm.CLI.ScriptLog
 
@@ -25,7 +25,7 @@ def captured (cfg : Layers) (lines : List String) : String :=
 
 def failure (cfg : Layers) (dir shell script : String) (status : UInt32)
     (lines : List String := []) : Result :=
-  let detail := shell ++ " -c " ++ redact script
+  let detail := (ErrorMessage.command shell ["-c", script]).text
   let summary := "command failed"
   let json := Json.obj [("error", .obj [("code", .num status.toNat), ("summary", .str summary),
     ("detail", .str (String.intercalate "\n" (detail :: lines)))])]
@@ -36,7 +36,7 @@ def failure (cfg : Layers) (dir shell script : String) (status : UInt32)
       line cfg "error" "" summary ++ line cfg "error" "command" detail ++ captured cfg lines ++ footer }
 
 def signalFailure (cfg : Layers) (dir shell script sig : String) (lines : List String := []) : Result :=
-  let command := shell ++ " -c " ++ redact script
+  let command := (ErrorMessage.command shell ["-c", script]).text
   let summary := "command failed"
   let out := if cfg.flag "json" then jsonError "" summary (String.intercalate "\n" (sig :: command :: lines)) else ""
   let log := line cfg "error"

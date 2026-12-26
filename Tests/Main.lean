@@ -146,6 +146,7 @@ import Tests.DevEngines
 import Tests.Process
 import Tests.AllowScripts
 import Tests.AllowScriptsUtils
+import Tests.ErrorMessage
 import Tests.Review
 import Tests.ReviewFinish
 import Tests.Build
@@ -260,6 +261,7 @@ def main : IO Unit := do
   Tests.Process.run
   Tests.AllowScripts.run
   Tests.AllowScriptsUtils.run
+  Tests.ErrorMessage.run
   Tests.Review.run
   Tests.ReviewFinish.run
   Tests.Build.run

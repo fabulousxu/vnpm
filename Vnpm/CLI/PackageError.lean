@@ -14,9 +14,9 @@ private def report (cfg : Layers) (code summary detail : String) (messages : Lis
 
 def missingAt (cfg : Layers) (path syscall lead : String) : Result :=
   let msg := lead ++ "ENOENT: no such file or directory, " ++ syscall ++ " '" ++ path ++ "'"
-  let detail := "This is related to npm not being able to find a file."
-  report cfg "ENOENT" msg detail [("syscall",syscall), ("path",path), ("errno","-2"),
-    ("enoent",msg), ("enoent",detail), ("enoent","")] 254
+  let m := ErrorMessage.absentFile msg ""
+  report cfg "ENOENT" (ErrorMessage.block m.summary) (ErrorMessage.block m.detail)
+    ([("syscall",syscall), ("path",redact path), ("errno","-2")] ++ m.lines) 254
 
 def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
   missingAt cfg path "open" (if wrapped then "Could not read package.json: Error: " else "")
@@ -39,10 +39,7 @@ def directory (cfg : Layers) (wrapped := true) (customLead : Option String := no
 
 def malformed (cfg : Layers) (reason : String) (wrapped := true) : Result :=
   let lead := if wrapped then "Invalid package.json: JSONParseError: " else ""
-  let msg := lead ++ redact reason
-  let one := "Failed to parse JSON data."
-  let two := "Note: package.json must be actual JSON, not just JavaScript."
-  report cfg "EJSONPARSE" msg (one ++ "\n" ++ two)
-    [("JSON.parse",msg), ("JSON.parse",one), ("JSON.parse",two)] 1
+  let m := ErrorMessage.malformed (lead ++ reason) "" none
+  report cfg "EJSONPARSE" (ErrorMessage.block m.summary) (ErrorMessage.block m.detail) m.lines 1
 
 end Vnpm.CLI.PackageError
