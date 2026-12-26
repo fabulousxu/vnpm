@@ -1,6 +1,7 @@
 import Vnpm.Proofs.Dispatch
 import Vnpm.CLI.Trace
 import Vnpm.Runtime.DevEngines
+import Vnpm.Runtime.Terminal
 import Vnpm.Commands.Run
 import Vnpm.Commands.InstallScripts
 import Vnpm.Commands.Doctor
@@ -57,17 +58,18 @@ open Vnpm.Config Vnpm.Runtime
 def Result.prepend (r : Result) (messages : String) : Result :=
   { r with stderr := messages ++ r.stderr }
 
-def overview (loaded : Loaded) : Result :=
+def overview (loaded : Loaded) (columns : Option Nat := none) : Result :=
   let cfg := loaded.config
   .output <| Usage.overview (cfg.string "userconfig") loaded.ctx.appRoot (cfg.flag "long")
-    (cfg.string "viewer" == "browser") (unicode := defaultUnicode cfg) (installed := cfg.toolVersion)
+    (cfg.string "viewer" == "browser") columns (unicode := defaultUnicode cfg) (installed := cfg.toolVersion)
 
 private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let cfg := loaded.config
   let docs ← readDocuments loaded.ctx.appRoot
   return HelpSearch.result terms docs (cfg.flag "long") cfg.stdoutColor
 
-private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
+private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw : List String)
+    (columns : Option Nat) : IO Result := do
   let cfg := loaded.config
   match handler with
   | .install => InstallCommand.run loaded doc args
@@ -123,7 +125,7 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
     search loaded args
   | .help =>
     let (sect, topics) := Help.topics args
-    if topics.isEmpty then return overview loaded
+    if topics.isEmpty then return overview loaded columns
     if let [raw] := topics then
       let pages ← readPages loaded.ctx.appRoot
       if let some page := Help.select sect raw pages then
@@ -177,9 +179,9 @@ theorem query_global_workspaces (cfg : Layers)
   have json : (Handler.configure .query cfg).flag "json" = true := by rfl
   simp [workspaceError?, Workspaces.requested, ws, g, commandError, json]
 
-private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
+private def execute (loaded : Loaded) (args : Argv) (columns : Option Nat) : Decision := Id.run do
   let raw := args.command.head?.getD ""
-  if raw.isEmpty then return { action := .done { overview loaded with exitCode := 1 } }
+  if raw.isEmpty then return { action := .done { overview loaded columns with exitCode := 1 } }
   match resolved : resolve? raw with
   | none => return { action := .unknown raw }
   | some name =>
@@ -205,7 +207,7 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
 private def flattenError (cfg : Layers) (why : SetupIssue) : Decision :=
   { action := .done { exitCode := why.exitCode, stdout := if cfg.flag "json" then jsonError why.code why.message else "" } }
 
-def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
+def prepare (loaded : Loaded) (args : Argv) (columns : Option Nat := none) : Decision := Id.run do
   let cfg := loaded.config
   if let some why := setupFailure loaded then return flattenError cfg why
   let mut messages := configMessages loaded
@@ -226,14 +228,14 @@ def prepare (loaded : Loaded) (args : Argv) : Decision := Id.run do
   if cfg.enabled "force" then
     let key := paint cfg.logColor "94" "39" "using --force"
     messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
-  let next := execute loaded args
+  let next := execute loaded args columns
   return { next with messages := messages ++ next.messages }
 
 /-- A configuration flattening failure cannot enter a command, including
     a version shortcut. A display or conversion error can take precedence. -/
 theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
-    (failed : loaded.config.flattenFailure = some why) :
-    ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args =
+    (failed : loaded.config.flattenFailure = some why) (columns : Option Nat := none) :
+    ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args columns =
       { action := .done { exitCode := issue.exitCode, stdout :=
           if loaded.config.flag "json" then jsonError issue.code issue.message else "" } } := by
   obtain ⟨msg,issue⟩ := Option.isSome_iff_exists.mp (setupFailure_flatten loaded why failed)
@@ -243,7 +245,8 @@ theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
 
 def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
     (nested : String → Nat → Nat → IO Unit := fun _ _ _ => pure ()) : IO Result := do
-  let decision := prepare loaded args
+  let columns ← Terminal.stdoutColumns loaded.config.streams.stdoutTTY
+  let decision := prepare loaded args columns
   let result ← match decision.action with
     | .done result => pure result
     | .unknown raw => do
@@ -265,10 +268,10 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
       Script.diagnostic before
       if ["get", "set"].contains target.name && timing then
         let start ← IO.monoMsNow
-        let r ← runCommand handler loaded target rest raw
+        let r ← runCommand handler loaded target rest raw columns
         nested "command:config" start (← IO.monoMsNow)
         return r
-      return ← runCommand handler loaded target rest raw
+      return ← runCommand handler loaded target rest raw columns
   return result.prepend decision.messages
 
 end Vnpm.CLI

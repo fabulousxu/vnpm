@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -67,6 +68,15 @@ LEAN_EXPORT lean_obj_res vnpm_term_acquire(void) {
 
 LEAN_EXPORT lean_obj_res vnpm_term_release(void) {
     return lean_io_result_mk_ok(lean_box_uint32(release()));
+}
+
+// Node exposes no usable columns when the window size cannot be queried.
+// Both that case and an explicit zero use the default width in npm-usage.
+LEAN_EXPORT lean_obj_res vnpm_term_columns(void) {
+    struct winsize size = {0};
+    int r;
+    do { r = ioctl(STDOUT_FILENO, TIOCGWINSZ, &size); } while (r < 0 && errno == EINTR);
+    return lean_io_result_mk_ok(lean_box_uint32(r == 0 ? size.ws_col : 0));
 }
 
 LEAN_EXPORT lean_obj_res vnpm_term_read(uint32_t timeout) {

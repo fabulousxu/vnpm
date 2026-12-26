@@ -12,6 +12,15 @@ private opaque release : IO UInt32
 @[extern "vnpm_term_read"]
 private opaque read (timeout : UInt32) : IO UInt32
 
+@[extern "vnpm_term_columns"]
+private opaque columns : IO UInt32
+
+/-- npm-usage reads process.stdout.columns, independently of stdin,
+    stderr and the COLUMNS environment variable. -/
+def stdoutColumns (tty : Bool) : IO (Option Nat) := do
+  if !tty then return none
+  return some (← columns).toNat
+
 inductive Answer where
   | line (value : String)
   | eof

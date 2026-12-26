@@ -1,26 +1,29 @@
 """Read npm configuration with stdout and stderr on independent terminals."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import errno
 import json
 from itertools import product
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shlex
 import shutil
 import subprocess
 import tempfile
+import termios
 import time
 
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
 from check_fetch import normalize_cache
-from reference import BIN
+from reference import BIN, REVISION, SOURCE
 from test_ports import guard
 
 
-def capture(args, cwd, env, tty, *, ports=(), observe=None):
+def capture(args, cwd, env, tty, *, ports=(), observe=None, columns=(None, None)):
     # Keep TTY output processing enabled and compare the resulting bytes.
     readers = {}
     writers = []
@@ -31,6 +34,10 @@ def capture(args, cwd, env, tty, *, ports=(), observe=None):
             r, w = pty.openpty() if enabled else os.pipe()
             readers[r] = i
             writers.append(w)
+            if columns[i] is not None:
+                termios.tcsetwinsize(w, (24, columns[i]))
+                if termios.tcgetwinsize(w) != (24, columns[i]):
+                    raise AssertionError(("terminal size", i, columns))
         child = subprocess.Popen(guard(ports, args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                  stdout=writers[0], stderr=writers[1])
         while writers:
@@ -138,8 +145,41 @@ def detail_cases():
         yield (out, err), Case(f"{cmd} {flag} --no-progress", files=files)
 
 
+@dataclass(frozen=True)
+class Overview(Case):
+    columns: tuple[int | None, int | None] = (None, None)
+    template: bytes | None = None
+
+
+def overview_cases():
+    # test/lib/npm.js "usage" > "set process.stdout.columns". Set the
+    # window on the real descriptor and leave the terminal's CRLF intact.
+    path = "tap-snapshots/test/lib/npm.js.test.cjs"
+    raw = subprocess.check_output(
+        ["git", "--no-optional-locks", "--no-replace-objects", "-C", SOURCE,
+         "cat-file", "blob", f"{REVISION}:{path}"],
+        env={"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""})
+    rows = re.findall(
+        rb"^exports\[`test/lib/npm\.js TAP usage set process\.stdout\.columns "
+        rb"column width (\d+) > must match snapshot 1`\] = `\n([^`]+)\n`$", raw, re.M)
+    widths = [0, 1, 10, 24, 40, 41, 75, 76, 90, 100]
+    if sorted(int(w) for w, _ in rows) != widths:
+        raise AssertionError(("unexpected overview snapshots", [w for w, _ in rows]))
+    snapshots = {int(w): body for w, body in rows}
+    for width in widths:
+        for cmd in ("", "help", "--usage"):
+            yield (True, False), Overview(cmd, env={"COLUMNS": "13"},
+                                          columns=(width, None), template=snapshots[width])
+    # stderr must not supply a width. Long help uses its own description
+    # layout, independent of the short list's terminal width.
+    for cmd in ("", "help", "--long", "help --long"):
+        for widths in ((None, 24), (41, 100), (100, 41)):
+            yield (widths[0] is not None, True), Overview(cmd, env={"COLUMNS": "42"}, columns=widths)
+
+
 def compare_terminal(npm, binary, isolated_env, item, raw=None):
     tty, case = item
+    columns = case.columns if isinstance(case, Overview) else (None, None)
     results = []
     with tempfile.TemporaryDirectory(dir=npm.parent, prefix="config-tty-") as temp:
         root = Path(temp) / "fixture"
@@ -147,8 +187,18 @@ def compare_terminal(npm, binary, isolated_env, item, raw=None):
             root.mkdir()
             cwd, env = fixture(case, root, isolated_env)
             start = time.time_ns() // 1_000_000
-            output = capture([*command, *shlex.split(case.args)], cwd, env, tty)
+            output = capture([*command, *shlex.split(case.args)], cwd, env, tty, columns=columns)
             end = time.time_ns() // 1_000_000
+            if isinstance(case, Overview) and case.template is not None:
+                # Expand only the three placeholders in t.cleanSnapshot, then
+                # add the CLI newline and the PTY's LF to CRLF conversion.
+                version = json.loads((npm / "package.json").read_bytes())["version"]
+                expected = case.template.replace(b"{VERSION}", version.encode())
+                expected = expected.replace(b"{USERCONFIG}", os.fsencode(env["npm_config_userconfig"]))
+                expected = expected.replace(b"{NPMROOT}", os.fsencode(npm))
+                expected = (expected + b"\n").replace(b"\n", b"\r\n")
+                if output[0] != (0 if case.args == "help" else 1) or output[1] != expected:
+                    raise AssertionError(("overview snapshot", columns, command, case.args, expected, output))
             files = snapshot(root)
             if raw is not None:
                 # Only the two local diff commands write tarball index records.
@@ -172,6 +222,7 @@ def compare_terminal(npm, binary, isolated_env, item, raw=None):
 
 def check_config_terminals(npm, binary, isolated_env):
     check_cases("Config environment defaults", list(definition_cases()), npm, binary, isolated_env)
+    check_terminal_cases(npm, binary, isolated_env, "Help overview widths", list(overview_cases()))
     for label, cases in [("Config terminals", list(progress_cases())), ("Local colors", list(command_cases())),
                          ("Detail colors", list(detail_cases()))]:
         check_terminal_cases(npm, binary, isolated_env, label, cases)

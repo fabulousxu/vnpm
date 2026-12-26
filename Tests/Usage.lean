@@ -64,6 +64,13 @@ def run : IO Unit := do
   unless target.path == "trust list" do throw <| IO.userError "incorrect namespace"
   unless names (some 24) == names (some 40) && names (some 80) == names &&
       names (some 40) != names do throw <| IO.userError "column bounds"
+  -- test/lib/npm.js "usage" > "set process.stdout.columns".
+  for (columns, expected) in [(0,60),(1,24),(10,24),(24,24),(40,24),(41,25),
+      (75,59),(76,60),(90,60),(100,60)] do
+    unless nameWidth (some columns) == expected do
+      throw (IO.userError s!"unexpected short-help width at {columns} columns")
+  unless names (some 0) == names && names (some 41) != names (some 40) &&
+      names (some 75) != names (some 76) do throw (IO.userError "short-help wrapping boundaries")
   IO.println "Usage tests passed (68 commands, 11 nested commands, flags and routing)."
 
 end Tests.Usage

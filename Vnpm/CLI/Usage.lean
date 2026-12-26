@@ -89,8 +89,14 @@ def command (doc : CommandDoc) (parent := "") (descriptions := true)
 
 private def spaces (n : Nat) : String := String.ofList (List.replicate n ' ')
 
+/-- npm-usage treats an unset or zero width as unknown. For a real
+    width it reserves a sixteen-column gutter before clamping. -/
+def nameWidth : Option Nat → Nat
+  | none | some 0 => 60
+  | some n => min 60 (max 24 (n - 16))
+
 def names (columns : Option Nat := none) : String := Id.run do
-  let width := (columns.map fun n => min 60 (max 24 (n - 16))).getD 60
+  let width := nameWidth columns
   let mut lines := []
   let mut line := ""
   for cmd in catalog do
