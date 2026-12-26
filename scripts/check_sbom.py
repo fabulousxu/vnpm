@@ -1,6 +1,7 @@
 """Raw SBOM comparisons for test/lib/commands/sbom.js and both format utilities."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime
 import difflib
 import json
@@ -16,6 +17,59 @@ from uuid import UUID
 from check_cli import Case, fixture, snapshot, worker_count
 from check_ls import files, installed, more
 from reference import BIN
+
+
+@dataclass(frozen=True, kw_only=True)
+class DocumentCase(Case):
+    """Require successful generation and check these fields on both sides."""
+    expected: str
+
+
+def utility_cases(fmt):
+    cmd = f"sbom --sbom-format={fmt}"
+    root = {"name": "root", "version": "1.0.0"}
+    mit = {"type": "MIT", "url": "http://opensource.org/licenses/mit-license.php"}
+    apache = {"type": "Apache-2.0", "url": "http://opensource.org/licenses/apache2.0.php"}
+    for licenses in ([mit], [mit, apache], ["MIT"]):
+        yield DocumentCase(cmd, files=files({"": root | {"licenses": licenses}}),
+                           expected="MIT OR Apache-2.0" if len(licenses) == 2 else "MIT")
+    deps = {"dep1": "^0.0.1", "dep1-aliased": "npm:dep1@^0.0.1"}
+    child = {"name": "dep1", "version": "0.0.1"}
+    yield DocumentCase(cmd, files=files({"": root | {"dependencies": deps},
+                                         "node_modules/dep1": child, "node_modules/dep1-aliased": child}),
+                       expected="alias", env={"UV_THREADPOOL_SIZE": "1"})
+    app = {"name": "app", "version": "1.0.0", "dependencies": {"root": "1.0.0"}}
+    packages = {"": app, "node_modules/root": root | {"resolved": "https://github.com/foo/bar.git?a=b&c=d#1234"}}
+    lock = json.dumps({"lockfileVersion": 3, "packages": packages})
+    yield DocumentCase(cmd + " --package-lock-only", files=files({"": app}) | {"project/package-lock.json": lock},
+                       expected="git")
+
+
+def check_document(doc, expected):
+    cdx = doc.get("bomFormat") == "CycloneDX"
+    if expected == "alias":
+        if cdx:
+            actual = doc["dependencies"]
+            wanted = [{"ref": "root@1.0.0", "dependsOn": ["dep1@0.0.1"]}, {"ref": "dep1@0.0.1", "dependsOn": []}]
+        else:
+            actual = doc["relationships"]
+            root = "SPDXRef-Package-root-1.0.0"
+            wanted = [{"spdxElementId": "SPDXRef-DOCUMENT", "relatedSpdxElement": root,
+                       "relationshipType": "DESCRIBES"},
+                      {"spdxElementId": "SPDXRef-Package-dep1-0.0.1", "relatedSpdxElement": root,
+                       "relationshipType": "DEPENDENCY_OF"}]
+    elif expected == "git":
+        # Lockfile loading canonicalizes GitHub URLs before either formatter
+        # sees them. check_sbom_tap.py separately exercises the original ?a=b&c=d#1234.
+        actual = doc["components"][0]["purl"] if cdx else doc["packages"][1]["externalRefs"][0]["referenceLocator"]
+        wanted = "pkg:npm/root@1.0.0?vcs_url=git%2Bhttps%3A%2F%2Fgithub.com%2Ffoo%2Fbar.git%231234"
+    elif cdx:
+        actual = doc["metadata"]["component"]["licenses"]
+        wanted = [{"license": {"id": "MIT"}}] if expected == "MIT" else [{"expression": expected}]
+    else:
+        actual, wanted = doc["packages"][0]["licenseDeclared"], expected
+    if actual != wanted:
+        raise AssertionError((expected, actual, wanted))
 
 
 def cases():
@@ -65,6 +119,8 @@ def cases():
         }})]:
             yield Case(cmd + " --package-lock-only",
                        files={} if data is None else {"project/package-lock.json": data})
+    for fmt in ("cyclonedx", "spdx"):
+        yield from utility_cases(fmt)
 
 
 def normalize(raw, start, stop):
@@ -104,6 +160,10 @@ def compare_sbom(item, npm, binary, isolated_env, raw_dir):
             (raw_dir / f"{index}-{label}.stdout").write_bytes(run.stdout)
             (raw_dir / f"{index}-{label}.stderr").write_bytes(run.stderr)
             stdout = run.stdout
+            if isinstance(case, DocumentCase):
+                if run.returncode:
+                    raise AssertionError((index, label, run.returncode, run.stderr, raw_dir))
+                check_document(json.loads(stdout), case.expected)
             if run.returncode == 0:
                 stdout, uid = normalize(stdout, start, stop)
                 ids.append(uid)

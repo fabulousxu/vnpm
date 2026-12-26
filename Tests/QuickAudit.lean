@@ -1,9 +1,33 @@
 import Vnpm.Runtime.InstallAudit
 import Vnpm.Arborist.AuditError
+import Vnpm.Runtime.Config
 
 namespace Tests.QuickAudit
 
 open Vnpm Config Install.QuickAudit
+
+-- test/lib/arborist-cmd.js: a builtin npmrc can opt in even outside a package.
+private def builtinAudit : IO Unit := IO.FS.withTempDir fun dir => do
+  let project := dir / "project"
+  let npm := dir / "npm"
+  IO.FS.createDir project
+  IO.FS.createDir npm
+  let ctx : Context := {
+    cwd := project.toString, home := (dir / "home").toString, appRoot := npm.toString
+    nodeExe := (dir / "bin" / "node").toString, env := [] }
+  -- Supplying the temporary prefix keeps ancestor discovery out of the fixture.
+  let args : CLI.Argv := { positional := ["install"], options := [("prefix", .text ctx.cwd)] }
+  for (rc, source, value, active) in [("", Source.defaults, true, false),
+      ("audit=true", .builtin, true, true), ("audit=false", .builtin, false, false)] do
+    IO.FS.writeFile (npm / "npmrc") rc
+    let cfg ← match ← Runtime.load ctx args with
+      | .error err => throw (IO.userError err.message)
+      | .ok loaded => pure loaded.config
+    let hasPackage ← (project / "package.json").pathExists
+    unless !hasPackage && cfg.string "location" == "user" &&
+        (cfg.find "audit").map Prod.fst == some source &&
+        cfg.flag "audit" == value && enabled cfg "install" hasPackage false false == active do
+      throw (IO.userError s!"builtin audit setting without package.json: {rc}")
 
 open Runtime.InstallAudit in
 private def waiting : IO Unit := do
@@ -53,6 +77,7 @@ private def diagnostic : IO Unit := do
     throw (IO.userError "wrong audit request failure")
 
 def run : IO Unit := do
+  builtinAudit
   diagnostic
   waiting
   let label := Runtime.AuditGraph.labelKey

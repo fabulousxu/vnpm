@@ -5,6 +5,7 @@ import Vnpm.Config.Input
 import Tests.AllowScripts
 import Tests.ApprovalProbe
 import Tests.DisplayWrites
+import Tests.ReifyOutputProbe
 import Tests.ExplainErrors
 import Tests.UpdateNotifier
 import Tests.ExitHandler
@@ -354,6 +355,7 @@ def main (args : List String) : IO Unit := do
     | ["allowScripts"] => pure Tests.AllowScripts.resolution
     | ["approvalWriter"] => pure Tests.ApprovalProbe.probe
     | ["displayOutput"] => pure Tests.DisplayWrites.probe
+    | ["reifyOutput"] => pure Tests.ReifyOutputProbe.probe
     | ["explainErrors"] => pure Tests.ExplainErrors.probe
     | ["installEvents"] => pure Tests.Review.probe
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv

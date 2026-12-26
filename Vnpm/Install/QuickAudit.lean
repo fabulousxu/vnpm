@@ -40,7 +40,7 @@ def scope (tree : Tree) (names : List String) (cfg : Layers) : Except Graph.Erro
     else Selection.workspaces tree members (cfg.flag "include-workspace-root")
   let links := Std.HashSet.ofList (tree.all.filterMap (·.link))
   let omitted := (Config.Dependencies.resolve cfg).omitTypes.map Value.render
-  return ⟨tree,links,allowed,omitted⟩
+  return {tree, links, allowed, omitted}
 
 def exit (fix : Bool) (report : Option Report) (level : String) : UInt32 :=
   if fix then (report.map (·.exitCode level)).getD 0 else 0
@@ -48,14 +48,22 @@ def exit (fix : Bool) (report : Option Report) (level : String) : UInt32 :=
 def inventory (tree : Tree) (report : Report) : Report :=
   {report with flags := tree.order.map tree.flagsAt}
 
-def count (s : Output.Summary) (tree : Tree) (report : Option Report) :=
-  {s with audited := if report.isSome then tree.order.length else 0}
+def countSize (s : Output.Summary) (size : Nat) (report : Option Report) :=
+  {s with audited := if report.isSome then size else 0}
 
-def json (s : Output.Summary) (fix : Bool) (report : Option Report) (pending : List Json) :=
+def count (s : Output.Summary) (tree : Tree) (report : Option Report) :=
+  countSize s tree.order.length report
+
+/-- Select the full or summary representation without constructing the unused one. -/
+def jsonWith {α : Type} (full metadata : α → Json) (s : Output.Summary) (fix : Bool)
+    (report : Option α) (pending : List Json) :=
   let doc := match report with
     | none => s.json
-    | some r => s.json.set "audit" (if fix then r.json else r.metadata)
+    | some r => s.json.set "audit" (if fix then full r else metadata r)
   if pending.isEmpty then doc else doc.set "unreviewedScripts" (.arr pending)
+
+def json (s : Output.Summary) (fix : Bool) (report : Option Report) (pending : List Json) :=
+  jsonWith Report.json Report.metadata s fix report pending
 
 def detail (cfg : Layers) (fix : Bool) (report : Option Report) : Except String String := do
   let some r := report | return ""
