@@ -197,6 +197,7 @@ import Vnpm.Proofs.Spec
 import Vnpm.Proofs.Normalize
 import Vnpm.Proofs.Init
 import Vnpm.Proofs.InitWorkspace
+import Vnpm.Proofs.InitPolicy
 import Vnpm.Proofs.WorkspaceUpdate
 import Vnpm.Proofs.Run
 import Vnpm.Proofs.DevEngines

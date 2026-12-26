@@ -103,6 +103,17 @@ private def workspaceRoot (loaded : Loaded) : IO (Except Result Json) := do
     return .error {err with stderr := warn ++ err.stderr}
   | .ok doc => return .ok doc.content
 
+/-- The policy checked before writing templates may be stale if the root
+    template has changed allowScripts. Only a pending update needs a reload. -/
+def finishWorkspaces (loaded : Loaded) (doc : CommandDoc) (includeRoot : Bool)
+    (members : List String) (prepared : Lifecycle.Implicit.Snapshot) : IO Result := do
+  if includeRoot && !members.isEmpty then
+    match ← Reify.implicitPolicy loaded with
+    | .error err => return err
+    | .ok policy => WorkspaceUpdate.run loaded doc members policy
+  else
+    WorkspaceUpdate.run loaded doc members prepared
+
 def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   let cfg := loaded.config
   let root := loaded.paths.localPrefix
@@ -111,7 +122,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     | .forbidden => return commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage
     | .needsReify root paths => pure (root, paths, true)
     | .templates root paths => pure (root, paths, false)
-  let policy ← match ← Reify.implicitPolicy loaded reify with
+  let prepared ← match ← Reify.implicitPolicy loaded reify with
     | .error err => return err
     | .ok policy => pure policy
   let mut output := ""
@@ -133,7 +144,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
     catch e => return afterOutput output (commandError cfg "" e.toString)
   if !reify then return {stdout := output}
   Script.standard output
-  WorkspaceUpdate.run loaded doc (← WorkspaceUpdate.names dirs) policy
+  finishWorkspaces loaded doc includeRoot (← WorkspaceUpdate.names dirs) prepared
 
 /-- The initializer may itself create or edit package.json, so invoke it
     before checking registration. Unlike templates, never reify the root. -/

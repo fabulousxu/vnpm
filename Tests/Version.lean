@@ -7,9 +7,30 @@ open Vnpm VersionCommand
 private def pkg (name version : String) : Json :=
   .obj [("name", .str name), ("version", .str version)]
 
+-- The upstream mock sets the installed npm version independently of Node.
+private def rendered (packages : List Json) (runtime : Json.Fields) : String :=
+  Inspect.value (some (Json.object (report packages runtime "1.0.0"))) false 2
+
 def run : IO Unit := do
   -- test/lib/commands/version.js, including the mocked process.versions.
   let node := [("node", Json.str "1.0.0")]
+  unless rendered [pkg "test-version-no-args" "3.2.1"] node ==
+      "{ 'test-version-no-args': '3.2.1', npm: '1.0.0', node: '1.0.0' }" &&
+      rendered [.obj []] node == "{ npm: '1.0.0', node: '1.0.0' }" do
+    throw (IO.userError "node@1 version report with or without package.json")
+  -- "empty versions > --json option" and the three no-argument workspace cases.
+  let empty := Json.object (report [.obj []] [] "1.0.0")
+  unless empty.render "  " == "{\n  \"npm\": \"1.0.0\"\n}" do
+    throw (IO.userError "version --json without package or runtime versions")
+  let root := pkg "workspaces-test" "1.0.0"
+  let a := pkg "workspace-a" "1.0.0"
+  let b := pkg "workspace-b" "1.0.0"
+  let single := "{ 'workspace-a': '1.0.0', 'workspaces-test': '1.0.0', npm: '1.0.0' }"
+  unless rendered [a, b, root] [] ==
+      "{\n  'workspace-a': '1.0.0',\n  'workspace-b': '1.0.0',\n  'workspaces-test': '1.0.0',\n  npm: '1.0.0'\n}" &&
+      rendered [a, root] [] == single &&
+      rendered [a, .obj [("name", .str "workspace-b")], .obj [("version", .str "1.0.0")], root] [] == single do
+    throw (IO.userError "version with all, selected or incomplete workspace manifests")
   let packages := [pkg "a" "0.1.0", .obj [("name", .str "b")], pkg "root" "1.0.0"]
   let out := Json.object (report packages node)
   unless Inspect.value (some out) ==
