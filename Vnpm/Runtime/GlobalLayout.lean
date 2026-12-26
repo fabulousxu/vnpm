@@ -67,6 +67,7 @@ def overlap (cfg : Layers) (t : Tree) (nodes : List Node) (origin : Node → Sys
 structure Scope where
   packages : Transaction.Session
   links : Transaction.Session
+  claimed : IO.Ref (Std.HashSet String)
   sources : Graph.Map Transaction.Session := {}
 
 def withSources (scope : Scope) (run : Scope → IO α) (reject : α → Bool) : List String → IO α
@@ -79,7 +80,8 @@ def withSources (scope : Scope) (run : Scope → IO α) (reject : α → Bool) :
     sessions active while the innermost operation publishes its results. -/
 def withScope (tx : Transaction.Session) (t : Tree) (nodes : List Node) (allowed : List String)
     (run : Scope → IO α) (reject : α → Bool := fun _ => false) : IO α := do
-  if !t.opts.global then return ← run ⟨tx,tx,{}⟩
+  let claimed ← IO.mkRef ({} : Std.HashSet String)
+  if !t.opts.global then return ← run ⟨tx,tx,claimed,{}⟩
   let base := Path.parent t.opts.root
   unless tx.root.toString == t.opts.root && t.opts.root == Path.absolute base "lib" do
     throw (IO.userError "Unexpected global install directory")
@@ -90,7 +92,7 @@ def withScope (tx : Transaction.Session) (t : Tree) (nodes : List Node) (allowed
       throw (IO.userError ("Unauthorized global executable source: " ++ n.realpath))
     needed := needed.push n.realpath
   Transaction.withSession base (reject := reject) fun links =>
-    withSources ⟨tx,links,{}⟩ run reject needed.toList.eraseDups
+    withSources ⟨tx,links,claimed,{}⟩ run reject needed.toList.eraseDups
 
 def source (scope : Scope) (entry : Install.BinLinks.Entry) :
     IO (Transaction.Session × Install.BinLinks.Entry) := do
@@ -139,10 +141,12 @@ def retire (scope : Scope) (actual : Tree) (n : Node) (shallow := false) : IO Un
     tx.retire rel
 
 def build (scope : Scope) (t : Tree) (nodes : List Node) : IO Unit := do
-  if !t.opts.global then return ← Executables.build scope.packages t nodes
+  if !t.opts.global then return ← Executables.build scope.packages t nodes scope.claimed
   let mask ← Extract.processMask
-  for entry in Install.BinLinks.plan scope.links.root.toString t nodes do
-    let (scripts,e) ← source scope entry
+  let (winners,seen) := Install.BinLinks.batchPlan scope.links.root.toString t nodes (← scope.claimed.get)
+  scope.claimed.set seen
+  for row in winners do
+    let (scripts,e) ← source scope row.entry
     Executables.createAt scope.links scripts e mask
 
 end Vnpm.Runtime.GlobalLayout

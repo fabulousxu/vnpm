@@ -42,6 +42,16 @@ def access (project real : String) (authorized : List String) : Access :=
   else if authorized.contains real then .explicitRoot
   else .readOnly
 
+/-- Rebase only the physical script. The link itself must still be
+    published below the project and point through the installed slot. -/
+def binSource (project : String) (row : BinLinks.Owned) (authorized : List String) :
+    Option (Access × BinLinks.Entry) := do
+  let how := access project row.owner authorized
+  if how == .project then return (.project, row.entry)
+  guard row.linked
+  let script ← GlobalLayout.relativeScript row.owner (Path.absolute project row.entry.script)
+  return (how,{row.entry with script})
+
 def localSettings (cfg : Layers) (s : Resolver.Settings) : Resolver.Settings :=
   {s with prune := false, save := save cfg}
 

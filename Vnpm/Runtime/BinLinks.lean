@@ -1,4 +1,4 @@
-import Vnpm.Install.BinLinks
+import Vnpm.Install.Link
 import Vnpm.Runtime.Extract
 
 namespace Vnpm.Runtime
@@ -82,9 +82,26 @@ def createAt (tx scripts : Transaction.Session) (entry : Entry) (mask : Nat) : I
 def create (tx : Transaction.Session) (entry : Entry) (mask : Nat) : IO Unit :=
   createAt tx tx entry mask
 
-def build (tx : Transaction.Session) (t : Tree) (nodes : List Node) : IO Unit := do
+/-- The two rebuild queues share only the destinations already claimed in
+    this transaction. Ordinary installs never grant external write access. -/
+def build (tx : Transaction.Session) (t : Tree) (nodes : List Node)
+    (claimed : IO.Ref (Std.HashSet String)) (authorized : List String := [])
+    (sources : Graph.Map Transaction.Session := {}) : IO Unit := do
+  let root := tx.root.toString
   let mask ← Extract.processMask
-  for entry in plan tx.root.toString t nodes do create tx entry mask
+  let (winners,seen) := batchPlan root t nodes (← claimed.get)
+  claimed.set seen
+  for row in winners do
+    let some (how,entry) := Install.Link.binSource root row authorized |
+      throw (IO.userError ("Unexpected external executable path: " ++ row.entry.script))
+    match how with
+    | .project => create tx entry mask
+    | .readOnly =>
+      Transaction.requireRoot row.owner
+      createFrom tx (.readOnly row.owner) entry mask
+    | .explicitRoot =>
+      let some source := sources[row.owner]? | throw (IO.userError "Missing explicit link session")
+      createAt tx source entry mask
 
 end Executables
 end Vnpm.Runtime

@@ -42,6 +42,7 @@ from check_reify import check_reify
 from check_install_links import check_links
 from check_extract import check_extract
 from check_bin_links import check_bin_links
+from check_sibling_bins import check_sibling_bins
 from check_rebuild_scripts import check_rebuild_scripts
 from check_root_lifecycle import check_root_lifecycle
 from check_dependency_scripts import check_dependency_scripts
@@ -883,6 +884,7 @@ def main():
         check_links(npm, local_bin, isolated_env)
         check_extract(npm, local_bin, isolated_env)
         check_bin_links(npm, local_bin, isolated_env)
+        check_sibling_bins(npm, local_bin, isolated_env)
         check_rebuild(npm, local_bin, isolated_env)
         check_rebuild_scripts(npm, local_bin, isolated_env)
         check_root_lifecycle(npm, local_bin, isolated_env)

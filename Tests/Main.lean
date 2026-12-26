@@ -20,6 +20,7 @@ import Tests.InstallSave
 import Tests.Materialize
 import Tests.Extract
 import Tests.BinLinks
+import Tests.SiblingBins
 import Tests.Retention
 import Tests.RegistrySource
 import Tests.PatchApply
@@ -298,6 +299,7 @@ def main : IO Unit := do
   Tests.Materialize.run
   Tests.Extract.run
   Tests.BinLinks.run
+  Tests.SiblingBins.run
   Tests.Retention.run
   Tests.RegistrySource.run
   Tests.PatchApply.run

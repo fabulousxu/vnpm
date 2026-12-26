@@ -37,6 +37,33 @@ def ordered (t : Tree) (nodes : List Node) :=
 def plan (root : String) (t : Tree) (nodes : List Node) :=
   choose {} ((ordered t nodes).flatMap (entries root t))
 
+/-- Carry the physical package directory alongside its candidate. Only
+    a link in a dependency slot may name a script outside the project. -/
+structure Owned where
+  entry : Entry
+  owner : String
+  linked : Bool
+  deriving Repr, BEq
+
+def candidates (root : String) (t : Tree) (nodes : List Node) : List Owned :=
+  (ordered t nodes).flatMap fun n =>
+    (entries root t n).map fun e => ⟨e,n.realpath,n.isLink && Materialize.writable n⟩
+
+/-- Arborist runs two build batches, each with its own hooks. A claim
+    survives into the next batch even if the first script did not exist. -/
+def collect (seen : Std.HashSet String) (acc : List Owned) :
+    List Owned → List Owned × Std.HashSet String
+  | [] => (acc.reverse, seen)
+  | e :: rest =>
+    if seen.contains e.entry.destination then collect seen acc rest
+    else collect (seen.insert e.entry.destination) (e :: acc) rest
+
+def claim (seen : Std.HashSet String) (rows : List Owned) :=
+  collect seen [] rows
+
+def batchPlan (root : String) (t : Tree) (nodes : List Node) (seen : Std.HashSet String) :=
+  claim seen (candidates root t nodes)
+
 /-- The build queue predates script discovery. Use its locations but
     never overwrite a newer manifest with the queued snapshot. -/
 def normalizeAt (nodes : Graph.Map Node) (queued : Node) : Graph.Map Node :=
