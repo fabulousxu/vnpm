@@ -23,6 +23,20 @@ namespace Vnpm.Graph.Outdated
 
 open Registry
 
+theorem prod_filter (flags : Flags) (kind : Kind) (installed : Bool) :
+    omitted flags [.text "prod"] kind installed = true ↔ installed = false ∧ kind = .prod := by
+  simp [omitted]
+
+theorem dev_peer_filter (flags : Flags) (kind : Kind) (installed : Bool) :
+    omitted flags [.text "dev",.text "peer"] kind installed = true ↔
+      flags.dev = true ∨ flags.peer = true := by
+  simp [omitted]
+
+theorem inventory_permutation (tree : Tree) : List.Perm (inventory tree) tree.order := by
+  simp only [inventory, List.partition_eq_filter_filter]
+  exact List.perm_append_comm.trans
+    (List.filter_append_perm (fun loc => (tree.node? loc).any (·.workspace)) tree.order)
+
 theorem current_iff (current : Option String) (wanted latest : String) :
     reportable current wanted latest = false ↔
       current = some wanted ∧ wanted.isEmpty = false ∧ wanted = latest := by

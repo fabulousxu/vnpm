@@ -86,21 +86,31 @@ def run (loaded : Loaded) (args : List String) : IO Result := do
   let now ← DiskCache.clock
   let mut notices := ""
   let mut rows := []
-  for item in items do
-    match ← cl.packument item.target (cfg.flag "long") with
-    | .error e =>
-      if e.status != some 403 && e.status != some 404 then
-        return {e.result with stderr := notices ++ e.result.stderr}
-    | .ok packet =>
-      notices := notices ++ packet.notice
-      let opts := Registry.ReleasePolicy.options cfg (packet.data.text "name") now cl.platform.node
-      match compareVersions item packet.data opts with
-      | .ok (some row) => rows := row :: rows
-      | .ok none => pure ()
+  -- Promise.all queues all initial reads before compact 404s can request
+  -- full metadata. Keep the fallback queue small by retaining subjects only.
+  let mut deferred := []
+  for retry in [false, true] do
+    let batch := if retry then deferred.reverse else items
+    for item in batch do
+      let result ← if retry then cl.packument item.target true else do
+        let some packet ← cl.firstPackument item.target (cfg.flag "long") |
+          deferred := item :: deferred
+          continue
+        pure packet
+      match result with
       | .error e =>
-        if !["ETARGET", "E403", "E404"].contains e.code then
-          let err := commandError cfg e.code e.message
-          return {err with stderr := notices ++ err.stderr}
+        if e.status != some 403 && e.status != some 404 then
+          return {e.result with stderr := notices ++ e.result.stderr}
+      | .ok packet =>
+        notices := notices ++ packet.notice
+        let opts := Registry.ReleasePolicy.options cfg (packet.data.text "name") now cl.platform.node
+        match compareVersions item packet.data opts with
+        | .ok (some row) => rows := row :: rows
+        | .ok none => pure ()
+        | .error e =>
+          if !["ETARGET", "E403", "E404"].contains e.code then
+            let err := commandError cfg e.code e.message
+            return {err with stderr := notices ++ err.stderr}
   return render cfg (sorted rows.reverse) notices
 
 end Vnpm.OutdatedCommand

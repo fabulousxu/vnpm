@@ -9,6 +9,7 @@ import Tests.ReifyOutputProbe
 import Tests.ExplainErrors
 import Tests.UpdateNotifier
 import Tests.ExitHandler
+import Tests.Outdated
 import Tests.Qr
 import Tests.AuditReport
 import Tests.AuditDiagnostic
@@ -359,6 +360,7 @@ def main (args : List String) : IO Unit := do
     | ["displayOutput"] => pure Tests.DisplayWrites.probe
     | ["reifyOutput"] => pure Tests.ReifyOutputProbe.probe
     | ["explainErrors"] => pure Tests.ExplainErrors.probe
+    | ["outdated"] => pure Tests.Outdated.probe
     | ["installEvents"] => pure Tests.Review.probe
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
     | ["shellQuote"] => pure (Lean.Json.str ∘ Vnpm.Lifecycle.quoteArg)

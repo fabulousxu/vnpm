@@ -50,20 +50,9 @@ def Client.forDisplay (cl : Client) (r : Response) : IO Response := do
   cl.notices.modify (·.insert text)
   return r
 
-def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true)
-    (respectCutoff := true) (recheck : Option (IO (Option Json)) := none) :
+private def Client.decodePackument (cl : Client) (req : Request) (raw : Outcome) :
     IO (Except PackageError Packument) := do
-  let full := full || (respectCutoff && (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome)
-  let mut req := packumentRequest cl.cfg target full
-  let mut result ← cl.fetch req
-  if let .ok r := result then
-    if !full && r.status == 404 then
-      -- pacote retries with a full Accept header, retaining its original
-      -- cache key. Consult that memory cache again before a second GET.
-      if let some lookup := recheck then
-        if let some doc ← lookup then return .ok ⟨doc,""⟩
-      req := packumentRequest cl.cfg target true
-      result ← cl.fetch req
+  let mut result := raw
   if let .ok r := result then result := .ok (← cl.forDisplay r)
   return do
     let res ← (RegistryError.check cl.cfg req result).mapError fun e =>
@@ -86,5 +75,28 @@ def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true
         throw {notice, message, result := commandError cl.cfg "" message}
       doc := doc.set "_contentLength" (.num ⟨length, 0⟩)
     return ⟨doc, notice⟩
+
+/-- A compact metadata 404 requests a second read with full Accept headers.
+    Return none only for this case so a caller can queue the second GET
+    behind other pending first attempts without retaining response bodies. -/
+def Client.firstPackument (cl : Client) (target : Package.Spec.Request) (full : Bool)
+    (respectCutoff := true) : IO (Option (Except PackageError Packument)) := do
+  let full := full || (respectCutoff && (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome)
+  let req := packumentRequest cl.cfg target full
+  let result ← cl.fetch req
+  if let .ok r := result then
+    if !full && r.status == 404 then return none
+  return some (← cl.decodePackument req result)
+
+def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true)
+    (respectCutoff := true) (recheck : Option (IO (Option Json)) := none) :
+    IO (Except PackageError Packument) := do
+  if let some packet ← cl.firstPackument target full respectCutoff then return packet
+  -- Pacote retains its original cache key. Consult that memory cache
+  -- again before a second GET.
+  if let some lookup := recheck then
+    if let some doc ← lookup then return .ok ⟨doc,""⟩
+  let req := packumentRequest cl.cfg target true
+  cl.decodePackument req (← cl.fetch req)
 
 end Vnpm.Runtime.HttpClient

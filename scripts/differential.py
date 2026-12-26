@@ -48,6 +48,7 @@ from check_rebuild_scripts import check_rebuild_scripts
 from check_root_lifecycle import check_root_lifecycle
 from check_install_orphans import check_install_orphans
 from check_install_aliases import check_install_aliases
+from check_tree_commands import check_tree_commands
 from check_tree_mutations import check_tree_mutations
 from check_tree_links import check_tree_links
 from check_ci_orphans import check_ci_orphans
@@ -204,7 +205,7 @@ from check_sigstore import check_sigstore
 from check_publish_manifest import check_publish_manifest
 from check_view import cases as view_cases, local_cases as local_view_cases, check_display
 from check_registry_cli import check_registry_cases
-from check_outdated import cases as outdated_cases
+from check_outdated import cases as outdated_cases, check_outdated_snapshots
 from check_search import cases as search_cases, local_cases as local_search_cases, check_patterns
 from check_dev_engines import check_dev_engines
 from check_signals import check_signals
@@ -915,6 +916,7 @@ def main():
         check_root_lifecycle(npm, local_bin, isolated_env)
         check_install_orphans(npm, local_bin, isolated_env)
         check_install_aliases(npm, local_bin, isolated_env)
+        check_tree_commands(npm, local_bin, isolated_env)
         check_tree_mutations(npm, local_bin, isolated_env)
         check_tree_links(npm, local_bin, isolated_env)
         check_install_native(npm, local_bin, isolated_env)
@@ -1041,6 +1043,7 @@ def main():
         check_cases("Offline search", local_search_cases(), npm, local_bin, isolated_env)
         check_registry_cases("search", list(search_cases()), npm, local_bin, isolated_env)
         check_registry_cases("outdated", list(outdated_cases()), npm, local_bin, isolated_env)
+        check_outdated_snapshots(npm, local_bin, isolated_env)
         check_registry_cases("fund", list(registry_funding_cases()), npm, local_bin, isolated_env)
         check_registry_cases("query updates", list(query_update_cases()), npm, local_bin, isolated_env)
         check_registry_cases("tarball", list(tarball_cases()), npm, local_bin, isolated_env)

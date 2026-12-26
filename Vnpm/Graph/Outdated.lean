@@ -25,9 +25,12 @@ def category (kind : Graph.Kind) : String :=
   else if kind == .dev then "devDependencies"
   else "dependencies"
 
-def omitted (flags : Flags) (skipped : List Value) : Bool :=
+/-- outdated.js inspects the resolved node, falling back to the declaration
+    when there is no provider. Only an edge has a prod getter. -/
+def omitted (flags : Flags) (skipped : List Value) (kind : Kind) (installed : Bool) : Bool :=
   (flags.dev && skipped.contains (.text "dev")) || (flags.peer && skipped.contains (.text "peer")) ||
-  (flags.optional && skipped.contains (.text "optional"))
+  (flags.optional && skipped.contains (.text "optional")) ||
+  (!installed && kind == .prod && skipped.contains (.text "prod"))
 
 def subjects (t : Tree) (edges : List Edge) (allowed : Locations) (skipped : List Value)
     (globalChildren := false) : List Subject :=
@@ -37,7 +40,7 @@ def subjects (t : Tree) (edges : List Edge) (allowed : Locations) (skipped : Lis
     let dest := e.dest.bind t.node?
     let flags := (dest.map fun n => t.flagsAt n.location).getD
       {dev := e.kind == .dev, optional := e.kind.isOptional, peer := e.kind.isPeer}
-    guard (!omitted flags skipped)
+    guard (!omitted flags skipped e.kind dest.isSome)
     let kind := category e.kind
     guard (e.problem != some .missing || kind == "dependencies")
     let ctx : Spec.Context := ⟨t.opts.root, t.opts.home⟩
@@ -54,6 +57,13 @@ def subjects (t : Tree) (edges : List Edge) (allowed : Locations) (skipped : Lis
     return {
       target := request, display, expected, kind, current := dest.bind (fun n => (n.pkg.get "version").string?),
       path := dest.map (·.path), location := dest.map (·.location), dependent, dependedBy, workspace}
+
+/-- The synchronous scan descends into links immediately. Arborist loads
+    workspace targets after direct children. Use a stable order within
+    each group when reading the whole inventory. -/
+def inventory (t : Tree) : List String :=
+  let (members, direct) := t.order.partition fun loc => (t.node? loc).any (·.workspace)
+  direct ++ members
 
 def collect (t : Tree) (cfg : Layers) (args members : List String) : Except Error (List Subject) := do
   let skipped := cfg.values "omit"
@@ -76,7 +86,7 @@ def collect (t : Tree) (cfg : Layers) (args members : List String) : Except Erro
     let target ← t.node? node.target
     guard target.workspace
     return target.location
-  let nodes := if all then t.order else "" :: ws
+  let nodes := if all then inventory t else "" :: ws
   return subjects t ((nodes.flatMap t.edgesOut).eraseDups) allowed skipped
 
 structure Row extends Subject where
