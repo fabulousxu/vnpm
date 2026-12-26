@@ -53,10 +53,13 @@ def reasons (t : Tree) (location : String) (via : Option Edge) : List Edge :=
 
 def limit (depth : Nat) := (depth + 1) / 2
 
+def summaryNames (names : List String) : String :=
+  if names.isEmpty then ""
+  else toString names.length ++ " more (" ++
+    String.intercalate ", " (abbreviated names) ++ ")"
+
 def summary (t : Tree) (edges : List Edge) : String :=
-  if edges.isEmpty then ""
-  else toString edges.length ++ " more (" ++
-    String.intercalate ", " (abbreviated (edges.map (originName t))) ++ ")"
+  summaryNames (edges.map (originName t))
 
 def heading (n : Node) : Json :=
   if n.isRoot then .obj [("location", .str n.path)]

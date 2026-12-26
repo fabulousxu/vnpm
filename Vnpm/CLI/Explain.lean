@@ -51,17 +51,38 @@ def repairs (edge : Json) (color : Bool) : String := Id.run do
       " " ++ field data "field" ++ "." ++ edge.text "name" ++ ")")
   return notes
 
-def render (node : Json) (color : Bool) : Nat → Except String String
-  | 0 => .error "explanation render depth exceeded"
+def originId (node : Json) : String :=
+  field node "name" ++ "@" ++ field node "version" ++ ":" ++ field node "location"
+
+/-- Only the current branch is on the stack. Returning from a child must
+    not suppress an identical dependency reached through another sibling. -/
+def renderEdge {m : Type → Type} [Monad m] (edge : Json) (color : Bool)
+    (seen : List String) (descend : Json → List String → m String) : m String := do
+  let origin := edge.get "from"
+  let root := !Package.Update.truthy (origin.get "name") && !Package.Update.truthy (origin.get "version")
+  let key := originId origin
+  let message ← if root then pure "the root project"
+    else if seen.contains key then pure (heading origin color)
+    else descend origin (key :: seen)
+  return edgeLabel edge color ++ message ++ repairs edge color
+
+/-- The command expects a complete tree, while an ERESOLVE message can
+    deliberately restrict the number of visible edges and stop at a heading. -/
+def renderWith {m : Type → Type} [Monad m] (color : Bool)
+    (rows : Json → Nat → List Json × String) (leaf : Json → m String)
+    (node : Json) (seen : List String) : Nat → m String
+  | 0 => leaf node
   | fuel + 1 => do
-    let edges ← (node.get "dependents").items.mapM fun edge => do
-      let origin := edge.get "from"
-      let root := !Package.Update.truthy (origin.get "name") && !Package.Update.truthy (origin.get "version")
-      let message ← if root then pure "the root project" else render origin color fuel
-      return edgeLabel edge color ++ message ++ repairs edge color
-    let links ← (node.get "linksIn").items.mapM (render · color fuel)
-    let rows := edges ++ links
-    let text := if rows.isEmpty then "" else ("\n" ++ String.intercalate "\n" rows).replace "\n" "\n  "
+    let (edges, more) := rows node (fuel + 1)
+    let descend := fun origin path => renderWith color rows leaf origin path fuel
+    let lines ← edges.mapM fun edge => renderEdge edge color seen descend
+    let links ← (node.get "linksIn").items.mapM (descend · seen)
+    let lines := lines ++ (if more.isEmpty then [] else [more]) ++ links
+    let text := if lines.isEmpty then "" else ("\n" ++ String.intercalate "\n" lines).replace "\n" "\n  "
     return heading node color ++ text
+
+def render (node : Json) (color : Bool) : Nat → Except String String :=
+  renderWith color (fun n _ => ((n.get "dependents").items, ""))
+    (fun _ => .error "explanation render depth exceeded") node []
 
 end Vnpm.CLI.Explain

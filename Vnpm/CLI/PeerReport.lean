@@ -6,35 +6,42 @@ namespace Vnpm.CLI.PeerReport
 
 open Vnpm.Graph.PeerReport
 
-def edgeText (row : Json) (color : Bool) (render : Json → String) : String :=
-  let origin := row.get "from"
-  let isRoot := !Package.Update.truthy (origin.get "name") && !Package.Update.truthy (origin.get "version")
-  let message := if isRoot then "the root project" else render origin
-  Explain.edgeLabel row color ++ message ++ Explain.repairs row color
+/-- Live conflicts can already contain a summary prepared when the graph
+    was captured. For full explanation objects apply the same width rule. -/
+def visibleRows (n : Json) (depth : Nat) : List Json × String :=
+  let edges := (n.get "dependents").items
+  let count := limit depth
+  let overflow := edges.drop count
+  let more := if overflow.isEmpty then n.text "more"
+    else summaryNames (overflow.map fun edge => (edge.get "from").text "name" "the root project")
+  (edges.take count, more)
 
-def nodeText (color : Bool) (n : Json) : Nat → String
-  | 0 => Explain.heading n color
-  | depth + 1 =>
-    let render := fun child => nodeText color child depth
-    let rows := (n.get "dependents").items.map fun dep => edgeText dep color render
-    let more := n.text "more"
-    let rows := rows ++ (if more.isEmpty then [] else [more]) ++ (n.get "linksIn").items.map render
-    let detail := if rows.isEmpty then "" else ("\n" ++ String.intercalate "\n" rows).replace "\n" "\n  "
-    Explain.heading n color ++ detail
+def nodeText (color : Bool) (n : Json) (depth : Nat) (seen : List String := []) : String :=
+  Explain.renderWith (m := Id) color visibleRows (Explain.heading · color) n seen depth
+
+def edgeText (row : Json) (color : Bool) (depth : Nat) : String :=
+  Explain.renderEdge (m := Id) row color [] (fun n seen => nodeText color n (depth - 1) seen)
 
 def explain (r : Report) (color : Bool) (depth : Nat) : String :=
-  let relation := fun e => edgeText e color (fun n => nodeText color n (depth - 1))
+  let relation := fun e => edgeText e color depth
   let found := match r.current with
     | some n => nodeText color n depth
     | none => relation (r.currentEdge.getD r.edge)
   let conflict := r.peer.map fun n => "\n\nConflicting peer dependency: " ++ nodeText color n depth
-  "While resolving: " ++ Explain.heading r.owner color ++ "\nFound: " ++ found ++
+  let context := if r.owner == .null then "" else "While resolving: " ++ Explain.heading r.owner color ++ "\n"
+  context ++ "Found: " ++ found ++
     "\n\nCould not resolve dependency:\n" ++ relation r.edge ++ conflict.getD ""
 
-def warning (cfg : Config.Layers) (r : Report) : String :=
+/-- ERESOLVE has two log calls. The renderer receives the original report
+    and the stderr color policy, with an independent two-level budget. -/
+def warningWith {α : Type} (cfg : Config.Layers) (message : String) (report : α)
+    (render : α → Bool → Nat → String) : String :=
   let title := paint cfg.logColor "94" "39" "ERESOLVE"
-  logLines cfg "warn" (title ++ " overriding peer dependency") ++
-    logLines cfg "warn" (Config.redact (explain r cfg.logColor 2))
+  logLines cfg "warn" (title ++ " " ++ message) ++
+    logLines cfg "warn" (Config.redact (render report cfg.logColor 2))
+
+def warning (cfg : Config.Layers) (r : Report) : String :=
+  warningWith cfg "overriding peer dependency" r explain
 
 def advice (strict : Bool) : String :=
   let flags := if strict then "--no-strict-peer-deps, --force, or --legacy-peer-deps"
@@ -45,9 +52,12 @@ def advice (strict : Bool) : String :=
 def description (r : Report) (strict color : Bool) (depth : Nat) : String :=
   Config.redact (explain r color depth ++ "\n\n" ++ advice strict)
 
+def reportFile (r : Report) (strict : Bool) (depth : Nat) : String :=
+  "# npm resolution error report\n\n" ++ description r strict false depth
+
 def document (evidence : Evidence) (strict : Bool) (logfile : Option String) : String :=
-  "'Log files:\n" ++ Config.redact (logfile.getD "") ++ "\n\n# npm resolution error report\n\n" ++
-    description evidence.file strict false evidence.depth ++ "\n"
+  "'Log files:\n" ++ Config.redact (logfile.getD "") ++ "\n\n" ++
+    reportFile evidence.file strict evidence.depth ++ "\n"
 
 inductive Publication where
   | saved (path : String)

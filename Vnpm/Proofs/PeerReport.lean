@@ -18,7 +18,7 @@ theorem overflow_iff (tree : Tree) (loc : String) (via : Option Edge) (depth : N
     summary tree ((reasons tree loc via).drop (limit depth)) = "" ↔
       (reasons tree loc via).length ≤ limit depth := by
   have empty_iff (xs : List Edge) : summary tree xs = "" ↔ xs = [] := by
-    cases xs <;> simp [summary, String.append_eq_empty_iff]
+    cases xs <;> simp [summary, summaryNames, String.append_eq_empty_iff]
   rw [empty_iff, ← List.length_eq_zero_iff, List.length_drop, Nat.sub_eq_zero_iff_le]
 
 theorem abbreviation_length (size : Nat) (names : List String) :
@@ -49,6 +49,31 @@ theorem boundary (size : Nat) (name next : String) (rest : List String)
 
 end Vnpm.Graph.PeerReport
 
+namespace Vnpm.CLI
+
+open Graph.PeerReport
+
+/-- On a back edge, even a failing recursive call cannot affect the output. -/
+theorem Explain.revisit {m : Type → Type} [Monad m] (edge : Json) (color : Bool)
+    (seen : List String) (left right : Json → List String → m String)
+    (back : Explain.originId (edge.get "from") ∈ seen) :
+    Explain.renderEdge edge color seen left = Explain.renderEdge edge color seen right := by
+  simp [Explain.renderEdge, back]
+
+theorem PeerReport.visible_count (n : Json) (depth : Nat) :
+    (PeerReport.visibleRows n depth).1.length =
+      min (limit depth) (n.get "dependents").items.length := by
+  simp [PeerReport.visibleRows]
+
+/-- A graph that already fitted the visibility budget keeps all its
+    captured rows, including any summary of the omitted names. -/
+theorem PeerReport.preserve_capture (n : Json) (depth : Nat)
+    (fits : (n.get "dependents").items.length ≤ limit depth) :
+    PeerReport.visibleRows n depth = ((n.get "dependents").items, n.text "more") := by
+  simp [PeerReport.visibleRows, List.drop_eq_nil_of_le fits, List.take_of_length_le fits]
+
+end Vnpm.CLI
+
 namespace Vnpm.Runtime.Reify
 
 open Vnpm.Resolver
@@ -67,6 +92,6 @@ theorem quiet_warnings (cfg : Config.Layers) (warnings : List Place.Conflict)
   | cons c cs ih =>
     change peerWarnings cfg ([c] ++ cs) = ""
     rw [warnings_append, ih]
-    simp [peerWarnings, CLI.PeerReport.warning, muted]
+    simp [peerWarnings, CLI.PeerReport.warning, CLI.PeerReport.warningWith, muted]
 
 end Vnpm.Runtime.Reify
