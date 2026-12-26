@@ -56,10 +56,20 @@ def publicationGrant (loaded : Loaded) (cl : Client) (p : Package.Spec.Request) 
     if let some d := Oidc.skipped loaded.ctx.env then report d
   exchangeReporting loaded cl p report
 
-def Client.withToken (cl : Client) (grant : Option Oidc.Grant) :=
-  {cl with cfg := Oidc.install cl.cfg grant}
+def Client.withToken (cl : Client) (grant : Option Oidc.Grant) : Client :=
+  {cl with cfg := Oidc.install (Oidc.withdraw cl.cfg cl.temporary) grant
+           temporary := grant.map Oidc.Grant.binding}
+
+/-- Start every operation with the unscoped configuration. The callback
+    never observes a preceding grant, even when the same client is reused. -/
+def Client.acquire {m : Type → Type} [Monad m] (cl : Client)
+    (action : Client → m (Option Oidc.Grant)) : m (Client × Option Oidc.Grant) := do
+  let base := cl.withToken none
+  let grant ← action base
+  return (base.withToken grant, grant)
 
 def Client.forPackage (cl : Client) (loaded : Loaded) (p : Package.Spec.Request) : IO Client := do
-  return cl.withToken (← exchangeFor loaded cl p)
+  let (current, _) ← cl.acquire fun base => exchangeFor loaded base p
+  return current
 
 end Vnpm.Runtime.HttpClient

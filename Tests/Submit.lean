@@ -15,7 +15,7 @@ def check (raw : String) : IO Lean.Json := do
   let cfg := Layers.set {} .cli {bindings}
   let defaults := [("user-agent","vnpm-test"), ("npm-auth-type","web"), ("npm-command","write-test"),
     ("accept","*/*"), ("accept-encoding","gzip,deflate"), ("connection","keep-alive")]
-  let cl : Client := ⟨cfg,"write-test",⟨"24","linux","x64"⟩,defaults,← IO.mkRef {},{},← IO.mkRef [],"",.npm,none,none,1⟩
+  let cl : Client := ⟨cfg,"write-test",⟨"24","linux","x64"⟩,defaults,← IO.mkRef {},{},← IO.mkRef [],"",.npm,none,none,1,none⟩
   let req : Request := {url := obj.text "url"}
   let method := obj.text "method"
   let result ← if method == "GET" then do

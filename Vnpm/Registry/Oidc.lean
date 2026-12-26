@@ -77,6 +77,8 @@ structure Grant where
   token : String
   idToken : String
 
+def Grant.binding (g : Grant) : String × Value := (g.key, .text g.token)
+
 /-- A failed optional exchange leaves the caller's configuration intact.
     No token or response is stored across packages. -/
 def install (cfg : Layers) (result : Option Grant) : Layers :=
@@ -84,7 +86,16 @@ def install (cfg : Layers) (result : Option Grant) : Layers :=
   | none => cfg
   | some g =>
     let cli := cfg.atSource .cli
-    cfg.set .cli {cli with bindings := (g.key,.text g.token) :: cli.bindings}
+    cfg.set .cli {cli with bindings := g.binding :: cli.bindings}
+
+/-- Remove only the occurrence added by the previous exchange. Later
+    edits and shadowed values from every source must remain available. -/
+def withdraw (cfg : Layers) (temporary : Option (String × Value)) : Layers :=
+  match temporary with
+  | none => cfg
+  | some binding =>
+    let cli := cfg.atSource .cli
+    cfg.set .cli {cli with bindings := cli.bindings.erase binding}
 
 /-- A diagnostic cannot carry the request, credentials or response text.
     For a failed exchange retain only whether the service provided a message. -/

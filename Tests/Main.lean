@@ -57,6 +57,7 @@ import Tests.Submit
 import Tests.Deprecate
 import Tests.DistTag
 import Tests.Oidc
+import Tests.OidcReuse
 import Tests.Publish
 import Tests.PublishManifest
 import Tests.ReleaseCheck
@@ -345,6 +346,7 @@ def main : IO Unit := do
   Tests.Deprecate.run
   Tests.DistTag.run
   Tests.Oidc.run
+  Tests.OidcReuse.run
   Tests.Publish.run
   Tests.PublishManifest.run
   Tests.ReleaseCheck.run

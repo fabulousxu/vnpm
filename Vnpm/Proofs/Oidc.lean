@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Oidc
+import Vnpm.Config.Edit
 
 namespace Vnpm.Registry.Oidc
 
@@ -73,7 +74,7 @@ theorem local_grant (cfg : Layers) (g : Grant) :
     (install cfg (some g)).get g.key = some (.text g.token) ∧
     ∀ src, src ≠ .cli → (install cfg (some g)).atSource src = cfg.atSource src := by
   refine ⟨?_,?_⟩
-  · simp [install,Layers.get,Layers.find,priority,Layers.selectFrom,Layers.read,Layers.set]
+  · simp [install,Grant.binding,Layers.get,Layers.find,priority,Layers.selectFrom,Layers.read,Layers.set]
   · intro src hs
     simp [install,Layers.set,hs]
 
@@ -82,8 +83,31 @@ theorem other_keys (cfg : Layers) (g : Grant) (key : String) (other : key ≠ g.
   intro src
   by_cases isCli : src = .cli
   · subst src
-    simp [install,Layers.set,Layers.read,List.lookup_cons,beq_eq_false_iff_ne.mpr other]
+    simp [install,Grant.binding,Layers.set,Layers.read,List.lookup_cons,beq_eq_false_iff_ne.mpr other]
   · simp [Layers.read,(local_grant cfg g).2 src isCli]
+
+theorem withdraw_install (cfg : Layers) (grant : Option Grant) :
+    withdraw (install cfg grant) (grant.map Grant.binding) = cfg := by
+  cases grant with
+  | none => rfl
+  | some g =>
+    cases cfg
+    simp only [install, withdraw, Option.map_some, Layers.set, ↓reduceIte, List.erase_cons_head]
+    congr 1
+    funext src
+    by_cases h : src = .cli <;> simp [h]
+
+/-- The layer and its document bytes selected for saving are independent
+    of the grant, for each of the three writable configuration locations. -/
+theorem save_unchanged (cfg : Layers) (grant : Option Grant) (loc : Edit.Location) :
+    (install cfg grant).atSource loc.source = cfg.atSource loc.source ∧
+    Ini.encode ((install cfg grant).atSource loc.source).document =
+      Ini.encode (cfg.atSource loc.source).document := by
+  cases grant with
+  | none => exact ⟨rfl,rfl⟩
+  | some g =>
+    have h := (local_grant cfg g).2 loc.source (by cases loc <;> decide)
+    exact ⟨h, by rw [h]⟩
 
 theorem no_io_reporting {m : Type → Type} [Monad m] (dry offline : Bool) (plan : Option Plan)
     (headers : Headers) (get post : Request → m Outcome)
@@ -138,6 +162,21 @@ theorem skipped_no_io {m : Type → Type} [Monad m] {env : Environment} {note : 
 end Vnpm.Registry.Oidc
 
 namespace Vnpm.Runtime.HttpClient
+
+theorem Client.replace_grant (cl : Client) (first second : Option Registry.Oidc.Grant) :
+    (cl.withToken first).withToken second = cl.withToken second := by
+  simp only [Client.withToken, Registry.Oidc.withdraw_install]
+
+theorem Client.reset_grant (cl : Client) (grant : Option Registry.Oidc.Grant)
+    (fresh : cl.temporary = none) : (cl.withToken grant).withToken none = cl := by
+  rw [Client.replace_grant]
+  cases cl
+  simp_all [Client.withToken, Registry.Oidc.withdraw, Registry.Oidc.install]
+
+theorem Client.acquire_fresh {m : Type → Type} [Monad m] (cl : Client)
+    (prior : Option Registry.Oidc.Grant) (action : Client → m (Option Registry.Oidc.Grant)) :
+    (cl.withToken prior).acquire action = cl.acquire action := by
+  simp only [Client.acquire, Client.replace_grant]
 
 theorem protected_reporting {m : Type → Type} [Monad m] [MonadLiftT IO m]
     (loaded : Loaded) (cl : Client) (p : Package.Spec.Request)
