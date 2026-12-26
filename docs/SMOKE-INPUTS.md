@@ -39,8 +39,45 @@ python3 scripts/test_smoke_inputs.py
 - `unlockedRoots` 逐项保留清单分组、请求和规格类型。分别核对 Arborist 的精简、完整元数据，记录各自的源文件、版本和归档。用原始版本或标签判断 `absent`、`unlisted`、`advertised`，有锁数据仅作对照。此处只处理固定清单的精确版本及标签。
 - `summary` 分开汇总文件匹配、安装位置和分发情况。分发检查使用 GET 及安装用精简元数据请求头，元数据和所选归档都能取得且归档摘要匹配才计入 `servedRoots`。
 
-## 后续验收
+## P11 B8 的独立快照与验收
 
-需要获准使用的离线元数据及归档快照，补齐直接与传递依赖，再验证回环服务。锁中两个 `esbuild` 位置和一个 `fsevents` 位置标有 `hasInstallScript`，需要独立审阅执行边界。不能通过执行未审阅脚本、修改原断言或以合成安装结果替代原测来关闭此项。
+固定上游树自身的缺口仍可由预检复现。`2bc9046` 增加显式的 `--large-snapshot` 参数。未提供这个参数时，原有的离线服务、预检退出码和代理测试断言全部保留。三个模式都在 Linux x86_64、Node 24.21.0 上以独立网络命名空间运行，输入只含固定提交导出的项目、私有测试 CA 及本地只读数据。
 
-真实验收继续通过 [smoke.py](../scripts/smoke.py) 在隔离网络中分别运行原版、开发版和打包版，保留七份原测试的断言、输出和退出状态。详见[原测记录](UPSTREAM.md#p1113e-迁移安装回归与第二次冒烟复查)。
+| 冻结的 `2bc9046` | TAP 文件 | 退出码 | 本地 GET | 不同请求路径 | 未提供路径 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原版 npm | 7/7 | 0 | 3,737 | 2,711 | 0 |
+| vnpm 开发版 | 7/7 | 0 | 3,410 | 2,711 | 0 |
+| vnpm 打包后全局安装 | 7/7 | 0 | 3,410 | 2,711 | 0 |
+
+三次均执行有锁和无锁两种大型安装。原始 TAP 的断言匹配 `added … packages`，没有核对整个安装树。原测的 `--max-old-space-size=500` 仅限制 Node 的老生代堆，不能用它证明原生 Lean 进程的内存上限。每次都要求 `abbrev` 代理元数据和归档各请求一次，运行后复查所有原始输入的 SHA-256。完整 TAP 保留在调用方的标准输出，服务记录位于 `.lake/build/smoke-registry/`。原版并发调度会影响重复请求数量，表中列实际观测值。
+
+### 数据范围
+
+[固定索引](../Tests/Fixtures/Smoke/index.json)的 SHA-256 为 `d54e9475ec20513fb76bbaa36bc79b451f644d3340c040a3ad2d0aa408592712`。仅在数据准备阶段匿名读取公开注册表的 HTTPS 静态响应，未向 npm 提交请求体、账户或凭据。Git 只保存索引，安装与差分过程不联网。
+
+- 1,118 份完整元数据共 430,934,088 字节，逐份登记 SHA-256。注册表随时间变化，后续下载的同名文件可能与本次快照不同。
+- 1,178 份有锁归档共 208,999,473 字节，由固定锁的 SHA-512 约束。无锁解析得到 1,339 个安装位置和 1,216 个不同归档，新增 475 份、18,474,203 字节。额外归档同时对照元数据中的包名、版本、URL 和完整性。合并后的 1,653 份归档逐一核对清单、文件类型、相对路径与重复成员。服务每次读取时再次验证字节。
+- 单独查询 `@emotion/react` 时没有 `11.10.` 标签。原版对完整依赖图的独立解析选出 `11.14.0`，有锁输入仍为 `11.11.1`。没有增设标签或改写根清单。准备阶段生成的锁只用作归档清单，绝不复制到无锁测试目录。
+- 根清单只有名称、版本和两组依赖，无工作区及脚本授权。归档审查发现 `esbuild@0.14.54` 和 `esbuild@0.19.2` 的 `postinstall`。`fsevents` 的锁标记与其归档清单分别核对。没有批准执行第三方依赖脚本。服务启动前核对已审阅的钩子集合，变化即停止。原版执行条件见 `workspaces/arborist/lib/arborist/rebuild.js`。Lean 路径见 [ungranted_stages](../Vnpm/Proofs/Build.lean)，该定理只覆盖声明的前提和实际两次阶段调用。
+
+### 离线使用
+
+[导入清单](../scripts/smoke_snapshot.py)按固定锁和索引计算每个文件的相对路径、原始 URL 和摘要。`--plan` 只打印 JSON。准备独立本地目录，将已有的已核验归档和元数据按清单放置，并将固定索引复制为该目录的 `index.json`。目录不得包含指回源仓库的链接。测试进程的 `TMPDIR` 要在两个源码树以外。
+
+```sh
+python3 scripts/smoke_snapshot.py --plan
+python3 scripts/test_smoke_snapshot.py
+python3 scripts/smoke_snapshot.py "$SNAPSHOT"
+python3 scripts/smoke.py --fixture-registry --large-snapshot "$SNAPSHOT" original
+python3 scripts/smoke.py --fixture-registry --large-snapshot "$SNAPSHOT" development
+python3 scripts/smoke.py --fixture-registry --large-snapshot "$SNAPSHOT" packed
+```
+
+若使用不同时间的完整离线元数据，另建快照目录和全新的报告目录。元数据放在 `full/` 下，文件名为小写十六进制的 `SHA-256(请求路径)`，作用域分隔符采用 `%2f`。归档直接放在快照根目录，按原始请求路径的 SHA-256 命名。用[独立解析](../scripts/resolve_smoke_snapshot.py)查看缺少的路径及生成的锁，补齐已核验的本地输入后再创建新索引。解析仅执行固定原版的 `--package-lock-only --ignore-scripts`，禁止真实安装，`--index` 拒绝覆盖已有索引。
+
+```sh
+bash scripts/loopback.sh python3 scripts/resolve_smoke_snapshot.py "$NEW_SNAPSHOT" "$NEW_REPORT"
+python3 scripts/smoke_snapshot.py "$NEW_SNAPSHOT" --index --supplement "$NEW_REPORT/package-lock.json"
+```
+
+每个新快照须以实际索引摘要和实测结果单独记录。早期未提供完整数据时的 6/7 失败见[原测记录](UPSTREAM.md#p1113e-迁移安装回归与第二次冒烟复查)。
