@@ -50,6 +50,7 @@ from check_install_orphans import check_install_orphans
 from check_install_aliases import check_install_aliases
 from check_tree_commands import check_tree_commands
 from check_tree_mutations import check_tree_mutations
+from check_tree_paths import check_tree_paths
 from check_tree_links import check_tree_links
 from check_ci_orphans import check_ci_orphans
 from check_install_native import check_install_native
@@ -171,6 +172,7 @@ from check_actual import check_actual
 from check_installed import check_installed
 from check_ancestors import check_ancestors
 from check_ls import listing_cases
+from check_ls_lock import check_lock_listings
 from check_explain import explain_cases
 from check_fund import funding_cases, check_sources
 from license_data import check_license_data, check_licenses
@@ -922,6 +924,7 @@ def main():
         check_install_aliases(npm, local_bin, isolated_env)
         check_tree_commands(npm, local_bin, isolated_env)
         check_tree_mutations(npm, local_bin, isolated_env)
+        check_tree_paths(npm, local_bin, isolated_env)
         check_tree_links(npm, local_bin, isolated_env)
         check_install_native(npm, local_bin, isolated_env)
         check_ci_orphans(npm, local_bin, isolated_env)
@@ -1004,6 +1007,7 @@ def main():
         check_cases("Package peer overlaps", list(overlap_cases()), npm, local_bin, isolated_env)
         check_cases("pkg fix", fix_cases(), npm, local_bin, isolated_env)
         check_cases("Installed listings", listing_cases(), npm, local_bin, isolated_env)
+        check_lock_listings(npm, local_bin, isolated_env)
         check_cases("Graph overrides", list(override_cases()), npm, local_bin, isolated_env)
         check_cases("Explanations", list(explain_cases()), npm, local_bin, isolated_env)
         check_cases("Query", list(query_cli_cases()), npm, local_bin, isolated_env)

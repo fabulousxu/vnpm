@@ -47,6 +47,18 @@ theorem selection_valid (raw : Json) (which : Option Nat) (chosen : Json)
     Graph.Funding.http ((Graph.Funding.normalizeOne chosen).text "url") = true :=
   Graph.Funding.valid_sources raw chosen (choice_valid _ _ _ h)
 
+theorem viewer_error {ε : Type} (cfg : Config.Layers) (arg : String) (which : Option Nat)
+    (pkg : Json) (notice : String) (launch : String → String → Except ε CLI.Result)
+    (selected : Json) (error : ε)
+    (chosen : choose (Graph.Funding.sources (pkg.get "funding")) which = some selected)
+    (failed : launch (selected.text "url") (title selected) = .error error) :
+    presentWith cfg arg which pkg notice launch = .error error := by
+  have mem := choice_valid _ _ _ chosen
+  have nonempty : (Graph.Funding.sources (pkg.get "funding")).isEmpty = false :=
+    List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_mem mem)
+  simp [presentWith, nonempty, chosen, failed]
+  <;> rfl
+
 end Vnpm.Fund
 
 namespace Vnpm.Registry.SourcePolicy

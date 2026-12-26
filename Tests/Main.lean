@@ -107,6 +107,7 @@ import Tests.Explain
 import Tests.Funding
 import Tests.Api
 import Tests.Listing
+import Tests.Ls
 import Tests.Graph
 import Tests.Append
 import Tests.Lockfile
@@ -283,6 +284,7 @@ def main : IO Unit := do
   Tests.Graph.run
   Tests.Append.run
   Tests.Listing.run
+  Tests.Ls.run
   Tests.Funding.run
   Tests.Api.run
   Tests.Explain.run

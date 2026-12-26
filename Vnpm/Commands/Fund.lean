@@ -27,16 +27,20 @@ def choose (sources : List Json) (which : Option Nat) : Option Json :=
   | some 0 => none
   | none => if sources.length == 1 then sources.head? else none
 
-def present (loaded : Loaded) (arg : String) (which : Option Nat) (pkg : Json) (notice : String) :
-    IO CLI.Result := do
-  let cfg := loaded.config
+def presentWith {m : Type → Type} [Monad m] (cfg : Layers) (arg : String) (which : Option Nat)
+    (pkg : Json) (notice : String) (launch : String → String → m CLI.Result) : m CLI.Result := do
   let urls := sources (pkg.get "funding")
   let result ← if urls.isEmpty then
       pure (commandError cfg "ENOFUND" ("No valid funding method available for: " ++ arg))
     else if let some selected := choose urls which then
-      openURL cfg (selected.text "url") (title selected) loaded.terminal
+      launch (selected.text "url") (title selected)
     else pure (.output (ambiguous urls which))
   return {result with stderr := notice ++ result.stderr}
+
+def present (loaded : Loaded) (arg : String) (which : Option Nat) (pkg : Json) (notice : String) :
+    IO CLI.Result :=
+  presentWith loaded.config arg which pkg notice fun url label =>
+    openURL loaded.config url label loaded.terminal
 
 def showSpec (loaded : Loaded) (tree : Tree) (arg : String) (which : Option Nat) : IO CLI.Result := do
   let cfg := loaded.config

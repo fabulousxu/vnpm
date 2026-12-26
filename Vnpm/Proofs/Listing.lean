@@ -3,6 +3,14 @@ import Vnpm.Proofs.NameOrder
 
 namespace Vnpm.Graph.Listing
 
+/-- Adding the production filter drops exactly the production edges at
+    an effective depth of zero. This includes workspace traversal roots. -/
+theorem omit_prod (opts : Options) (depth : Nat) (e : Edge) (dest : Option Node) :
+    ({opts with omitted := opts.omitted ++ ["prod"]}).includes depth e dest =
+      (opts.includes depth e dest && !(depth == 0 && e.kind == .prod)) := by
+  by_cases root : depth = 0 <;> by_cases prod : e.kind = .prod <;>
+    simp [Options.includes, root, prod]
+
 theorem expand_requires_original (item : Item) (opts : Options) (n : Node) (depth : Nat)
     (h : item.expand? opts = some (n, depth)) :
     item.node = some n ∧ item.deduped = false ∧ opts.expands depth = true ∧

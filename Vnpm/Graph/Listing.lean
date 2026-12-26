@@ -31,6 +31,9 @@ def Options.includes (opts : Options) (depth : Nat) (e : Edge) (dest : Option No
       else if !opts.includeRoot || dest.isNone then return false
   if depth == 0 then
     if opts.links && !dest.any (·.isLink) then return false
+    -- Flat options can omit production edges. The CLI rejects --omit=prod
+    -- during configuration validation, before building these options.
+    if opts.omitted.contains "prod" && e.kind == .prod then return false
     if opts.omitted.contains "dev" && e.kind == .dev then return false
     if opts.omitted.contains "peer" && e.kind.isPeer then return false
     if opts.omitted.contains "optional" && e.kind.isOptional then return false
