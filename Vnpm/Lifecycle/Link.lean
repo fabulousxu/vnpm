@@ -12,6 +12,10 @@ inductive Phase where
 
 def resolvePolicy (bare strict : Bool) := !bare || strict
 
+/-- Preserve the configured workspace order, then append any additional
+    physical spellings in the same order. -/
+def ownerPaths (paths resolved : List String) := (paths ++ resolved).eraseDups
+
 /-- The project policy is frozen before either named-link reification.
     Bare links consult it only for strict review. -/
 def access (phase : Phase) (policy : AllowScripts.Resolution) : Reify.Access :=

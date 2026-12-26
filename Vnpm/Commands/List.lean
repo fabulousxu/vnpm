@@ -6,6 +6,13 @@ namespace Vnpm.ListCommand
 
 open CLI CLI.Listing Vnpm.Runtime Config Graph
 
+/-- ll sets the long option before forwarding the original filters to ls. -/
+def configure (cfg : Layers) (cmd : String) : Layers :=
+  if cmd == "ll" then
+    let cli := cfg.atSource .cli
+    cfg.set .cli {cli with bindings := ("long", .flag true) :: cli.bindings}
+  else cfg
+
 def options (cfg : Layers) (args selected : List String) : Graph.Listing.Options :=
   { args, selected, all := cfg.flag "all", depth := (cfg.string "depth").toInt?
     omitted := (Dependencies.resolve cfg).omitTypes.map Value.render
@@ -54,8 +61,8 @@ def rankedOptions (node : String) (tree : Tree) (opts : Graph.Listing.Options) :
   return .ok {opts with ranks := some ranks}
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Result := do
-  let cfg := loaded.config
-  let project ← match ← projectTree loaded doc.path true with
+  let cfg := configure loaded.config doc.path
+  let project ← match ← projectTree {loaded with config := cfg} doc.path true with
     | .error e => return e
     | .ok project => pure project
   let opts ← match ← rankedOptions loaded.ctx.nodeExe project.tree (options cfg args project.selected) with
@@ -63,6 +70,6 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Resul
     | .ok opts => pure opts
   match Graph.Listing.collect project.tree opts with
   | .error e => return graphError cfg doc.path project.tree.opts.root e
-  | .ok s => return output cfg project.tree s (doc.path == "ll" || cfg.flag "long") (!args.isEmpty)
+  | .ok s => return output cfg project.tree s (cfg.flag "long") (!args.isEmpty)
 
 end Vnpm.ListCommand

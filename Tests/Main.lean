@@ -144,6 +144,7 @@ import Tests.ScriptReify
 import Tests.ApiExecJob
 import Tests.LinkedBuild
 import Tests.LinkScripts
+import Tests.InstallOptions
 import Tests.Implicit
 import Tests.Prepare
 import Tests.Browse
@@ -250,6 +251,7 @@ def main : IO Unit := do
   Tests.ApiExecJob.run
   Tests.LinkedBuild.run
   Tests.LinkScripts.run
+  Tests.InstallOptions.run
   Tests.Implicit.run
   Tests.Prepare.run
   Tests.Browse.run

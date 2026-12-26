@@ -24,11 +24,13 @@ def missing (cfg : Layers) (path : String) (wrapped := true) : Result :=
 def statMissing (cfg : Layers) (path : String) : Result :=
   missingAt cfg path "lstat" ""
 
-def openError (cfg : Layers) (path code reason : String) (errno : Nat) (wrapped := false) : Result :=
-  let lead := if wrapped then "Could not read package.json: Error: " else ""
-  let msg := lead ++ code ++ ": " ++ reason ++ ", open '" ++ path ++ "'"
-  report cfg code msg "" [("syscall","open"), ("path",path), ("errno","-" ++ toString errno),
+def syscallError (cfg : Layers) (path syscall code reason : String) (errno : Nat) (lead := "") : Result :=
+  let msg := lead ++ code ++ ": " ++ reason ++ ", " ++ syscall ++ " '" ++ path ++ "'"
+  report cfg code msg "" [("syscall",syscall), ("path",path), ("errno","-" ++ toString errno),
     ("",msg)] (256 - errno).toUInt32
+
+def openError (cfg : Layers) (path code reason : String) (errno : Nat) (wrapped := false) : Result :=
+  syscallError cfg path "open" code reason errno (if wrapped then "Could not read package.json: Error: " else "")
 
 def directory (cfg : Layers) (wrapped := true) (customLead : Option String := none) : Result :=
   let lead := customLead.getD (if wrapped then "Could not read package.json: Error: " else "")
