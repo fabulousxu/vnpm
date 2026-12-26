@@ -16,6 +16,9 @@ from mock_registry import Registry, Reply
 from upstream_registry import fixture_response, require_loopback
 
 
+ABBREV_ARCHIVE = "/abbrev/-/abbrev-1.0.4.tgz"
+
+
 def isolate():
     private_https.isolate(["registry.npmjs.org"], "VNPM_SMOKE_FD")
 
@@ -31,16 +34,9 @@ def inventory(reference, content):
           f"{matches} with matching archive bytes in Arborist fixtures.",flush=True)
 
 
-@contextmanager
-def endpoint(reference, env):
-    require_loopback()
-    listener = socket.socket(fileno=int(os.environ.pop("VNPM_SMOKE_FD")))
-    listener.set_inheritable(False)
-    if listener.getsockname() != ("127.0.0.1",443):
-        raise RuntimeError("unexpected smoke listener")
-    content = reference / "workspaces/arborist/test/fixtures/registry-mocks/content"
-    inventory(reference, content)
-    archive = "/abbrev/-/abbrev-1.0.4.tgz"
+def fixture_dispatch(content):
+    """Use the same request policy for the offline inventory and the TLS server."""
+    archive = ABBREV_ARCHIVE
     metadata = json.loads((content/"abbrev.min.json").read_bytes())
     dist = metadata["versions"]["1.0.4"]["dist"]
     tar = (content/archive[1:]).read_bytes()
@@ -57,6 +53,21 @@ def endpoint(reference, env):
         if path == archive:
             return Reply(tar,200,{"content-type":"application/octet-stream"})
         return Reply({"error":"package unavailable in offline smoke fixture"},404)
+
+    return dispatch
+
+
+@contextmanager
+def endpoint(reference, env):
+    require_loopback()
+    listener = socket.socket(fileno=int(os.environ.pop("VNPM_SMOKE_FD")))
+    listener.set_inheritable(False)
+    if listener.getsockname() != ("127.0.0.1",443):
+        raise RuntimeError("unexpected smoke listener")
+    content = reference / "workspaces/arborist/test/fixtures/registry-mocks/content"
+    inventory(reference, content)
+    archive = ABBREV_ARCHIVE
+    dispatch = fixture_dispatch(content)
 
     with tempfile.TemporaryDirectory(dir=reference.parent) as tmp:
         key = Path(tmp)/"server.key"

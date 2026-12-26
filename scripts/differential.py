@@ -444,6 +444,9 @@ def main():
         writer_dir.mkdir()
         writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
         check_native()
+        subprocess.run([sys.executable, ROOT / "scripts/check_platform_matrix.py", "--local"], cwd=ROOT, check=True)
+        for suite in ("test_platform_matrix", "test_smoke_inputs"):
+            subprocess.run([sys.executable, ROOT / f"scripts/{suite}.py"], cwd=ROOT, check=True)
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")
