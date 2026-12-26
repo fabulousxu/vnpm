@@ -43,6 +43,7 @@ import Tests.GitBins
 import Tests.GitHosted
 import Tests.Paths
 import Tests.Arborist
+import Tests.DocumentCache
 import Tests.GitPrepare
 import Tests.Bundles
 import Tests.Doctor
@@ -349,6 +350,7 @@ def main : IO Unit := do
   Tests.GitHosted.run
   Tests.Paths.run
   Tests.Arborist.run
+  Tests.DocumentCache.run
   Tests.GitPrepare.run
   Tests.DiffFiles.run
   Tests.Packlist.run

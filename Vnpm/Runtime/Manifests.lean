@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Resolve
+import Vnpm.Runtime.DocumentCache
 import Vnpm.Api.ArbIdealTasks
 import Vnpm.Api.ArbPackumentCache
 import Vnpm.Registry.PickDetail
@@ -23,6 +24,8 @@ structure Diagnostic where
     optional failures can be pruned without printing a fatal error. -/
 structure Journal where
   documents : Graph.Map Json := {}
+  order : List DocumentCache.Slot := []
+  disposed : Std.HashSet String := {}
   manifests : Graph.Map Json := {}
   failures : List Diagnostic := []
   measured : Graph.Map String := {}
@@ -72,6 +75,26 @@ def remember (docs : Graph.Map Json) (k : String) (doc : Json) : Graph.Map Json 
   let n := documentSize doc
   if 0 < n ∧ n < Api.ArbPackumentCache.large then docs.insert k doc else docs.erase k
 
+def Journal.touch (j : Journal) (key : String) : Journal :=
+  {j with order := DocumentCache.touch j.order key}
+
+def Journal.record (j : Journal) (heap : Nat) (key : String) (doc : Json) :
+    (Bool × List String) × Journal :=
+  let change := DocumentCache.plan heap j.order key (documentSize doc)
+  let docs := change.removed.foldl (fun m k => m.erase k) j.documents
+  let docs := if change.insert then remember docs key doc else docs.erase key
+  let disposed := change.removed.foldl (fun s k => s.insert k) (j.disposed.erase key)
+  ((j.disposed.contains key, change.removed),
+    {j with documents := docs, order := change.order, disposed})
+
+/-- A failed concurrent fetch may have been preceded by a successful one
+    for the same key. Pacote deletes the earlier entry on this path. -/
+def Journal.forget (j : Journal) (key : String) : Bool × Journal :=
+  if j.documents.contains key then
+    (true, {j with documents := j.documents.erase key, disposed := j.disposed.insert key,
+                   order := j.order.filter (·.key != key)})
+  else (false, j)
+
 def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal)
     (initialMiss := false) :
     IO (Except Graph.Error Json) := do
@@ -83,14 +106,22 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
   let cached := snapshot.documents[key]?
   if let some emit := c.report then emit (Registry.FetchLog.lookup key cached.isSome)
   let doc ← match cached with
-    | some doc => pure doc
+    | some doc =>
+      s.journal.modify (·.touch key)
+      pure doc
     | none =>
       match ← c.packument target full (respectCutoff := false) (initialMiss := initialMiss) with
-      | .error e => return ← s.exception e
+      | .error e =>
+        if ← s.journal.modifyGet (·.forget key) then
+          if let some emit := c.report then emit (Registry.FetchLog.document key "dispose")
+        return ← s.exception e
       | .ok packet =>
-        s.journal.modify fun j =>
-          {j with documents := remember j.documents key packet.data, notices := j.notices ++ packet.notice}
-        if let some emit := c.report then emit (Registry.FetchLog.store key packet.data)
+        let (disposed, removed) ← s.journal.modifyGet fun j =>
+          let (events, next) := j.record c.heapLimit key packet.data
+          (events, {next with notices := j.notices ++ packet.notice})
+        if let some emit := c.report then
+          emit (Registry.FetchLog.store key packet.data disposed)
+          for victim in removed do emit (Registry.FetchLog.document victim "dispose")
         pure packet.data
   match Registry.Manifest.select target doc opts with
   | .error e =>

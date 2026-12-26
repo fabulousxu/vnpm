@@ -53,16 +53,34 @@ structure NodeInfo where
   platform : String
   arch : String
   parallelism : Nat
+  heapLimit : Nat
+
+/-- The package cache depends on V8's heap limit. Rebuild only numeric
+    size flags for the metadata process. Never pass NODE_OPTIONS itself,
+    loader switches, paths, or arbitrary text to this process. -/
+def heapFlag (token : String) : Option String := do
+  let [key, raw] := token.splitOn "=" | none
+  let flag ← match key with
+    | "--max-old-space-size" | "--max_old_space_size" => some "--max-old-space-size"
+    | "--max-semi-space-size" | "--max_semi_space_size" => some "--max-semi-space-size"
+    | _ => none
+  let amount ← raw.toNat?
+  return flag ++ "=" ++ toString amount
+
+def heapFlags (options : String) : List String :=
+  (options.splitOn " ").filterMap heapFlag
 
 /-- Only runtime metadata crosses this boundary. The program is constant,
     never includes package data, and runs without the project environment. -/
-def nodeInfo (ctx : Config.Context) : IO (Except String NodeInfo) := do
+def nodeInfo (ctx : Config.Context) (measureCache := false) : IO (Except String NodeInfo) := do
   if ctx.nodeExe == (← IO.appPath).toString then return .error "Node executable not found"
   let script := "JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch," ++
-    "builtins:require('node:module').builtinModules,parallelism:require('node:os').availableParallelism()})"
+    "builtins:require('node:module').builtinModules,parallelism:require('node:os').availableParallelism()," ++
+    "heap:require('node:v8').getHeapStatistics().heap_size_limit})"
+  let memory := if measureCache then heapFlags ((ctx.env.lookup "NODE_OPTIONS").getD "") else []
   try
     let output ← IO.Process.output {
-      cmd := ctx.nodeExe, args := #["--no-global-search-paths", "--print", script], inheritEnv := false
+      cmd := ctx.nodeExe, args := memory.toArray ++ #["--no-global-search-paths", "--print", script], inheritEnv := false
       env := #[("NODE_DISABLE_COMPILE_CACHE", some "1")] }
     if output.exitCode != 0 then return .error output.stderr.trimAscii.toString
     let .ok data := Json.parse output.stdout | return .error "Invalid Node runtime metadata"
@@ -71,7 +89,8 @@ def nodeInfo (ctx : Config.Context) : IO (Except String NodeInfo) := do
     if (versions.text "node").isEmpty || builtins.isEmpty then
       return .error "Incomplete Node runtime metadata"
     let cpus := (data.get "parallelism").render.toNat?.getD 1
-    return .ok ⟨versions, builtins, data.text "platform", data.text "arch", cpus⟩
+    let some heap := (data.get "heap").render.toNat? | return .error "Missing Node heap limit"
+    return .ok ⟨versions, builtins, data.text "platform", data.text "arch", cpus, heap⟩
   catch e => return .error e.toString
 
 end Vnpm.Runtime

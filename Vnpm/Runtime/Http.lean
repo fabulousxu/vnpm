@@ -49,6 +49,7 @@ structure Client where
       offline policy still run here. The flag requires anonymous access. -/
   relay : Option (Request → Bool → IO Outcome) := none
   parallelism : Nat := 1
+  heapLimit : Nat := 0
   /-- A scoped override belongs only to this derived client. Keep its exact
       binding for removal on reuse, never the CI identity response. -/
   temporary : Option (String × Value) := none
@@ -63,7 +64,7 @@ def Client.completed (cl : Client) (verb : String) (r : Response) (started : Nat
 
 def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := do
   let cfg := loaded.config
-  let facts ← match ← nodeInfo loaded.ctx with
+  let facts ← match ← nodeInfo loaded.ctx (measureCache := true) with
     | .error msg => return .error ⟨"", msg⟩
     | .ok info => pure info
   let platform : Lifecycle.Platform := ⟨facts.versions.text "node", facts.platform, facts.arch⟩
@@ -72,7 +73,7 @@ def client (loaded : Loaded) (command : String) : IO (Except Failure Client) := 
     ("npm-command", command), ("accept", "*/*"), ("accept-encoding", "gzip,deflate"),
     ("connection", "keep-alive")]
   return .ok ⟨cfg, command, platform, headers.filter (!·.2.isEmpty), ← IO.mkRef {},
-    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none, none, facts.parallelism, none⟩
+    Registry.Proxy.settings cfg loaded.ctx.env, ← IO.mkRef [], loaded.ctx.nodeExe, .npm, none, none, facts.parallelism, facts.heapLimit, none⟩
 
 def Client.prepare (cl : Client) (req : Request) : Request :=
   let headers := if let .arborist _ := cl.profile then

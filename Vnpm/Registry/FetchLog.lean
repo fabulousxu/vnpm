@@ -53,10 +53,10 @@ def document (key : String) (suffix : String) : Event :=
 def lookup (key : String) (found : Bool) : Event :=
   document key (if found then "cache-hit" else "cache-miss")
 
-def store (key : String) (doc : Json) : Event :=
+def store (key : String) (doc : Json) (disposed := false) : Event :=
   let size := match doc.get "_contentLength" with
     | .num n => (Json.num n).render
     | _ => "null"
-  document key ("set size:" ++ size ++ " disposed:false")
+  document key ("set size:" ++ size ++ " disposed:" ++ toString disposed)
 
 end Vnpm.Registry.FetchLog

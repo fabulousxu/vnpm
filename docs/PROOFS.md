@@ -619,3 +619,16 @@
 [有序环境](../Vnpm/Proofs/OrderedEnv.lean)的 `distinct_unique`、`lookup_of_unique` 和 `read_all` 支持 `Config.Environment.ordered_existing`。若键唯一且该键已取相同的值，再赋值后整个有序列表保持不变。键唯一这个前提由实际调用中的 `Invocation.unique` 给出。[脚本启动](../Vnpm/Proofs/PackageEnv.lean)的 `Runtime.Script.process_spec` 据此证明，省去默认 node-gyp 路径的重复写入与原先按非空参数覆盖的定义相等。空路径和自定义路径都在结论内。
 
 [调用环境](../Vnpm/Proofs/InvocationEnv.lean)的 `Lifecycle.path_key` 证明按字符数提前排除非四字符键，与直接小写后匹配 `path` 等价。这 6 条新定理和 `prepend_lookup`、`process_lookup`、`process_gyp` 均已检查传递公理。`read_all` 无公理依赖，其余只用标准逻辑基础。证明覆盖传给进程层的环境列表，操作系统实际交付的值与迭代顺序另用[大型脚本环境差分和基准](PERFORMANCE.md)核对。
+
+### P5 与 P11 B5 · 安装时的元数据缓存
+
+[安装解析器](../Vnpm/Runtime/Manifests.lean)在 `Session.registry` 的命中、新值写入和读取失败处分别调用 `Journal.touch`、`Journal.record` 和 `Journal.forget`。[淘汰计划](../Vnpm/Runtime/DocumentCache.lean)复用 [Arborist 工作区](../Vnpm/Api/ArbPackumentCache.lean)的权重函数。已知长度小于 10,000 字节的文档按两倍计，其余可缓存文档按长度的 1.5 倍向下取整。
+
+[执行路径证明](../Vnpm/Proofs/DocumentCache.lean)包含以下结论。
+
+- `admissible_iff` 给出单条准入的充要条件。长度须在 1 到 999,999 字节之间，权重不超过 V8 堆上限的八分之一。`fit_partition`、`fit_total`、`first_overflow` 和 `fits_all` 证明按新到旧的顺序保留能放下的最长前缀。遇到第一个放不下的条目时，后面更旧的条目也要淘汰。
+- `record_key` 和 `record_other` 分别规定新键及其他键在实际哈希表中的查询结果。覆盖成不能缓存的值时，旧值也会被移除。`forget_key` 规定读取失败后键缺失，并返回原来是否存在。
+- `Bounded` 同时要求表内的每份文档有对应权重记录，列表的每个键都有实际文档，键不重复，总权重至多为堆上限的四分之一。空状态满足它，命中、删除和写入保持它。`hit_newest` 证明命中的键会移到首位。
+- `heapFlags_only` 限定[运行时元数据进程](../Vnpm/Runtime/Node.lean)额外接收的选项，只允许按自然数重新拼出的两种堆大小参数。没有转发 `NODE_OPTIONS` 原文，未建模所有 Node 选项和引号语法。
+
+本批检查了 28 个定理（含私有辅助）的传递依赖，仅使用 Lean 标准逻辑基础。证明的上界只约束元数据表的估算权重。V8 返回值、响应长度、并发调度、其他缓存、堆实际占用和操作系统内存没有这个保证。[Lean 回归](../Tests/DocumentCache.lean)核对精确边界、替换和释放日志标志。[安装差分](../scripts/check_document_eviction.py)在回环服务中禁用 HTTP 缓存，按请求顺序和锁文件观察真实命中与淘汰。

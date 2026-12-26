@@ -33,6 +33,7 @@ import Vnpm.Proofs.Dependencies
 import Vnpm.Proofs.Requests
 import Vnpm.Proofs.IdealInput
 import Vnpm.Proofs.Manifests
+import Vnpm.Proofs.DocumentCache
 import Vnpm.Proofs.Extensions
 import Vnpm.Proofs.ActualTransform
 import Vnpm.Proofs.ModuleRules
