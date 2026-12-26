@@ -69,6 +69,22 @@ structure Input where
   options : Options
   filterSet : Option Locations
 
+/-- Arborist compares the children listed by each parent. Inventory membership
+    alone also includes physical link targets which are not dependency slots. -/
+def childAt (tree : Tree) (children : Locations) (path : String) : Option Node :=
+  if children.contains path then tree.node? path else none
+
+/-- When the link target occupies its own slot, Arborist keeps the
+    ordinary package at that location. Retain the requested file spec for
+    extraction and lock metadata. Never stage a symlink to itself. -/
+def materializedNode (n : Node) : Node :=
+  if n.link == some n.location then {n with link := none, linkVersion := none} else n
+
+def materialized (t : Tree) : Tree :=
+  if t.nodes.any (fun _ n => n.link == some n.location) then
+    {t with nodes := t.nodes.map (fun _ n => materializedNode n), appendState := none}
+  else t
+
 def oldIdentity (t : Tree) (n : Node) : Identity :=
   let patch := t.lock[n.location]?.bind fun data => ((data.get "patched").get "integrity").string?
   ⟨n.version, n.resolved, n.integrity, patch.filter (!·.isEmpty)⟩
@@ -138,6 +154,10 @@ def walk (i : Input) (loc parent : String) (old new preserve : Bool) :
   | fuel + 1 => do
     let left := if old then i.actual.kids loc else []
     let right := if new && !preserve then i.ideal.kids loc else []
+    -- A bundled child moves in the traversal order, but its node still
+    -- comes from the actual parent's original children.
+    let actualKids : Locations := .ofList left
+    let idealKids : Locations := .ofList right
     -- Reparent all bundled children together. Reparenting moves them
     -- behind the ideal parent's existing ordinary children.
     let graft := loc != parent && !preserve && (i.ideal.tree.node? loc).any
@@ -150,9 +170,9 @@ def walk (i : Input) (loc parent : String) (old new preserve : Bool) :
     let mut out : Section := {}
     for path in keys left right do
       if i.filterSet.any (!·.contains path) then continue
-      let prior := if old then i.actual.tree.node? path else none
+      let prior := childAt i.actual.tree actualKids path
       let bundled := preserve || set.contains path
-      let raw := if bundled then prior else if new then i.ideal.tree.node? path else none
+      let raw := if bundled then prior else childAt i.ideal.tree idealKids path
       let want := raw.filter (active i.ideal.tree i.options)
       if raw.isSome && want.isNone then out := {out with ignored := out.ignored.insert path}
       if prior.isNone && want.isNone then continue
@@ -182,7 +202,7 @@ def walk (i : Input) (loc parent : String) (old new preserve : Bool) :
 
 def calculate (actual ideal : Tree) (opts : Options := {}) : Except Graph.Error Plan := do
   let a := index actual
-  let i := index ideal
+  let i := index (materialized ideal)
   let selected ← scope a i opts.filterNodes
   let input := Input.mk a i opts selected
   let result ← walk input "" "" true true false (actual.nodes.size + ideal.nodes.size + 1)

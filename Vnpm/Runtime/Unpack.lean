@@ -4,6 +4,7 @@ import Vnpm.Runtime.SaveInstall
 import Vnpm.Runtime.Diff
 import Vnpm.Runtime.Prepare
 import Vnpm.Runtime.InstallDownload
+import Vnpm.Runtime.Retirement
 
 namespace Vnpm.Runtime.Unpack
 
@@ -26,12 +27,39 @@ def checked (cfg : Layers) (claim : Option String) (payload : Payload) : Run Ins
   | .ok source => return source
   | .error e => fatal (commandError cfg e.code e.message)
 
-def directory (s : Reify.Scheduled) (path label : String) (claim : Option String) : Run Tarball := do
+/-- Arborist moves changed and removed top-level diff entries aside before
+    extraction. Our transaction stages first, so exclude those directories
+    and their descendants from local directory reads. -/
+def retiredSource (plan : Install.Diff.Plan) (path : String) : Bool :=
+  plan.changes.any fun change =>
+    (Retirement.shallow change).any (fun n => Install.RegistrySource.prefixPath path n.path)
+
+/-- Like file archives, pacote retries missing directory sources once. -/
+def directoryDocument (cfg : Layers) (path label : String) (claim : Option String)
+    (retired : Bool) : Run (Package.Document × String) := do
+  let manifest := Path.absolute path "package.json"
+  let read := if retired then pure (.error (CLI.PackageError.missing cfg manifest))
+    else readDocument cfg path
+  match ← read with
+  | .ok doc => return (doc,"")
+  | .error e =>
+    -- readDocument reports ENOENT as the shell status of errno -2.
+    if e.exitCode != 254 then fatal e
+    let warning := retryWarning cfg label claim
+    match ← read with
+    | .ok doc => return (doc,warning)
+    | .error e =>
+      if e.exitCode != 254 then throw (tarError e warning)
+      throw (tarError e (warning ++ warning) "ENOENT"
+        ("ENOENT: no such file or directory, open '" ++ manifest ++ "'"))
+
+def directory (s : Reify.Scheduled) (file : Spec.Local) (label : String)
+    (claim : Option String) : Run Tarball := do
+  let path := file.fetch
+  let retired := retiredSource s.plan path
   let cfg := s.ctx.cfg
   let client := s.ctx.session.client
-  let doc ← match ← readDocument cfg path with
-    | .ok doc => pure doc
-    | .error r => fatal r
+  let (doc,retry) ← directoryDocument cfg path label claim retired
   let pkg ← normalizedPackage path doc.content
   let ctx := ⟨s.tree.opts.root,s.tree.opts.home⟩
   let access := Lifecycle.Prepare.policy cfg ctx s.ctx.access.grants.entries
@@ -46,7 +74,7 @@ def directory (s : Reify.Scheduled) (path label : String) (claim : Option String
   let data ← match ← Pack.directory path doc pkg opts s.tree.opts.home with
     | .error err => fatal (commandError cfg "" err)
     | .ok data => pure data
-  let notice := String.join (data.warnings.map fun (key, value) => warnTar cfg key value)
+  let notice := retry ++ String.join (data.warnings.map fun (key, value) => warnTar cfg key value)
   let bytes ← match ← Pack.tarball s.ctx.loaded.ctx.nodeExe data.entries with
     | .error e => fatal (commandError cfg "TAR_BAD_ARCHIVE" e)
     | .ok bytes => pure bytes
@@ -56,7 +84,7 @@ def directory (s : Reify.Scheduled) (path label : String) (claim : Option String
     | .error e =>
       let err := Download.failure claim hash bytes.size e
       fatal (commandError cfg err.code err.message)
-  let origin := "file:" ++ path
+  let origin := file.save
   let _ ← DiskCache.put client.cachePath ("pacote:tarball:" ++ origin) bytes
   return ⟨payload,path,origin,notice⟩
 
@@ -184,7 +212,7 @@ def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
   match spec.source with
   | .path file =>
     if file.archive then ExceptT.mk (client.fileTarball file claim (some spec.format) true)
-    else directory s file.fetch spec.format claim
+    else directory s file spec.format claim
   | .git _ =>
     if claim.isSome && !pinnedGit then fatal (commandError cfg "ENOTSUP" "Git archive integrity is not supported")
     let access := Lifecycle.Prepare.policy cfg ⟨s.tree.opts.root,s.tree.opts.home⟩ s.ctx.access.grants.entries

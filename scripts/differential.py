@@ -34,6 +34,7 @@ from check_module_cycle import check_module_cycle
 from check_patched_dependencies import check_patch_selectors
 from check_yarn import check_yarn
 from check_ci import check_ci
+from check_ci_sequences import check_ci_sequences
 from check_install_diff import check_install_diff, check_install_output
 from check_isolated import check_isolated
 from check_lock_tree import check_lock_tree
@@ -908,6 +909,7 @@ def main():
         check_root_lifecycle(npm, local_bin, isolated_env)
         check_tree_links(npm, local_bin, isolated_env)
         check_install_native(npm, local_bin, isolated_env)
+        check_ci_sequences(npm, local_bin, isolated_env)
         check_dependency_scripts(npm, local_bin, isolated_env)
         check_linked_scripts(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)

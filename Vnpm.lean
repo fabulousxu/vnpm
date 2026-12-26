@@ -43,6 +43,8 @@ import Vnpm.Proofs.YarnOrder
 import Vnpm.Proofs.Global
 import Vnpm.Proofs.Ci
 import Vnpm.Proofs.TraceState
+import Vnpm.Proofs.DiffChildren
+import Vnpm.Proofs.CiOrder
 import Vnpm.Proofs.InstallDiff
 import Vnpm.Proofs.InstallOutput
 import Vnpm.Proofs.InstallCommand

@@ -87,6 +87,7 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
   let cfg := s.ctx.cfg
   let p := policy s
   if !p.hidden then return ⟨tree, [], "", by simp⟩
+  let tree := Install.Diff.materialized tree
   let sol := s.solution
   if p.missingAdd tree s.ctx.change.updateAll sol.prepared then
     throw ⟨"", "Cannot read properties of undefined (reading 'spec')"⟩

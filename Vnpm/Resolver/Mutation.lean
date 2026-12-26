@@ -128,6 +128,16 @@ def clone (t : Tree) (target : String) (dep : Node) : Node :=
           extensionApplied := dep.extensionApplied,
           moduleApplied := dep.moduleApplied}
 
+/-- Arborist's root setter registers the slot before bringing an unattached
+    link target into the inventory. An existing target keeps its position,
+    and a link to its own location occupies just one slot. -/
+def placementRows (t : Tree) (fresh : Node) (pkg : Json) : List Node :=
+  match fresh.link with
+  | none => [fresh]
+  | some dest =>
+    if dest == fresh.location || t.nodes.contains dest then [fresh]
+    else [fresh, {Node.create t.opts.root dest pkg with name := fresh.name}]
+
 def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : List EdgeId) :
     Except Graph.Error Change := do
   let fresh := clone t target dep
@@ -141,13 +151,8 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
       throw ⟨"EUNSUPPORTED", "case-only rename during placement"⟩
     records := records.filter fun n =>
       n.location != prev.location && !(fresh.isLink && n.search.contains prev.location)
-  let mut added := [fresh.location]
-  if let some dest := fresh.link then
-    if !t.nodes.contains dest then
-      -- A new link target is constructed with the same package slot name.
-      records := records ++ [{Node.create t.opts.root dest dep.pkg with name := fresh.name}]
-      added := dest :: added
-  let next ← reconnect t (records ++ [fresh]) added legacy
+  let added := placementRows t fresh dep.pkg
+  let next ← reconnect t (records ++ added) (added.map (·.location)) legacy
   let some installed := next.node? fresh.location | throw ⟨"", "missing installed node"⟩
   let some prev := old | return {tree := next, installed}
   let out ← obsolete t prev installed ignored
