@@ -90,10 +90,15 @@ def overlaps (requested selector : String) : Except Error Bool := do
 def Rule.accepts (r : Rule) (ctx : Spec.Context) (name spec : String) : Except Error Bool := do
   if r.name != name then return false
   if r.selector == "*" then return true
-  let p ← (Spec.resolve ctx name spec).mapError fun e => ⟨e.code, e.message⟩
+  -- getEdgeRule parses a whole name@spec. With a colon after a dotted
+  -- host this can be a Git shorthand even when spec alone looks local.
+  let p ← (Spec.parse ctx (name ++ "@" ++ spec)).mapError fun e => ⟨e.code, e.message⟩
   match p.source with
   | .git g =>
     let some range := g.attrs.range | return false
+    -- npm-package-arg preserves an explicit empty "#semver:". A falsy
+    -- gitRange fails before semver can interpret it as a wildcard.
+    if range.isEmpty then return false
     overlaps range r.selector
   | .registry c | .alias _ c =>
     if c.type == "tag" then return true
@@ -102,8 +107,10 @@ def Rule.accepts (r : Rule) (ctx : Spec.Context) (name spec : String) : Except E
   | _ => return true
 
 def Table.edgeRule (t : Table) (path : Path) (d : Dependency) : Except Error Path := do
+  -- An already overridden edge may have an explicit empty original.
+  let requested := if d.rawSpec.isEmpty then d.spec else d.rawSpec
   for r in t.visible path do
-    if ← r.accepts t.ctx d.name d.rawSpec then return r.path
+    if ← r.accepts t.ctx d.name requested then return r.path
   return path
 
 def ordinary? (ctx : Spec.Context) (r : Rule) : Option SemVer.Range := do

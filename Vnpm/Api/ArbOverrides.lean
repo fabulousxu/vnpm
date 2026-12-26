@@ -1,10 +1,51 @@
+import Vnpm.Api.ArbDecision
 import Vnpm.Api.ArbGather
 import Vnpm.Api.ArbValidity
 import Vnpm.Graph.OverrideSet
 
 namespace Vnpm.Api.ArbOverrides
 
-open Graph.OverrideSet
+open Graph.OverrideSet ArbDecision
+
+/-- The two probes each observe node.version. A getter can produce a
+    different object or throw on the second read. -/
+def node : Tree String Bool :=
+  .ask "sameName"
+    (.ask "selector" (.leaf true) (.ask "value" (.leaf true) (.leaf false)))
+    (.leaf false)
+
+inductive Action where
+  | accept | reject | raw | effective | subSpec | gitRange | fetchSpec
+  deriving DecidableEq, Repr
+
+def Action.json : Action → Json
+  | .accept => .bool true
+  | .reject => .bool false
+  | .raw => .str "rawSpec"
+  | .effective => .str "spec"
+  | .subSpec => .str "subSpec"
+  | .gitRange => .str "gitRange"
+  | .fetchSpec => .str "fetchSpec"
+
+/-- A wildcard wins before even reading the requested spec. The raw
+    observation holds the original unmodified dependency requirement. -/
+def edge : Tree String Action :=
+  .ask "sameName"
+    (.ask "wildcard" (.leaf .accept) (.ask "raw" (.leaf .raw) (.leaf .effective)))
+    (.leaf .reject)
+
+/-- Git without a range cannot match. Tags, paths and remote tarballs
+    are accepted without attempting a semantic version comparison. -/
+def target : Tree String Action :=
+  .ask "git" (.ask "hasRange" (.leaf .gitRange) (.leaf .reject))
+    (.ask "range" (.leaf .fetchSpec) (.ask "version" (.leaf .fetchSpec) (.leaf .accept)))
+
+def source : Tree String Action :=
+  .ask "alias" (.leaf .subSpec) target
+
+def policy : Json := .obj [
+  ("node",node.encode id Json.bool), ("edge",edge.encode id Action.json),
+  ("source",source.encode id Action.json), ("target",target.encode id Action.json)]
 
 abbrev Observation := Nat × Nat
 
@@ -45,6 +86,7 @@ def choice (inside outside conflict : Bool) : Json :=
   .str (code (select inside outside (fun _ => conflict)))
 
 def plan : Json → Result
+  | .arr [.str "policy"] => .ok policy
   | .arr [.str "visible",.arr rows] => do
     let some keys := rows.mapM observation | throw invalid
     return ArbGather.indices (positions keys)

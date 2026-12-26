@@ -97,6 +97,29 @@ def constructor : Tree String String :=
 
 def strings (xs : List String) := Json.arr (xs.map Json.str)
 
+/-- Each guard is a distinct read. A getter can return a different value
+    between the first probe, wildcard check and prefix inspection. -/
+def spec : Tree String String :=
+  requireAll ["present", "concrete", "sameName"]
+    (.ask "dollar" (.leaf "reference") (.leaf "literal")) (.leaf "raw")
+
+/-- Read the first truthy field a second time to return its value. If that
+    read turns falsy the caller falls back to the next package, not field. -/
+def probe (fields : List String) : Tree String (Option String) :=
+  fields.foldr (fun k next => .ask k (.leaf (some k)) next) (.leaf none)
+
+/-- The virtual root replaces the normal root. The local manifest is only
+    consulted when the selected root has no usable binding. -/
+def binding : Tree String (Option String) :=
+  let fallback := Tree.ask "local" (.leaf (some "local")) (.leaf none)
+  .ask "virtual"
+    (.ask "source" (.leaf (some "source")) fallback)
+    (.ask "root" (.leaf (some "root")) fallback)
+
+def label : Option String → Json
+  | some k => .str k
+  | none => .null
+
 def rules : Json := .obj [
   ("types",strings (kinds.map Kind.label)),
   ("errors",strings ("DETACHED" :: [Problem.missing,.peerLocal,.invalid].map Problem.label)),
@@ -104,6 +127,8 @@ def rules : Json := .obj [
   ("check",satisfaction.encode Check.key ResultOfCheck.json),
   ("error",diagnosis.encode id Status.json), ("reload",reload.encode id Json.str),
   ("init",constructor.encode id Json.str),
+  ("spec",spec.encode id Json.str), ("binding",binding.encode id label),
+  ("probe",(probe Overrides.referenceFields).encode id label),
   ("references",strings Overrides.referenceFields),
   ("repairs",strings Package.Extensions.fields)]
 

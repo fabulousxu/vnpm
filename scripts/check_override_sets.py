@@ -12,12 +12,12 @@ RULES = """
   const path = rule => rule && [...rule.ancestry()].filter(r => !r.isRoot).map(r => r.key)
   const show = r => [path(r),r.name,r.keySpec,r.value]
   console.log(JSON.stringify(inputs.map(text => {
-    const {overrides,name,spec,version} = JSON.parse(text)
+    const {overrides,name,spec,version,request} = JSON.parse(text)
     try {
       const root = new OverrideSet({overrides})
       const walk = r => [r,...[...r.children.values()].flatMap(walk)]
       const all = walk(root)
-      const edge = {name,spec,rawSpec:spec}, node = {name,version}
+      const edge = request ?? {name,spec,rawSpec:spec}, node = {name,version}
       return all.map(r => [path(r), [...r.ruleset.values()].map(show),
         path(r.getEdgeRule(edge)),path(r.getMatchingRule(node)),path(r.getNodeRule(node)),
         all.map(s => [OverrideSet.haveConflictingRules(r,s), OverrideSet.doOverrideSetsConflict(r,s),
@@ -45,6 +45,15 @@ def rules():
             "npm:other@2", "npm:other@next", "github:p/x", "github:p/x#semver:^1.0.0",
             "github:p/x#semver:^2.0.0"], ["1.1.0", "2.0.0", "3.0.0", "1.0.0-alpha.1"]):
         yield dict(overrides=group, name="x", spec=spec, version=version)
+    # Preserve a supplied rawSpec independently from the effective spec.
+    for fields in [{}, {"rawSpec": None}, {"rawSpec": ""}, {"rawSpec": "1"},
+                   {"rawSpec": "github:o/r#semver:"}, {"rawSpec": "github:o/r#semver:^1"},
+                   {"rawSpec": "git+https://example.invalid/o/r#semver:"},
+                   {"rawSpec": "host.invalid:owner/repo"},
+                   {"rawSpec": "host.invalid:owner/repo#semver:2"},
+                   {"rawSpec": "host.invalid:owner/repo#semver:1"}]:
+        yield dict(overrides={"x@1": "2", "x@4": "5", "x": "6"}, name="x", version="1.0.0",
+                   request=dict(name="x", spec="4.1.0", **fields))
 
 
 def check_rules(npm, env, binary):

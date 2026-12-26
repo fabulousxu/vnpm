@@ -8,11 +8,21 @@ const valid = require('./dep-valid.js')
 const OverrideSet = require('./override-set.js')
 const rules = call('arb.edge', null)
 
+// Bind the Lean queries once. Each read keeps the live Edge receiver and
+// the result of a successful binding can itself be a caller-owned object.
+const bind = (plan, read) => Array.isArray(plan)
+  ? [read[plan[0]], bind(plan[1], read), bind(plan[2], read)]
+  : plan
+
 const reference = (name, pkg) => {
-  for (const field of rules.references) {
-    if (pkg[field]?.[name]) {
-      return pkg[field][name]
-    }
+  let field = rules.probe
+  while (Array.isArray(field)) {
+    field = pkg[field[0]]?.[name] ? field[1] : field[2]
+  }
+  // Keep the second lookup observable. A getter can change between the
+  // probe and this read, or return an object with a caller-owned identity.
+  if (field !== null) {
+    return pkg[field][name]
   }
 }
 
@@ -147,22 +157,43 @@ class Edge {
   get name () { return this.#name }
   get rawSpec () { return this.#spec }
 
+  static #readSpec = bind(rules.spec, {
+    present () { return this.overrides?.value },
+    concrete () { return this.overrides.value !== '*' },
+    sameName () { return this.overrides.name === this.#name },
+    dollar () { return this.overrides.value.startsWith('$') },
+  })
+
+  static #binding = bind(rules.binding, {
+    virtual () { return this.#from?.sourceReference },
+    source (name) { return reference(name, this.#from?.sourceReference.root.package) },
+    root (name) { return reference(name, this.#from?.root?.package) },
+    local (name) { return reference(name, this.#from?.package) },
+  })
+
   get spec () {
-    if (!this.overrides?.value || this.overrides.value === '*' || this.overrides.name !== this.#name) {
+    const start = Edge.#readSpec
+    let action = start[0].call(this) ? start[1] : start[2]
+    while (Array.isArray(action)) {
+      action = action[0].call(this) ? action[1] : action[2]
+    }
+    if (action === 'raw') {
       return this.#spec
     }
-    if (!this.overrides.value.startsWith('$')) {
+    if (action === 'literal') {
       return this.overrides.value
     }
     const name = this.overrides.value.slice(1)
-    const root = this.#from?.sourceReference
-      ? this.#from?.sourceReference.root.package
-      : this.#from?.root?.package
-    const found = reference(name, root) || reference(name, this.#from?.package)
-    if (found) {
+    let step = Edge.#binding
+    let found
+    while (Array.isArray(step)) {
+      found = step[0].call(this, name)
+      step = found ? step[1] : step[2]
+    }
+    if (step !== null) {
       return found
     }
-    throw new Error('Unable to resolve reference ' + this.overrides.value)
+    throw new Error(`Unable to resolve reference ${this.overrides.value}`)
   }
 
   get accept () { return this.#accept }

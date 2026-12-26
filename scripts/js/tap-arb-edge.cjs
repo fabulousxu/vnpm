@@ -89,3 +89,34 @@ t.test('scope equality, optional absence and named references', t => {
   t.equal(edge.satisfiedBy({ name: 'y' }), false)
   t.end()
 })
+
+t.test('an override re-reads the winner, preserves identity and uses the local fallback', t => {
+  const result = { version: 'from local' }
+  let reads = 0
+  const from = {
+    edgesOut: new Map(), addEdgeOut () {}, resolve () {},
+    root: {
+      package: {
+        devDependencies: { get y () { return ++reads === 1 ? 'probe' : '' } },
+        get dependencies () { throw new Error('already selected a field') },
+      },
+    },
+    package: { peerDependencies: { y: result } },
+  }
+  const edge = new Edge({ type: 'prod', name: 'x', spec: '1', from })
+  edge.overrides = { name: 'x', value: '$y' }
+  t.equal(edge.spec, result)
+  t.equal(reads, 2)
+  t.throws(() => edge.spec, /already selected a field/)
+  reads = 0
+  edge.overrides = {
+    name: 'x',
+    get value () {
+      return ++reads === 5 ? { [Symbol.toPrimitive] (hint) { return hint } } : '$missing'
+    },
+  }
+  from.root.package = {}
+  t.throws(() => edge.spec, /Unable to resolve reference string/)
+  t.equal(reads, 5)
+  t.end()
+})

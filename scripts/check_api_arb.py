@@ -130,10 +130,13 @@ def check_arb_flags_api(npm):
 
 def check_arb_overrides_api(npm):
     private_api_check(npm, "arb-overrides", "arb-overrides.jsonl", {"direct": 8507, "protection": 9})
+    private_api_check(npm, "arb-override-select", "arb-override-select.jsonl",
+                      {"direct": 720, "protection": 1})
 
 
 def check_arb_edge_api(npm):
     private_api_check(npm, "arb-edge", "arb-edge.jsonl", {"direct": 5096, "protection": 5})
+    private_api_check(npm, "arb-edge-spec", "arb-edge-spec.jsonl", {"direct": 484, "protection": 0})
 
 
 def check_arb_printable_api(npm):

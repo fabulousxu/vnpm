@@ -1801,6 +1801,28 @@ def arbFlags : IO Unit := do
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Flag rule rejection")
 
 def arbOverrides : IO Unit := do
+  let policy ← request "arb.overrides" (.arr [.str "policy"])
+  for bits in [:8] do
+    let read := fun (keys : List String) (k : String) => bits.testBit (keys.idxOf k)
+    let expected := bits.testBit 0 && (bits.testBit 1 || bits.testBit 2)
+    unless ArbDecision.follow (read ["sameName","selector","value"]) (policy.get "node") ==
+        .bool expected do throw (IO.userError "Override node match")
+    let input := if !bits.testBit 0 then Json.bool false else if bits.testBit 1 then .bool true
+      else if bits.testBit 2 then .str "rawSpec" else .str "spec"
+    unless ArbDecision.follow (read ["sameName","wildcard","raw"]) (policy.get "edge") == input do
+      throw (IO.userError "Override edge match")
+  for bits in [:32] do
+    let read := fun (k : String) =>
+      bits.testBit (["alias","git","hasRange","range","version"].idxOf k)
+    let target := if read "git" then (if read "hasRange" then Json.str "gitRange" else .bool false)
+      else if read "version" || read "range" then .str "fetchSpec" else .bool true
+    let source := if read "alias" then Json.str "subSpec" else target
+    unless ArbDecision.follow read (policy.get "source") == source &&
+        ArbDecision.follow read (policy.get "target") == target do
+      throw (IO.userError "Override source and alias target")
+  let .error bad := ArbOverrides.plan (.arr [.str "policy",.null]) |
+    throw (IO.userError "Unexpected override policy argument")
+  unless bad.code == "EAPIPROTOCOL" do throw (IO.userError "Override policy diagnostic")
   let visible ← request "arb.overrides" (.arr [.str "visible",.arr
     [.arr [.num 0,.num 1],.arr [.num 1,.num 1],.arr [.num 0,.num 2],.arr [.num 2,.num 2]]])
   unless visible == .arr [.num 0,.num 2] do throw (IO.userError "Override map visibility")
@@ -1836,6 +1858,21 @@ def arbEdge : IO Unit := do
   unless ArbDecision.follow (· == "optional") (rules.get "error") == .null &&
       ArbDecision.follow (fun _ => false) (rules.get "init") == .str "must provide string spec" do
     throw (IO.userError "Edge absence and constructor errors")
+  let fields := ["devDependencies", "optionalDependencies", "dependencies", "peerDependencies"]
+  for bits in [:16] do
+    let selects := fun (keys : List String) (key : String) => bits.testBit (keys.idxOf key)
+    let action := if bits % 8 != 7 then "raw" else if bits.testBit 3 then "reference" else "literal"
+    unless ArbDecision.follow (selects ["present","concrete","sameName","dollar"])
+        (rules.get "spec") == .str action do
+      throw (IO.userError "Edge override guards")
+    let primary := if bits.testBit 0 then "source" else "root"
+    let read := selects ["virtual","source","root","local"]
+    let expected := if read primary then Json.str primary else if read "local" then .str "local" else .null
+    unless ArbDecision.follow read (rules.get "binding") == expected do
+      throw (IO.userError "Edge override source and fallback")
+    let field := (fields.find? (selects fields)).map Json.str
+    unless ArbDecision.follow (selects fields) (rules.get "probe") == field.getD .null do
+      throw (IO.userError "Edge override field priority")
   let .error er := ArbEdge.plan (.obj []) | throw (IO.userError "Non-null edge request")
   unless er.code == "EAPIPROTOCOL" do throw (IO.userError "Malformed edge plan")
 

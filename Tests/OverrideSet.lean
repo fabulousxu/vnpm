@@ -9,7 +9,11 @@ open Vnpm Vnpm.Graph Vnpm.Graph.OverrideSet
 def render (d : Json) : Except Graph.Error Lean.Json := do
   let t ← compile ⟨"/p", "/home"⟩ (d.get "overrides")
   let all := [] :: t.rules.map Rule.path
-  let dep : Dependency := {name := d.text "name", spec := d.text "spec"}
+  let request := d.get "request" d
+  let dep : Dependency := {
+    name := request.text "name"
+    spec := request.text "spec"
+    original := (request.get "rawSpec").string? }
   let rows ← all.mapM fun p => do
     let matchesNode := (t.nodeRule p dep.name (d.text "version")).map Rule.path
     let visible := (t.visible p).map fun r =>
@@ -57,6 +61,18 @@ def run : IO Unit := do
   unless edge == ["x","p"] && t.conflict ["p"] ["q"] && t.specific ["p"] ["q"] == none &&
       t.specific ["p"] edge == some edge && !(OverrideSet.compile ctx (.obj [("../x", .str "1")])).isOk do
     throw (IO.userError "expected conflicting sibling scopes, descendant precedence or invalid key")
+  let .ok git := OverrideSet.compile ctx (.obj [("x@1",.str "2"),("x",.str "3")]) |
+    throw (IO.userError "Git override rules")
+  for base in ["github:o/r", "git+https://example.invalid/o/r", "host.invalid:owner/repo"] do
+    for (fragment, expected) in [("", "x"), ("#semver:", "x"), ("#semver:2", "x"),
+        ("#semver:^1", "x@1")] do
+      let .ok selected := git.edgeRule [] {name := "x", spec := base ++ fragment} |
+        throw (IO.userError "Git override edge")
+      unless selected == [expected] do throw (IO.userError s!"Git override {base}{fragment}")
+  for (original, expected) in [(none, "x"), (some "", "x"), (some "1", "x@1")] do
+    let .ok selected := git.edgeRule [] {name := "x", original, spec := "4.1.0"} |
+      throw (IO.userError "Override raw spec fallback")
+    unless selected == [expected] do throw (IO.userError s!"Override raw spec {repr original}")
   let d : Dependency := {name := "x", spec := "2", original := some "^1"}
   let valid := fun v bundled => (d.constrained {ctx} {name := "x", version := v}
     (some "1.0.0") bundled).valid

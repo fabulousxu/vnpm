@@ -2,8 +2,10 @@
 
 const { call } = require('../../arb-client.cjs')
 const { parse, recover } = require('../../arb-spec.cjs')
+const choose = require('../../arb-decision.cjs')
 const decide = (...args) => call('arb.overrides', args)
 const satisfies = require('../../arb-satisfies.cjs')(decide)
+const policy = decide('policy')
 
 // A Map probes the key once and reads it again only on insertion.
 // Keep both observations, including identity keys that JSON cannot carry.
@@ -38,8 +40,11 @@ const visible = ancestry => {
 
 const nodeRule = (rules, node, fallback) => {
   for (const rule of rules.values()) {
-    if (rule.name === node.name &&
-        (satisfies(node.version, rule.keySpec) || satisfies(node.version, rule.value))) {
+    if (choose(policy.node, {
+      sameName: () => rule.name === node.name,
+      selector: () => satisfies(node.version, rule.keySpec),
+      value: () => satisfies(node.version, rule.value),
+    })) {
       return rule
     }
   }
@@ -47,23 +52,35 @@ const nodeRule = (rules, node, fallback) => {
 }
 
 const accepts = (rule, edge) => {
-  if (rule.name !== edge.name) {
-    return false
+  let name, raw
+  const input = choose(policy.edge, {
+    sameName: () => rule.name === edge.name,
+    wildcard: () => rule.keySpec === '*',
+    raw: () => {
+      // Template interpolation converts the second name read before
+      // accessing either spec. Keep the raw getter result by identity.
+      name = `${edge.name}`
+      raw = edge.rawSpec
+      return raw
+    },
+  })
+  if (typeof input === 'boolean') {
+    return input
   }
-  if (rule.keySpec === '*') {
-    return true
+  let spec = parse(`${name}@${input === 'rawSpec' ? raw : edge[input]}`)
+  const read = {
+    alias: () => spec.type === 'alias',
+    git: () => spec.type === 'git',
+    hasRange: () => spec.gitRange,
+    range: () => spec.type === 'range',
+    version: () => spec.type === 'version',
   }
-  const outer = parse(`${edge.name}@${edge.rawSpec || edge.spec}`)
-  const spec = outer.type === 'alias' ? outer.subSpec : outer
-  switch (spec.type) {
-    case 'git':
-      return !!spec.gitRange && decide('intersection', spec.gitRange, rule.keySpec)
-    case 'version':
-    case 'range':
-      return decide('intersection', spec.fetchSpec, rule.keySpec)
-    default:
-      return true
+  let field = choose(policy.source, read)
+  if (field === 'subSpec') {
+    spec = spec[field]
+    field = choose(policy.target, read)
   }
+  return typeof field === 'boolean' ? field : decide('intersection', spec[field], rule.keySpec)
 }
 
 // Only package parsing errors represent deferred comparisons. An API

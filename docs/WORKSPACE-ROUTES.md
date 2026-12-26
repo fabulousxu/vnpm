@@ -219,8 +219,8 @@ require-inject 的 Git、脚本及日志键映射到适配层，同时校验覆�
 | `test/version.js` | [`version.js`](../workspaces/libnpmversion/lib/version.js) ×2 | — | — |
 | `test/write-json.js` | [`write-json.js`](../workspaces/libnpmversion/lib/write-json.js) | — | — |
 
-## 仍需复核的业务决策
+## 业务决策和运行时边界
 
-- [Edge.spec](../workspaces/arborist/lib/edge.js) 处理覆盖值、星号、同名和 `$` 引用。[Lean](../Vnpm/Api/ArbEdge.lean) 已给出依赖组优先级。复核时保留 getter 次序、根包到当前包的回退和异常，参见[差分](../scripts/js/arb-edge.cjs)。
-- [OverrideSet](../workspaces/arborist/lib/override-set.js) 的规则匹配和首个命中仍需逐项追踪。[Lean](../Vnpm/Api/ArbOverrides.lean) 已负责可见性、区间相交及冲突选择。迁移时需对照[对象和回调轨迹](../scripts/js/arb-overrides.cjs)。
+- [Edge.spec](../workspaces/arborist/lib/edge.js) 按 [Lean 决策树](../Vnpm/Api/ArbEdge.lean)选择覆盖值、星号、同名和 `$` 引用的分支，确定依赖组优先级及根包到当前包的回退。JS 仍负责读取活对象并传递异常。[专项对照](../scripts/js/arb-edge-spec.cjs)记录多次 getter 的先后。
+- [OverrideSet](../workspaces/arborist/lib/override-set.js) 由 [Lean](../Vnpm/Api/ArbOverrides.lean)决定各规则的匹配条件、来源解释、可见性和冲突选择。JS 保留迭代器、对象身份和首个命中的短路。参见[选择轨迹](../scripts/js/arb-override-select.cjs)与[对象和回调](../scripts/js/arb-overrides.cjs)。
 - [保存清单](../workspaces/arb-reify-save.cjs) 的请求分组、对象遍历和就地赋值仍在 JS 中。[Lean](../Vnpm/Api/ArbReifySave.lean) 已处理来源选择、版本范围和写回条件。需按[保存专项](../scripts/js/arb-reify-save.cjs)区分纯计划、对象身份和 I/O。
