@@ -56,6 +56,9 @@ def route(versions=VERSIONS, mutate=None, errors=None, difference=None):
 
 def cases():
     # test/lib/commands/unpublish.js: usage, ranges, count, dry run and force.
+    def no_versions(phase,pkg):
+        return {k:v for k,v in pkg.items() if k!="versions"}
+    yield Case("unpublish p@1.2.3",files=project()),route(mutate=no_versions)
     for arg in ("","p","p@","p@*","p@1.2.3","p@1.0.0","p@1.1.0","p@7.0.0","p@v1.2.3",
                 "p@1.2.3+build","p@latest","p@1.x","p@^1.2.3","p@npm:q","p x","./q","bad spec@2",
                 "@s/p@1.2.3","@s/p","@s/p@*","p@1.2.3 --otp=0123","p@1.2.3 --before=2021-01-01"):
@@ -98,6 +101,26 @@ def cases():
                 for arg in ("",name+"@1.2.3","other@1.2.3"):
                     nested = "@s:registry" in cfg and name=="@s/p" and arg!="other@1.2.3" and "--dry-run" not in flag
                     yield Case(f"unpublish {arg} {flag}",files=data),route(difference="nested" if nested else None)
+    for arg in ("","p","@s/p"):
+        cfg = {"registry":"{URL}mirror/"}
+        if not arg:
+            cfg["other"] = "not defined"
+        home = "{AUTH_SCOPE}mirror/:_authToken=fixture-mirror\n"
+        if arg=="@s/p":
+            home += "@s:registry={URL}mirror/\n"
+        data = project(APP|{"publishConfig":cfg})|{"home/.npmrc":home}
+        yield Case(f"unpublish {arg} --force",files=data),route(("1.2.3",))
+    # The third project's directory differs from its name. Each has a single release.
+    tree = project(APP|{"workspaces":["workspace-a","workspace-b","workspace-c"]})
+    versions = {}
+    for folder,suffix in (("a","a"),("b","b"),("c","n")):
+        name,version = "workspace-"+suffix,"1.2.3-"+suffix
+        versions[name] = version
+        tree[f"project/workspace-{folder}/package.json"] = json.dumps({"name":name,"version":version})
+    def last_version(phase,pkg):
+        version = versions[pkg["name"]]
+        return pkg|{"versions":{version:pkg["versions"][version]},"dist-tags":{"latest":version}}
+    yield Case("unpublish --workspaces --force",files=tree),route(tuple(versions.values()),mutate=last_version)
     root = project(APP|{"workspaces":["ws/*"]}) | {
         "project/ws/a/package.json":json.dumps(APP|{"name":"a"}),
         "project/ws/b/package.json":json.dumps(APP|{"name":"@s/b"}),

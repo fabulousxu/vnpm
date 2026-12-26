@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 from check_cli import snapshot
+from reference import REVISION, SOURCE
 from test_ports import guard
 
 
@@ -151,7 +152,62 @@ def restricted(npm,env,binary):
         return pair(npm,env,binary,roots)
 
 
+def tap_value(value, indent=""):
+    # The manifest snapshot uses TAP's sorted object keys and keeps array order.
+    if isinstance(value,str):
+        return json.dumps(value,ensure_ascii=False)
+    child = indent+"  "
+    if isinstance(value,dict):
+        opening,closing = "Object {","}"
+        lines = [json.dumps(k)+": "+tap_value(value[k],child) for k in sorted(value)]
+    elif isinstance(value,list):
+        opening,closing = "Array [","]"
+        lines = [tap_value(item,child) for item in value]
+    else:
+        raise AssertionError(("unexpected manifest value",value))
+    return "\n".join([opening,*(child+line+"," for line in lines),indent+closing])
+
+
+def npm_manifest(npm,env,binary):
+    # publish.js "manifest": read the pinned package's own metadata, without
+    # executing its scripts. Compare full documents before the snapshot checks.
+    def pinned(path):
+        return subprocess.check_output(
+            ["git","--no-optional-locks","--no-replace-objects","-C",SOURCE,
+             "cat-file","blob",f"{REVISION}:{path}"],
+            env={"GIT_NO_LAZY_FETCH":"1","GIT_ALLOW_PROTOCOL":""})
+
+    with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+        root = Path(tmp)/"pkg"
+        root.mkdir()
+        for path in ("package.json","AUTHORS","README.md","index.js","bin/npm-cli.js","bin/npx-cli.js"):
+            target = root/path
+            target.parent.mkdir(exist_ok=True,parents=True)
+            target.write_bytes(pinned(path))
+        version = json.loads((root/"package.json").read_bytes())["version"]
+        [expected],[actual] = pair(npm,env,binary,[root])
+    if actual!=expected or actual[0]!="ok" or actual[2:]!=[[],[]]:
+        raise AssertionError(("npm manifest",expected,actual))
+    doc = json.loads(actual[1])
+    for key in ("contributors","bundleDependencies","dependencies","devDependencies","templateOSS",
+                "scripts","tap","readme","engines","workspaces"):
+        if not doc.pop(key):
+            raise AssertionError(("empty npm manifest field",key))
+    doc.pop("gitHead",None)
+    if "man" in doc:
+        doc["man"].sort()
+    raw = pinned("tap-snapshots/test/lib/commands/publish.js.test.cjs").decode()
+    key = "exports[`test/lib/commands/publish.js TAP manifest > manifest 1`] = `\n"
+    if raw.count(key)!=1:
+        raise AssertionError("missing or duplicate npm manifest snapshot")
+    snapshot,delimiter,_ = raw.split(key)[1].partition("\n`\n")
+    if not delimiter or snapshot.count("{VERSION}")!=2 or tap_value(doc)!=snapshot.replace("{VERSION}",version):
+        raise AssertionError(("npm manifest snapshot",tap_value(doc),snapshot))
+    print("Publish manifest: npm's complete document, ten required fields and original snapshot match.")
+
+
 def check_publish_manifest(npm,env,binary):
+    npm_manifest(npm,env,binary)
     inputs,expected,actual = compare(npm,env,binary)
     for i,(x,y) in enumerate(zip(expected,actual,strict=True)):
         if x!=y:

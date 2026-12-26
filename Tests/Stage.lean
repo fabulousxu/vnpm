@@ -5,7 +5,18 @@ namespace Tests.Stage
 
 open Vnpm Registry.Stage
 
+-- test/lib/utils/key-values.js "logObject with all values skipped produces no output"
+def emptyOutput : IO Unit := do
+  for color in [false, true] do
+    -- Missing JS properties do not have an entry in Json.Fields.
+    for fields in [[], [("a", Json.null)], [("a", Json.null), ("b", Json.null)]] do
+      unless CLI.KeyValues.render color fields == "" do
+        throw (IO.userError "filtered key-values produced output")
+  unless CLI.KeyValues.render false [("a", .str "yes"), ("b", .null), ("c", .str "also")] ==
+      "a: yes\nc: also" do throw (IO.userError "default key-values predicate")
+
 def run : IO Unit := do
+  emptyOutput
   let id := "1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f"
   let some (url,change) := Decision.approve.request id false | throw (IO.userError "approve")
   let some (resource,remove) := Decision.reject.request id.toUpper false | throw (IO.userError "reject")

@@ -76,6 +76,37 @@ def cases():
                 for f in ("","--json","--dry-run --color=always","--tag=dev --access public"):
                     data = project(APP|{"name":name,"publishConfig":publish})|auth
                     yield Case(f"{cmd} {f}",files=data),route()
+    yield from release_cases()
+
+
+def release_cases():
+    # test/lib/commands/publish.js: dry-run output without JSON and implicit
+    # latest when no versions exist or a tag was supplied by the package.
+    for policy in ("none","root"):
+        yield Case("publish --dry-run --allow-directory="+policy,files=project()),route()
+    yield Case("publish --dry-run",files=project(auth=False)),route()
+    yield Case("publish",files=project()),route(get=Reply({}))
+    tagged = APP|{"publishConfig":{"tag":"next"}}
+    yield Case("publish",files=project(tagged)),route(get=Reply({"versions":{"2.0.0":{}}}))
+
+    scoped = APP|{"name":"@s/p"}
+    yield Case("publish --tag=@test",files=project(scoped)),route()
+    # publish.js: bare _auth does not authorize a scoped registry. The
+    # configuration file has a distinct earlier validation error.
+    cmd = "publish --registry={URL}mirror/ --scope=@s"
+    no_auth = project(scoped,auth=False)
+    yield Case(cmd+" --_auth=YTp4",files=no_auth),route()
+    yield Case(cmd,files=no_auth,env={"npm_config__auth":"YTp4"}),route()
+    yield Case(cmd,files=no_auth|{"home/.npmrc":"_auth=YTp4\n"}),route()
+    for access in ("restricted","private","public"):
+        yield Case("publish --access="+access,files=project(scoped)),route()
+    # Distinguish credentials at the registry root from those for /mirror/.
+    for scope in (""," --scope=@s"):
+        cmd = "publish --registry={URL}mirror/"+scope
+        yield Case(cmd,files=project(scoped)),route()
+        for auth in ("_auth=YTp4","_authToken=fixture-mirror","certfile=cert\n{AUTH_SCOPE}mirror/:keyfile=key"):
+            data = project(scoped,auth=False)|{"home/.npmrc":"{AUTH_SCOPE}mirror/:"+auth+"\n"}
+            yield Case(cmd,files=data),route()
 
 
 def boundaries(npm,binary,isolated_env):

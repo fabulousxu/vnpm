@@ -10,7 +10,7 @@ from check_archive import package_bytes
 from check_install_registry import route as registry
 from check_publish_cli import APP,CREDS,COMMANDS,FLAGS,DONE,project,route
 from check_registry_cli import check_registry_cases, pair
-from mock_registry import Reply
+from mock_registry import Reply, compare_results
 
 
 EVENTS = ("prepublishOnly","prepack","prepare","postpack","publish","postpublish")
@@ -58,6 +58,68 @@ def workspaces():
                 yield Case(cmd+" --workspaces "+f,files=data),route()
             for args in ("","--no-workspaces","--workspaces","../b"):
                 yield Case(f"{cmd} {args} {f}",files=files(tree)|CREDS,cwd="project/packages/a"),route()
+
+
+def release_cases():
+    # test/lib/commands/publish.js: preserve an explicit registry on re-read,
+    # even when prepare introduces a different one in publishConfig.
+    changed = APP|{"publishConfig":{"registry":"{URL}mirror/"}}
+    pkg = APP|{"scripts":{"prepare":"cp new.json package.json"}}
+    data = project(pkg)|AUTH|{"project/new.json":json.dumps(changed)}
+    for registry in ("{URL}mirror/","{URL}"):
+        yield Case("publish --no-foreground-scripts --registry="+registry,files=data),route()
+    for option in (""," --no-foreground-scripts"):
+        pkg = APP|{"scripts":{"prepack":"echo prepack!","postpack":"echo postpack!"}}
+        yield Case("publish --dry-run"+option,files=project(pkg)),route()
+
+    # Explicit latest allows these prereleases. A private member must still
+    # be skipped and a failed PUT for a selected member must reach the caller.
+    member = APP|{"name":"a","version":"1.2.3-alpha"}
+    tree = {"":APP|{"workspaces":["packages/*"]},"packages/a":member,
+            "packages/b":member|{"name":"@s/b"},"packages/c":member|{"name":"c","private":True}}
+    for args in ("--workspaces","--workspaces --color=always","--workspaces --json","--workspace=a"):
+        yield Case("publish --tag=latest "+args,files=files(tree)|CREDS),route()
+    yield Case("publish --tag=latest --workspace=a",files=files(tree)|CREDS),route(write=Reply({"error":"missing"},404))
+
+
+def check_script_shell(npm,binary,isolated_env):
+    # Observe the shell used by each hook without mocking @npmcli/run-script.
+    events = ("prepublishOnly","publish","postpublish")
+    shell = "#!/bin/sh\nprintf '%s\\n' \"$npm_lifecycle_event\" >> ../ran-shell\nexec /bin/sh \"$@\"\n"
+    data = project(APP|{"scripts":dict.fromkeys(events,"exit 0")})|{"project/fixture-shell":shell}
+    case = Case("publish --script-shell=./fixture-shell",files=data,executable=("project/fixture-shell",))
+    a,b = pair("publish_sources",("shell",(case,route())),npm,binary,isolated_env)
+    compare_results(case.args,a,b)
+    if b[0] or b[3]["ran-shell"][2] != ("\n".join(events)+"\n").encode():
+        raise AssertionError((case.args,b[:3],b[3].get("ran-shell")))
+    print("Publish script-shell: all three hooks ran in order with the configured shell.")
+
+
+def check_cache_git_head(npm,binary,isolated_env):
+    # pacote reads tarball metadata under the cache. A surrounding checkout
+    # can contribute its unrelated HEAD to npm's upload. Preserve both outcomes.
+    head = b"a"*40
+    data = CREDS|{"project/pkg.tgz":package_bytes(APP),"cache/.git/HEAD":head+b"\n",
+                  "project/.git/HEAD":b"b"*40+b"\n"}
+    for cmd in COMMANDS:
+        case = Case(cmd+" ./pkg.tgz",files=data)
+        a,b = pair("publish_sources",("cache-head-"+cmd,(case,route())),npm,binary,isolated_env)
+        endpoint = ("POST","/-/stage/package/p") if cmd.startswith("stage") else ("PUT","/p")
+        if (a[0] or a[:4]!=b[:4] or len(a[4])!=2 or len(b[4])!=2 or
+                a[4][0]!=b[4][0] or a[4][0][:2]!=("GET","/p") or
+                a[4][1][:2]!=endpoint or b[4][1][:2]!=endpoint):
+            raise AssertionError(("cache Git metadata",cmd,a[:3],b[:3]))
+        headers,body = a[4][1][2:]
+        actual_headers,actual = b[4][1][2:]
+        # Require the entire original request, including field order and length.
+        prefix,key,rest = actual.partition(b'"_id":"p@1.2.3"')
+        field = b'"gitHead":"'+head+b'",'
+        if (not key or b'"gitHead"' in actual or body!=prefix+field+key+rest or
+                json.loads(body)["versions"]["1.2.3"]["gitHead"]!=head.decode() or
+                actual_headers["content-length"]!=str(len(actual)) or
+                headers!=actual_headers|{"content-length":str(len(body))}):
+            raise AssertionError(("cache Git metadata request",cmd))
+    print(f"Publish sources: {len(COMMANDS)} cache Git metadata differences checked independently.")
 
 
 def archives():
@@ -111,6 +173,7 @@ def cases():
     yield from workspaces()
     yield from archives()
     yield from remote()
+    yield from release_cases()
 
 
 def inconsistent():
@@ -173,4 +236,6 @@ def independent(npm,binary,isolated_env):
 
 def check_publish_sources(npm,binary,isolated_env):
     check_registry_cases("publish_sources",list(cases()),npm,binary,isolated_env)
+    check_script_shell(npm,binary,isolated_env)
+    check_cache_git_head(npm,binary,isolated_env)
     independent(npm,binary,isolated_env)

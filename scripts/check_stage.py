@@ -3,7 +3,7 @@
 from urllib.parse import parse_qs, urlsplit
 
 from check_cli import Case
-from check_publish_cli import CREDS
+from check_publish_cli import CREDS, project, route as publish_route
 from check_registry_cli import pair, check_registry_cases
 from mock_registry import Reply
 
@@ -72,6 +72,19 @@ def cases():
             yield Case(f"stage list p {flag}"),route(count=101,fail=res)
 
 
+def corrected_manifest(npm,binary,isolated_env):
+    # stage/index.js: directory input, including both correction warnings.
+    name = "@npmcli/test-package"
+    case = Case("stage publish",files=project({"name":name,"version":"1.0.0","repository":"github:user/repo"}))
+    handler = publish_route(Reply({"name":name,"versions":{}}),Reply({},201))
+    a,b = pair("stage",("correction",(case,handler)),npm,binary,isolated_env)
+    requests = [("GET","/@npmcli%2ftest-package"),("POST","/-/stage/package/@npmcli%2ftest-package")]
+    if (a!=b or a[:2]!=(0,b"+ @npmcli/test-package@1.0.0 (staged)\n")
+            or [r[:2] for r in a[4]]!=requests or b"auto-corrected" not in a[2]
+            or b"errors corrected" not in a[2] or b'"repository.url" was normalized' not in a[2]):
+        raise AssertionError(("stage manifest correction",a,b))
+
+
 def boundaries(npm,binary,isolated_env):
     seen = 0
     for op in ("approve","reject"):
@@ -96,4 +109,5 @@ def boundaries(npm,binary,isolated_env):
 
 def check_stage(npm,binary,isolated_env):
     check_registry_cases("stage",list(cases()),npm,binary,isolated_env)
+    corrected_manifest(npm,binary,isolated_env)
     boundaries(npm,binary,isolated_env)
