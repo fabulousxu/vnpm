@@ -37,6 +37,34 @@ def recorded(text,previous=MODIFY):
     return data
 
 
+def cli_only_cases():
+    # test/lib/utils/cli-only-flag.js. Each ambient source sets a true
+    # flag while only an explicit CLI switch can relax the failing install.
+    for key, patch, selector in [
+            ("allow-unused-patches", MODIFY, "p@2"),
+            ("ignore-patch-failures", DRIFT, "p")]:
+        for source in ("env", "project/.npmrc", "home/.npmrc", "prefix/npmrc"):
+            data = project(patch, selector)
+            if source != "env":
+                data[source] = key + "=true\n"
+            case = install("i", data)
+            if source == "env":
+                case.env["npm_config_" + key.replace("-", "_")] = "true"
+            yield case, route()
+        yield install("i --" + key, project(patch, selector)), route()
+    # A mismatched patch and an unused one exercise both switches in the
+    # same install. Only the switch supplied by the CLI should apply.
+    mixed = project(DRIFT)
+    manifest = json.loads(mixed["project/package.json"])
+    manifest["patchedDependencies"]["q"] = "patches/unused.patch"
+    mixed["project/package.json"] = json.dumps(manifest)
+    mixed["project/patches/unused.patch"] = MODIFY
+    for explicit, ambient in [("allow-unused-patches", "ignore-patch-failures"),
+                              ("ignore-patch-failures", "allow-unused-patches")]:
+        yield install("i --" + explicit, {**mixed, "project/.npmrc": ambient + "=true\n"}), route()
+    yield install("i --allow-unused-patches --ignore-patch-failures", mixed), route()
+
+
 def cases():
     for patch,cmd in product(["", "plain text", MODIFY, CREATE, DELETE, MODIFY+CREATE+DELETE,
                              CREATE+MODIFY, DRIFT, MODIFY.replace("b/test","b/missing"), CREATE.replace("lib/new.js","test"),
@@ -62,6 +90,7 @@ def cases():
         case = install(cmd,project(patch))
         case.env["npm_config_ignore_patch_failures"] = "true"
         yield case,route()
+    yield from cli_only_cases()
 
 
 def check_install_patch(npm,binary,isolated_env):

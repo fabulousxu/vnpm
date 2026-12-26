@@ -238,7 +238,8 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
     let labels ← obs.retiring s.actual s.plan
     obs.stop "reify:retireShallow"
     obs.start "reify:createSparse"
-    return ← Transaction.withSession snap.root (reject := rejected) (recovered := obs.recovered) fun tx => do
+    return ← Transaction.withSessionObserved snap.root (failed := obs.failed)
+        (reject := rejected) (recovered := obs.recovered) fun tx => do
       let tx := {tx with labels}
       obs.stop "reify:createSparse"
       let (s,staged,expanded) ← match ← (prepareTree s tx).run with

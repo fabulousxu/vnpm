@@ -24,6 +24,7 @@ import Tests.SiblingBins
 import Tests.Retention
 import Tests.RegistrySource
 import Tests.PatchApply
+import Tests.PatchRollback
 import Tests.PatchCatalog
 import Tests.PatchSelection
 import Tests.PatchCreate
@@ -317,6 +318,7 @@ def main : IO Unit := do
   Tests.Retention.run
   Tests.RegistrySource.run
   Tests.PatchApply.run
+  Tests.PatchRollback.run
   Tests.PatchCatalog.run
   Tests.PatchSelection.run
   Tests.PatchCreate.run

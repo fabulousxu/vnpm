@@ -29,6 +29,7 @@ structure Observer where
   audit : InstallAudit.Options := {}
   unpackFailure : HttpClient.PackageError → IO Unit := fun _ => pure ()
   settled : Except Resolve.Failure Resolve.Solution → IO Unit := fun _ => pure ()
+  rollbackFailed : Result → String → BaseIO Unit := fun _ _ => pure ()
 
 structure Context where
   loaded : Loaded
@@ -362,6 +363,11 @@ structure Completed where
   checked : InstallAudit.Check
 
 abbrev Outcome := Except Result Completed
+
+def Observer.failed (obs : Observer) (outcome : Outcome) (report : String) : BaseIO Unit :=
+  match outcome with
+  | .error result => obs.rollbackFailed result report
+  | .ok _ => pure ()
 
 def finish (s : Scheduled) (tree : Tree) : Outcome := do
   let cfg := s.ctx.cfg

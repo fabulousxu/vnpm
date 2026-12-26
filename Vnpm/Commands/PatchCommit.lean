@@ -16,16 +16,20 @@ def diagnostic (cfg : Layers) (e : Graph.Error) := commandError cfg e.code e.mes
 
 /-- Write the new patch before its registration. A renamed file remains
     available until the new lockfile is durable. -/
-def save (loaded : Loaded) (doc : CommandDoc) (pkg : Package.Document)
-    (change : Patch.Catalog.Change) (rel diff : String) : PatchEdit.Run Result := do
+def saveWithSnapshot (loaded : Loaded) (doc : CommandDoc) (pkg : Package.Document)
+    (change : Patch.Catalog.Change) (rel diff : String) (read : IO (Option String)) : PatchEdit.Run Result := do
   let root := loaded.paths.localPrefix
   let stale ← ExceptT.mk (pure ((Patch.Catalog.deletions root change).mapError (diagnostic loaded.config)))
   let policy ← ExceptT.mk (Reify.implicitPolicy loaded)
-  let old ← Transaction.read? root rel
+  let old ← ExceptT.mk (inspectPatch loaded.config read)
   let r ← applyChange loaded doc policy pkg change.keep [] [⟨rel,old,diff⟩]
   if r.exitCode != 0 then throw r
   if !stale.isEmpty then liftM (Transaction.withSession (α := Unit) root (retire · stale))
   return r
+
+def save (loaded : Loaded) (doc : CommandDoc) (pkg : Package.Document)
+    (change : Patch.Catalog.Change) (rel diff : String) : PatchEdit.Run Result :=
+  saveWithSnapshot loaded doc pkg change rel diff (Transaction.read? loaded.paths.localPrefix rel)
 
 def registration (loaded : Loaded) (r : Release) : Except Result String :=
   let cfg := loaded.config

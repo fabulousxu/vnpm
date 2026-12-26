@@ -33,7 +33,8 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
   if !only then
     obs.stop "reify:retireShallow"
     obs.start "reify:createSparse"
-  Transaction.withSession snap.root (reject := Reify.rejected) (recovered := obs.recovered) fun tx => do
+  Transaction.withSessionObserved snap.root (failed := obs.failed)
+      (reject := Reify.rejected) (recovered := obs.recovered) fun tx => do
     let tx := {tx with labels}
     let (s, staged) ← if only then pure (s, ({} : Reify.Staged)) else do
       obs.stop "reify:createSparse"

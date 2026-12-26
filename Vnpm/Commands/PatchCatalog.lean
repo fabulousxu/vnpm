@@ -1,5 +1,5 @@
 import Vnpm.Patch.Catalog
-import Vnpm.Commands.Install
+import Vnpm.Commands.PatchRollback
 import Vnpm.Package.Format
 
 namespace Vnpm.PatchCommand
@@ -35,33 +35,35 @@ def manifest (pkg : Package.Document) (rules : List Selector) : Transaction.Writ
   let next := replace pkg.content rules
   ⟨"package.json",some pkg.raw,(pkg.write? next).getD pkg.raw⟩
 
-def reify (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot) : IO Result := do
+def reify (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot) : IO Reification := do
   match ← Reify.prepare loaded doc [] with
-  | .error e => return e
-  | .ok ctx => Reify.execute {ctx with access := policy.access}
+  | .error e => return {result := e}
+  | .ok ctx => observeReify loaded.config fun failed =>
+    Reify.execute {ctx with access := policy.access, observer.rollbackFailed := failed}
 
 /-- npm snapshots the manifest and any replaced patch, then restores
     them only for a strict script refusal. Preserve other command failures,
     including errors after a successful install, as originally reported. -/
-def applyChange (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot)
-    (pkg : Package.Document) (rules : List Selector) (removed : List String)
-    (extra : List Transaction.Write := []) : IO Result := do
-  let root : System.FilePath := loaded.paths.localPrefix
-  let writes := extra ++ [manifest pkg rules]
+def writeAndReify (cfg : Layers) (root : System.FilePath) (policy : Lifecycle.Implicit.Snapshot)
+    (writes : List Transaction.Write) (removed : List String) (install : IO Reification)
+    (restore : Transaction.Write → IO Unit) : IO Result := do
   -- Close the metadata session before handing control to scripts. A
   -- post-install signal must never strand a backup in the project.
   Transaction.withSession root fun tx => do
     retire tx (policy.early removed)
     tx.write writes
-  let result ← reify loaded doc policy
-  if policy.reject result then
-    try Transaction.withSession root (·.restoreFiles writes)
-    catch e =>
-      return commandError loaded.config "EPATCHROLLBACK" ("Failed to roll back patch changes:\n" ++ e.toString ++
-        "\nRestore these files manually, for example from version control.")
+  let installed ← install
+  let result ← recoverChange cfg root policy writes installed restore
   let after := policy.after removed (result.exitCode == 0)
   if !after.isEmpty then Transaction.withSession root (retire · after)
   return result
+
+def applyChange (loaded : Loaded) (doc : CommandDoc) (policy : Lifecycle.Implicit.Snapshot)
+    (pkg : Package.Document) (rules : List Selector) (removed : List String)
+    (extra : List Transaction.Write := []) : IO Result :=
+  let root : System.FilePath := loaded.paths.localPrefix
+  writeAndReify loaded.config root policy (extra ++ [manifest pkg rules]) removed (reify loaded doc policy)
+    fun write => Transaction.withSession root (·.restoreFiles [write])
 
 def report (cfg : Layers) (r : Result) (line : String) : Result :=
   if r.exitCode != 0 then r

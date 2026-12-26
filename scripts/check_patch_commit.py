@@ -4,13 +4,15 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
 
+from check_archive import package_bytes
 from check_cli import worker_count
 from check_install_cli import sample
 from check_install_patch import MODIFY, recorded
-from check_install_registry import package, route
+from check_install_registry import integrity, package, route
 from check_ls import files
 from check_reify import install
-from check_registry_cli import check_registry_cases
+from check_registry_cli import check_registry_cases, pair as registry_pair
+from mock_registry import Reply, compare_results
 from offline_pair import pair
 
 
@@ -64,6 +66,35 @@ def cases():
         yield install("patch commit edit"+flag,edit({"test":"new"},root=files({"":sample()[0]}))),route()
 
 
+def check_diff_symlink(npm, binary, isolated_env):
+    # test/lib/utils/patch-diff.js, non-file entries like symlinks are skipped.
+    # Keep the symlink and its target inside the disposable fixture.
+    pkg = package()
+    archive = package_bytes(pkg, extra={"package/real.js": "a\n"})
+
+    def serve(base, method, path, headers, body):
+        if path == "/p/-/p-1.0.0.tgz":
+            return Reply(archive)
+        if path != "/p" or method != "GET":
+            raise AssertionError(("unexpected patch diff request", method, path))
+        dist = {"tarball": base + "p/-/p-1.0.0.tgz", "integrity": integrity(archive)}
+        return Reply({"name": "p", "dist-tags": {"latest": "1.0.0"},
+                      "versions": {"1.0.0": dict(pkg, dist=dist)}})
+
+    data = edit({"real.js": "b\n"}, pkg, omit=["test", "bin.js"])
+    data["project/orig/real.js"] = "a\n"
+    item = install("patch commit edit --keep-edit-dir", data,
+                   links={"project/edit/link.js": "../orig/real.js"})
+    a, b = registry_pair("patch_commit", ("diff-symlink", (item, serve)), npm, binary, isolated_env)
+    compare_results("patch-diff skips symlink", a, b)
+    patches = [entry[2] for name, entry in a[3].items()
+               if entry[0] == "file" and name.startswith("project/patches/") and name.endswith(".patch")]
+    if (a[0] or len(patches) != 1 or b"link.js" in patches[0]
+            or not all(part in patches[0] for part in (b"--- a/real.js", b"+++ b/real.js", b"-a\n+b\n"))
+            or a[3].get("project/edit/link.js") != ("link", "../orig/real.js")):
+        raise AssertionError(("unexpected symlink patch", a[:3], patches))
+
+
 def check_patch_commit(npm,binary,isolated_env):
     items = list(offline_cases())
 
@@ -77,3 +108,4 @@ def check_patch_commit(npm,binary,isolated_env):
         list(pool.map(check,enumerate(items)))
     print(f"Patch commit offline: {len(items)} CLI cases match.")
     check_registry_cases("patch_commit",list(cases()),npm,binary,isolated_env)
+    check_diff_symlink(npm, binary, isolated_env)

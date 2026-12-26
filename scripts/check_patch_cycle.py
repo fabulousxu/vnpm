@@ -18,13 +18,17 @@ from reference import BIN
 from test_ports import guard
 
 
-def sequence(npm,binary,isolated_env,title,serve,initial,steps):
+def observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,flags):
+    """Run both commands at one path. The caller checks the status of every step."""
     results = []
     with Registry(serve) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
         root = Path(td)/"fixture"
+        if callable(initial):
+            initial = initial(server.url)
         for label,cmd in [("npm",["node","--no-global-search-paths",npm/"bin/npm-cli.js"]),("vnpm",[binary])]:
             root.mkdir()
             cwd,env = fixture(initial,root,isolated_env)
+            before = snapshot(root)
             env.update(server.env(False))
             rows = set()
             observations = []
@@ -33,20 +37,29 @@ def sequence(npm,binary,isolated_env,title,serve,initial,steps):
                     action(cwd)
                 server.requests.clear()
                 start = time.time_ns()//1_000_000
-                args = [*cmd,*shlex.split(command),"--json","--ignore-scripts","--no-audit"]
+                args = [*cmd,*shlex.split(command),*flags]
                 r = subprocess.run(guard([server.server.server_port],args),cwd=cwd,env=env,
                                    capture_output=True,timeout=40)
                 end = time.time_ns()//1_000_000
                 raw = BIN.parent/"patch-cycle-raw"/f"{title}-{i}-{label}"
                 state = normalize_cache(snapshot(root),raw,start,end,known=rows,pacote=True)
                 observations.append((r.returncode,r.stdout,r.stderr,state,list(server.requests)))
-            results.append(observations)
+            results.append((before,observations))
             shutil.rmtree(root)
-    for i,(a,b) in enumerate(zip(*results,strict=True)):
+    if results[0][0] != results[1][0]:
+        raise AssertionError((title,"initial project mismatch",results[0][0],results[1][0]))
+    for i,(a,b) in enumerate(zip(results[0][1],results[1][1],strict=True)):
         compare_results(f"{title} step {i} {steps[i][0]}",a,b)
+    return results[1]
+
+
+def sequence(npm,binary,isolated_env,title,serve,initial,steps):
+    _,observations = observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,
+                                      ["--json","--ignore-scripts","--no-audit"])
+    for i,a in enumerate(observations):
         if a[0]:
             raise AssertionError((title,i,"cycle failed",a[:3]))
-    return results[1]
+    return observations
 
 
 def edit(cwd):

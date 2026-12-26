@@ -26,7 +26,7 @@ def stale (cfg : Layers) (name base cause : String) : Result :=
   let code := "EPATCHBASE"
   let stderr := ScriptLog.line cfg "error" "code" code ++ logLines cfg "error" msg ++
     ScriptLog.line cfg "error" "cause" cause ++ exitLog cfg
-  {exitCode := 1,stderr,stdout := if cfg.flag "json" then jsonError code msg cause else ""}
+  {exitCode := 1,errorCode := code,stderr,stdout := if cfg.flag "json" then jsonError code msg cause else ""}
 
 def attempt (loaded : Loaded) (doc : CommandDoc) (pkg : Package.Document) (entry : Selector)
     (base : String) (r : Release) (versions : Option (List String)) : PatchEdit.Run Result := do

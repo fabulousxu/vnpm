@@ -1,6 +1,7 @@
 import Vnpm.Patch.Rebase
 import Vnpm.Runtime.PatchFiles
 import Vnpm.Runtime.PatchApply
+import Vnpm.CLI.Trace
 
 namespace Vnpm.Runtime.PatchRebase
 
@@ -86,12 +87,46 @@ private def merge (work : FilePath) (base next : Extract.PackageFiles) (patch : 
     throw (IO.userError "Rebased patch did not replay")
   return .merged out.diff
 
-def run (cfg : Layers) (base next : Extract.PackageFiles) (patch : ByteArray) (marker : Json) :
+private def retryable : IO.Error → Bool
+  | .unsatisfiedConstraints .. | .resourceBusy .. | .permissionDenied _ 1 _ => true
+  | .resourceExhausted _ n _ => n == 23 || n == 24
+  | _ => false
+
+/-- The temporary Git index may still be in use. Match the ten linear
+    retries requested by patch.js for a recursive work-directory removal. -/
+private def removeWork (dir : FilePath) : IO Unit := do
+  for attempt in [:11] do
+    match ← (IO.FS.removeDirAll dir).toBaseIO with
+    | .ok () | .error (.noFileOrDirectory ..) => return
+    | .error err =>
+      if attempt == 10 || !retryable err then throw err
+      IO.sleep ((attempt + 1) * 100).toUInt32
+
+def cleanup (cfg : Layers) (dir : FilePath) (remove : FilePath → IO Unit) : BaseIO Unit := do
+  if let .error err ← (remove dir).toBaseIO then
+    let message := redact s!"could not remove {dir}: {err}"
+    let line := Trace.terminal cfg (Trace.event .verbose "patch" message)
+    discard <| (Script.diagnostic line).toBaseIO
+
+/-- Cleanup runs after either outcome and cannot replace the merge result,
+    a stale patch diagnosis or an exception from Git. -/
+def preserve {α : Type} (action : IO α) (after : BaseIO Unit) : IO α := do
+  let result ← action.toBaseIO
+  after
+  EIO.ofExcept result
+
+def runWithCleanup (cfg : Layers) (base next : Extract.PackageFiles) (patch : ByteArray) (marker : Json)
+    (remove : FilePath → IO Unit) :
     IO (Except Result Outcome) := do
   unless importable base.files next.files do
     return .error (commandError cfg "EPATCHUNSAFE" "Package contains Git metadata")
   try
-    return .ok (← IO.FS.withTempDir fun dir => merge dir base next patch marker)
+    let dir ← IO.FS.createTempDir
+    return .ok (← preserve (merge dir base next patch marker) (cleanup cfg dir remove))
   catch err => return .error (commandError cfg "EGIT" (redact err.toString))
+
+def run (cfg : Layers) (base next : Extract.PackageFiles) (patch : ByteArray) (marker : Json) :
+    IO (Except Result Outcome) :=
+  runWithCleanup cfg base next patch marker removeWork
 
 end Vnpm.Runtime.PatchRebase

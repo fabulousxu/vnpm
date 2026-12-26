@@ -208,7 +208,8 @@ def Session.rollback (s : Session) : IO Elapsed := do
 /-- Rename and backup within one filesystem. This does not offer crash
     recovery or isolation from concurrent directory substitutions. If a
     rollback fails, preserve all remaining backups for manual recovery. -/
-def withSession (root : FilePath) (f : Session → IO α)
+def withSessionObserved (root : FilePath) (f : Session → IO α)
+    (failed : α → String → BaseIO Unit)
     (before : Action → IO Unit := fun _ => pure ()) (reject : α → Bool := fun _ => false)
     (recovered : Nat → Nat → IO Unit := fun _ _ => pure ()) : IO α := do
   requireRoot root
@@ -230,11 +231,20 @@ def withSession (root : FilePath) (f : Session → IO α)
   if reject value then
     let dt ← try s.rollback
       catch recovery =>
-        throw (IO.userError s!"Rollback failed: {recovery}\nBackups retained in {dir}")
+        -- Preserve the rejected value for observers that need the cause.
+        -- This notification cannot throw or turn a failed rollback into success.
+        let report := s!"Rollback failed: {recovery}\nBackups retained in {dir}"
+        failed value report
+        throw (IO.userError report)
     recovered dt.cleanup dt.restore
     return value
   try IO.FS.removeDirAll dir
   catch err => throw (IO.userError s!"Install committed, cleanup failed in {dir}: {err}")
   return value
+
+def withSession (root : FilePath) (f : Session → IO α)
+    (before : Action → IO Unit := fun _ => pure ()) (reject : α → Bool := fun _ => false)
+    (recovered : Nat → Nat → IO Unit := fun _ _ => pure ()) : IO α :=
+  withSessionObserved root f (fun _ _ => pure ()) before reject recovered
 
 end Vnpm.Runtime.Transaction

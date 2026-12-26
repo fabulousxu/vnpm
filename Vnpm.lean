@@ -59,6 +59,7 @@ import Vnpm.Proofs.Rebuild
 import Vnpm.Proofs.Retention
 import Vnpm.Proofs.RegistrySource
 import Vnpm.Proofs.PatchApply
+import Vnpm.Proofs.PatchRollback
 import Vnpm.Proofs.PatchCatalog
 import Vnpm.Proofs.PatchSelection
 import Vnpm.Proofs.PatchCreate
