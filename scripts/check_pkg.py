@@ -112,6 +112,35 @@ def get_cases():
     return cases
 
 
+def sparse_cases():
+    # test/lib/utils/queryable.js "set arrays" and pkg.js "set".
+    # A later spread enumerates present properties, unlike JSON.stringify.
+    files = project({"name": "demo"})
+    for args in [
+        "foo[1]=b foo.key=x --force",
+        "foo[1]=b foo[0]=a foo.key=x --force",
+        "foo[1]=b foo[4]=e foo[]=f foo.key=x --force",
+        "foo[1]=b foo[0].a=a foo.key=x --force",
+        "foo[0].bar[1].nested[2]=x foo[0].bar.key=y --force",
+        "foo[2]=1 foo[0]=null foo.key=4 --force --json",
+        "foo[0]=null foo[2]=1 foo[1]=null foo.key=4 --force --json",
+        "foo[1]=b foo.key=x",  # rejected, no intermediate write
+        "scripts[2]=build",
+        "scripts[2]=build scripts[0]=test",
+        "scripts[2]=true --json",
+        "scripts[0]=null scripts[1]=true --json",
+        "workspaces[2]=pkg/*",
+        "workspaces[1]=null --json",
+        "workspaces[1]=1 --json",
+        "dependencies[2]=x optionalDependencies[3]=y",
+        "devDependencies[4]=x peerDependencies[1]=y",
+    ]:
+        yield Case("pkg set " + args, files=files)
+    explicit = project({"name": "demo", "foo": [None, "b"]})
+    yield Case("pkg set foo.key=x --force", files=explicit)
+    yield Case("pkg delete foo[0] foo[0]", files=explicit)
+
+
 def edit_cases():
     # pkg.js "set" and "delete": mixed keys, array pushes, equals inside a value,
     # JSON parsing, nested deletes. Compare every byte, mode and symlink.
@@ -172,6 +201,7 @@ def edit_cases():
         Case("pkg delete info.foo.bar[0].baz",
              files=project({**root, "info": {"foo": {"bar": [{"baz": "deleteme"}]}}})),
     ])
+    cases.extend(sparse_cases())
     return cases
 
 

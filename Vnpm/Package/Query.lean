@@ -107,7 +107,70 @@ def Step.isIndex : Step → Bool
   | .append => true
   | .key name => name.trimAscii.isEmpty || name.trimAscii.toString.toInt?.isSome
 
-def Step.asKey (data : Json) : Step → Except Error String
+/-- A package can receive several edits before its single save. Untouched
+    subtrees stay packed. In an edited array, none is an absent property,
+    distinct from a present JSON null until final serialization. -/
+inductive Draft where
+  | packed (data : Json)
+  | arr (items : List (Option Draft))
+  | obj (fields : List (String × Draft))
+
+namespace Draft
+
+def isArray : Draft → Bool
+  | .arr _ | .packed (.arr _) => true
+  | _ => false
+
+def isObject : Draft → Bool
+  | .obj _ | .packed (.obj _) => true
+  | _ => false
+
+def view : Draft → Draft
+  | .packed (.arr xs) => .arr (xs.map fun x => some (.packed x))
+  | .packed (.obj fields) => .obj (fields.map fun (k, v) => (k, .packed v))
+  | v => v
+
+def json : Draft → Json
+  | .packed data => data
+  | .arr xs => .arr (xs.map fun x => match _hx : x with
+    | some child => child.json
+    | none => .null)
+  | .obj fields => Json.object (fields.map fun p => (p.1, p.2.json))
+termination_by v => sizeOf v
+decreasing_by
+  · rename_i mem
+    have lt := List.sizeOf_lt_of_mem mem
+    simp_all
+    omega
+  · rename_i mem
+    have lt := List.sizeOf_lt_of_mem mem
+    cases p
+    simp_all
+    omega
+
+/-- Object spread skips holes without renumbering later entries. -/
+def present (xs : List (Option Draft)) : List (String × Draft) :=
+  xs.zipIdx.filterMap fun (x, i) => x.map (toString i, ·)
+
+def get? (v : Draft) (key : String) : Option Draft := do
+  match v with
+  | .packed j => return .packed (← property? j key)
+  | .arr xs =>
+    if let some i := Json.index? key then xs[i]?.join
+    else if key == "length" then return .packed (.num (.fromInt xs.length))
+    else none
+  | .obj fields => fields.lookup key
+
+def container (data : Draft) (step : Step) (force : Bool) : Draft :=
+  match data.view with
+  | .arr xs =>
+    if force && !step.isIndex then .obj (present xs) else .arr xs
+  | .obj fields => if fields.isEmpty && step.isIndex then .arr [] else .obj fields
+  | _ => if step.isIndex then .arr [] else .obj []
+
+end Draft
+
+def Step.asKey (data : Draft) : Step → Except Error String
   | .append => match data with
     | .arr xs => .ok (toString xs.length)
     | _ => .error ⟨"ENOAPPEND", "Can't use append syntax in non-Array element"⟩
@@ -122,8 +185,8 @@ def assignObject (fields : Json.Fields) (key : String) (value : Option Json) : J
   | some v => Json.put key v fields
 
 /-- A resource limit is an explicit error, never a truncated or partial result. -/
-def assignArray (items : List Json) (key : String) (value : Option Json) :
-    Except Error (List Json) := do
+def assignSlots {α : Type} (hole : α) (items : List α) (key : String) (value : Option α) :
+    Except Error (List α) := do
   match value with
   | none =>
     let pos := key.toInt?.getD 0
@@ -134,41 +197,42 @@ def assignArray (items : List Json) (key : String) (value : Option Json) :
     if i < items.length then return items.set i v
     if i - items.length > 1000000 then
       throw ⟨"ERANGE", "Sparse array exceeds vnpm's allocation limit"⟩
-    return items ++ List.replicate (i - items.length) Json.null ++ [v]
+    return items ++ List.replicate (i - items.length) hole ++ [v]
 
-def container (data : Json) (step : Step) (force : Bool) : Json :=
-  match data with
-  | .arr xs =>
-    if force && !step.isIndex then .obj (xs.zipIdx.map fun (x, i) => (toString i, x))
-    else data
-  | .obj fields => if fields.isEmpty && step.isIndex then .arr [] else data
-  | _ => if step.isIndex then .arr [] else .obj []
+def assignArray (items : List Json) (key : String) (value : Option Json) :
+    Except Error (List Json) :=
+  assignSlots .null items key value
 
 structure Slot where
-  parent : Json
+  parent : Draft
   key : String
-  old : Json
+  old : Draft
 
-def descend (raw : String) (value : Option Json) (force : Bool) (data : Json)
+def descend (raw : String) (value : Option Json) (force : Bool) (data : Draft)
     (step : Step) (rest : List Step) : Except Error Slot := do
-  let current := container data step force
+  let current := data.container step force
   let key ← step.asKey current
-  let old := (property? current key).getD .null
+  let old := (current.get? key).getD (.packed .null)
   if let first :: _ := rest then
     if !force && value.isSome then
-      if !(old matches .null | .arr _ | .obj _) then
+      if !old.isArray && !old.isObject && !(old matches .packed .null) then
         throw ⟨"EOVERRIDEVALUE", s!"Property {key} already exists and is not an Array or Object."⟩
-      if (old matches .arr _) && !first.isIndex then
+      if old.isArray && !first.isIndex then
         throw ⟨"ENOADDPROP", s!"Can't add property {raw} to an Array."⟩
   return ⟨current, key, old⟩
 
-def Slot.assign (slot : Slot) (value : Option Json) : Except Error Json := do
+def Slot.assign (slot : Slot) (value : Option Draft) : Except Error Draft := do
   match slot.parent with
-  | .arr items => return .arr (← assignArray items slot.key value)
-  | parent => return Json.object (assignObject parent.fields slot.key value)
+  | .arr items => return .arr (← assignSlots none items slot.key (value.map some))
+  | .obj fields =>
+    let some next := value | return .obj (fields.filter (·.1 != slot.key))
+    if fields.any (·.1 == slot.key) then
+      return .obj (fields.map fun (k, v) => (k, if k == slot.key then next else v))
+    return .obj (fields ++ [(slot.key, next)])
+  | .packed _ => throw ⟨"", "Expected an editable container"⟩
 
-def writePath (raw : String) (value : Option Json) (force : Bool) (data : Json) :
-    List Step → Except Error Json
+def writePath (raw : String) (value : Option Json) (force : Bool) (data : Draft) :
+    List Step → Except Error Draft
   | [] => .ok data
   | step :: rest =>
     match blocked step with
@@ -178,15 +242,15 @@ def writePath (raw : String) (value : Option Json) (force : Bool) (data : Json) 
       | .error err => .error err
       | .ok slot =>
         match rest with
-        | [] => slot.assign value
+        | [] => slot.assign (value.map Draft.packed)
         | first :: tail =>
           match writePath raw value force slot.old (first :: tail) with
           | .error err => .error err
           | .ok next => slot.assign (some next)
 
-def write (data : Json) (raw : String) (value : Option Json) (force := false) :
-    Except Error Json :=
-  if !(data matches .obj _ | .arr _) then
+def Draft.edit (data : Draft) (raw : String) (value : Option Json) (force := false) :
+    Except Error Draft :=
+  if !data.isObject && !data.isArray then
     .error ⟨"ENOQUERYABLEOBJ", "Queryable needs an object to query properties from."⟩
   else
     match writePath raw value force data (parse raw) with
@@ -194,8 +258,10 @@ def write (data : Json) (raw : String) (value : Option Json) (force := false) :
     | .ok result =>
       -- Queryable mutates its root in place. A replacement container at the
       -- root is local to the recursive setter and cannot change its identity.
-      .ok (match data, result with
-        | .arr _, .obj _ | .obj _, .arr _ => data
-        | _, _ => result)
+      .ok (if data.isArray == result.isArray then result else data)
+
+def write (data : Json) (raw : String) (value : Option Json) (force := false) :
+    Except Error Json :=
+  ((Draft.packed data).edit raw value force).map Draft.json
 
 end Vnpm.Package.Query

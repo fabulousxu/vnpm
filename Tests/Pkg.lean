@@ -58,6 +58,19 @@ def run : IO Unit := do
   for changes in [["x=1", "bad"], ["x=1", "scripts.test=false"], ["workspaces=[]"]] do
     let .error _ := Package.Update.plan sample (.set true false) changes |
       throw (IO.userError "partial change from invalid batch")
+  -- Sparse workspaces are validated before serialization. Script and
+  -- dependency entries enumerate only assigned keys.
+  let .ok sparse := Package.decode "/x/package.json" r#"{"name":"p"}"# |
+    throw (IO.userError "sparse fixture")
+  let .ok (some text) := Package.Update.plan sparse (.set false false)
+      ["scripts[2]=build", "workspaces[1]=pkg/*", "dependencies[3]=x"] |
+    throw (IO.userError "sparse package update")
+  unless text == r#"{"name":"p","scripts":{"2":"build"},"workspaces":[null,"pkg/*"],"dependencies":{"3":"x"}}"# do
+    throw (IO.userError s!"wrong sparse package {text}")
+  for (field, code) in [("scripts", "ESCRIPTSINVALID"), ("workspaces", "EWORKSPACESINVALID")] do
+    let .error err := Package.Update.plan sparse (.set true false)
+        ["x=true", field ++ "[1]=null"] | throw (IO.userError "explicit null was skipped")
+    unless err.code == code do throw (IO.userError s!"wrong explicit null error in {field}")
   -- @npmcli/package-json/lib/update-dependencies.js sorts each group
   -- after all edits. A rank reply cannot supply values or new names.
   let .ok letters := Package.decode "/x/package.json"

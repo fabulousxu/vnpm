@@ -48,21 +48,34 @@ theorem covered_group (data : Json) (group : String) (inGroups : group ∈ depTy
   obtain ⟨ys,h⟩ := Option.isSome_iff_exists.mp ready
   exact ⟨ys,h,NameOrder.perm _ _ _ _ h⟩
 
-theorem normalized_valid {data result : Json} {order : Option NameOrder.Table}
+theorem workspace_slots (draft : Query.Draft) (xs : List (Option Query.Draft))
+    (array : draft.get? "workspaces" = some (.arr xs)) :
+    validateWorkspaceDraft draft = .ok () ↔
+      xs ≠ [] ∧ ∀ v, some v ∈ xs → v.json.string?.isSome = true := by
+  rw [validateWorkspaceDraft, array]
+  simp [List.isEmpty_iff, Option.all]
+  intro _
+  constructor
+  · exact fun valid v hv => valid (some v) hv
+  · rintro valid (_ | v) hv
+    · rfl
+    · exact valid v hv
+
+theorem normalized_valid {data : Query.Draft} {result : Json} {order : Option NameOrder.Table}
     (h : normalize data order = .ok result) :
-    validateScripts (data.get "scripts") = .ok () ∧
-    validateWorkspaces (data.get "workspaces") = .ok () := by
-  cases hs : validateScripts (data.get "scripts") with
+    validateScripts ((fieldsForUpdate data).get "scripts") = .ok () ∧
+    validateWorkspaceDraft data = .ok () := by
+  cases hs : validateScripts ((fieldsForUpdate data).get "scripts") with
   | error err => simp [normalize, hs, Bind.bind, Except.bind] at h
   | ok u =>
-    cases hw : validateWorkspaces (data.get "workspaces") with
+    cases hw : validateWorkspaceDraft data with
     | error err => simp [normalize, hs, hw, Bind.bind, Except.bind] at h
     | ok w => exact ⟨rfl, rfl⟩
 
 theorem plan_saved {doc : Document} {op : Operation} {args : List String} {contents : String}
     {order : Option NameOrder.Table} (h : plan doc op args order = .ok (some contents)) :
     args ≠ [] ∧ ∃ data updated,
-      args.foldlM (fun j a => change j op a) doc.content = .ok data ∧
+      args.foldlM (fun j a => change j op a) (.packed doc.content) = .ok data ∧
       normalize data order = .ok updated ∧ doc.write? updated = some contents := by
   unfold plan prepare at h
   split at h
@@ -85,9 +98,9 @@ theorem finish_checked {doc : Document} {op : Operation} {args : List String} {c
     {order : Option NameOrder.Table}
     (saved : finish doc order (prepare doc op args) = .ok (some contents)) :
     args ≠ [] ∧ ∃ data updated,
-      args.foldlM (fun j a => change j op a) doc.content = .ok data ∧
-      validateScripts (data.get "scripts") = .ok () ∧
-      validateWorkspaces (data.get "workspaces") = .ok () ∧
+      args.foldlM (fun j a => change j op a) (.packed doc.content) = .ok data ∧
+      validateScripts ((fieldsForUpdate data).get "scripts") = .ok () ∧
+      validateWorkspaceDraft data = .ok () ∧
       normalize data order = .ok updated ∧
       contents = (layout doc.raw).render updated ∧ comparable doc.raw ≠ comparable contents := by
   obtain ⟨ne,data,updated,edits,norm,write⟩ := plan_saved (doc := doc) (op := op)

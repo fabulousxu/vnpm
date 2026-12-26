@@ -82,7 +82,7 @@ def edit (node : String) (cfg : Layers) (doc : CommandDoc) (items : List Target)
     let order ← match edited with
       | .error _ => pure none
       | .ok data =>
-        match ← Runtime.PackageOrder.tableFor node (Update.dependencyNames data) with
+        match ← Runtime.PackageOrder.tableFor node (Update.dependencyNames (Update.fieldsForUpdate data)) with
         | .error msg => return commandError cfg "" msg
         | .ok order => pure order
     match Update.finish file order edited with

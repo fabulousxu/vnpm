@@ -60,6 +60,7 @@ private inductive Edit where
 private def sequence (initial : String) (steps : List Edit) : IO Unit := do
   let .ok start := Json.parse initial | throw (IO.userError "bad query input")
   let mut data := start
+  let mut draft := Draft.packed start
   for step in steps do
     let (key, value, force, expected) := match step with
       | .set k v out => (k, some (.str v), false, out)
@@ -67,14 +68,22 @@ private def sequence (initial : String) (steps : List Edit) : IO Unit := do
       | .put k v out => (k, some v, false, out)
       | .erase k out => (k, none, false, out)
       | .reject k v code => (k, some v, false, code)
+    -- Keep the single-edit checks and also carry the unmaterialized package
+    -- through the entire sequence, as pkg does before PackageJson.update.
     let actual := write data key value force
+    let pending := draft.edit key value force
     if let .reject .. := step then
       let .error err := actual | throw (IO.userError s!"accepted invalid edit {key}")
       unless err.code == expected do throw (IO.userError s!"{key}: unexpected {err.code}")
+      let .error other := pending | throw (IO.userError s!"draft accepted invalid edit {key}")
+      unless other == err do throw (IO.userError s!"{key}: draft changed error")
     else
       let .ok next := actual | throw (IO.userError s!"edit failed for {key}")
       unless next.render == expected do throw (IO.userError s!"{key}: got {next.render}")
       data := next
+      let .ok edited := pending | throw (IO.userError s!"draft edit failed for {key}")
+      unless edited.json.render == expected do throw (IO.userError s!"{key}: draft mismatch")
+      draft := edited
 
 -- test/lib/utils/queryable.js "set property values"
 def objectEdits : IO Unit := do
@@ -140,6 +149,34 @@ def arrayEdits : IO Unit := do
     .put "lorem[0]" (.num 3) r#"{"arr":["a","b"],"lorem":{"0":3,"ipsum":3}}"#,
     .put "lorem.1" (.num 3) r#"{"arr":["a","b"],"lorem":{"0":3,"1":3,"ipsum":3}}"#]
 
+-- test/lib/utils/queryable.js "set arrays". Check property presence
+-- independently of JSON, where holes and literal nulls look the same.
+def sparseEdits : IO Unit := do
+  let root := Draft.packed (.obj [])
+  let .ok initial := root.edit "foo[1]" (some (.str "b")) |
+    throw (IO.userError "sparse assignment")
+  let some (.arr [none, some (.packed (.str "b"))]) := initial.get? "foo" |
+    throw (IO.userError "index zero should be absent")
+  let .ok filled := initial.edit "foo[0]" (some .null) |
+    throw (IO.userError "fill a hole with null")
+  let some (.arr [some (.packed .null), some (.packed (.str "b"))]) := filled.get? "foo" |
+    throw (IO.userError "explicit null should be present")
+  unless initial.json == filled.json do throw (IO.userError "serialize an array hole")
+  for (draft, expected) in [(initial, r#"{"foo":{"1":"b","k":"c"}}"#),
+      (filled, r#"{"foo":{"0":null,"1":"b","k":"c"}}"#)] do
+    let .ok spread := draft.edit "foo.k" (some (.str "c")) true |
+      throw (IO.userError "object spread")
+    unless spread.json.render == expected do throw (IO.userError "lost slot presence")
+  let .ok nested := root.edit "foo[0].bar[1].baz.bario[0][0][0]" (some (.str "something")) |
+    throw (IO.userError "deep sparse assignment")
+  let some (.arr [some child]) := nested.get? "foo" | throw (IO.userError "outer array")
+  let some (.arr [none, some _]) := child.get? "bar" | throw (IO.userError "nested hole")
+  let .ok shifted := initial.edit "foo[0]" none | throw (IO.userError "splice a hole")
+  unless shifted.json.render == r#"{"foo":["b"]}"# do throw (IO.userError "splice indexing")
+  let .error limit := root.edit "foo[2147483647]" (some .null) |
+    throw (IO.userError "unbounded draft allocation")
+  unless limit.code == "ERANGE" do throw (IO.userError "wrong draft allocation error")
+
 -- test/lib/utils/queryable.js "delete values"
 def deletions : IO Unit := do
   sequence r#"{"foo":{"bar":{"lorem":"lorem"}}}"# [
@@ -156,6 +193,7 @@ def run : IO Unit := do
   nestedQueries
   objectEdits
   arrayEdits
+  sparseEdits
   deletions
   -- test/lib/utils/queryable.js "bracket lovers", "set arrays", "forbidden keys".
   let .ok data := Json.parse "{\"scripts\":{\"a.b\":\"test\"},\"list\":[{\"name\":\"a\"}]}" |

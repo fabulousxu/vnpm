@@ -47,19 +47,46 @@ def validateScripts (data : Json) : Except Error Unit :=
     .error ⟨"ESCRIPTSINVALID", "package.json scripts should be a key-value pair of strings."⟩
   else .ok ()
 
+private def invalidWorkspaces : Error :=
+  ⟨"EWORKSPACESINVALID", "workspaces should be an array of strings."⟩
+
 def validateWorkspaces (data : Json) : Except Error Unit := do
   if !truthy data then return ()
-  let invalid : Error := ⟨"EWORKSPACESINVALID", "workspaces should be an array of strings."⟩
   match data with
   | .arr xs =>
-    if xs.isEmpty || !xs.all (·.string?.isSome) then throw invalid
+    if xs.isEmpty || !xs.all (·.string?.isSome) then throw invalidWorkspaces
   | .str _ => throw ⟨"", "newWorkspaces.some is not a function"⟩
-  | _ => throw invalid
+  | _ => throw invalidWorkspaces
 
-def normalize (data : Json) (order : Option NameOrder.Table := none) : Except Error Json := do
+/-- scripts and dependency groups use Object.entries/Object.keys. Other
+    arrays, including workspaces, are saved with their original length. -/
+def fieldsForUpdate (draft : Draft) : Json :=
+  match draft with
+  | .obj fields => Json.object <| fields.map fun (k, v) =>
+    match v with
+    | .arr xs =>
+      if k == "scripts" || depTypes.contains k then (k, (Draft.obj (Draft.present xs)).json)
+      else (k, v.json)
+    | _ => (k, v.json)
+  | .arr xs => (Draft.obj (Draft.present xs)).json
+  | .packed data => data
+
+/-- Array.some skips absent indexes, but validates every assigned value
+    including explicit nulls. The length check still uses the full array. -/
+def validateWorkspaceDraft (draft : Draft) : Except Error Unit :=
+  match draft.get? "workspaces" with
+  | some (.arr xs) =>
+    if xs.isEmpty || !xs.all (fun x => x.all fun v => v.json.string?.isSome) then
+      .error invalidWorkspaces
+    else .ok ()
+  | some v => validateWorkspaces v.json
+  | none => .ok ()
+
+def normalize (draft : Draft) (order : Option NameOrder.Table := none) : Except Error Json := do
+  let data := fieldsForUpdate draft
   let scripts := data.get "scripts"
   validateScripts scripts
-  validateWorkspaces (data.get "workspaces")
+  validateWorkspaceDraft draft
   let fields ← dependencies data order
   if truthy scripts then return Json.object (Json.put "scripts" (Json.object (entries scripts)) fields)
   return Json.object fields
@@ -75,11 +102,11 @@ def Operation.usage (op : Operation) : Error :=
     | .delete => "npm pkg delete expects key args."
   ⟨"EUSAGE", why⟩
 
-def change (data : Json) (op : Operation) (argument : String) : Except Error Json := do
+def change (data : Draft) (op : Operation) (argument : String) : Except Error Draft := do
   match op with
   | .delete =>
     if argument.isEmpty then throw op.usage
-    Query.write data argument none
+    data.edit argument none
   | .set json force =>
     let key :: parts := argument.splitOn "=" | throw op.usage
     let text := String.intercalate "=" parts
@@ -89,15 +116,15 @@ def change (data : Json) (op : Operation) (argument : String) : Except Error Jso
         | .error _ => throw ⟨"", JsonError.describe text false⟩
         | .ok v => pure v
       else pure (Json.str text)
-    Query.write data key (some value) force
+    data.edit key (some value) force
 
 /-- The last argument may introduce a dependency name. Collect names
     only after every change has succeeded. -/
-def prepare (doc : Document) (op : Operation) (args : List String) : Except Error Json :=
+def prepare (doc : Document) (op : Operation) (args : List String) : Except Error Draft :=
   if args.isEmpty then .error op.usage
-  else args.foldlM (fun data arg => change data op arg) doc.content
+  else args.foldlM (fun data arg => change data op arg) (.packed doc.content)
 
-def finish (doc : Document) (order : Option NameOrder.Table) (edited : Except Error Json) :
+def finish (doc : Document) (order : Option NameOrder.Table) (edited : Except Error Draft) :
     Except Error (Option String) :=
   match edited with
   | .error err => .error err
