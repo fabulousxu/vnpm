@@ -41,7 +41,80 @@ def mixed(url, method, path, headers, data):
     return route(url, method, path, headers, data)
 
 
+def projection_cases():
+    # test/lib/commands/view.js, "package field access with --json preserves value shapes".
+    doc = packument(versions=("1.0.0", "1.0.1"), latest="1.0.1")
+    doc["dist-tags"] = {"latest": "1.0.1", "next": "1.0.0"}
+    first, second = doc["versions"].values()
+    first["_npmUser"]["email"] = "publisher@example.invalid"
+    first["metadata"] = {"release": {"stable": True}, "empty": [], "channels": ["latest", "next"]}
+    first["items"] = [{"tags": ["one", "two"]}]
+    second["metadata"] = {"channels": ["next"]}
+    doc["maintainers"] = [{"name": name, "url": f"https://{name}.invalid"} for name in ["a", "b"]]
+    for query in ["metadata.release.stable", "metadata.release", "metadata.empty", "metadata.channels",
+                  "metadata[channels]", "metadata.channels[0]", "maintainers.url", "items.tags",
+                  "metadata.channels metadata.release", "metadata.channels missing"]:
+        yield Case(f"view p@1.0.0 {query} --json"), Reply(doc)
+    yield Case("view p@1.0.1 metadata.channels --json"), Reply(doc)
+    for query in ["--json", "versions --json", "metadata.channels --json", "items --json",
+                  "author", "maintainers.name"]:
+        yield Case(f"view p@^1 {query}"), Reply(doc)
+    for flags in ["", " --json"]:
+        yield Case("view p versions" + flags), Reply(packument(versions=("2.0.0",)))
+
+
+def workspace_error_cases():
+    # test/lib/commands/view.js, 404 workspaces. A successful workspace
+    # named "error" shares its JSON key with the final error report.
+    files = workspace()
+    files["project/pkgs/b/package.json"] = json.dumps({"name": "error"})
+
+    def responses(statuses):
+        def serve(url, method, path, headers, data):
+            if path in statuses:
+                return Reply({"error": "unavailable"}, statuses[path])
+            return route(url, method, path, headers, data)
+        return serve
+
+    for flags in ["--loglevel=warn", ". version", ". version --color=always", ". version --silent",
+                  ". version --loglevel=error", ". emptyList", ". miss", ".@1 version"]:
+        yield Case(f"view --ws --json {flags}", files=files), responses({"/cc": 404})
+    for callback in [route, mixed]:
+        yield Case("view . version --ws --json", files=files), callback
+
+    # A non-404 stops iteration. Preserve the output buffered before that
+    # workspace, including earlier 404s, and do not request later members.
+    for flags in ["--loglevel=error", ". version --loglevel=error", ". version --json"]:
+        yield Case(f"view --ws {flags}", files=files), responses({"/error": 500})
+    for statuses in [{"/cc": 500}, {"/aa": 404, "/cc": 500}, {"/error": 404, "/cc": 403}]:
+        yield Case("view . version --ws --json", files=files), responses(statuses)
+
+
+def empty_field_cases():
+    # test/lib/utils/queryable.js: Queryable.ALL is an explicit empty argument.
+    # Passing a list prevents shlex from dropping it as inter-argument whitespace.
+    for fields in [[""], ["", "name"], ["name", ""], ["", ""], ["", "notFound"]]:
+        for flags in [[], ["--json"]]:
+            yield Case(["view", "p", *fields, *flags]), route
+
+
+def redaction_cases():
+    # test/lib/utils/display.js "json output redacts by default".
+    uid = "550e8400-e29b-41d4-a716-446655440000"
+    doc = packument()
+    doc["versions"]["2.0.0"].update({
+        "id": uid, "metadata": {"url": "https://registry.npmjs.org/", "id": uid},
+        "items": [None, False, 0, uid], "labels": {uid: "first", "***": "last"},
+    })
+    for fields in ["id", "metadata", "metadata id", "items", "labels"]:
+        for flags in ["", " --json"]:
+            yield Case("view p " + fields + flags), Reply(doc)
+    for flags in ["", " --json"]:
+        yield Case("view . id metadata --workspaces" + flags, files=workspace()), Reply(doc)
+
+
 def cases():
+    yield from empty_field_cases()
     for fields in ["", "version", "name version", "name notFound", "description", "dist", "dist.shasum",
                    "versions", "versions[0]", "dist-tags", "dist-tags.latest", "readme", "readme version",
                    "dependencies[a.b]", "author", "author.email", "maintainers", "maintainers.email",
@@ -89,9 +162,13 @@ def cases():
         yield Case("view p " + flags), Reply(packument(), headers={"cache-control": "max-age=3600"})
     for flags in [". name --ws", ". version --ws --json", ". --ws --json", ".@1 version --ws --json",
                   ". name version --ws --include-workspace-root", ". --ws", "p version -w aa", ". version -w aa",
-                  ".@1 name --ws", ". version -w nope", ". miss --ws --json", ". name --json -w @scope/b"]:
+                  ".@1 name --ws", ". version -w nope", ". miss --ws --json", ". name --json -w @scope/b",
+                  "-w @scope/b", "-w @scope/b --json", ". miss --ws", ". versions --ws --json"]:
         for callback in [route, mixed]:
             yield Case("view " + flags, files=workspace()), callback
+    yield from projection_cases()
+    yield from workspace_error_cases()
+    yield from redaction_cases()
 
 
 def local_cases():

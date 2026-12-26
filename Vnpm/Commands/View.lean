@@ -1,5 +1,6 @@
 import Vnpm.Runtime.GitSource
 import Vnpm.CLI.View
+import Vnpm.CLI.Display
 import Vnpm.Runtime.Tarball
 import Vnpm.Runtime.PackageFacts
 
@@ -74,6 +75,26 @@ def one (cl : Client) (ctx : Package.Spec.Context) (arg : String) (fields : List
     return ((render cfg fields data now).map fun out => {out with stderr := packet.notice}).mapError
       fun e => {result := {e with stderr := packet.notice ++ e.stderr}}
 
+/-- display.js flushes successful workspaces even on a fatal error. Its
+    error fields precede the buffered 404s. Both lists accumulate in reverse. -/
+private def flushWorkspace (cfg : Layers) (results missing : Json.Fields) (out : Result) : Result := Id.run do
+  if results.isEmpty && missing.isEmpty then return out
+  let mut issues := missing.reverse
+  if !out.stdout.isEmpty then
+    let some (.obj fatal) := (Json.parse out.stdout).toOption.bind (·.get? "error") | return out
+    issues := fatal ++ issues
+  let mut entries := results
+  let mut stderr := out.stderr
+  if !issues.isEmpty then
+    if (results.lookup "error").any Package.Update.truthy then
+      let warning := logLines cfg "warn" "overwriting existing error on json output"
+      let trailer := exitLog cfg
+      stderr := if stderr.endsWith trailer then
+        (stderr.dropSuffix trailer).toString ++ warning ++ trailer
+      else stderr ++ warning
+    entries := ("error", Json.object issues) :: entries
+  return {out with stdout := (Json.object entries.reverse).render "  " ++ "\n", stderr}
+
 def run (loaded : Loaded) (args : List String) : IO Result := do
   let cfg := loaded.config
   let pkg := args.headD "."
@@ -107,7 +128,7 @@ def run (loaded : Loaded) (args : List String) : IO Result := do
   let mut missing := []
   for name in names do
     let arg := if project then name ++ (pkg.drop 1).toString else name
-    if !json && grouped && !fields.isEmpty then text := text ++ arg ++ ":\n"
+    if !json && grouped && !fields.isEmpty then text := text ++ redact arg ++ ":\n"
     match ← one cl ctx arg fields with
     | .error err =>
       let e := err.result
@@ -118,15 +139,16 @@ def run (loaded : Loaded) (args : List String) : IO Result := do
           missing := (name, info) :: missing
           if !json then errors := errors ++ (e.stderr.dropSuffix (exitLog cfg)).toString
           continue
-      return {e with stdout := text ++ e.stdout, stderr := errors ++ e.stderr}
+      let out := {e with stdout := text ++ e.stdout, stderr := errors ++ e.stderr}
+      return if grouped && json then flushWorkspace cfg results missing out else out
     | .ok out =>
-      text := text ++ out.stdout
+      text := text ++ redact out.stdout
       errors := errors ++ out.stderr
       if let some result := out.json then
-        if grouped then results := (arg, result) :: results
-        else text := text ++ result.render "  " ++ "\n"
-  if json && !missing.isEmpty then results := ("error", Json.object missing.reverse) :: results
-  if !results.isEmpty then text := text ++ (Json.object results.reverse).render "  " ++ "\n"
-  return {stdout := text, stderr := errors, exitCode := if missing.isEmpty then 0 else 1}
+        let displayed := Display.redactItem result
+        if grouped then results := (redact arg, displayed) :: results
+        else text := text ++ displayed.render "  " ++ "\n"
+  let out : Result := {stdout := text, stderr := errors, exitCode := if missing.isEmpty then 0 else 1}
+  return if grouped && json then flushWorkspace cfg results missing out else out
 
 end Vnpm.ViewCommand

@@ -41,6 +41,22 @@ def workspace_manifests():
     }
 
 
+def display_cases():
+    # test/lib/utils/display.js "json output redacts by default". The manifest
+    # and the nested values retain their original bytes and JSON types.
+    uid = "550e8400-e29b-41d4-a716-446655440000"
+    obj = {"url": "https://registry.npmjs.org/", "id": uid}
+    values = {"id": uid, "metadata": obj, "items": [None, False, 0, uid],
+              "labels": {uid: "first", "***": "last"}}
+    files = project({"name": "p", **values})
+    for fields in ["id", "metadata", "metadata id", "items", "labels"]:
+        for flags in ["", " --json"]:
+            yield Case("pkg get " + fields + flags, files=files)
+    tree = workspaces() | {"project/pkgs/a/package.json": json.dumps({"name": "aa", **values})}
+    for flags in ["", " --json"]:
+        yield Case("pkg get id metadata --workspaces" + flags, files=tree)
+
+
 def get_cases():
     # test/lib/commands/pkg.js "get", "workspaces", "single workspace".
     files = project(sample())
@@ -92,6 +108,7 @@ def get_cases():
     for args in ["name version --workspaces", "name version --workspaces --json",
                  "name version -w packages/a", "version -w packages/a"]:
         cases.append(Case("pkg get " + args, files=members))
+    cases.extend(display_cases())
     return cases
 
 

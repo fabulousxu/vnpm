@@ -80,6 +80,12 @@ def readPath (raw : String) (unwrap : Bool) (data : Json) (label : String) (path
     Except Error Fields :=
   (readPath? raw unwrap data label path).map (·.getD [])
 
+/-- Queryable.ALL applies to a single string query. An array of strings
+    still treats each member, including the empty string, as a path. -/
+def readOne (data : Json) (key : String) (unwrap := true) : Except Error (Option Fields) :=
+  if key.isEmpty then .ok (some [("", some data)])
+  else readPath? key unwrap data "" (parse key)
+
 def merge (groups : List Fields) : Fields :=
   let fields := groups.flatten
   let names := (fields.map Prod.fst).eraseDups

@@ -1,5 +1,6 @@
 import Vnpm.Data.Inspect
 import Vnpm.CLI.Run
+import Vnpm.CLI.Display
 import Vnpm.Package.Query
 import Vnpm.Runtime.PackageFile
 import Vnpm.Runtime.PackageOrder
@@ -58,10 +59,11 @@ def get (cfg : Layers) (items : List Target) (args : List String) : IO Result :=
       | .ok fields => pure fields
     if cfg.flag "json" then
       let result := if args.isEmpty then pkg else Query.asJson fields
-      if let some value := buffered item.workspace result then grouped := value :: grouped
+      if let some value := buffered item.workspace result then
+        grouped := Display.redactItem value :: grouped
     else
       if pkg == .null then return commandError cfg "" "Cannot convert undefined or null to object"
-      output := output ++ text fields args item.workspace cfg.stdoutColor
+      output := output ++ redact (text fields args item.workspace cfg.stdoutColor)
   if cfg.flag "json" then
     match merge grouped.reverse with
     | .error msg => return commandError cfg "" msg

@@ -1,4 +1,24 @@
+import Vnpm.Config.Redact
+import Vnpm.Data.Json
+
 namespace Vnpm.CLI.Display
+
+/-- Apply the default per-item redaction before merging JSON output. Keep
+    primitive types and array order. A collision between redacted keys takes
+    the last value, as when parsing npm's redacted JSON string. -/
+def redactItem : Json → Json
+  | .str s => .str (Config.redact s)
+  | .arr items => .arr (items.map redactItem)
+  | .obj fields => Json.object (fields.map fun field => (Config.redact field.1, redactItem field.2))
+  | value => value
+termination_by value => sizeOf value
+decreasing_by
+  · decreasing_tactic
+  · rename_i membership
+    have smaller := List.sizeOf_lt_of_mem membership
+    cases field
+    simp at smaller ⊢
+    omega
 
 def control (c : Char) : Bool :=
   let n := c.toNat

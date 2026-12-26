@@ -1,4 +1,36 @@
 import Vnpm.Proofs.Progress
+import Vnpm.Proofs.Json
+
+namespace Vnpm.CLI.Display
+
+/-- Each displayed array position comes from the same input position,
+    including an index beyond the end of the input. -/
+theorem redact_index (xs : List Json) (i : Nat) :
+    (redactItem (.arr xs)).items[i]? = xs[i]?.map redactItem := by
+  rw [redactItem, Json.items, List.getElem?_map]
+
+theorem redact_fields (xs : Json.Fields) (key : String) :
+    key ∈ (redactItem (.obj xs)).fields.map Prod.fst ↔
+      ∃ field ∈ xs, Config.redact field.1 = key := by
+  rw [redactItem, Json.object_mem]
+  simp [List.map_map, Function.comp_def]
+
+/-- Distinct source names can have the same display text. The last such
+    field supplies the displayed value, with its own nested fields redacted. -/
+theorem redact_lookup (xs : Json.Fields) (key : String) :
+    (redactItem (.obj xs)).get? key =
+      (xs.reverse.find? fun field => key == Config.redact field.1).map
+        (fun field => redactItem field.2) := by
+  rw [redactItem, Json.get?, Json.object_lookup, ← List.map_reverse]
+  generalize xs.reverse = fields
+  induction fields with
+  | nil => rfl
+  | cons p rest ih =>
+    by_cases same : key = Config.redact p.1
+    · simp [same]
+    · simp [beq_eq_false_iff_ne.mpr same, ih, List.lookup_cons]
+
+end Vnpm.CLI.Display
 
 namespace Vnpm.CLI.Progress
 

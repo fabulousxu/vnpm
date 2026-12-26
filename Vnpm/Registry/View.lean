@@ -71,7 +71,7 @@ def project (data : Data) (args : List String) (json : Bool) : Except Package.Qu
     let fields ← if args.isEmpty then
         pure (some (combined.fields.map fun (k, v) => (k, some v)))
       else do
-        let groups ← args.mapM fun k => Package.Query.readPath? k (!json) combined "" (Package.Query.parse k)
+        let groups ← args.mapM fun k => Package.Query.readOne combined k (!json)
         let matches' := groups.filterMap id
         pure (if matches'.isEmpty then none else some (Package.Query.merge matches'))
     let some fields := fields | continue

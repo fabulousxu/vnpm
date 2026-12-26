@@ -3,6 +3,15 @@ import Vnpm.Proofs.Json
 
 namespace Vnpm.Package.Query
 
+theorem read_entire (data : Json) (unwrap : Bool) :
+    ∃ fields, readOne data "" unwrap = .ok (some fields) ∧
+      (asJson fields).get? "" = some data := by
+  exact ⟨[("", some data)], rfl, Json.object_last [] "" data⟩
+
+theorem nonempty_query (data : Json) (key : String) (unwrap : Bool) (h : key ≠ "") :
+    readOne data key unwrap = readPath? key unwrap data "" (parse key) := by
+  simp [readOne, h]
+
 theorem assignObject_lookup (fields : Json.Fields) (key : String) (value : Option Json) :
     (assignObject fields key value).lookup key = value := by
   cases value with
