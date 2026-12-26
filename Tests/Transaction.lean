@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Transaction
+import Vnpm.Runtime.Hidden
 import Vnpm.Proofs.Transaction
 
 namespace Tests.Transaction
@@ -105,7 +106,37 @@ private def labels : IO Unit := do
       restored root
       check ((← IO.FS.readFile (root / "node_modules/.old-tag")) == "untouched") "clobbered collision"
 
+private def hiddenRefresh : IO Unit := do
+  let rel := Vnpm.Lockfile.Options.filename {hidden := true}
+  let body := "{\"name\":\"树\",\"lockfileVersion\":3,\"packages\":{}}\n"
+  for old in [none, some "old", some body] do
+    IO.FS.withTempDir fun temp => do
+      let root ← prepare temp
+      if let some prior := old then IO.FS.writeFile (root / rel) prior
+      let moves ← IO.mkRef (0 : Nat)
+      let pause := fun a => do
+        if let Action.move _ dst := a then
+          if dst == rel then
+            moves.modify (· + 1)
+            -- Separate staging and rename by more than Arborist's 10 ms window.
+            IO.sleep 40
+      let batch := fun (tx : Session) => do
+        tx.write [⟨"package.json", some "old", "old"⟩, ⟨rel, old, body⟩]
+        let log ← tx.journal.get
+        check (log.size == (if old.isSome then 2 else 1)) "unexpected metadata replacements"
+        check ((← IO.FS.readFile (root / rel)) == body) "hidden lock bytes"
+        let stamp ← (root / rel).metadata
+        let parent ← (root / "node_modules").metadata
+        check (Vnpm.Runtime.Hidden.millis stamp.modified ≥ Vnpm.Runtime.Hidden.millis parent.modified)
+          "hidden lock predates publication"
+      withSession root batch (before := pause) (reject := fun _ => true)
+      check ((← read? root rel) == old) "rollback did not restore hidden lock"
+      withSession root batch (before := pause)
+      check ((← moves.get) == 2) "unchanged hidden lock was not refreshed"
+      check ((← read? root rel) == some body) "published hidden lock"
+
 def run : IO Unit := do
+  hiddenRefresh
   labels
   let count ← IO.mkRef 0
   IO.FS.withTempDir fun temp => do

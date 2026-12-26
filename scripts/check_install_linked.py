@@ -7,6 +7,7 @@ workspaces/arborist. Run the npm CLI only from the isolated export.
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -144,6 +145,38 @@ def sequences():
         yield multiple(kind),iso("i",files({"":APP})),[(cmd+FLAG+" --maxsockets=1",None) for cmd in cmds]
     yield route(),iso("i",project(MODIFY)),[(cmd+FLAG,None) for cmd in ["i","i","ci","prune"]]
 
+
+def lock_sequences():
+    # Exercise shrinkwrap.js "hidden lockfile only used if up to date"
+    # through reify. A cached layout exposes the .store child to diff.js,
+    # whereas scanning the physical links does not. Set the directory times
+    # as well: the two installers create these directories in different orders.
+    def prepare(mode):
+        def action(cwd):
+            modules = cwd / "node_modules"
+            hidden = modules / ".package-lock.json"
+            epoch = 1_612_345_678_000_000_000
+            if mode == "missing":
+                hidden.unlink()
+                return
+            for directory in [modules, *modules.rglob("*")]:
+                if not directory.is_symlink() and directory.is_dir():
+                    os.utime(directory, ns=(epoch, epoch))
+            modified = epoch if mode == "fresh" else epoch - 1_000_000_000
+            os.utime(hidden, ns=(modified, modified))
+        return action
+
+    for name in ["p", "@s/p"]:
+        data = {**local(sample(name, True)), **files({"": APP})}
+        for mode in ["fresh", "stale", "missing", "refresh"]:
+            steps = [("i ./p.tgz", None), ("i" + FLAG, None)]
+            if mode == "refresh":
+                steps.extend([("i" + FLAG, prepare(mode)), ("i", None)])
+            else:
+                steps.append(("i", prepare(mode)))
+            yield mode, route(), iso("i", data), steps
+
+
 def more_local():
     for name,kind in product(["p","@s/p"], ["dependencies","devDependencies","optionalDependencies"]):
         pkg = sample(name,True)
@@ -243,10 +276,22 @@ def check_install_linked(npm,binary,isolated_env):
         i,(serve,initial,steps) = item
         sequence(npm,binary,isolated_env,"linked-"+str(i),serve,initial,steps)
 
+    def check_lock(item):
+        i, (mode, serve, initial, steps) = item
+        title = f"linked-hidden-{mode}-{i}"
+        out = sequence(npm, binary, isolated_env, title, serve, initial, steps)
+        summary = json.loads(out[-1][1])
+        removed = 1 if mode in ("fresh", "refresh") else 0
+        if (summary["changed"], summary["removed"]) != (1, removed):
+            raise AssertionError((title, summary))
+
+    locks = list(lock_sequences())
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare,enumerate(local_cases)))
         list(pool.map(consecutive,enumerate(series)))
+        list(pool.map(check_lock, enumerate(locks)))
     print(f"Linked install: {len(local_cases)} offline cases and {sum(len(s[2]) for s in series)} repeated steps match.")
+    print(f"Linked hidden locks: {len(locks)} transitions and {sum(len(s[3]) for s in locks)} steps match.")
     check_registry_cases("install_linked",[*registries(),*more_registry()],npm,binary,isolated_env)
     integrity_cases(npm,binary,isolated_env)
     protections(npm,binary,isolated_env)

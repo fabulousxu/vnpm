@@ -1,4 +1,5 @@
 import Vnpm.Install.Replacement
+import Vnpm.Lockfile.Load
 import Vnpm.Runtime.Stamp
 import Vnpm.Runtime.Pack
 
@@ -46,6 +47,19 @@ structure Write where
   expected : Option String
   content : String
   deriving Repr
+
+/-- A hidden lock attests to the state of the directories at publication.
+    Its timestamp must be refreshed even when the bytes are unchanged. -/
+def Write.refresh (w : Write) : Bool :=
+  w.rel == Lockfile.Options.filename {hidden := true}
+
+def Write.needsWrite (w : Write) : Bool :=
+  w.refresh || w.expected != some w.content
+
+theorem Write.needsWrite_iff (w : Write) :
+    w.needsWrite = true ↔
+      w.rel = "node_modules/.package-lock.json" ∨ w.expected ≠ some w.content := by
+  simp [needsWrite, refresh, Lockfile.Options.filename]
 
 def Write.check (w : Write) (root : FilePath) : IO Unit := do
   unless (← read? root w.rel) == w.expected do
@@ -132,7 +146,7 @@ def Session.write (s : Session) (writes : List Write) : IO Unit := do
   let mut staged := #[]
   for w in writes do
     w.check s.root
-    if w.expected == some w.content then continue
+    if !w.needsWrite then continue
     let name ← s.fresh
     let dest := s.root / name
     let handle ← IO.FS.Handle.mk dest .writeNew
@@ -141,10 +155,14 @@ def Session.write (s : Session) (writes : List Write) : IO Unit := do
     if w.expected.isSome then
       let some mode := (← Pack.modes s.root [w.rel])[0]? | throw (IO.userError "Missing file mode")
       IO.Prim.setAccessRights dest (mode % 512).toUInt32
-    staged := staged.push (w, name)
-  for (w, name) in staged do
+    staged := staged.push (w, name, if w.refresh then some handle else none)
+  for (w, name, refresh) in staged do
     w.check s.root
     s.publish name w.rel
+    -- The rename updates the parent directory after staging the file. On
+    -- Linux ftruncate at the flushed EOF updates mtime without changing
+    -- bytes, reopening the path, or touching the old inode on rollback.
+    if let some handle := refresh then handle.truncate
 
 /-- The inverse of a creation is removal. The inverse of replacement
     checks the exact post-write content before restoring the old file. -/
