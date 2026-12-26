@@ -149,32 +149,55 @@ private def config (action : String) (rest : List String) (fragment : String) : 
   | "get" | "delete" | "rm" => configKeys
   | _ => []
 
-private def access : List String → List String
-  | [] => ["get", "grant", "list", "revoke", "set"]
-  | ["grant"] => ["read-only", "read-write"]
-  | ["list"] | ["ls"] => ["packages", "collaborators"]
-  | ["get"] => ["status"]
-  | ["set"] => ["status=public", "status=private", "mfa=none", "mfa=publish", "mfa=automation",
-    "2fa=none", "2fa=publish", "2fa=automation"]
-  | _ => []
+structure ProviderError where
+  message : String
+  code : Option String := none
+  deriving Repr, BEq
 
-private def subcommands (name : String) (args : List String) : List String :=
+private def unrecognized (sub : String) (code : Option String := none) : ProviderError :=
+  { message := sub ++ " not recognized", code }
+
+private def choices (args values : List String) (aliases : List String := [])
+    (code : Option String := none) : Except ProviderError (List String) :=
+  match args with
+  | [] => .ok values
+  | sub :: _ => if values.contains sub || aliases.contains sub then .ok []
+    else .error (unrecognized sub code)
+
+private def access : List String → Except ProviderError (List String)
+  | [] => .ok ["get", "grant", "list", "revoke", "set"]
+  | ["grant"] => .ok ["read-only", "read-write"]
+  | ["list"] | ["ls"] => .ok ["packages", "collaborators"]
+  | ["get"] => .ok ["status"]
+  | ["set"] => .ok ["status=public", "status=private", "mfa=none", "mfa=publish", "mfa=automation",
+    "2fa=none", "2fa=publish", "2fa=automation"]
+  | ["revoke"] => .ok []
+  | [sub] => .error (unrecognized sub)
+  | _ => .ok []
+
+/-- Command providers can reject an unknown subcommand. Retain the diagnostic
+    here until the shell-facing completion wrapper handles it. -/
+def subcommands (name : String) (args : List String) : Except ProviderError (List String) :=
   match name, args with
   | "access", _ => access args
-  | "audit", [] => ["fix", "signatures"]
-  | "cache", [] => ["add", "clean", "verify", "ls", "npx"]
-  | "dist-tag", [] => ["add", "rm", "ls"]
-  | "install-scripts", [] => ["approve", "deny", "ls", "prune"]
-  | "org", [] => ["set", "rm", "ls"]
-  | "patch", [] => ["add", "commit", "update", "ls", "rm"]
-  | "profile", [] => ["enable-2fa", "disable-2fa", "get", "set"]
-  | "profile", "enable-2fa" :: _ | "profile", "enable-tfa" :: _ => ["auth-and-writes", "auth-only"]
-  | "team", [] => ["create", "destroy", "add", "rm", "ls"]
-  | "token", [] => ["list", "revoke", "create"]
-  | "version", [] => ["major", "minor", "patch", "premajor", "preminor", "prepatch",
+  | "audit", _ => choices args ["fix", "signatures"] (code := some "EUSAGE")
+  | "cache", [] => .ok ["add", "clean", "verify", "ls", "npx"]
+  | "dist-tag", [] => .ok ["add", "rm", "ls"]
+  | "install-scripts", _ => choices args ["approve", "deny", "ls", "prune"]
+  | "org", _ => choices args ["set", "rm", "ls"] ["add"]
+  | "patch", [] => .ok ["add", "commit", "update", "ls", "rm"]
+  | "profile", _ =>
+    match args.headD "" with
+    | "" => .ok ["enable-2fa", "disable-2fa", "get", "set"]
+    | "enable-2fa" | "enable-tfa" => .ok ["auth-and-writes", "auth-only"]
+    | "disable-2fa" | "disable-tfa" | "get" | "set" => .ok []
+    | sub => .error (unrecognized sub)
+  | "team", _ => choices args ["create", "destroy", "add", "rm", "ls"]
+  | "token", _ => choices args ["list", "revoke", "create"]
+  | "version", [] => .ok ["major", "minor", "patch", "premajor", "preminor", "prepatch",
     "prerelease", "from-git"]
-  | _, [] => ((lookupDoc? "" name).map CommandDoc.children).getD []
-  | _, _ => []
+  | _, [] => .ok (((lookupDoc? "" name).map CommandDoc.children).getD [])
+  | _, _ => .ok []
 
 inductive Source where
   | ready (values : List String)
@@ -231,7 +254,8 @@ def plan (cursor : Cursor) : Source := Id.run do
   if ["config", "get", "set"].contains name then
     let values := if raw == "config" then args else raw :: args
     return .ready (config (values.headD "") values.tail cursor.fragment)
-  return .ready (subcommands name args)
+  -- completion.js catches provider errors only after the option checks above.
+  return .ready ((subcommands name args).toOption.getD [])
 
 def globalSelection (cursor : Cursor) (cfg : Config.Layers) : Bool :=
   let parsed := (cursor.prior.foldlM Argv.step {}).toOption

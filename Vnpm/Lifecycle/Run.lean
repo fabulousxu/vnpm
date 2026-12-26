@@ -18,10 +18,11 @@ structure Step where
 
 def restartScript := "npm stop --if-present && npm start"
 
-def primary (scripts : Scripts) (event : String) (args : List String) : Option Step :=
+def primary (scripts : Scripts) (event : String) (args : List String) (windowsShell := false) : Option Step :=
   let cmd := scripts.lookup event
   if (cmd.getD "").isEmpty && event == "restart" then some ⟨event,restartScript,args,true⟩
-  else if (cmd.getD "").isEmpty && event == "env" then some ⟨event,"env",args,false⟩
+  else if (cmd.getD "").isEmpty && event == "env" then
+    some ⟨event,if windowsShell then "SET" else "env",args,false⟩
   else cmd.map (fun text => ⟨event,text,args,false⟩)
 
 def hook (scripts : Scripts) (event : String) : List Step :=
@@ -34,9 +35,10 @@ def around (scripts : Scripts) (main : Step) (ignore : Bool) : List Step :=
 
 /-- none denotes an unsatisfied request. Only the main event receives
     positional arguments. An empty but explicitly declared script is present. -/
-def plan (scripts : Scripts) (event : String) (args : List String) (ignore ifPresent : Bool) :
+def plan (scripts : Scripts) (event : String) (args : List String) (ignore ifPresent : Bool)
+    (windowsShell := false) :
     Option (List Step) :=
-  match primary scripts event args with
+  match primary scripts event args windowsShell with
   | none => if ifPresent then some [] else none
   | some main => some (around scripts main ignore)
 

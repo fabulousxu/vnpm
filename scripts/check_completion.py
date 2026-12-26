@@ -48,6 +48,9 @@ def cases():
         values.append(candidate(["npm", *line.split(" ")]))
     values += [candidate(["npm", "ins"], line="npm install", point=7),
                candidate(["npm", "install"], line="npm inst", point=8),
+               # completion.js uses COMP_CWORD=2 even though the trailing -- is present.
+               candidate(["npm", "--", "install", "--"], index=2),
+               candidate(["npm", "version", "major", ""]),
                candidate(["npm", "trust", "github"], index=3, line="npm trust github "),
                candidate(["npm", "completion", ""], files={"home/.bashrc": "", "home/.zshrc": ""})]
     manifest = {"project/package.json": '{"scripts":{"test":"exit 12","lint":"echo long-command-abcdefghijklmnopqrstuvwxyz","lint:all":"exit 13"}}'}
@@ -55,6 +58,17 @@ def cases():
         for word in ["", "lin", "test", "none"]:
             values.append(candidate(["npm", "run", word], files=manifest, fish=fish))
     return values
+
+
+def config_completion_cases():
+    # test/lib/commands/{config,get,set}.js "completion". Exercise the CLI
+    # wrapper as well as the config provider. Unlike "rm", "del" is only
+    # an execution alias. The first key ends "set" but not "delete".
+    for action in ("get", "set", "delete", "rm", "del", "edit", "list", "ls", "fix", "unknown"):
+        for suffix in ([""], ["a"], ["audit", ""]):
+            yield candidate(["npm", "config", action, *suffix])
+    for command in ("get", "set"):
+        yield candidate(["npm", command, ""])
 
 
 def position_cases():
@@ -244,6 +258,24 @@ def check_locale_trees(npm, binary, isolated_env):
     print(f"Completion locale: {len(cases)} exact comparisons including 156 nonempty outputs.")
 
 
+def check_installed_shallow(npm, binary, isolated_env):
+    # test/lib/utils/installed-shallow.js uses directories without manifests.
+    from offline_pair import pair
+
+    dirs = ("project/node_modules/a", "project/node_modules/@scope/b",
+            "prefix/lib/node_modules/x", "prefix/lib/node_modules/@scope/y")
+    for words, expected in [
+        (["npm", "uninstall", ""], ["@scope/y -g", "x -g", "a", "@scope/b"]),
+        (["npm", "--global", "uninstall", ""], ["@scope/y", "x"]),
+        (["npm", "uninstall", "one", "two", "three", "four", ""], []),
+    ]:
+        case = replace(candidate(words), dirs=dirs)
+        a, b = pair(npm, binary, isolated_env, case, "installed-shallow")
+        if a != b or a[0] or a[2] or sorted(a[1].decode().splitlines()) != sorted(expected):
+            raise AssertionError((words, expected, a[:3], b[:3], a[3] == b[3]))
+    print("Shallow installed completion: scoped local/global and long argument lists match.")
+
+
 def installed_deep_cases():
     here, prefix, shared = tree_inputs()
     for command in ["ls","list","la","ll","update","up","explain","why","fund","rebuild","rb"]:
@@ -352,12 +384,17 @@ def check_completion(npm, binary, isolated_env):
     if asset.read_bytes() != (npm / "lib/utils/completion.sh").read_bytes():
         raise SystemExit("shell completion asset differs from the pinned version")
     check_cases("Completion", cases(), npm, binary, isolated_env)
+    config_actions = list(config_completion_cases())
+    if len(config_actions) != 32:
+        raise AssertionError(("config action completion coverage", len(config_actions)))
+    check_cases("Config action completion", config_actions, npm, binary, isolated_env)
     check_cases("Completion positions", list(position_cases()), npm, binary, isolated_env)
     check_cases("Completion spelling", list(spelling_cases()), npm, binary, isolated_env)
     check_cases("Completion benchmarks", list(benchmark_cases().values()), npm, binary, isolated_env)
     check_cases("Completion long overlaps", list(long_cursor_cases()), npm, binary, isolated_env)
     check_cases("Fish descriptions", list(fish_description_cases()), npm, binary, isolated_env)
     check_cases("Completion directories", list(directory_cases()), npm, binary, isolated_env)
+    check_installed_shallow(npm, binary, isolated_env)
     check_cases("Completion installed", list(installed_deep_cases()), npm, binary, isolated_env)
     check_locale_trees(npm, binary, isolated_env)
     check_cases("Completion depth", list(tree_selection_cases()), npm, binary, isolated_env)

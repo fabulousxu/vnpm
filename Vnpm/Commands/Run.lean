@@ -3,6 +3,7 @@ import Vnpm.CLI.Run
 import Vnpm.CLI.Display
 import Vnpm.Runtime.Script
 import Vnpm.Runtime.PackageFacts
+import Vnpm.Config.WindowsShell
 
 namespace Vnpm.RunCommand
 
@@ -68,7 +69,7 @@ private def one (loaded : Loaded) (session : Script.Session) (item : Target)
       return missing ("Cannot read properties of null (reading '" ++ name ++ "')")
     return missing badScripts
   let some steps := Lifecycle.Run.plan (Lifecycle.Run.entries pkg) name args
-      (cfg.flag "ignore-scripts") (cfg.flag "if-present") |
+      (cfg.flag "ignore-scripts") (cfg.flag "if-present") (isWindowsShell System.Platform.isWindows loaded.ctx.env) |
     return missing (CLI.Run.missing pkg name (item.workspace.isSome && item.path != loaded.paths.localPrefix))
   for step in steps do
     if step.script.isEmpty then continue

@@ -2,10 +2,12 @@
 and test/lib/commands/{start,stop,test,restart}.js, with outbound TCP denied."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from itertools import product
 import json
 
 from check_cli import Case, worker_count
+from check_completion import candidate
 from check_ls import files
 from check_pkg import project
 from offline_pair import pair
@@ -46,6 +48,11 @@ def listings():
                                   "--workspaces --include-workspace-root","-w missing","--no-workspaces"],
                                  ["", "--color=always","--json","--parseable","--silent","--silent --json"]):
         yield Case("run-script "+options+" "+flag,files=workspace())
+    # test/lib/commands/run.js: select one package by path and distinguish
+    # unmatched filters from an explicit request in a project without members.
+    yield Case("run -w ./pkgs/a", files=workspace())
+    yield Case("run -w foo -w bar", files=workspace())
+    yield Case("run --workspaces", files=project({"name": "foo", "version": "1.0.0"}))
 
 
 def scripts():
@@ -180,6 +187,27 @@ def agent_dollar_cases():
                        "user-agent="+template+"\nnpm-version="+version+"\n"})
 
 
+def completion_cases():
+    # test/lib/commands/run.js "completion" and "workspaces > completion".
+    prefix = ["npm", "run"]
+    scripts = {"scripts": {"hello": "echo hello", "world": "echo world"}}
+    yield candidate([*prefix, "x", ""])
+    yield candidate([*prefix, "x", ""], files=project(scripts))
+    yield candidate([*prefix, ""])
+    yield candidate([*prefix, ""], files=project({}))
+    for fish in [False, True]:
+        yield candidate([*prefix, ""], files=project(scripts), fish=fish)
+    members = files({
+        "": {"name": "x", "workspaces": ["packages/*"]},
+        "packages/a": {"name": "a", "scripts": {"glorp": "echo a"}},
+        "packages/c": {"name": "c", "version": "1.0.0",
+                       "scripts": {"test": "exit 0", "posttest": "echo posttest", "lorem": "echo c lorem"}},
+    })
+    root = candidate([*prefix, ""], files=members)
+    yield root
+    yield replace(root, cwd="project/packages/c")
+
+
 def cases():
     yield from agent_dollar_cases()
     yield from ci_environment()
@@ -189,6 +217,7 @@ def cases():
     yield from environment()
     yield from restarts()
     yield from config_environment()
+    yield from completion_cases()
 
 
 def check_run(npm,binary,isolated_env):

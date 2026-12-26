@@ -7,6 +7,7 @@ import Vnpm.Runtime.Docs
 import Vnpm.Runtime.Manifest
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.PackageOrder
+import Vnpm.Config.WindowsShell
 
 namespace Vnpm.Runtime
 
@@ -87,7 +88,9 @@ private def viewFields (loaded : Loaded) (cursor : Completion.Cursor) (raw : Str
     let values := Completion.Fields.fromDocument doc.data (cfg.string "tag")
     return {cursor.output (values.getD []) with stderr := doc.notice}
 
-def complete (loaded : Loaded) (args : List String) : IO CLI.Result := do
+def complete (loaded : Loaded) (args : List String) (windows := System.Platform.isWindows) : IO CLI.Result := do
+  if Config.isWindowsShell windows loaded.ctx.env then
+    return CLI.commandError loaded.config "ENOTSUP" "npm completion supported only in MINGW / Git bash on Windows"
   let some cursor := Completion.cursor? loaded.ctx.env args |
     return { stdout := Completion.script }
   let respond := cursor.output

@@ -1,11 +1,30 @@
 import Vnpm.Commands.InstalledCompletion
 import Vnpm.Commands.CompletionFields
+import Vnpm.Runtime.Completion
 
 namespace Tests.Completion
 
 open Vnpm Vnpm.Completion
 
+-- test/lib/commands/completion.js "windows without bash". Inject the
+-- platform into the actual runtime entry, before either output mode.
+private def windowsShell : IO Unit := do
+  let runWith := fun windows env => do
+    let ctx : Config.Context := ⟨"/app", "/home", "/app/npm", "node", env, []⟩
+    Runtime.complete {ctx, config := {}, paths := ⟨"/app", "/prefix"⟩} [] windows
+  for env in [[], [("term", "notcygwin"), ("msystem", "nogmingw")],
+      [("COMP_LINE", "npm "), ("COMP_CWORD", "1"), ("COMP_POINT", "4")]] do
+    let result ← runWith true env
+    unless result.exitCode == 1 && result.stdout.isEmpty && result.errorCode == "ENOTSUP" &&
+        result.stderr.contains "npm completion supported only in MINGW / Git bash on Windows" do
+      throw (IO.userError ("Windows completion " ++ reprStr result))
+  for (windows, env) in [(false, []), (true, [("MSYSTEM", "UCRT64")]), (true, [("TERM", "cygwin")])] do
+    let result ← runWith windows env
+    unless result == {stdout := script} do
+      throw (IO.userError ("shell completion asset " ++ reprStr env))
+
 def run : IO Unit := do
+  windowsShell
   -- test/lib/commands/completion.js, cursor in middle of word and command/flag providers.
   let env := [("COMP_CWORD", "1"), ("COMP_LINE", "npm install"), ("COMP_POINT", "7")]
   let some cursor := cursor? env ["npm", "install"] | throw <| IO.userError "missing cursor"
@@ -152,6 +171,35 @@ def run : IO Unit := do
   unless !multiline "--x\t" && !multiline "--\u000b" &&
       optionSource { cursor with word := "--" } none == some (.error "customDefs is not iterable") do
     throw <| IO.userError "only JS line terminators break a flag match"
+  -- test/lib/commands/{access,org,team,profile,token,audit,install-scripts}.js.
+  -- Check each provider's rejection before completion.js handles it.
+  for (cmd,sub) in [("access","foobar"),("org","flurb"),("team","missing-subcommand"),
+      ("profile","asdf"),("token","foobar"),("audit","repare"),("install-scripts","frobnicate")] do
+    let .error err := subcommands cmd [sub] | throw <| IO.userError s!"accepted {cmd} {sub}"
+    let words := ["npm",cmd,sub]
+    let input : Cursor := ⟨some (.number 3),"","",words,words,false,none⟩
+    let code := if cmd == "audit" then some "EUSAGE" else none
+    unless err.message == sub ++ " not recognized" && err.code == code && plan input == .ready [] do
+      throw <| IO.userError s!"provider rejection or shell result for {cmd}"
+  let scripts := ["approve","deny","ls","prune"]
+  for (cmd,args,want) in [("install-scripts",[],scripts),("org",[],["set","rm","ls"]),
+      ("access",[],["get","grant","list","revoke","set"]),
+      ("access",["grant"],["read-only","read-write"]),("access",["grant",""],[]),
+      ("access",["list"],["packages","collaborators"]),("access",["ls"],["packages","collaborators"]),
+      ("access",["get"],["status"]),("access",["set"],["status=public","status=private","mfa=none",
+        "mfa=publish","mfa=automation","2fa=none","2fa=publish","2fa=automation"]),
+      ("token",[],["list","revoke","create"])] do
+    let .ok items := subcommands cmd args | throw <| IO.userError s!"provider rejected {cmd} {args}"
+    unless items == want do throw <| IO.userError s!"provider order for {cmd} {args}"
+  for (cmd,subs) in [("install-scripts",scripts),("org",["add","set","rm","ls"]),
+      ("access",["revoke"]),("audit",["fix","signatures"]),("token",["list","revoke","create"]),
+      ("profile",["disable-2fa","disable-tfa","get","set"]),("team",["create","destroy","add","rm","ls"])] do
+    for sub in subs do
+      let .ok [] := subcommands cmd [sub] | throw <| IO.userError s!"unexpected {cmd} {sub} completion"
+  for args in [[],[""],["","field"]] do
+    let .ok values := subcommands "profile" args | throw <| IO.userError "empty profile subcommand"
+    unless values == ["enable-2fa","disable-2fa","get","set"] do
+      throw <| IO.userError "profile needs its first-level candidates"
   -- test/lib/commands/view.js, completion and no package completion.
   let view := { cursor with positional := ["npm","view"], word := "" }
   unless plan view == .ready [] &&

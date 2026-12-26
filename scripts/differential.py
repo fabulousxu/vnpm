@@ -135,6 +135,8 @@ from config_data import check_defaults
 from config_catalog import check_catalog
 from ci_data import check_vendors
 from check_completion import check_completion
+from check_completion_pipe import check_completion_pipe
+from check_release_completion import check_release_completion
 from check_completion_fields import check_completion_fields
 from check_trace import check_trace
 from check_display_output import check_display_output
@@ -968,6 +970,8 @@ def main():
         check_manual(npm, local_bin, isolated_env)
         check_viewer_terminals(npm, local_bin, isolated_env)
         check_completion(npm, local_bin, isolated_env)
+        check_completion_pipe(npm, local_bin, isolated_env)
+        check_release_completion(npm, local_bin, isolated_env)
         check_completion_fields(npm, local_bin, isolated_env)
         check_trace(npm, local_bin, isolated_env)
         check_display_output(npm, env)
