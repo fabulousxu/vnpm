@@ -196,6 +196,7 @@ from check_search import cases as search_cases, local_cases as local_search_case
 from check_dev_engines import check_dev_engines
 from check_signals import check_signals
 from check_allow_scripts import check_allow_scripts, check_install_events
+from check_approval_writer import check_approval_writer
 from check_script_commands import check_script_commands
 from check_run import check_run
 from check_workspace_update import check_workspace_update
@@ -880,6 +881,7 @@ def main():
         check_preview_colors(npm, BIN / "vnpm", isolated_env)
         check_script_data(npm, env, BIN / "dataProbe")
         check_allow_scripts(npm, env, BIN / "dataProbe")
+        check_approval_writer(npm, env, BIN / "dataProbe")
         check_install_events(npm, env, BIN / "dataProbe")
         check_launchers(npm)
         shutil.copy2(BIN / "vnpx", npm / "bin/vnpx")

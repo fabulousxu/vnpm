@@ -23,4 +23,26 @@ theorem incomplete (g : Group) (entries : Json.Fields) (h : denial g entries = n
   simp [approve,h,missing]
   split <;> simp [put,Json.lookup_put]
 
+/-- The fallback used in a warning never inserts, removes or widens a
+    grant, even with a matching denial or an explicit no-pin request. -/
+theorem unidentified_unchanged (s : ScriptIdentity.Subject) (more : List ScriptIdentity.Subject)
+    (entries : Json.Fields) (grant pin : Bool) (unknown : nameKey s = none) :
+    (editPackage (s :: more) entries grant pin).entries = entries ∧
+    (editPackage (s :: more) entries grant pin).changes = [] := by
+  simp [editPackage,unknown]
+
+theorem unidentified_warning (s : ScriptIdentity.Subject) (more : List ScriptIdentity.Subject)
+    (entries : Json.Fields) (pin : Bool) (unknown : nameKey s = none) :
+    (editPackage (s :: more) entries true pin).warning.isSome =
+    (denial ⟨"this package",s,more⟩ entries).isSome := by
+  simp [editPackage,unknown]
+
+theorem identified_blocked (s : ScriptIdentity.Subject) (more : List ScriptIdentity.Subject)
+    (entries : Json.Fields) (pin : Bool) {name k : String} (named : nameKey s = some name)
+    (blocked : denial ⟨name,s,more⟩ entries = some k) :
+    (editPackage (s :: more) entries true pin).entries = entries ∧
+    (editPackage (s :: more) entries true pin).changes = [] := by
+  have h := existing_denial ⟨name,s,more⟩ entries pin blocked
+  simpa [editPackage,named] using And.intro h.1 h.2.1
+
 end Vnpm.Lifecycle.Approval

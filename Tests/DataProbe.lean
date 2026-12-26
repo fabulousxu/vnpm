@@ -3,6 +3,7 @@ import Vnpm.Data.Collate
 import Vnpm.Config.Ini
 import Vnpm.Config.Input
 import Tests.AllowScripts
+import Tests.ApprovalProbe
 import Tests.UpdateNotifier
 import Tests.ExitHandler
 import Tests.Qr
@@ -349,6 +350,7 @@ def main (args : List String) : IO Unit := do
     | ["spec"] => pure Tests.SpecProbe.full
     | ["scriptIdentity"] => pure Tests.AllowScripts.probe
     | ["allowScripts"] => pure Tests.AllowScripts.resolution
+    | ["approvalWriter"] => pure Tests.ApprovalProbe.probe
     | ["installEvents"] => pure Tests.Review.probe
     | ["scriptEnv"] => pure Tests.EnvironmentProbe.scriptEnv
     | ["shellQuote"] => pure (Lean.Json.str ∘ Vnpm.Lifecycle.quoteArg)

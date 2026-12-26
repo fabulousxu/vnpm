@@ -164,6 +164,23 @@ def approve (g : Group) (entries : Json.Fields) (pin : Bool) : Edit := Id.run do
     return dropKeys e (some "replaced-by-pin") (fun k v => k == g.name && v == .bool true)
   return e
 
+/-- Low-level writer for one package, before CLI grouping. Like
+    applyApprovalForPackage, the caller groups versions of one identity.
+    A nameless subject can still match an existing denial by URL. The
+    fallback is a diagnostic label only and can never become a key. -/
+def editPackage (nodes : List Subject) (entries : Json.Fields) (grant pin : Bool) : Edit :=
+  match nodes with
+  | [] => {entries}
+  | first :: more =>
+    match nameKey first with
+    | some name =>
+      let g := {name,first,more : Group}
+      if grant then approve g entries pin else deny g entries
+    | none =>
+      let g := {name := "this package",first,more : Group}
+      let warning := if grant then (denial g entries).map (denyWarning g) else none
+      {entries,warning}
+
 structure Summary where
   name : String
   changes : List Change
