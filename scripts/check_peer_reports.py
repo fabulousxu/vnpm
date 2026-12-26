@@ -13,6 +13,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -128,13 +129,25 @@ def observe(npm, binary, case, raw):
             root.mkdir()
             cwd, env = fixture(case, root, isolated_env)
             before = snapshot(root)
-            first = time.time_ns() // 1_000_000
-            proc = subprocess.run(guard([], [*entry, *args]), cwd=cwd, env=env,
-                                  capture_output=True, timeout=60)
-            last = time.time_ns() // 1_000_000
             log = raw / label
             log.mkdir(parents=True)
             (log / "args").write_text(json.dumps(args))
+            first = time.time_ns() // 1_000_000
+            try:
+                proc = subprocess.run(guard([], [*entry, *args]), cwd=cwd, env=env,
+                                      capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired as exc:
+                # subprocess.run has stopped the child. Preserve the exact
+                # inputs, partial output and on-disk state before fixture
+                # cleanup. A timeout never has a successful exit record.
+                (log / "timeout").write_text(f"{exc.timeout}\n")
+                (log / "stdout").write_bytes(exc.stdout or b"")
+                (log / "stderr").write_bytes(exc.stderr or b"")
+                (log / "before").write_text(repr(before))
+                (log / "after").write_text(repr(snapshot(root)))
+                print(f"Peer report timeout in {log}", file=sys.stderr, flush=True)
+                raise
+            last = time.time_ns() // 1_000_000
             (log / "exit").write_text(f"{proc.returncode}\n")
             (log / "stdout").write_bytes(proc.stdout)
             (log / "stderr").write_bytes(proc.stderr)
