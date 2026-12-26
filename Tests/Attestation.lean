@@ -39,6 +39,14 @@ def run : IO Unit := do
   unless req.url == "https://example.invalid/identity?key=a+b&audience=sigstore" &&
       (actions {u with scheme := "http"} "synthetic").isNone && (actions u "bad\nvalue").isNone do
     throw (IO.userError "signing request")
+  let some sent := signingRequest u "synthetic" | throw (IO.userError "missing identity transport")
+  unless sent.url == req.url && !sent.cache &&
+      sent.headers == [("accept","application/json"),("authorization","Bearer synthetic"),
+        ("user-agent","minipass-fetch/6.0.1 (+https://github.com/isaacs/minipass-fetch)"),
+        ("accept-encoding","gzip,deflate"),("connection","keep-alive")] &&
+      (signingRequest {u with scheme := "http"} "synthetic").isNone &&
+      (signingRequest u "").isNone && (signingRequest u "bad\nvalue").isNone do
+    throw (IO.userError "signing identity transport")
   let opts : Publish.Options := {registry := "https://example.invalid/",nodeVersion := "24.0.0"}
   let pkg := Json.obj [("name",.str "p"),("version",.str "1.2.3")]
   let .ok r := Publish.prepare ⟨"/x","/h"⟩ pkg opts | throw (IO.userError "release")

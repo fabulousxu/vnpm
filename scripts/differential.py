@@ -84,6 +84,7 @@ from check_oidc import check_oidc
 from check_publish_cli import check_publish_cli
 from check_publish_sources import check_publish_sources
 from check_publish_provenance import check_publish_provenance
+from check_attestation_services import check_attestation_services
 from check_publish_diagnostics import check_publish_diagnostics
 from check_unpublish import check_unpublish
 from check_stage import check_stage
@@ -1048,6 +1049,7 @@ def main():
         check_publish_cli(npm, local_bin, isolated_env)
         check_publish_sources(npm, local_bin, isolated_env)
         check_publish_provenance(npm, local_bin, isolated_env)
+        check_attestation_services(npm, local_bin, isolated_env)
         check_publish_diagnostics(npm, local_bin, isolated_env)
         check_unpublish(npm, local_bin, isolated_env)
         check_stage(npm, local_bin, isolated_env)

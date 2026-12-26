@@ -24,11 +24,15 @@ def audience (endpoint registry : URL) : String :=
   endpoint.origin ++ endpoint.path ++ "?" ++
     Form.query (params ++ [("audience","npm:" ++ Proxy.hostname registry)])
 
+/-- Both CI identity requests use make-fetch-happen's defaults. Do not
+    inherit any of the registry client's session or command headers. -/
+def transportHeaders : Headers :=
+  [("user-agent","minipass-fetch/6.0.1 (+https://github.com/isaacs/minipass-fetch)"),
+   ("accept-encoding","gzip,deflate"),("connection","keep-alive")]
+
 def actionsRequest (endpoint target : URL) (secret : String) : Request :=
   { url := audience endpoint target
-    headers := [("accept","application/json"),("authorization","Bearer " ++ secret),
-      ("user-agent","minipass-fetch/6.0.1 (+https://github.com/isaacs/minipass-fetch)"),
-      ("accept-encoding","gzip,deflate"),("connection","keep-alive")]
+    headers := [("accept","application/json"),("authorization","Bearer " ++ secret)] ++ transportHeaders
     cache := false }
 
 def identity (env : Environment) (target : URL) : Option Identity := do

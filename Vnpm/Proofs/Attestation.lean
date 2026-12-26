@@ -46,6 +46,28 @@ theorem identity_request {endpoint : Address.URL} {secret : String} {req : Reque
     exact ⟨(Bool.and_eq_true_iff.mp good).1,(Bool.and_eq_true_iff.mp good).2,rfl,rfl,rfl⟩
   · contradiction
 
+theorem signing_request {endpoint : Address.URL} {secret : String} {req : Request}
+    (ok : signingRequest endpoint secret = some req) :
+    Oidc.secure endpoint = true ∧ Oidc.usable secret = true ∧ req.cache = false ∧
+    req.headers = [("accept","application/json"),("authorization","Bearer " ++ secret),
+      ("user-agent","minipass-fetch/6.0.1 (+https://github.com/isaacs/minipass-fetch)"),
+      ("accept-encoding","gzip,deflate"),("connection","keep-alive")] ∧
+    req.url = endpoint.origin ++ endpoint.path ++ "?" ++
+      Form.query (Form.parse (endpoint.query.dropPrefix "?").toString ++ [("audience","sigstore")]) := by
+  unfold signingRequest at ok
+  cases h : actions endpoint secret with
+  | none => simp [h] at ok
+  | some app =>
+    obtain ⟨secure,usable,uncached,headers,url⟩ := identity_request h
+    rw [h] at ok
+    cases ok
+    exact ⟨secure,usable,uncached,by simp [headers, Oidc.transportHeaders],url⟩
+
+theorem signing_denied {endpoint : Address.URL} {secret : String}
+    (denied : Oidc.secure endpoint = false ∨ Oidc.usable secret = false) :
+    signingRequest endpoint secret = none := by
+  rcases denied with insecure | invalid <;> simp_all [signingRequest, actions]
+
 variable {m : Type → Type} [Monad m] {s : Provenance.Subject} {r : Publish.Release}
   {doc bundle : Json} {verify : Json → m (Except String Unit)}
 

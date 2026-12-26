@@ -94,7 +94,7 @@ def identity (loaded : Loaded) (cl : HttpClient.Client) : IO (Option String) := 
   if !CI.github env then return none
   let some url := (env.lookup "ACTIONS_ID_TOKEN_REQUEST_URL").bind Address.parse | return none
   let some secret := env.lookup "ACTIONS_ID_TOKEN_REQUEST_TOKEN" | return none
-  let some req := actions url secret | return none
+  let some req := signingRequest url secret | return none
   let trusted := loaded.config.set .project {}
   let transport := {cl with cfg := trusted,proxy := Proxy.settings trusted env}
   return Oidc.response "value" (← HttpClient.attempt transport req none)

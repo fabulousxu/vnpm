@@ -42,6 +42,10 @@ def actions (endpoint : Address.URL) (token : String) : Option Request :=
           headers := [("accept","application/json"),("authorization","Bearer " ++ token)]}
   else none
 
+/-- Complete the signer's application headers at the transport boundary. -/
+def signingRequest (endpoint : Address.URL) (token : String) : Option Request :=
+  (actions endpoint token).map fun req => {req with headers := req.headers ++ Oidc.transportHeaders}
+
 inductive Plan where
   | preview | offline | plain | conflict | generate | supplied (file : String)
   deriving Repr, BEq
