@@ -1,4 +1,6 @@
 import Vnpm.Audit.Attestation
+import Vnpm.CLI.SignatureReport
+import Vnpm.Runtime.SignatureTrust
 
 namespace Tests.SignatureTrust
 
@@ -11,7 +13,60 @@ def proof (claims : Json) (key : String) :=
   let bundle := Json.obj [("verificationMaterial",tlog),("dsseEnvelope",envelope)]
   Json.obj [("predicateType",claims.get "predicateType"),("bundle",bundle)]
 
+-- test/lib/commands/audit.js: TUF errors and JSON output with invalid attestations.
+-- Exercise the production error renderers with the upstream provider failure.
+def upstreamErrors : IO Unit := do
+  let failure := Json.obj [("message",.str "error refreshing TUF metadata")]
+  let result := Runtime.SignatureTrust.providerFailure {} failure
+  unless result.exitCode == 1 && result.stdout.isEmpty &&
+      result.stderr == "npm error error refreshing TUF metadata\n" do
+    throw (IO.userError "TUF provider diagnostic")
+  let base := "https://registry.npmjs.org/"
+  let info : Info := ⟨"sigstore","1.0.0","node_modules/sigstore",base,"dependencies"⟩
+  let integrity := "sha512-e+qfbn/zf1+rCza/BhIA//Awmf0v1pa5HQS8Xk8iXrn9bgytytVLqYD0P7NSqZ6IELTgq+tcDvLPkQjNHyWLNg=="
+  let resolved := base ++ "sigstore/-/sigstore-1.0.0.tgz"
+  let m : Metadata := ⟨info,some resolved,some integrity,missingTime,[],none⟩
+  let .ok want := expected m | throw (IO.userError "attestation metadata")
+  let claims := Registry.Provenance.statement want true (.obj [])
+  let signature := "MEYCIQD10kAn3lC/1rJvXBtSDckbqkKEmz369gPDKb4lG4zMKQIhAP1+RhbMcASsfXhxpXKNCAjJb+3Av3Br95eKD7VL/BEB"
+  let dsse := Json.obj [("payload",.str (Binary.base64 claims.render.toUTF8)),
+    ("signatures",.arr [.obj [("keyid",.str ""),("sig",.str signature)]])]
+  let .ok item := entry (.obj [("predicateType",claims.get "predicateType"),
+      ("bundle",.obj [("dsseEnvelope",dsse)])]) | throw (IO.userError "attestation entry")
+  let reject : Json → Option String → IO (Except String Unit) := fun _ _ =>
+    pure (.error "artifact signature verification failed")
+  let .ok (.error problem) ← (validate m [] reject [item]).run |
+    throw (IO.userError "expected an attestation rejection")
+  let checked : Checked :=
+    {info,supported := true,verdict := .error problem,integrity := m.integrity,resolved := m.resolved}
+  let report : Report := ⟨[checked]⟩
+  let .ok text := CLI.SignatureReport.render report 0 true false false |
+    throw (IO.userError "missing invalid attestation report")
+  -- tap-snapshots/test/lib/commands/audit.js.test.cjs, matching the complete JSON.
+  let snapshot := r#"{
+  "invalid": [
+    {
+      "code": "EATTESTATIONVERIFY",
+      "message": "sigstore@1.0.0 failed to verify attestation: artifact signature verification failed",
+      "integrity": "sha512-e+qfbn/zf1+rCza/BhIA//Awmf0v1pa5HQS8Xk8iXrn9bgytytVLqYD0P7NSqZ6IELTgq+tcDvLPkQjNHyWLNg==",
+      "keyid": "",
+      "location": "node_modules/sigstore",
+      "name": "sigstore",
+      "registry": "https://registry.npmjs.org/",
+      "resolved": "https://registry.npmjs.org/sigstore/-/sigstore-1.0.0.tgz",
+      "signature": "MEYCIQD10kAn3lC/1rJvXBtSDckbqkKEmz369gPDKb4lG4zMKQIhAP1+RhbMcASsfXhxpXKNCAjJb+3Av3Br95eKD7VL/BEB",
+      "predicateType": "https://slsa.dev/provenance/v0.2",
+      "type": "dependencies",
+      "version": "1.0.0"
+    }
+  ],
+  "missing": []
+}"#
+  unless report.exitCode == 1 && text == snapshot do
+    throw (IO.userError "invalid attestation snapshot")
+
 def run : IO Unit := do
+  upstreamErrors
   let base := "https://registry.invalid/mirror/"
   let settings : Layer := {bindings := [("registry",.text base),("cache",.text "/home/a/.npm")]}
   let cfg := Layers.set {} .user settings

@@ -261,6 +261,63 @@ def workspace_cases(source):
             yield example(source,flags+" --@s:registry={URL}"+path,data=files(mono),other=other,alternate=path)
 
 
+def selection_cases(source):
+    # test/lib/commands/audit.js: select distinct registry packages so a
+    # wrong workspace filter cannot be hidden by deduplication.
+    def tree(doc,*names):
+        return files({"":doc,**{"node_modules/"+k:{"name":k,"version":"1.0.0"} for k in names}})
+    q = example(source,name="q").docs
+    z = example(source,name="z").docs
+    deps = {"dependencies":{"p":"1"}}
+    data = tree({"dependencies":dict.fromkeys(["p","q","z"],"1")},"p","q","z")
+    yield example(source,kind="bad",data=data,other=q|z), ["/p","/q","/z"], 1, (
+        b"audited 3 packages", b"2 packages have verified registry signatures",
+        b"1 package has an invalid registry signature")
+
+    single = (b"audited 1 package in ",b"1 package has a verified registry signature")
+    yield example(source,data=root(category="peerDependencies")), ["/p"], 0, single
+    data = tree(deps|{"devDependencies":{"q":"1"}},"p","q")
+    missing = example(source,name="q",kind="missing").docs
+    yield example(source,"--omit=dev",data=data,other=missing), ["/p"], 0, single
+    data = tree(deps|{"optionalDependencies":{"q":"1"}},"p")
+    yield example(source,data=data), ["/p"], 0, single
+    yield example(source,data=root(version=None,category="devDependencies")), [], 1, (
+        b"found no dependencies to audit that were installed from a supported registry",)
+
+    data = tree({"dependencies":{"p":"1","@s/item":"1"}},"p","@s/item")
+    alt = example(source,name="@s/item").docs
+    multi = example(source,"--@s:registry={URL}v1/",data=data,other=alt,alternate="v1/")
+    yield multi, ["/p","/v1/@s%2fitem"], 0, (b"audited 2 packages",)
+
+    data = tree(deps|{"name":"root","workspaces":["packages/*"]},"p","q","z")
+    edges = {"a":{"b":"1","q":"1"},"b":{"z":"1"},"c":{}}
+    data.update(files({"packages/"+k:{"name":k,"version":"1.0.0","dependencies":spec}
+                       for k,spec in edges.items()}))
+    links = {"project/node_modules/"+k:"../packages/"+k for k in edges}
+    for option in ("","--workspace=./packages/a","--workspace=a","--no-workspaces"):
+        spec = example(source,option,data=data,other=q|z)
+        spec = replace(spec,case=replace(spec.case,links=links))
+        if option=="--no-workspaces":
+            yield spec, [], 1, (b"found no installed dependencies to audit",)
+        elif option:
+            yield spec, ["/q","/z"], 0, (b"audited 2 packages",)
+        else:
+            yield spec, ["/p","/q","/z"], 0, (b"audited 3 packages",)
+
+
+def check_selections(npm,app,isolated_env,source):
+    rows = list(selection_cases(source))
+    for i,(spec,expected,code,messages) in enumerate(rows):
+        a,b = observe(npm,app,isolated_env,spec,f"selection-{i}")
+        compare_results(f"audit signatures selection {i} {spec.case.args}",a,b)
+        controls(spec,b)
+        paths = [r[1] for r in b[4] if not r[1].startswith(tuf.MIRROR)]
+        stream = b[1] if expected else b[2]
+        if b[0]!=code or paths!=expected or any(message not in stream for message in messages):
+            raise AssertionError(("audit selection",i,b[:3],paths,expected))
+    print(f"Signature audit: {len(rows)} dependency selections, report counts and registry paths checked.")
+
+
 def statements(npm,source):
     for flags in FLAGS:
         for name in ["sigstore","tuf-js"]:
@@ -386,6 +443,7 @@ def check_audit_signatures(npm,binary,isolated_env):
         return controls(spec,b)
     with application(npm,binary) as app,ThreadPoolExecutor(max_workers=worker_count()) as pool:
         successes=set(pool.map(check,enumerate([(None,s) for s in comparisons]+guards)))
+        check_selections(npm,app,isolated_env,source)
         steps=cycles(npm,app,isolated_env,source)
     if not {("sigstore","tuf"),("tuf-js","tuf"),("sigstore","empty")}<=successes:
         raise AssertionError(("expected verified signed and keyless attestations",successes))
