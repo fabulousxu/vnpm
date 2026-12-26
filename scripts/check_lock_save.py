@@ -35,7 +35,7 @@ all()
 """
 
 
-def save_cases(folder):
+def save_case_groups(folder):
     # test/shrinkwrap.js 'write the shrinkwrap back to disk' and 'save ... custom format'.
     cases = []
     def add(raw, version=None, fmt=True, hidden=False):
@@ -72,6 +72,9 @@ def save_cases(folder):
         "ZED", "a~", "@a/z", "@a/b", "name", "version", "test", "a", "0", "x1", "x10", "x2"]
     add(json.dumps({"packages": {k: {"version": str(i)} for i, k in enumerate(keys)}}))
     add(json.dumps({"packages": {"": {"packageExtensionsHash": "x"}, "dep": {"patched": True}}}))
+    standard = len(cases)
+    if standard != 87:
+        raise AssertionError(("incomplete generated lock save cases", standard))
     # json-stringify-nice orders scalar/array properties first, then
     # objects. Preferred names and numeric indices apply at every depth.
     for group in (["z", "é", "a", "e\u0301", "E", "Ø", "x"],
@@ -90,7 +93,16 @@ def save_cases(folder):
             for fmt in (True, False, "\t"):
                 add(json.dumps(lock, ensure_ascii=False, indent=2).replace("\n", "\r\n") + "\r\n", fmt=fmt)
                 add(json.dumps(lock), fmt=fmt, hidden=True)
-    return cases
+    # Six key sets, both insertion orders, three formats, visible and hidden.
+    ordered = cases[standard:]
+    if len(ordered) != 6 * 2 * 3 * 2:
+        raise AssertionError(("incomplete ordered lock save cases", len(ordered)))
+    return cases[:standard], ordered
+
+
+def save_cases(folder):
+    standard, ordered = save_case_groups(folder)
+    return standard + ordered
 
 
 def check_save(npm, env, binary):
