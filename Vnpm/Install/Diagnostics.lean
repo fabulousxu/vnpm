@@ -7,10 +7,28 @@ open CLI Config Graph Resolver
 
 def current (s : Settings) : Json := .obj [("node", .str s.node), ("npm", .str s.npm)]
 
+def engineFields (color : Bool) (s : Settings) (pkg : Json) : Inspect.Piece :=
+  -- A package without a version may have no _id. Node's inspector
+  -- distinguishes that undefined property from an explicit JSON null.
+  let id := match pkg.get? "_id" with
+    | some value => Inspect.render color 1 value 5
+    | none => Inspect.piece "undefined" "90" color
+  Inspect.collection [
+    Inspect.property color "package" id,
+    Inspect.property color "required" (Inspect.render color 1 (pkg.get "engines") 5),
+    Inspect.property color "current" (Inspect.render color 1 (current s) 5)] 0 false false
+
+theorem engineFields_defined (color : Bool) (s : Settings) (pkg id : Json)
+    (present : pkg.get? "_id" = some id) :
+    (engineFields color s pkg).text = Inspect.value (some (.obj [
+      ("package", id), ("required", pkg.get "engines"), ("current", current s)])) color := by
+  unfold engineFields
+  rw [present]
+  rfl
+
 def engineWarnings (cfg : Layers) (s : Settings) (nodes : List Node) : String :=
   String.join <| nodes.map fun n =>
-    let fields := Json.obj [("package", n.pkg.get "_id"), ("required", n.pkg.get "engines"), ("current", current s)]
-    Command.warning cfg "EBADENGINE" ("Unsupported engine " ++ Inspect.value (some fields) cfg.logColor)
+    Command.warning cfg "EBADENGINE" ("Unsupported engine " ++ (engineFields cfg.logColor s n.pkg).text)
 
 def unsupported (cfg : Layers) (code label summary detail : String) : Result :=
   let log := ScriptLog.line cfg "error"

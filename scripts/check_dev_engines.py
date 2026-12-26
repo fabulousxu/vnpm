@@ -7,6 +7,7 @@ import json
 
 from check_cli import Case, worker_count
 from check_pkg import project
+from check_reify import pair as install_pair
 from offline_pair import pair
 
 
@@ -55,6 +56,65 @@ def cases():
         yield example(engines,cmd)
 
 
+def install_cases():
+    # test/lib/commands/install.js "devEngines". Keep the real Node and npm
+    # versions on both sides instead of injecting JS process globals.
+    for name, mode, cpu, force, result in [
+            ("node", None, None, False, "ok"),
+            ("nondescript", None, None, False, "error"),
+            ("nondescript", None, None, True, "warn"),
+            ("nondescript", "warn", "warn", False, "warn"),
+            ("nondescript", "error", "error", False, "error"),
+            ("nondescript", None, "warn", False, "error")]:
+        engines = {"runtime": {"name": name}}
+        if mode:
+            engines["runtime"]["onFail"] = mode
+        if cpu:
+            engines["cpu"] = {"name": "risv", "onFail": cpu}
+        root = {"name": "test-package", "version": "1.0.0", "devEngines": engines}
+        yield "install" + (" --force" if force else ""), project(root), result
+    child = {"name": "alpha", "devEngines": {"runtime": {"name": "node", "version": "1.0.0"}}}
+    for option in ["", " --save-dev", " --global"]:
+        pkg = {**child, "engines": {"node": "1.0.0"}} if option == " --global" else child
+        data = {**project({"name": "project"}), "project/alpha/package.json": json.dumps(pkg),
+                "project/alpha/index.js": 'console.log("this is alpha index")'}
+        yield "install ./alpha" + option, data, "engine" if option == " --global" else "ok"
+    for dev in [True, False]:
+        root = {"name": "alpha", "engines": {"node": "0.0.1"}}
+        if dev:
+            root["devEngines"] = {"runtime": {"name": "node", "version": "0.0.1", "onFail": "warn"}}
+        data = {**project(root), "project/index.js": 'console.log("this is alpha index")'}
+        yield "install", data, "warn" if dev else "engine"
+    root = {"name": "alpha", "bin": {"alpha": "index.js"},
+            "devEngines": {"runtime": {"name": "node", "version": "0.0.1"}}}
+    yield "install --global .", {**project(root), "project/index.js": 'console.log("this is alpha index")'}, "ok"
+    # The EBADENGINE warning renders an absent _id as an unquoted
+    # undefined, and a versioned package as a string. Compare ANSI too.
+    for extra in [{}, {"version": "1.2.3"}]:
+        root = {"name": "alpha", "engines": {"node": "0.0.1"}, **extra}
+        yield "install --color=always", project(root), "engine"
+
+
+def check_install_engines(npm, binary, isolated_env):
+    items = list(install_cases())
+    for i, (cmd, data, expected) in enumerate(items):
+        for mode in ["", " --json"]:
+            case = Case(cmd + " --no-fund --no-audit" + mode, files=data)
+            a, b = install_pair(npm, binary, isolated_env, case, f"dev-engines-{i}")
+            code, stdout, stderr, tree = a
+            if a != b or code != int(expected == "error"):
+                raise AssertionError((i, case, a, b))
+            if ((b"EBADDEVENGINES" in stdout + stderr) != (expected in {"warn", "error"}) or
+                    (b"EBADENGINE" in stdout + stderr) != (expected == "engine") or
+                    (expected == "warn" and b"warn EBADDEVENGINES" not in stderr) or
+                    (expected == "error" and b"error code EBADDEVENGINES" not in stderr)):
+                raise AssertionError(("engine diagnostic", i, case, a))
+            if code and (any("node_modules" in k or k.endswith("/package-lock.json") for k in tree)
+                         or any(tree[k][2] != v.encode() for k, v in data.items())):
+                raise AssertionError(("engine rejection after mutation", i, case, a))
+    print(f"Install engines: {len(items) * 2} CLI cases match in text and JSON modes.")
+
+
 def check_dev_engines(npm,binary,isolated_env):
     local = list(cases())
 
@@ -71,3 +131,4 @@ def check_dev_engines(npm,binary,isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare,enumerate(local)))
     print(f"Dev engines: {len(local)} CLI cases match (errors, warnings, output and files).")
+    check_install_engines(npm, binary, isolated_env)

@@ -1,4 +1,5 @@
 import Vnpm.Data.Object
+import Vnpm.Install.Diagnostics
 import Vnpm.Proofs.DevEngines
 
 namespace Tests.DevEngines
@@ -7,7 +8,23 @@ open Vnpm Package.DevEngines
 
 def runtime := Json.obj [("name",.str "node"),("version",.str "v20.1.2")]
 
+-- install.js "devEngines" and the EBADENGINE fallback without a version.
+private def checkWarningIds : IO Unit := do
+  let host : Resolver.Settings := {
+    node := "v20.1.2", npm := "12.2.3",
+    host := ⟨"linux", "x64", "glibc"⟩, target := ⟨"linux", "x64", "glibc"⟩}
+  let pkg := Json.obj [("name", .str "alpha"), ("engines", .obj [("node", .str "0.0.1")])]
+  for (doc, plain, ansi) in [
+      (pkg, "undefined", "\x1b[90mundefined\x1b[39m"),
+      (pkg.set "_id" .null, "null", "\x1b[1mnull\x1b[22m"),
+      (pkg.set "_id" (.str "alpha@1.2.3"), "'alpha@1.2.3'", "\x1b[32m'alpha@1.2.3'\x1b[39m")] do
+    for (color, label) in [(false, plain), (true, ansi)] do
+      let rendered := (Install.Diagnostics.engineFields color host doc).text
+      unless rendered.startsWith ("{\n  package: " ++ label ++ ",\n  required: ") do
+        throw (IO.userError ("wrong EBADENGINE package identifier " ++ rendered))
+
 def run : IO Unit := do
+  checkWarningIds
   let host := Json.obj [("runtime",runtime)]
   let valid := runtime.set "version" (.str "^20")
   let invalid := runtime.set "version" (.str "<19")
