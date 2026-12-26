@@ -10,8 +10,9 @@ from check_archive import package_bytes
 from check_cli import worker_count
 from check_exec import xcase, pair, TOOL, META, TRACE, root, p
 from check_install_registry import integrity, package, route
-from check_registry_cli import check_registry_cases
-from mock_registry import Reply
+from check_patch_cycle import sequence
+from check_registry_cli import check_registry_cases, pair as registry_pair
+from mock_registry import Reply, compare_results
 
 
 def tarballs():
@@ -108,6 +109,108 @@ def check_exec_sources(npm,binary,isolated_env):
     late=[bindcase(flag,kind) for kind in ["native","hidden","reported"]
           for flag in ["--strict-allow-scripts","--strict-allow-scripts --json","--ignore-scripts","--silent",""]]
     check_registry_cases("exec_registry",[*registry_cases(),*lookups(),*late],npm,binary,isolated_env)
+    check_exec_workspace(npm, binary, isolated_env)
+    from check_exec_git import check_exec_git
+    check_exec_git(npm, binary)
+
+
+def program(name):
+    return f"""#!/usr/bin/env node
+require('node:fs').writeFileSync('exec-{name}.txt', JSON.stringify([process.argv.length, ...process.argv.slice(2)]))
+"""
+
+
+def check_marker(result, directory, name, args=b"[2]"):
+    markers = {k: v for k, v in result[3].items() if "/exec-" in k and k.endswith(".txt")}
+    if result[0] or markers != {f"project/{directory}exec-{name}.txt": ("file", 0o644, args)}:
+        raise AssertionError(("exec marker", directory, name, result[:3], markers))
+
+
+def workspace_deps():
+    deps = {}
+    for version in ["1.0.0", "2.0.0"]:
+        dep = {"name": "@npmcli/subdep", "version": version, "bin": {"npx-test": "index.js"}}
+        blob = package_bytes(dep, extra={"package/index.js": program("dep-" + version)})
+        deps[version] = dep, blob
+
+    def serve(base, method, path, headers, body):
+        if path.endswith(".tgz"):
+            return Reply(deps[path[1:-4]][1])
+        versions = {v: {**pkg, "dist": {"tarball": base + v + ".tgz", "integrity": integrity(blob)}}
+                    for v, (pkg, blob) in deps.items()}
+        return Reply({"name": "@npmcli/subdep", "dist-tags": {"latest": "2.0.0"}, "versions": versions})
+    return serve
+
+
+def check_exec_workspace(npm, binary, isolated_env):
+    """test/lib/commands/exec.js. Check the actual bin, argv and working directory."""
+    app = {"name": "@npmcli/npx-package-test", "bin": {"select": "index.js"}}
+    for i, (options, args) in enumerate([("", b"[2]"), (" foo 'bar baz'", b'[4,"foo","bar baz"]')]):
+        case = xcase("exec -- select" + options, app=app, bins={}, data={"project/index.js": program("select")})
+        a, b = pair(npm, binary, isolated_env, case, "select-" + str(i))
+        if a != b:
+            raise AssertionError(("select", case, a, b))
+        check_marker(a, "", "select", args)
+
+    def download(label, case, pkg, marker):
+        result = registry_pair("exec_registry", (label, (case, tar_response(pkg, program(marker)))),
+                               npm, binary, isolated_env)
+        compare_results("exec " + label, *result)
+        return result[0]
+
+    app = {"name": "@npmcli/npx-workspace-root-test", "workspaces": ["workspace-a"]}
+    member = {"name": "workspace-a"}
+    child = {"name": "@npmcli/npx-test", "version": "1.0.0", "bin": {"npx-test": "x"}}
+    for i, opt in enumerate(["", "--prefix=.", "--workspace=workspace-a"]):
+        case = reg("--yes " + opt + " -- @npmcli/npx-test", app=app, packages={"workspace-a": member})
+        result = download("workspace-" + str(i), case, child, "download")
+        check_marker(result, "workspace-a/" if opt.startswith("--workspace") else "", "download")
+        expected = [("GET", "/@npmcli%2fnpx-test")] * 2 + [("GET", "/p/-/p.tgz")]
+        if [(req[0], req[1]) for req in result[4]] != expected:
+            raise AssertionError(("exec downloads with no-store", opt, result[4]))
+
+    # Only the rc entry may authorize the install hook. Both bins still run.
+    for name in ["canvas", "sharp"]:
+        child = {"name": name, "version": "1.0.0", "bin": {name: "x"},
+                 "scripts": {"install": "echo installed >> approval"}}
+        case = reg("--yes -- " + name, app={**root, "allowScripts": {"sharp": True}},
+                   data={"project/.npmrc": "allow-scripts = canvas\n"})
+        result = download("policy-" + name, case, child, name)
+        check_marker(result, "", name)
+        key = hashlib.sha512(name.encode()).hexdigest()[:16]
+        entry = f"cache/_npx/{key}/node_modules/{name}/approval"
+        approvals = {k: v for k, v in result[3].items() if k.endswith("/approval")}
+        expected = {entry: ("file", 0o644, b"installed\n")} if name == "canvas" else {}
+        if approvals != expected:
+            raise AssertionError(("exec approval", name, approvals))
+
+    for kind in ["local", "deps", "linked"]:
+        flags = " --install-strategy=linked" if kind == "linked" else ""
+        bins = {"bin": {"npx-test": "index.js"}}
+        if kind == "linked":
+            initial = {**app, "workspaces": ["workspace-a", "tool"]}
+            pkgs = {"workspace-a": {**member, "dependencies": {"tool": "*"}},
+                    "tool": {"name": "tool", "version": "1.0.0", **bins}}
+            data = {"project/tool/index.js": program("linked")}
+        else:
+            initial = {**app, **bins}
+            pkgs = {"workspace-a": {"name": "@npmcli/npx-workspace-test", **bins}}
+            data = {"project/index.js": program("root"), "project/workspace-a/index.js": program("member")}
+            if kind == "deps":
+                initial["dependencies"] = {"@npmcli/subdep": "1.0.0"}
+                pkgs["workspace-a"]["dependencies"] = {"@npmcli/subdep": "2.0.0"}
+        case = xcase("", app=initial, packages=pkgs, data=data, bins={}, env={"npm_config_maxsockets": "1"})
+        steps = [("install" + flags, None), ("exec -w workspace-a npx-test" + flags, None)]
+        installed, executed = sequence(npm, binary, isolated_env, "exec-" + kind, workspace_deps(), case, steps)
+        check_marker(executed, "workspace-a/", "linked" if kind == "linked" else "member")
+        if executed[4] or (kind != "deps" and installed[4]):
+            raise AssertionError(("unexpected registry fallback", kind, installed[4], executed[4]))
+        if kind == "deps":
+            for prefix, version in [("", "1.0.0"), ("workspace-a/", "2.0.0")]:
+                path = f"project/{prefix}node_modules/@npmcli/subdep/package.json"
+                if json.loads(installed[3][path][2])["version"] != version:
+                    raise AssertionError(("wrong workspace dependency", path, installed[3][path]))
+    print("Exec workspace: 13 CLI steps match, including install/exec cycles, argv and authorization.")
 
 
 def lookups():

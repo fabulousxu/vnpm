@@ -6,7 +6,29 @@ import random
 from check_data import check_values
 
 
+# test/bin/npx-cli.js in TAP order. Keep the original argv and console.error
+# calls as a second check on the oracle before comparing the Lean probe.
+UPSTREAM_CASES = (
+    (["foo"], ["exec", "--", "foo"], []),
+    (["--", "foo"], ["exec", "--", "foo"], []),
+    (["-x", "y", "foo", "-z"], ["exec", "-x", "y", "--", "foo", "-z"], []),
+    (["--x=y", "--no-install", "foo", "-z"], ["exec", "--x=y", "--yes=false", "--", "foo", "-z"], []),
+    (["-y", "--shell=bash", "-p", "foo", "-c", "asdf"],
+     ["exec", "--yes", "--script-shell=bash", "--package", "foo", "--call", "asdf"], []),
+    (["--npm", "/some/npm/bin", "--node-arg=--harmony", "-n", "--require=foobar",
+      "--reg=http://localhost:12345/", "-p", "foo", "--always-spawn", "--shell-auto-fallback",
+      "--ignore-existing", "-q", "foobar"],
+     ["exec", "--registry", "http://localhost:12345/", "--package", "foo", "--loglevel", "warn",
+      "--", "foobar"],
+     [[f"npx: the --{key} argument has been removed."] for key in
+      ("npm", "node-arg", "n", "always-spawn", "shell-auto-fallback", "ignore-existing")]
+     + [["See `npm help exec` for more information"]]),
+)
+
+
 def input_lists():
+    for args, _, _ in UPSTREAM_CASES:
+        yield args
     flags = ["--no-install","-p","--package","--call","--script-shell","--shell","--userconfig",
              "--npm","-n","--node-arg","--shell-auto-fallback","--always-spawn","--ignore-existing",
              "--yes","--no","--color","--browser","--no-audit","--dry-run","--fund","--script-shell",
@@ -30,7 +52,9 @@ def check_npx(npm, env, binary):
     # Stop the original launcher as soon as it calls npm's CLI. Its source
     # is loaded unmodified in a fresh CommonJS wrapper per input.
     inputs=[json.dumps(row,ensure_ascii=False) for row in input_lists()]
-    check_values(npm, env, binary, "npx", inputs, r"""
+    upstream = "const upstream = " + json.dumps(UPSTREAM_CASES) + "\n"
+    check_values(npm, env, binary, "npx", inputs, upstream + r"""
+      const assert = require('node:assert/strict')
       const file = require.resolve('./bin/npx-cli.js')
       const cli = require.resolve('./lib/cli.js')
       const main = require.resolve('./bin/npm-cli.js')
@@ -42,14 +66,27 @@ def check_npx(npm, env, binary):
       const errors = console.error
       const argv = process.argv
       const answers = []
+      assert.ok(inputs.length >= upstream.length)
       for (const input of inputs) {
-        process.argv = [argv[0], file, ...JSON.parse(input)]
+        const args = JSON.parse(input)
+        process.argv = [argv[0], file, ...args]
         let log = ''
-        console.error = (...words) => { log += require('node:util').format(...words) + '\n' }
+        const calls = []
+        console.error = (...words) => {
+          calls.push(words)
+          log += require('node:util').format(...words) + '\n'
+        }
         result = null
         delete require.cache[file]
         require(file)
         if (!result) throw new Error('missing cli invocation')
+        if (answers.length < upstream.length) {
+          const [original, expected, warnings] = upstream[answers.length]
+          assert.deepEqual(args, original)
+          assert.deepEqual(process.argv, [argv[0], main, ...expected])
+          assert.deepEqual(result, expected)
+          assert.deepEqual(calls, warnings)
+        }
         answers.push([result,log])
       }
       process.argv = argv
