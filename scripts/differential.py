@@ -1,6 +1,7 @@
 """Compare vnpm with a temporary export of the pinned npm commit, offline."""
 
 import ast
+import differential_jobs
 import inspect
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -462,28 +463,25 @@ def preflight(program, namespace):
                 raise ValueError(f"{name} at line {call.lineno} cannot be called as written") from error
 
 
-def main():
+def main(*, jobs=1, _group=None):
     check_temp_root()
     preflight(Path(__file__).read_text(), globals())
-    check_root_evidence()
-    subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
-    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "vnpm-manual", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
-        base = Path(tmp)
-        npm = base / "npm"
-        export_reference(npm)
-        env = isolated_env(base)
-        writer_dir = base / "packaging"
-        writer_dir.mkdir()
-        writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
+    groups = differential_jobs.Groups()
+
+    @groups.group
+    def baseline():
         check_native()
         subprocess.run([sys.executable, ROOT / "scripts/check_platform_matrix.py", "--local"], cwd=ROOT, check=True)
-        for suite in ("test_platform_matrix", "test_smoke_inputs", "test_smoke_snapshot", "test_workspace_routes", "test_reference", "test_peer_reports", "test_root_ledger"):
+        for suite in ("test_platform_matrix", "test_smoke_inputs", "test_smoke_snapshot", "test_workspace_routes",
+                      "test_reference", "test_peer_reports", "test_root_ledger", "test_differential_jobs"):
             subprocess.run([sys.executable, ROOT / f"scripts/{suite}.py"], cwd=ROOT, check=True)
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
         check_options(npm, env, BIN / "argvProbe")
         check_paths(npm, env, BIN / "dataProbe")
+
+    @groups.group
+    def values_and_formats():
         check_api_values(npm, env)
         check_chars(env)
         check_url_data(env)
@@ -491,18 +489,30 @@ def main():
         check_api_tree(npm, env)
         check_api_read(npm)
         check_membership_plan(npm, env)
+
+    @groups.group
+    def registry_api():
         check_api_registry(npm)
         check_api_http(npm)
         check_api_stream(npm, env)
+
+    @groups.group
+    def registry_streams():
         check_membership_live(npm)
         check_api_access(npm)
         check_api_search(npm)
+
+    @groups.group
+    def version_api():
         check_api_version(npm, env)
         check_api_documents(npm)
         check_hook_env(npm)
         check_api_git(npm)
         check_version_live(npm)
         check_api_binary(npm)
+
+    @groups.group
+    def pack_api():
         check_pack_source(npm)
         check_pack_store(npm)
         check_pack_directory(npm)
@@ -510,6 +520,9 @@ def main():
         check_pack_file(npm)
         check_pack_remote(npm)
         check_pack_download(npm)
+
+    @groups.group
+    def pack_images():
         check_packument(npm)
         check_pack_pick(npm)
         check_pack_claims(npm)
@@ -517,6 +530,9 @@ def main():
         check_api_pack_registry(npm)
         check_pack_signatures(npm)
         check_pack_attestations(npm)
+
+    @groups.group
+    def git_api():
         check_hosted_api(npm)
         check_local_api(npm)
         check_git_network_api(npm)
@@ -525,16 +541,25 @@ def main():
         check_git_format(npm)
         check_git_hooks_api(npm)
         check_pack_entry(npm)
+
+    @groups.group
+    def diff_api():
         check_diff_format_api(npm)
         check_diff_buffer_api(npm)
         check_diff_untar_api(npm)
         check_diff_installed_api(npm)
         check_diff_fetch_api(npm)
         check_diff_pair_api(npm)
+
+    @groups.group
+    def publish_api():
         check_withdraw_api(npm)
         check_submission_api(npm)
         check_proof_api(npm)
         check_ci_api(npm)
+
+    @groups.group
+    def config_api():
         check_config_text_api(npm)
         check_config_types_api(npm)
         check_config_fields_api(npm)
@@ -555,6 +580,9 @@ def main():
         check_config_errors_api(npm)
         check_config_integrated_api(npm)
         check_flat_doc(BIN / "vnpm")
+
+    @groups.group
+    def graph_api():
         check_arb_canonical_api(npm)
         check_arb_selectors_api(npm)
         check_arb_match_api(npm)
@@ -587,6 +615,9 @@ def main():
         check_arb_edge_api(npm)
         check_arb_printable_api(npm)
         check_arb_tree_check_api(npm)
+
+    @groups.group
+    def lock_api():
         check_arb_yarn_api(npm)
         check_arb_lock_meta_api(npm)
         check_arb_legacy_lock_api(npm)
@@ -598,6 +629,9 @@ def main():
         check_arb_legacy_write_api(npm)
         check_arb_lock_commit_api(npm)
         check_arb_lock_save_api(npm)
+
+    @groups.group
+    def nodes_api():
         check_arb_dependencies_api(npm)
         check_arb_node_flags_api(npm)
         check_arb_node_info_api(npm)
@@ -622,6 +656,9 @@ def main():
         check_arb_diff_action_api(npm)
         check_arb_diff_scope_api(npm)
         check_arb_diff_tree_api(npm)
+
+    @groups.group
+    def placement_api():
         check_arb_placement_api(npm)
         check_arb_place_conflict_api(npm)
         check_arb_place_prune_api(npm)
@@ -641,6 +678,9 @@ def main():
         check_arb_virtual_api(npm)
         check_arb_actual_paths_api(npm)
         check_arb_actual_api(npm)
+
+    @groups.group
+    def ideal_api():
         check_arb_install_checks_api(npm)
         check_arb_ideal_settings_api(npm)
         check_arb_ideal_checks_api(npm)
@@ -666,6 +706,9 @@ def main():
         check_arb_ideal_fetch_api(npm)
         check_arb_ideal_extract_api(npm)
         check_arb_ideal_entry_api(npm)
+
+    @groups.group
+    def rebuild_api():
         check_arb_rebuild_scope_api(npm)
         check_arb_rebuild_set_api(npm)
         check_arb_rebuild_queue_api(npm)
@@ -694,6 +737,9 @@ def main():
         check_arb_reify_bundles_api(npm)
         check_arb_reify_restore_api(npm)
         check_arb_reify_build_api(npm)
+
+    @groups.group
+    def reify_api():
         check_arb_reify_trash_api(npm)
         check_arb_reify_sweep_api(npm)
         check_arb_reify_packages_api(npm)
@@ -720,6 +766,9 @@ def main():
         check_arb_global_bin_api(npm)
         check_arb_ideal_locator_api(npm)
         check_arb_ideal_damaged_api(npm)
+
+    @groups.group
+    def exec_api():
         check_exec_lookup_api(npm)
         check_exec_review_api(npm)
         check_exec_run_api(npm)
@@ -735,10 +784,19 @@ def main():
         check_exec_calls_api(npm)
         check_exec_pure_api(npm)
         check_exec_entry_api(npm)
+
+    @groups.group
+    def workspace_tap():
         subprocess.run([sys.executable, ROOT / "scripts/api_tap.py", "libnpmfund", "libnpmorg", "libnpmteam",
                         "libnpmaccess", "libnpmsearch", "libnpmversion", "libnpmpack", "libnpmdiff",
                         "libnpmpublish", "libnpmexec", "config"], cwd=ROOT, check=True)
+
+    @groups.group
+    def arborist_tap():
         subprocess.run([sys.executable, ROOT / "scripts/api_arb_tap.py"], cwd=ROOT, check=True)
+
+    @groups.group
+    def arborist_commands():
         check_arborist_options(npm, env)
         check_arborist_cli(npm)
         check_yarn_trees(npm)
@@ -766,6 +824,9 @@ def main():
         check_arborist_overlap(npm)
         check_arborist_repair_errors(npm)
         check_arborist_errors(npm)
+
+    @groups.group
+    def data():
         check_workspace_api(npm, env)
         check_interpolation(npm, env, BIN / "dataProbe")
         check_ascii_order(npm, env, BIN / "dataProbe")
@@ -790,6 +851,9 @@ def main():
         check_create(npm, env, BIN / "dataProbe")
         check_npx(npm, env, BIN / "dataProbe")
         check_exec_command(npm, env, BIN / "dataProbe")
+
+    @groups.group
+    def lock_data():
         check_ci_info(npm, env, BIN / "dataProbe")
         check_lock(npm, env, BIN / "dataProbe")
         check_hidden(npm, env, BIN / "dataProbe")
@@ -822,6 +886,9 @@ def main():
         check_solve(npm, BIN / "dataProbe", isolated_env)
         check_dependencies(npm, env, BIN / "dataProbe")
         check_selectors(npm, env, BIN / "dataProbe")
+
+    @groups.group
+    def archive_data():
         check_platform(npm, env, BIN / "dataProbe")
         check_pick(npm, env, BIN / "dataProbe")
         check_manifests(npm, env, BIN / "dataProbe")
@@ -837,6 +904,9 @@ def main():
         check_ancestors(npm, env, BIN / "dataProbe")
         check_sources(npm, env, BIN / "dataProbe")
         check_suggest(npm, env, BIN / "dataProbe")
+
+    @groups.group
+    def workspace_data():
         check_selection(npm, env, BIN / "dataProbe")
         check_workspace_virtual(npm, env, BIN / "dataProbe")
         check_workspace_disk(npm, env, BIN / "dataProbe")
@@ -850,6 +920,9 @@ def main():
         check_cases("Workspace names", workspace_names(), npm, BIN / "vnpm", isolated_env)
         check_workspace_keys(npm, env, BIN / "dataProbe")
         check_cases("Workspace typed keys", workspace_key_cases(), npm, BIN / "vnpm", isolated_env)
+
+    @groups.group
+    def early_cli():
         version = json.loads((npm / "package.json").read_text())["version"]
         cli = ["node", "--no-global-search-paths", npm / "bin/npm-cli.js"]
         for flag in ("-v", "--version"):
@@ -871,7 +944,6 @@ def main():
         print(f"{len(version_args)} early-exit and argument error cases match.")
         # The JSON configuration and the help footer expose the install root.
         # Use identical layouts and keep the original build-path cases as well.
-        local_bin = npm / "bin/vnpm"
         shutil.copy2(BIN / "vnpm", local_bin)
         check_error_cli(npm, local_bin, isolated_env)
         check_cases("prefix / root", path_cases(), npm, local_bin, isolated_env)
@@ -921,7 +993,13 @@ def main():
         check_ini_limits(npm, local_bin, isolated_env)
         check_config_documents(npm, local_bin, isolated_env)
         check_cases("Locale-sensitive help", list(launcher_help_cases()), npm, local_bin, isolated_env)
+
+    @groups.cli
+    def matrix():
         check_matrix(npm, env, local_bin)
+
+    @groups.cli
+    def install():
         check_install_cli(npm, local_bin, isolated_env)
         check_reify(npm, local_bin, isolated_env)
         check_links(npm, local_bin, isolated_env)
@@ -938,6 +1016,9 @@ def main():
         check_tree_paths(npm, local_bin, isolated_env)
         check_tree_links(npm, local_bin, isolated_env)
         check_install_native(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def ci():
         check_ci_orphans(npm, local_bin, isolated_env)
         check_ci_sequences(npm, local_bin, isolated_env)
         check_dependency_scripts(npm, local_bin, isolated_env)
@@ -952,6 +1033,9 @@ def main():
         check_lock_order(npm, local_bin, isolated_env)
         check_local_dedupe(npm, local_bin, isolated_env)
         check_yarn_order(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def global_install():
         check_install_patch(npm, local_bin, isolated_env)
         check_install_global(npm, local_bin, isolated_env)
         check_builtin(npm, local_bin, isolated_env)
@@ -964,12 +1048,18 @@ def main():
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)
         check_link_scripts(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def patches():
         check_patch_catalog(npm, local_bin, isolated_env)
         check_patch_add(npm, local_bin, isolated_env)
         check_patch_commit(npm, local_bin, isolated_env)
         check_patch_cycle(npm, local_bin, isolated_env)
         check_patch_rollback(npm, local_bin, isolated_env)
         check_patch_update(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def help_and_completion():
         doctor_tls = worker.submit(check_doctor_versions, npm, local_bin, isolated_env)
         git_source = worker.submit(check_git_source, npm, env, local_bin, isolated_env)
         docs = metadata(npm, env)["docs"]
@@ -987,6 +1077,11 @@ def main():
         check_display_output(npm, env)
         check_log_numbers(npm, env, BIN / 'dataProbe')
         check_limits(npm, local_bin)
+        doctor_tls.result()
+        git_source.result()
+
+    @groups.cli
+    def configuration():
         check_cases("Config reads", read_cases(npm, env), npm, local_bin, isolated_env)
         check_cases("Local address sources", list(local_address_cases()), npm, local_bin, isolated_env)
         check_no_addresses(npm, local_bin, env)
@@ -1013,6 +1108,9 @@ def main():
         check_cases("Config URLs", list(url_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_config_sequences(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def package_metadata():
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
         check_pkg_sequences(npm, local_bin, isolated_env)
@@ -1029,12 +1127,16 @@ def main():
         if len(unicode_queries) != 240:
             raise AssertionError(("Unicode query coverage", len(unicode_queries)))
         check_cases("Unicode query", unicode_queries, npm, local_bin, isolated_env)
+
+    @groups.cli
+    def cache_and_doctor():
         check_cases("Cache listing", list(cache_cases(npm, env)), npm, local_bin, isolated_env)
         check_mutations(npm, env, local_bin, isolated_env)
         check_ping(npm, local_bin, isolated_env)
         check_doctor(npm, env, local_bin, isolated_env)
-        doctor_tls.result()
-        git_source.result()
+
+    @groups.cli
+    def git_sources():
         check_complex_refs(npm, env, local_bin, isolated_env)
         check_git_checkout_matrix(npm, env, local_bin, isolated_env)
         check_git_attributes(npm, env, local_bin, isolated_env)
@@ -1043,6 +1145,9 @@ def main():
         check_git_prepare(npm, env, local_bin, isolated_env)
         check_git_bins(npm, env, local_bin, isolated_env)
         check_git_hosted(npm, env, local_bin)
+
+    @groups.cli
+    def requests():
         check_fetch(npm, BIN / "dataProbe")
         check_package_read(BIN / "dataProbe")
         check_submit(npm, BIN / "dataProbe")
@@ -1059,6 +1164,9 @@ def main():
         check_registry_signature(npm, env, BIN / "dataProbe")
         check_urls(npm, env, BIN / "dataProbe")
         check_advisory(npm, env, BIN / "dataProbe")
+
+    @groups.cli
+    def registry_queries():
         check_cases("Local view", list(local_view_cases()), npm, local_bin, isolated_env)
         check_registry_cases("view", list(view_cases()), npm, local_bin, isolated_env)
         check_patterns(npm, env, BIN / "dataProbe")
@@ -1069,6 +1177,9 @@ def main():
         check_registry_cases("fund", list(registry_funding_cases()), npm, local_bin, isolated_env)
         check_registry_cases("query updates", list(query_update_cases()), npm, local_bin, isolated_env)
         check_registry_cases("tarball", list(tarball_cases()), npm, local_bin, isolated_env)
+
+    @groups.cli
+    def archive_diff():
         check_registry_cases("diff_cli", list(diff_cases()), npm, local_bin, isolated_env)
         check_integrity_boundary(npm, local_bin, isolated_env)
         check_roundtrips(npm, local_bin, isolated_env)
@@ -1079,6 +1190,9 @@ def main():
         check_patches(npm, env, BIN / "dataProbe")
         check_utf8(npm, env, BIN / "dataProbe")
         check_diff_files(npm, env, BIN / "dataProbe")
+
+    @groups.cli
+    def pack():
         check_packlist(npm, env, BIN / "dataProbe")
         check_pack_patterns(npm, env, local_bin, isolated_env)
         check_pack(npm, local_bin, isolated_env)
@@ -1087,6 +1201,9 @@ def main():
         check_deprecate(npm, local_bin, isolated_env)
         check_dist_tag(npm, local_bin, isolated_env)
         check_oidc(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def publish():
         check_publish_cli(npm, local_bin, isolated_env)
         check_publish_sources(npm, local_bin, isolated_env)
         check_publish_provenance(npm, local_bin, isolated_env)
@@ -1096,6 +1213,9 @@ def main():
         check_unpublish(npm, local_bin, isolated_env)
         check_stage(npm, local_bin, isolated_env)
         check_stage_download(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def accounts():
         check_whoami(npm, local_bin, isolated_env)
         check_logout(npm, local_bin, isolated_env)
         check_membership(npm, local_bin, isolated_env)
@@ -1109,6 +1229,9 @@ def main():
         check_token(npm, local_bin, isolated_env)
         check_profile(npm, local_bin, isolated_env)
         check_two_factor(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def audit():
         check_audit_bulk(npm, local_bin, isolated_env)
         check_audit_error(npm, env, BIN / "dataProbe")
         check_audit_cli(npm, local_bin, isolated_env)
@@ -1118,7 +1241,9 @@ def main():
         check_audit_signatures(npm, local_bin, isolated_env)
         check_package_url(npm, local_bin, isolated_env)
         check_stage_cycle(npm, local_bin, isolated_env)
-        writer.result()
+
+    @groups.cli
+    def extensions():
         check_bundles(npm, env, BIN / "dataProbe")
         check_registry_cases("bundles", list(bundle_cases()), npm, local_bin, isolated_env)
         check_cases("Project extensions", extension_cases(), npm, local_bin, isolated_env)
@@ -1133,6 +1258,9 @@ def main():
         check_cases("Classic init", init_cases(), npm, local_bin, isolated_env)
         check_cases("Workspace init", workspace_init_cases(), npm, local_bin, isolated_env)
         check_workspace_update(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def scripts_and_exec():
         check_implicit_scripts(npm, local_bin, isolated_env)
         check_prepare(npm, local_bin, isolated_env)
         check_browse(npm, local_bin, isolated_env)
@@ -1141,6 +1269,9 @@ def main():
         check_exec_owners(npm, local_bin, isolated_env)
         check_exec_tty(npm, local_bin, isolated_env)
         check_exec_lock(npm, local_bin, isolated_env)
+
+    @groups.cli
+    def run_and_version():
         check_run(npm, local_bin, isolated_env)
         check_dev_engines(npm, local_bin, isolated_env)
         check_signals(npm, local_bin, isolated_env)
@@ -1152,9 +1283,33 @@ def main():
         check_cases("Version changes", change_cases(), npm, local_bin, isolated_env)
         check_git(npm, local_bin, isolated_env)
         check_cases("Version lifecycle", version_hooks(), npm, local_bin, isolated_env)
+
+    if _group is None:
+        check_root_evidence()
+        subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
+        subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api",
+                        "vnpm-manual", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
+
+    with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
+        base = Path(tmp)
+        npm = base / "npm"
+        export_reference(npm)
+        env = isolated_env(base)
+        local_bin = npm / "bin/vnpm"
+        if _group is not None:
+            groups.isolated(_group, npm)
+            return
+        writer_dir = base / "packaging"
+        writer_dir.mkdir()
+        writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
+        if jobs == 1:
+            groups.serial()
+        else:
+            differential_jobs.parallel(groups, jobs, npm)
+        writer.result()
     subprocess.run([sys.executable, ROOT / "scripts/check_release.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, ROOT / "scripts/check_release.py", "--with-workspaces"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":
-    main()
+    main(jobs=differential_jobs.jobs_option())
