@@ -16,6 +16,7 @@ import tempfile
 import tomllib
 
 import sigstore_runtime as provider
+from build_manual import verified_markdown
 from reference import BIN, ROOT, REVISION, SOURCE, check_temp_root, export_reference
 from upstream import build_docs, full_reference
 from upstream_registry import require_loopback
@@ -163,9 +164,17 @@ def stage(app, source, docs, *, package=None, with_workspaces=False):
         target = app / "bin" / name
         copy(BIN / name, target, True)
         subprocess.run(["strip", "--strip-unneeded", target], check=True, timeout=60)
+    markdown = verified_markdown(docs)
     for directory in DOCS:
         for path in sorted((docs / directory).glob("*/*")):
-            copy(path, app / path.relative_to(docs))
+            dest = app / path.relative_to(docs)
+            if directory == "docs/content":
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("xb") as stream:
+                    stream.write(markdown[path.relative_to(docs / directory).as_posix()])
+                dest.chmod(0o644)
+            else:
+                copy(path, dest)
     toolchain = Path(subprocess.check_output(["lean", "--print-prefix"], cwd=ROOT, text=True).strip())
     for name in ("LICENSE", "LICENSES"):
         copy(toolchain / name, app / "licenses" / ("lean-" + name))

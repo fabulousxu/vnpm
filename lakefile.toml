@@ -107,6 +107,10 @@ root = "Api"
 moreLinkObjs = ["apiChannel"]
 
 [[lean_exe]]
+name = "vnpm-manual"
+root = "Manual"
+
+[[lean_exe]]
 name = "vnpmTests"
 root = "Tests.Main"
 

@@ -263,8 +263,10 @@ from check_workspace_patterns import locale_cli as workspace_locale_cases, link_
 from check_workspace_patterns import check_filters as check_workspace_filters, filter_cli as workspace_filter_cases
 from check_cli import build_path_cases, check_cases, path_cases, startup_directories, usage_cases, unknown_cases
 from help_data import check_data, metadata
+from check_manual import check_manual_snapshots
 from check_update_notifier import check_update_notifier
 from check_exit_handler import check_exit_handler
+from check_flat_doc import check_flat_doc
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
 from check_paths import check_paths
@@ -463,7 +465,7 @@ def main():
     check_temp_root()
     preflight(Path(__file__).read_text(), globals())
     subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
-    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "vnpm-manual", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
         base = Path(tmp)
         npm = base / "npm"
@@ -550,6 +552,7 @@ def main():
         check_config_agent_api(npm)
         check_config_errors_api(npm)
         check_config_integrated_api(npm)
+        check_flat_doc(BIN / "vnpm")
         check_arb_canonical_api(npm)
         check_arb_selectors_api(npm)
         check_arb_match_api(npm)
@@ -882,6 +885,7 @@ def main():
         check_cases("Graph child replacement", replacements, npm, local_bin, isolated_env)
         check_cases("Workspace spellings", list(workspace_name_cases()), npm, local_bin, isolated_env)
         check_data(npm, env)
+        check_manual_snapshots(npm, env)
         check_update_notifier(npm, env)
         check_exit_handler(npm, local_bin, isolated_env)
         check_defaults(npm, env)

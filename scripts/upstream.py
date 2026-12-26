@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 
+from build_manual import verified_markdown
 from reference import BIN, REVISION, ROOT, SOURCE, check_temp_root, isolated_env
 
 
@@ -73,6 +74,7 @@ def stage_docs(target):
     root = BIN.parent
     if root.resolve() != ROOT / ".lake/build":
         raise RuntimeError("refusing to write through a symlinked build path")
+    markdown = verified_markdown(target)
     for name in ("docs/content", "docs/output", "man"):
         dest = root / name
         if dest.resolve() != dest or dest.is_symlink():
@@ -84,7 +86,10 @@ def stage_docs(target):
             output.parent.mkdir(parents=True, exist_ok=True)
             # Replacing a directory entry cannot write through an existing hardlink.
             with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as fp:
-                fp.write(source.read_bytes())
+                if name == "docs/content":
+                    fp.write(markdown[source.relative_to(target / name).as_posix()])
+                else:
+                    fp.write(source.read_bytes())
             Path(fp.name).chmod(0o644)
             Path(fp.name).replace(output)
     print(f"Staged npm {REVISION[:12]} documentation in {root}")
@@ -237,6 +242,7 @@ def main():
                 stage_docs(target)
             if args.action == "check-docs":
                 from check_help import check_built_search, check_manual
+                verified_markdown(target)
                 subprocess.run(["lake", "build", "vnpm"], cwd=ROOT, check=True)
                 binary = target / "bin/vnpm"
                 shutil.copy2(BIN / "vnpm", binary)

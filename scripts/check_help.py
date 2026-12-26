@@ -1,9 +1,11 @@
 """Use the exact docsFixtures object from the pinned help-search tests."""
 
+from contextlib import ExitStack
 import json
 import subprocess
 
 from check_cli import Case, check_cases
+from offline_pair import pair
 
 
 def install_fixtures(npm, env):
@@ -30,6 +32,13 @@ def install_fixtures(npm, env):
 
 
 def check_search(npm, env, binary, isolated_env):
+    # test/lib/commands/help.js runs without docs. Check the fallback before
+    # installing the search corpus, where the same terms do have matches.
+    for topic in ["run script", "asdfasdf"]:
+        a, b = pair(npm, binary, isolated_env, Case("help " + topic), "help-empty")
+        if a != b or a[0] or f"No matches in help for: {topic}".encode() not in a[1]:
+            raise AssertionError(("help fallback", topic, a, b))
+    print("Help fallback: 2 CLI cases match without docs.")
     install_fixtures(npm, env)
     # Equal-ranked documents (npm-exec and npm-extra-useless) are inserted
     # by read completion order. Control scheduling, never reorder the output.
@@ -76,8 +85,8 @@ def check_manual(npm, binary, isolated_env, generated=False):
         (npm / "man/man1/config.1strange").write_text("odd suffix")
     stub = "#!/bin/sh\nprintf '%s\\n' \"$@\" > viewer-args\nexit \"$VIEWER_EXIT\"\n"
 
-    def viewer(args, exit_code=0, missing=False):
-        files = {} if missing else {f"bin/{name}": stub for name in ["man", "emacsclient", "xdg-open"]}
+    def viewer(args, exit_code=0, missing=False, programs=("man", "emacsclient", "xdg-open")):
+        files = {} if missing else {f"bin/{name}": stub for name in programs}
         return Case(args, env={"PATH": "{BASE}/bin", "VIEWER_EXIT": str(exit_code)},
                     files=files, executable=tuple(files),
                     links={"bin/node": shutil.which("node"), "bin/sh": "/bin/sh"})
@@ -94,3 +103,21 @@ def check_manual(npm, binary, isolated_env, generated=False):
               viewer("help whoami --viewer=browser", 127)]
     check_cases("Help viewers" + (" (generated docs)" if generated else ""),
                 cases, npm, binary, isolated_env)
+    if not generated:
+        # Keep the original man page set intact for the subsequent completion tests.
+        with ExitStack() as cleanup:
+            section = npm / "man/man6"
+            section.mkdir()
+            cleanup.callback(section.rmdir)
+            for page in ["man6/npm-install.6", "man7/npm-install.7", "man6/config.6ssl"]:
+                path = npm / "man" / page
+                with path.open("x") as output:
+                    cleanup.callback(path.unlink)
+                    output.write(f'.TH "{path.stem.upper()}" "{path.parent.name[3:]}"')
+            for topic, selected in [("install", "man1/npm-install.1"), ("config", "man5/config.5")]:
+                case = viewer("help " + topic, programs=("man",))
+                a, b = pair(npm, binary, isolated_env, case, "help-man-" + topic)
+                expected = (str(npm / "man" / selected) + "\n").encode()
+                if a != b or a[0] or a[3]["project/viewer-args"][2] != expected:
+                    raise AssertionError(("help page priority", topic, a, b))
+        print("Help page priority: 2 CLI cases match the expected man arguments.")

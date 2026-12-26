@@ -117,6 +117,8 @@ import Tests.Argv
 import Tests.Config
 import Tests.Loading
 import Tests.Usage
+import Tests.DefinitionDoc
+import Tests.Manual
 import Tests.ExplainErrors
 import Tests.UpdateNotifier
 import Tests.ExitHandler
@@ -232,6 +234,8 @@ def main : IO Unit := do
   Tests.Config.run
   Tests.Loading.run
   Tests.Usage.run
+  Tests.DefinitionDoc.run
+  Tests.Manual.run
   Tests.ExplainErrors.run
   Tests.UpdateNotifier.run
   Tests.ExitHandler.run

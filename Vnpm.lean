@@ -121,6 +121,8 @@ import Vnpm.Proofs.IniArray
 import Vnpm.Proofs.IniLayer
 import Vnpm.Proofs.Paths
 import Vnpm.Proofs.Usage
+import Vnpm.Proofs.DefinitionDoc
+import Vnpm.Proofs.Manual
 import Vnpm.Proofs.UpdateNotifier
 import Vnpm.Proofs.ExitHandler
 import Vnpm.Proofs.Json

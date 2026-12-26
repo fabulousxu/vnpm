@@ -6,7 +6,7 @@
 ## 如何读报告
 
 1. [聚合模块](../Vnpm.lean)必须导入全部库源码。[Lean 检查](../Tests/Main.lean)按声明归属模块检查 `Vnpm`，同时保留原来按命名空间和按名检查的范围。每条声明均用 `Lean.collectAxioms` 检查传递依赖。项目内公理一律拒绝，允许的标准逻辑基础只有 `propext`、`Quot.sound`、`Classical.choice`。
-2. [声明提取器](../scripts/proof_inventory.lean)读取 Lean 环境的类型、定义体、选择位置和原始私有名称。驱动程序将 Main、Vnpx、Prefix、Arborist 和 Api 的实际定义放在各自命名空间重新展开并检查，统一使用已构建的库，避免 main 重名。不执行这些入口。核对每条手写 theorem 对应的模块、名字和行号，避免将自动生成的等式、结构体的证明字段或派生实例计为手写定理。
+2. [声明提取器](../scripts/proof_inventory.lean)读取 Lean 环境的类型、定义体、选择位置和原始私有名称。驱动程序将 Main、Vnpx、Prefix、Arborist、Api 和[手册构建入口](MANUAL.md) Manual 的实际定义放在各自命名空间重新展开并检查，统一使用已构建的库，避免 main 重名。清点时不执行这些入口。Manual 仅用于构建，核对运行时可达性时应单列。核对每条手写 theorem 对应的模块、名字和行号，避免将自动生成的等式、结构体的证明字段或派生实例计为手写定理。
 3. [索引器](../scripts/check_proofs.py)沿定义体引用从各入口遍历，按源码中 def、abbrev 的声明位置统计，排除 Proofs 目录中的辅助定义。每条定理记录完整命题引用 `statement`、其中来自入口可达函数的 `direct`、相应入口 `drivers` 和在入口之外的函数 `other`。未直接被命题提及的入口可达函数列入 `unreferenced`。入口外函数列入 `outside`。外部接口列入 `extern`。
 4. 静态遍历可能计入被擦除的参数、未走到的分支及前提中出现的函数，也可能看不到经其他函数封装的语义。一个命题可同时提及共享谓词和仅供库使用的算法。应结合命题的量词、前提、所用函数和运行时检查逐条判断。不能把计数除以函数总数作为正确性覆盖率。
 
@@ -536,7 +536,7 @@
 
 ### P11.14m 前缀表与最长匹配
 
-[14 条 KMP 定理](Vnpm/Proofs/Kmp.lean)从指定长度的前后缀出发。失配时任何仍可扩展的非空匹配都来自更短的前后缀，最长真前后缀是回退上界。`advance_from` 沿严格下降的链接归纳，`valid_build` 证明每一项确实对应最长真前后缀，`scan` 证明扫描始终保存最长匹配。`longest_spec` 与 `unique` 给出最大性和唯一性。[入口](Vnpm/Proofs/Completion.lean)的 `overlap_eq_firstMatch` 证明包含两条快捷路径在内的真实函数等于原始扫描，原 `overlap_spec` 和 UTF-16 投影定理继续成立。
+[14 条 KMP 定理](../Vnpm/Proofs/Kmp.lean)从指定长度的前后缀出发。失配时任何仍可扩展的非空匹配都来自更短的前后缀，最长真前后缀是回退上界。`advance_from` 沿严格下降的链接归纳，`valid_build` 证明每一项确实对应最长真前后缀，`scan` 证明扫描始终保存最长匹配。`longest_spec` 与 `unique` 给出最大性和唯一性。[入口](../Vnpm/Proofs/Completion.lean)的 `overlap_eq_firstMatch` 证明包含两条快捷路径在内的真实函数等于原始扫描，原 `overlap_spec` 和 UTF-16 投影定理继续成立。
 
 ### P11.14n 真实折叠中的模式查询
 
