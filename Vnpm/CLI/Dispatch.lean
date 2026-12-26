@@ -142,6 +142,41 @@ structure Decision where
   action : Action
   messages : String := ""
 
+/-- Query sets json after BaseCommand has validated the configuration and
+    rejected conflicting workspace switches. The workspace dispatch and
+    unknown-option checks already observe this setting, even with --no-json. -/
+def Handler.configure (handler : Handler) (cfg : Layers) : Layers :=
+  match handler with
+  | .query =>
+    let layer := cfg.atSource .cli
+    cfg.set .cli {layer with bindings := ("json", .flag true) :: layer.bindings}
+  | _ => cfg
+
+theorem query_config_other (cfg : Layers) (key : String) (other : key ≠ "json") :
+    (Handler.configure .query cfg).get key = cfg.get key := by
+  have same (source : Source) :
+      (Handler.configure .query cfg).read source key = cfg.read source key := by
+    cases source <;> simp [Handler.configure, Layers.read, Layers.set, List.lookup, beq_eq_false_iff_ne.mpr other]
+  unfold Layers.get Layers.find
+  generalize priority = sources
+  suffices (Handler.configure .query cfg).selectFrom key sources = cfg.selectFrom key sources by
+    rw [this]
+  induction sources with
+  | nil => rfl
+  | cons s ss ih => rw [Layers.selectFrom, Layers.selectFrom, same, ih]
+
+theorem query_global_workspaces (cfg : Layers)
+    (globalMode : cfg.isGlobal = true) (all : cfg.flag "workspaces" = true) :
+    (workspaceError? (Handler.configure .query cfg) true false).map (fun r => (r.exitCode, r.stdout)) =
+      some (1, jsonError "" "Workspaces not supported for global packages") := by
+  have ws : (Handler.configure .query cfg).flag "workspaces" = true := by
+    simpa only [Layers.flag, Layers.enabled, query_config_other _ "workspaces" (by decide)] using all
+  have g : (Handler.configure .query cfg).isGlobal = true := by
+    simpa only [Layers.isGlobal, Layers.enabled, Layers.string, query_config_other _ "global" (by decide),
+      query_config_other _ "location" (by decide)] using globalMode
+  have json : (Handler.configure .query cfg).flag "json" = true := by rfl
+  simp [workspaceError?, Workspaces.requested, ws, g, commandError, json]
+
 private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
   let raw := args.command.head?.getD ""
   if raw.isEmpty then return { action := .done { overview loaded with exitCode := 1 } }
@@ -160,10 +195,11 @@ private def execute (loaded : Loaded) (args : Argv) : Decision := Id.run do
     | .help target parent => return ⟨.done (.output (Usage.command target parent (unicode := defaultUnicode cfg))), initial⟩
     | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
     | .run target rest =>
-      if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
-        return ⟨.done err, initial⟩
       have lookup : lookupDoc? "" name = some doc := (Option.some_get _).symm
       let handler := (handler? target.path).get (route_has_handler lookup routed)
+      let cfg := handler.configure cfg
+      if let some err := workspaceError? cfg target.workspaces target.ignoreImplicitWorkspace then
+        return ⟨.done err, initial⟩
       return ⟨.command handler target rest cfg, initial⟩
 
 private def flattenError (cfg : Layers) (why : SetupIssue) : Decision :=

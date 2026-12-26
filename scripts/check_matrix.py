@@ -17,6 +17,7 @@ import tempfile
 import time
 
 from check_cli import fixture, snapshot, worker_count
+from check_command_coverage import check_workspace_dispatch, render_workspace_dispatch
 from check_fetch import normalize_cache
 from check_fund import viewer_case
 from check_registry_cli import pair
@@ -457,7 +458,7 @@ def check_option_matrix(npm, binary, raw):
     return regular, selected, targets, extra
 
 
-def render(catalog, raw, files, statuses, selected, targets, extra):
+def render(catalog, raw, files, statuses, selected, targets, extra, dispatch):
     rows = catalog["routes"]
     leaves = [r for r in rows if r["handler"] is not None]
     aliases = catalog["aliases"]
@@ -533,6 +534,7 @@ def render(catalog, raw, files, statuses, selected, targets, extra):
         "| 命令 | 选项 | 初次退出 | 追加退出 |", "| --- | --- | ---: | ---: |"])
     for (path, ref), code in extra.items():
         lines.append(f"| `{path}` | `--{flags[ref]}` | {statuses[path, ref]} | {code} |")
+    lines.extend(render_workspace_dispatch(dispatch))
     return "\n".join(lines) + "\n"
 
 
@@ -552,7 +554,8 @@ def check_matrix(npm, env, binary, *, write=False):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(check, enumerate(rows)))
     statuses = check_option_matrix(npm, binary, raw)
-    expected = render(catalog, raw, files, *statuses).encode()
+    dispatch = check_workspace_dispatch(npm, binary, catalog, rows)
+    expected = render(catalog, raw, files, *statuses, dispatch).encode()
     if write:
         MATRIX.write_bytes(expected)
     if MATRIX.read_bytes() != expected:

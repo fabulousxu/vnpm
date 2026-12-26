@@ -61,9 +61,7 @@ def advisories (loaded : Loaded) : Query.Advisories (ExceptT CLI.Result IO) :=
     | .ok data => return (data,out.errors)
 
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO CLI.Result := do
-  let layer := loaded.config.atSource .cli
-  let cfg := loaded.config.set .cli {layer with bindings := ("json", .flag true) :: layer.bindings}
-  let loaded := {loaded with config := cfg}
+  let cfg := loaded.config
   let members ← match ← targets loaded with
     | .error e => return e
     | .ok targets => pure targets

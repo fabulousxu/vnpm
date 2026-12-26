@@ -252,3 +252,31 @@ deny-scripts 不支持单独列举待审条目。ci 和 install-ci-test 在项�
 | `rebuild` | `--allow-scripts` | 1 | 0 |
 | `search` | `--offline` | 1 | 0 |
 | `update` | `--allow-scripts` | 1 | 0 |
+
+## 工作区分派与错误顺序
+
+[离线差分](../scripts/check_command_coverage.py)另执行 231 对命令，逐字节比较两个输出流，核对退出状态和文件树。受控脚本只在选中的子包写一次事件名，其余场景的文件树须与初始状态相同。四个生命周期命令支持工作区选择，但帮助未声明 `--workspace`，故在此单列。
+
+原测名按固定提交的 `test/lib/` 源码核对，仅作场景索引。表中计数是新增 CLI 对照，不计作执行上游 TAP。隐式选择只覆盖所列分支。
+
+| 上游文件 | 原测名 | 对数 | 检查范围 |
+| --- | --- | ---: | --- |
+| `npm.js` | `workspaces in global mode` | 133 | 全部可执行路径及别名，`--global --workspaces` 先报全局模式错误 |
+| `npm.js` | `explicit workspace rejection` | 44 | 不支持工作区的路径及别名，显式选择子包时报 `ENOWORKSPACES` |
+| `npm.js` | `implicit workspace rejection` | 12 | 子包内隐式选择被拒绝的 11 个拼写，另测 `team` 在子包内显式选择 |
+| `commands/config.js` | `config ignores workspaces` | 1 | `config --workspaces` 报 `ENOWORKSPACES` |
+| `npm.js` | `implicit workspace accept` | 1 | 子包内 `org` 忽略隐式选择，缺少操作时报 `EUSAGE` |
+| `npm.js` | `--no-workspaces with --workspace` | 3 | `run`、`stage`、`trust` 参数冲突，后两者同时请求帮助 |
+| `npm.js` | `no subcommand provided` | 2 | 全局模式与工作区并用时，父命令缺少子命令先报用法错误 |
+| `npm.js` | `unknown subcommand` | 2 | 同样组合下，父命令先报告未知子命令 |
+| `npm.js` | `subcommand help with --usage` | 13 | 同样组合下，两个父命令和 11 个子命令优先显示帮助 |
+| `npm.js` | `command with workspaces support` | 8 | `run test` 及 3 个别名分别按路径和当前目录选择子包 |
+| `lifecycle-cmd.js` | `create a lifecycle command` | 12 | `restart`、`start`、`stop`、`test`、`t`、`tst` 同样选择子包 |
+
+## query 错误的 JSON 输出时机
+
+在上表之外，另测 18 对 `query` 命令。每个场景分别省略 JSON 参数、传入 `--json` 和 `--no-json`。对照上表的工作区冲突、全局模式原测和 `base-cmd.js` 的 `flags() throws error for unknown flags`，同时核对两个输出流的完整字节、退出码及文件树。
+
+- `--no-workspaces --workspace=a` 在命令构造完成前报错，即使有 `--usage` 也一样。只有显式启用 JSON 才输出错误对象。
+- 构造完成后，`query` 开启 JSON。全局模式选择子包或所有工作区都报错，优先于未知选项。`--silent` 只关闭标准错误流。
+- 未知选项单独触发 `EUNKNOWNCONFIG`，即使传入 `--no-json` 也输出 JSON 错误。

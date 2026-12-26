@@ -1,11 +1,40 @@
 import Vnpm.CLI.Usage
+import Vnpm.CLI.Dispatch
 
 namespace Tests.Usage
 
 open Vnpm.CLI
 open Vnpm.CLI.Usage
 
+-- test/lib/npm.js "workspaces in global mode", "--no-workspaces with
+-- --workspace" and lib/commands/query.js's post-super JSON setting.
+private def queryDispatch : IO Unit := do
+  let base := ({} : Vnpm.Config.Layers).set .defaults (Vnpm.Config.defaults default)
+  let plan := fun (name : String) (options : Vnpm.Config.Bindings) =>
+    let config := base.set .cli {bindings := options}
+    let loaded : Vnpm.Runtime.Loaded := {ctx := default, config, paths := ⟨"/test", "/prefix"⟩}
+    (prepare loaded {positional := [name], options}).action
+  let globalOpts : Vnpm.Config.Bindings :=
+    [("global", .flag true), ("workspaces", .flag true), ("json", .flag false)]
+  let .done err := plan "query" globalOpts | throw (IO.userError "query global workspace dispatch")
+  let .done plain := plan "ls" globalOpts | throw (IO.userError "ls global workspace dispatch")
+  let message := "Workspaces not supported for global packages"
+  unless err.exitCode == 1 && plain.exitCode == 1 && err.stderr == "npm error " ++ message ++ "\n" &&
+      err.stderr == plain.stderr && err.stdout == jsonError "" message && plain.stdout.isEmpty do
+    throw (IO.userError "only query should override --no-json for workspace errors")
+  for json in [false, true] do
+    let .done conflict := plan "query" [("workspaces", .flag false), ("workspace", .text "a"),
+        ("json", .flag json)] | throw (IO.userError "query conflicting workspace switches")
+    let reason := "Cannot use --no-workspaces and --workspace at the same time"
+    unless conflict.exitCode == 1 && conflict.stderr == "npm error " ++ reason ++ "\n" &&
+        conflict.stdout == (if json then jsonError "" reason else "") do
+      throw (IO.userError "workspace conflict must precede query's JSON setting")
+  let .command .query _ _ cfg := plan "query" [("json", .flag false)] |
+    throw (IO.userError "query should reach its handler")
+  unless cfg.flag "json" do throw (IO.userError "query did not initialize JSON output")
+
 def run : IO Unit := do
+  queryDispatch
   let roots := commandDocs.filter (·.parent.isEmpty)
   unless roots.map CommandDoc.name == catalog.map Command.name &&
       commandDocs.length == 79 && (commandDocs.map CommandDoc.path).eraseDups.length == 79 do
