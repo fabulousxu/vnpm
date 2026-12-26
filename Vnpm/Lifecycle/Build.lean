@@ -89,8 +89,11 @@ def batch (o : Settings) (nodes : List Item) (links : Bool) : Batch :=
     bins := if o.bins then nodes.map (·.node) else []
     after := [q "install",q "postinstall"] }
 
+/-- A disk Link is an ordinary link for rebuild's target deduplication,
+    even when its target lives in .store. The isolated reifier assigns
+    its synthetic links to phases separately in LinkedBuild.split. -/
 def split (t : Tree) (items : List Item) : List Item × List Item :=
-  let (links,deps) := items.partition (·.link)
+  let (links,deps) := items.partition (·.node.isLink)
   let targets := Std.HashSet.ofList (links.map (·.target.location))
   let deps := deps.filter (fun x => t.opts.global || !targets.contains x.node.location)
   let cmp := fun (a b : Item) => Resolver.before t a.node b.node

@@ -4,8 +4,11 @@ and test/lib/utils/allow-scripts-{writer,prune}.js. Scripts are harmless canarie
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
+import os
+import time
 
 from check_cli import Case, worker_count
+from check_completion import candidate
 from check_ls import files
 from offline_pair import pair
 
@@ -42,10 +45,13 @@ def base(policy=None,*,lock=True,extra=None,rc=None):
     return data
 
 
-def cases():
-    def case(cmd,data=None,**kw):
-        return Case(cmd,files={} if data is None else data,env={"UV_THREADPOOL_SIZE":"1"},**kw)
+def case(cmd, files=None, **kw):
+    # Match the single-worker inventory traversal. Keep all ordering checks
+    # in stdout, diagnostics and package.json, including multi-package edits.
+    return Case(cmd, files={} if files is None else files, env={"UV_THREADPOOL_SIZE": "1"}, **kw)
 
+
+def cases():
     for cmd in ["install-scripts","install-scripts approve","install-scripts deny",
                 "install-scripts list --all","install-scripts ls x","install-scripts nope",
                 "install-scripts prune --all","install-scripts prune a","approve-scripts","deny-scripts",
@@ -136,6 +142,214 @@ def cases():
                  "resolved":f"https://registry.invalid/{name}/-/{name}-1.0.0.tgz"} for name in ["b","a"]}
         data["project/node_modules/.package-lock.json"]=json.dumps({"lockfileVersion":3,"packages":records})
         yield case(cmd,data)
+    yield from selection_cases()
+    yield from pending_cases()
+    yield from bundle_cases()
+    yield from local_alias_cases()
+    for subcommand in [[], ["approve"], ["deny"], ["ls"], ["prune"], ["frobnicate"]]:
+        yield candidate(["npm", "install-scripts", *subcommand, ""])
+
+
+def review_project(packages, policy=None, *, unresolved=(), bundled=()):
+    """Build both disk manifests and logical lock entries, including nested slots."""
+    root = {"name": "host", "version": "1.0.0",
+            "dependencies": {slot: "*" for slot in packages if "/node_modules/" not in slot}}
+    if policy is not None:
+        root["allowScripts"] = policy
+    records = {"": root}
+    data = {"project/package.json": json.dumps(root, indent=2)}
+    for slot, item in packages.items():
+        path = "node_modules/" + slot
+        data[f"project/{path}/package.json"] = json.dumps(item)
+        record = {k: item[k] for k in ["version", "dependencies"] if k in item}
+        if item.get("scripts"):
+            record["hasInstallScript"] = True
+        if slot in bundled:
+            record["inBundle"] = True
+        elif slot not in unresolved and "version" in item:
+            name = item["name"]
+            archive = f"{name.split('/')[-1]}-{item['version']}.tgz"
+            record["resolved"] = f"https://registry.invalid/{name}/-/{archive}"
+        records[path] = record
+    data["project/package-lock.json"] = json.dumps({"lockfileVersion": 3, "requires": True, "packages": records})
+    return data
+
+
+def selection_cases():
+    single = {"canvas": pkg("canvas")}
+    dotted = "cordova.plugins.diagnostic"
+    multiple = {"lodash": pkg("lodash", "4.17.21"),
+                "top-of-tree": pkg("top-of-tree", events=[], dependencies={"lodash": "3.10.1"}),
+                "top-of-tree/node_modules/lodash": pkg("lodash", "3.10.1")}
+    for flags in ["", " --json"]:
+        for args in ["canvas", "canvas --no-allow-scripts-pin", "canvas@9.9.9", "canvas not-installed",
+                     "canvas@latest", "foo@@bar", "./local-pkg", "not-installed"]:
+            yield case("approve-scripts " + args + flags, files=review_project(single))
+        for cmd in ["install-scripts deny canvas", "install-scripts approve canvas --allow-scripts-pending",
+                    "install-scripts approve not-installed", "install-scripts approve canvas -g",
+                    "install-scripts prune -g", "deny-scripts canvas --allow-scripts-pin"]:
+            yield case(cmd + flags, files=review_project(single))
+        for cmd in ["approve-scripts " + dotted, "approve-scripts " + dotted + "@1.0.0",
+                    "deny-scripts " + dotted + "@1.0.0"]:
+            yield case(cmd + flags, files=review_project({dotted: pkg(dotted)}))
+        yield case("approve-scripts @scope/pkg@2.0.0" + flags,
+                   files=review_project({"@scope/pkg": pkg("@scope/pkg", "2.0.0")}))
+        for args in ["lodash", "lodash@4.17.21", "lodash@^4", "lodash@latest", "--allow-scripts-pending"]:
+            yield case("approve-scripts " + args + flags, files=review_project(multiple))
+        for cmd in ["approve-scripts canvas", "approve-scripts --all"]:
+            yield case(cmd + flags, files=review_project(single, unresolved=single))
+        yield case("approve-scripts canvas" + flags, files=review_project(single, {"canvas@1.0.0": True}))
+
+
+def pending_cases():
+    pending = "approve-scripts --allow-scripts-pending"
+    single = {"canvas": pkg("canvas")}
+    for flags in ["", " --json"]:
+        for cmd in [pending, pending + " --ignore-scripts", "approve-scripts --all"]:
+            yield case(cmd + flags, files=review_project({**single, "sharp": pkg("sharp")}))
+        for cmd in [pending, "approve-scripts --all", "deny-scripts --all"]:
+            yield case(cmd + flags, files=review_project({}), dirs=("project/node_modules",))
+            yield case(cmd + flags, files=review_project(single, {"canvas": True}))
+        for policy in [None, {"canvas@^0.33.0": True}]:
+            yield case(pending + flags, files=review_project(single, policy))
+        yield case(pending + flags, files=review_project(single, {"canvas": True}, unresolved=single))
+        # Real on-disk inputs for the unversioned node and synthetic install.
+        unversioned = {"name": "no-version-pkg", "scripts": {"install": "echo install > forbidden"}}
+        yield case(pending + flags, files=review_project({"no-version-pkg": unversioned}))
+        native = review_project({"native-pkg": {"name": "native-pkg", "version": "1.0.0"}})
+        native["project/node_modules/native-pkg/binding.gyp"] = "{}"
+        yield case(pending + flags, files=native)
+
+
+def bundle_cases():
+    inner = "parent-pkg/node_modules/inner"
+    for events in [[], ["install"]]:
+        parent = pkg("parent-pkg", events=events, bundleDependencies=["inner"])
+        data = review_project({"parent-pkg": parent, inner: pkg("inner")}, bundled=[inner])
+        for cmd in ["approve-scripts --all", "approve-scripts inner"]:
+            for flags in ["", " --json"]:
+                yield case(cmd + flags, files=data)
+
+
+def local_alias_cases():
+    root = {"name": "host", "version": "1.0.0", "dependencies": {"foo": "file:./local-foo"}}
+    data = files({"": root, "local-foo": pkg("local-foo")})
+    records = {"": root, "node_modules/foo": {"resolved": "local-foo", "link": True},
+               "local-foo": {"name": "local-foo", "version": "1.0.0", "hasInstallScript": True}}
+    data["project/package-lock.json"] = json.dumps({"lockfileVersion": 3, "packages": records})
+    for cmd in ["approve-scripts foo", "deny-scripts foo"]:
+        yield case(cmd, files=data, links={"project/node_modules/foo": "../local-foo"})
+
+
+STORE = ".store/canvas@1.0.0-c2FsdHNhbHRzYWx0c2FsdA"
+STORE_TARGET = STORE + "/node_modules/canvas"
+
+
+def linked_case(cmd, state, policy, *, resolved=True, root_lock=True):
+    """Match setupLinkedProject in test/lib/commands/approve-scripts.js."""
+    data = review_project({"canvas": pkg("canvas")}, policy, unresolved=[] if resolved else ["canvas"])
+    source = "project/node_modules/canvas/package.json"
+    data[f"project/node_modules/{STORE_TARGET}/package.json"] = data.pop(source)
+    lock = json.loads(data["project/package-lock.json"])
+    if state != "missing":
+        hidden = {"node_modules/" + STORE: {}, "node_modules/" + STORE_TARGET: lock["packages"]["node_modules/canvas"],
+                  "node_modules/canvas": {"resolved": "node_modules/" + STORE_TARGET, "link": True}}
+        data["project/node_modules/.package-lock.json"] = json.dumps({"lockfileVersion": 3, "packages": hidden})
+    if not root_lock:
+        del data["project/package-lock.json"]
+    return case(cmd, files=data, links={"project/node_modules/canvas": STORE_TARGET})
+
+
+def stamp_hidden(state):
+    def setup(cwd):
+        hidden = cwd / "node_modules/.package-lock.json"
+        if state == "missing":
+            if hidden.exists():
+                raise AssertionError(("unexpected hidden lock", hidden))
+        elif state in ("fresh", "stale"):
+            # Keep the trusted lock newer than every package directory.
+            when = time.time() + 60 if state == "fresh" else 0
+            os.utime(hidden, (when, when))
+        else:
+            raise ValueError(state)
+    return setup
+
+
+def linked_cases():
+    pin = {"canvas@1.0.0": True}
+    exception = {"canvas": True, "canvas@1.0.0": False}
+    for cmd, state, policy, expected, resolved in [
+        ("approve-scripts canvas", "fresh", None, pin, True),
+        ("approve-scripts --all", "fresh", None, pin, True),
+        ("approve-scripts --allow-scripts-pending", "fresh", pin, pin, True),
+        ("deny-scripts canvas", "fresh", None, {"canvas": False}, True),
+        ("approve-scripts canvas", "fresh", None, {"canvas": True}, False),
+        ("approve-scripts canvas", "missing", None, {"canvas": True}, True),
+        ("approve-scripts canvas", "stale", None, {"canvas": True}, True),
+        ("install-scripts prune", "fresh", {**pin, "file:" + STORE_TARGET: True}, pin, True),
+        ("install-scripts prune", "missing", exception, exception, True),
+        ("install-scripts prune", "stale", exception, exception, True),
+    ]:
+        for flags in ["", " --json"]:
+            options = " --install-strategy=linked" if state != "fresh" else ""
+            root_lock = state != "fresh" or cmd != "install-scripts prune"
+            sample = linked_case(cmd + options + flags, state, policy, resolved=resolved, root_lock=root_lock)
+            yield sample, state, expected
+
+
+def check_linked_review(npm, binary, isolated_env):
+    samples = list(linked_cases())
+    for i, (case, state, expected) in enumerate(samples):
+        a, b = pair(npm, binary, isolated_env, case, i, setup=stamp_hidden(state))
+        raw = a[3]["project/package.json"][2]
+        if (a != b or a[0] != 0 or any(k.endswith("/forbidden") for k in a[3]) or
+                json.loads(raw).get("allowScripts") != expected):
+            raise AssertionError(("linked review", case.args, state, expected, a, b))
+        if state != "fresh":
+            if case.args.startswith("install-scripts prune") and raw != case.files["project/package.json"].encode():
+                raise AssertionError(("prune changed an active denial", state, case.args, raw))
+            if case.args.startswith("approve-scripts canvas") and b'no "resolved" URL' not in a[2]:
+                raise AssertionError(("missing unpinned approval warning", state, case.args, a[2]))
+    print(f"Linked script review: {len(samples)} CLI cases match, including retained denial exceptions.")
+
+
+def prune_policy_cases():
+    """test/lib/utils/allow-scripts-prune.js #1 and #3, through the CLI."""
+    for dry in [False, True]:
+        cmd = "install-scripts prune --json" + (" --dry-run" if dry else "")
+        for value in [{}, None]:
+            yield case(cmd, files({"": {"name": "project", "allowScripts": value}})), dry
+        for name in ["pkg", "local"]:
+            local = name == "local"
+            resolved = ("file:{BASE}/project/local.tgz" if local else
+                        "https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz")
+            root = {"name": "project", "dependencies": {name: "file:local.tgz" if local else "*"}}
+            if local:
+                root["allowScripts"] = {resolved: True}
+            slot = "node_modules/" + name
+            data = files({"": root, slot: pkg(name)})
+            lock = {slot: {"version": "1.0.0", "resolved": resolved, "hasInstallScript": True}}
+            data["project/node_modules/.package-lock.json"] = json.dumps({"lockfileVersion": 3, "packages": lock})
+            yield case(cmd, data), dry
+
+
+def check_prune_policies(npm, binary, isolated_env):
+    samples = list(prune_policy_cases())
+    for i, (sample, dry) in enumerate(samples):
+        manifests = []
+
+        def prepare(cwd):
+            manifests.append((cwd / "package.json").read_bytes())
+            if "project/node_modules/.package-lock.json" in sample.files:
+                stamp_hidden("fresh")(cwd)
+
+        a, b = pair(npm, binary, isolated_env, sample, i, setup=prepare)
+        expected = {"allowScripts": {"removed": [], "dryRun": dry}}
+        if (a != b or a[0] != 0 or a[2] != b"" or json.loads(a[1]) != expected or
+                manifests != [a[3]["project/package.json"][2], b[3]["project/package.json"][2]] or
+                any(path.endswith("/forbidden") for path in a[3])):
+            raise AssertionError(("prune policy", i, sample, a, b))
+    print(f"Script policy pruning: {len(samples)} CLI cases match with unchanged manifests.")
 
 
 def check_script_commands(npm,binary,isolated_env):
@@ -150,3 +364,5 @@ def check_script_commands(npm,binary,isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare,enumerate(local)))
     print(f"Script review: {len(local)} CLI cases match (streams, exit, manifest and installed files).")
+    check_linked_review(npm, binary, isolated_env)
+    check_prune_policies(npm, binary, isolated_env)

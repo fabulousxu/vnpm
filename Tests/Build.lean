@@ -30,6 +30,23 @@ def run : IO Unit := do
       !unreviewed {strict with ignore := true} false item &&
       !unreviewed strict true {item with target.workspace := true} do
     throw (IO.userError "strict admission")
+  -- A freshly scanned .store target is deduplicated during local rebuild,
+  -- even though the link itself may never run the target's scripts.
+  let loc := "node_modules/.store/p@1.0.0/node_modules/p"
+  let target := {Node.create "/app" loc pkg with inStore := true}
+  let slot := Node.create "/app" "node_modules/p" pkg (some loc)
+  let root := Node.create "/app" "" (.obj [("name", .str "app")])
+  let .ok tree := Tree.build {root := "/app", home := "/home"} [root,slot,target] |
+    throw (IO.userError "store inventory")
+  let stored := {item with node := target, target}
+  let diskLink := {item with node := slot, target}
+  let (deps,links) := split tree [stored,diskLink]
+  let globalTree := {tree with opts.global := true, appendState := none}
+  unless deps.isEmpty && links.map (·.node.location) == [slot.location] &&
+      (batch grant links true).hooks.isEmpty &&
+      (batch grant (split tree [stored]).1 false).hooks.length == 3 &&
+      (split globalTree [stored,diskLink]).1.map (·.node.location) == [loc] do
+    throw (IO.userError "disk link and store target deduplication")
   IO.println "Build event order, authorization, hidden store links and independent bins passed."
 
 end Tests.Build

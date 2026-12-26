@@ -46,4 +46,16 @@ theorem refused {o : Settings} {xs : List Item} {links : Bool} {h : Hook}
 theorem bins_independent (o : Settings) (xs : List Item) (links : Bool) (hb : o.bins) :
     (batch o xs links).bins = xs.map (·.node) := by simp [batch,hb]
 
+theorem split_links (t : Graph.Tree) (xs : List Item) (x : Item) :
+    x ∈ (split t xs).2 ↔ x ∈ xs ∧ x.node.isLink := by
+  simp [split, List.partition_eq_filter_filter]
+
+theorem split_excludes_target {t : Graph.Tree} {xs : List Item} {link x : Item}
+    (project : t.opts.global = false) (present : link ∈ xs) (isLink : link.node.isLink)
+    (target : x.node.location = link.target.location) :
+    x ∉ (split t xs).1 := by
+  have member : x.node.location ∈ (xs.filter (·.node.isLink)).map (·.target.location) :=
+    List.mem_map.mpr ⟨link, List.mem_filter.mpr ⟨present, isLink⟩, target.symm⟩
+  simp [split, List.partition_eq_filter_filter, project, Std.HashSet.contains_ofList, member]
+
 end Vnpm.Lifecycle.Build

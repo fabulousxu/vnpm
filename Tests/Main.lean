@@ -145,7 +145,9 @@ import Tests.Run
 import Tests.DevEngines
 import Tests.Process
 import Tests.AllowScripts
+import Tests.AllowScriptsUtils
 import Tests.Review
+import Tests.ReviewFinish
 import Tests.Build
 import Tests.RootLifecycle
 import Tests.ScriptReify
@@ -257,7 +259,9 @@ def main : IO Unit := do
   Tests.DevEngines.run
   Tests.Process.run
   Tests.AllowScripts.run
+  Tests.AllowScriptsUtils.run
   Tests.Review.run
+  Tests.ReviewFinish.run
   Tests.Build.run
   Tests.RootLifecycle.run
   Tests.ScriptReify.run
