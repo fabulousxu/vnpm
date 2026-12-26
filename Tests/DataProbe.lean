@@ -4,6 +4,7 @@ import Vnpm.Config.Ini
 import Vnpm.Config.Input
 import Tests.AllowScripts
 import Tests.UpdateNotifier
+import Tests.ExitHandler
 import Tests.Qr
 import Tests.AuditReport
 import Tests.Signatures
@@ -135,9 +136,12 @@ def main (args : List String) : IO Unit := do
   let .ok inputs := Lean.fromJson? (α := Array String) doc | throw <| IO.userError "expected strings"
   if args == ["registrySignature"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.RegistrySignature.probe)).compress
+    return
   if args == ["updateNotifier"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.UpdateNotifier.probe)).compress
     return
+  if args == ["exitHandler"] then
+    IO.println (Lean.Json.arr (← inputs.mapM Tests.ExitHandler.probe)).compress
     return
   if args == ["npx"] then
     IO.println (Lean.Json.arr (← inputs.mapM Tests.Npx.probe)).compress

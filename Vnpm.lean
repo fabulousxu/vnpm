@@ -115,6 +115,7 @@ import Vnpm.Proofs.IniLayer
 import Vnpm.Proofs.Paths
 import Vnpm.Proofs.Usage
 import Vnpm.Proofs.UpdateNotifier
+import Vnpm.Proofs.ExitHandler
 import Vnpm.Proofs.Json
 import Vnpm.Proofs.Suggest
 import Vnpm.Proofs.HelpSearch

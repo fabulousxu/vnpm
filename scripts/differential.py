@@ -240,6 +240,7 @@ from check_workspace_patterns import check_filters as check_workspace_filters, f
 from check_cli import build_path_cases, check_cases, path_cases, startup_directories, usage_cases, unknown_cases
 from help_data import check_data, metadata
 from check_update_notifier import check_update_notifier
+from check_exit_handler import check_exit_handler
 from check_matrix import check_matrix
 from check_workspace_api import check_workspace_api
 from check_paths import check_paths
@@ -856,6 +857,7 @@ def main():
         check_cases("Workspace spellings", list(workspace_name_cases()), npm, local_bin, isolated_env)
         check_data(npm, env)
         check_update_notifier(npm, env)
+        check_exit_handler(npm, local_bin, isolated_env)
         check_defaults(npm, env)
         check_catalog(npm, env)
         check_vendors(npm)

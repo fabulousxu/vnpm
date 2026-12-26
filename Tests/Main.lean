@@ -113,6 +113,7 @@ import Tests.Argv
 import Tests.Config
 import Tests.Usage
 import Tests.UpdateNotifier
+import Tests.ExitHandler
 import Tests.Json
 import Tests.Suggest
 import Tests.HelpSearch
@@ -222,6 +223,7 @@ def main : IO Unit := do
   Tests.Config.run
   Tests.Usage.run
   Tests.UpdateNotifier.run
+  Tests.ExitHandler.run
   Tests.Json.run
   Tests.Suggest.run
   Tests.HelpSearch.run

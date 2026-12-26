@@ -1,5 +1,6 @@
 import Vnpm.Runtime.TraceLog
 import Vnpm.Runtime.Node
+import Vnpm.CLI.ExitHandler
 
 namespace Vnpm.Runtime.Trace
 
@@ -99,7 +100,24 @@ def usage (loaded : Loaded) (args : Argv) (cmd : Option String) : Usage := Id.ru
   | .invalid .. => return .rejected
   | .run .. => return .execute
 
-def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat) :
+/-- A short startup path has no trace session or buffered prelude. -/
+private def shortWarning (loaded : Loaded) : IO Unit := do
+  let cfg := loaded.config
+  unless visible (displayLevel cfg) false .warn do return
+  let .ok version ← nodeVersion loaded.ctx | return
+  let some text := NodeSupport.warning version | return
+  let stream ← IO.getStderr
+  stream.putStr (Display.format (terminal cfg (event .warn "cli" text)))
+  stream.flush
+
+/-- An embedded command can load the same config and logging facilities
+    without running the Node CLI bootstrap or its engine check. -/
+inductive Launch where
+  | cli | embedded
+  deriving BEq
+
+def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat)
+    (launch : Launch := .cli) :
     IO (Loaded × Option Session) := do
   let cfg := loaded.config
   let dir := directory cfg
@@ -120,6 +138,7 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let action := if early || invalidLimit || invalid.isSome then Usage.rejected else usage loaded parsed cmd
   let cleanLogs := !completion && action != .display
   if early && !timing && !visible mode false .info then
+    if launch == .cli then shortWarning loaded
     let cfg := if reportDir && badExtension then {cfg with logTarget := failedDirectory cfg dir}
       else cfg
     return ({ loaded with config := cfg }, none)
@@ -129,6 +148,7 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     | some path => pure (failureLog .cache path (← ensureDirectory path))
   let afterCache ← IO.monoMsNow
   if !enabled && !early && !timing && !visible mode false .info then
+    if launch == .cli then shortWarning loaded
     if cleanLogs && invalid.isNone && !invalidLimit then let _ ← cleanup cfg dir
     let cfg := if reportDir then {cfg with logTarget := failedDirectory cfg dir} else cfg
     return ({loaded with config := cfg}, none)
@@ -136,7 +156,9 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let version := (← nodeVersion loaded.ctx).toOption.getD "unknown"
   let path := CLI.Launcher.scriptPath loaded.ctx.appRoot
   let script ← if ← isFile path then pure path else Launcher.scriptEntry loaded.ctx.appRoot
-  let mut events := prelude cfg loaded.ctx.nodeExe script version loaded.paths.localPrefix
+  let mut events := match launch with
+    | .cli => prelude cfg loaded.ctx.nodeExe script version loaded.paths.localPrefix
+    | .embedded => configEvents cfg loaded.paths.localPrefix
   if timing then
     events := events ++ [timed "npm:load:configload" start loaded.flattenStart,
       timed "config:load:flatten" loaded.flattenStart loaded.flattenEnd]
@@ -196,7 +218,8 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     let stream ← IO.getStderr
     stream.putStr (Display.format text)
     stream.flush
-  let skipTotal := !badExtension && (early || (!hasCommand && invalid.isNone && !invalidLimit))
+  let skipTotal := !badExtension && (early ||
+    (launch == .cli && !hasCommand && invalid.isNone && !invalidLimit))
   let timer := if action == .execute then commandName? parsed cmd else none
   let epoch := (← Std.Time.Timestamp.now).toMillisecondsSinceUnixEpoch.val.toNat
   let clock := Clock.init (epoch - ((← IO.monoMsNow) - start))
@@ -216,7 +239,7 @@ def writeTiming (cfg : Layers) (session : Session) (events : List Event)
     return event .warn "timing" ("could not write timing file: " ++ err)
 
 def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
-    (nested : List Event) : IO Result := do
+    (nested : List Event) (diagnostics : Option (List Event) := none) : IO Result := do
   let now ← IO.monoMsNow
   let cfg := loaded.config
   let footer := exitLog cfg
@@ -246,7 +269,7 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
   let showFooter := printed || (cfg.string "loglevel" == "silent" && !code.isEmpty)
   let extra := if showFooter then [event .error "" (exitMessage cfg)] else []
   let edits := result.configEdits.filterMap settingEvent
-  let records := edits ++ timers ++ failure ++ closing
+  let records := edits ++ timers ++ diagnostics.getD failure ++ closing
   let first ← writeRecords session.dest session.events.length records
   let mut info := []
   if cfg.flag "timing" && !session.early && (invalidLogs? cfg).isNone &&
@@ -262,5 +285,12 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
     insertTiming body result.beforeTiming (String.join (timers.map (terminal cfg))) ++
     String.join ((done ++ last).map (terminal cfg)) ++ (if printed then exitLog cfg else "")
   return {result with stderr}
+
+/-- End an embedded command with an ordinary, unclassified Error. Preserve
+    verbose properties in the debug file even if the terminal hides them. -/
+def finishFailure (loaded : Loaded) (session : Session) (error : Json)
+    (buffer : List Json) (since : Nat) (nested : List Event) : IO Result :=
+  finish loaded session (ExitHandler.failure loaded.config buffer error) since nested
+    (some (ExitHandler.logs error))
 
 end Vnpm.Runtime.Trace

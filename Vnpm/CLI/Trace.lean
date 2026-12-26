@@ -1,4 +1,5 @@
 import Vnpm.CLI.Diagnostics
+import Vnpm.CLI.NodeSupport
 import Vnpm.CLI.Command
 import Vnpm.Config.Redact
 
@@ -198,15 +199,19 @@ def workspaceRoot? (cfg : Layers) (root : String) : Option Event := do
   let dest := if hidden then "***" else redact root
   return event .info "config" ("found workspace root at " ++ dest)
 
-def prelude (cfg : Layers) (node script version root : String) : List Event :=
+def configEvents (cfg : Layers) (root : String) : List Event :=
   let configFile := fun src =>
     let layer := cfg.atSource src
     (layer.path <|> layer.rejectedPath.map Value.render).map fun file =>
       event .silly "config" ("load:file:" ++ file)
-  [event .verbose "cli" (node ++ " " ++ script),
-   event .info "using" ("npm@" ++ cfg.toolVersion), event .info "using" ("node@" ++ version)] ++
   (configFile .builtin).toList ++ (workspaceRoot? cfg root).toList ++
   [Source.project, .user, .global].filterMap configFile
+
+def prelude (cfg : Layers) (node script version root : String) : List Event :=
+  [event .verbose "cli" (node ++ " " ++ script),
+   event .info "using" ("npm@" ++ cfg.toolVersion), event .info "using" ("node@" ++ version)] ++
+  (NodeSupport.warning version).toList.map (event .warn "cli" ·) ++
+  configEvents cfg root
 
 def title (args : Arguments) : List Event :=
   [event .verbose "title" args.title,
