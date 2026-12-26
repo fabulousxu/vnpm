@@ -1,8 +1,15 @@
 """pkg.js and workspace integration. Only temporary projects are ever modified."""
 
 import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
-from check_cli import Case
+from check_cli import Case, fixture, snapshot
+from check_data import json_equal
+from reference import reference_command
+from test_ports import guard
 
 
 def sample():
@@ -23,6 +30,14 @@ def workspaces():
         "project/pkgs/a/package.json": '{"name":"aa","version":"0.5.3","flags":[1,2]}',
         "project/pkgs/b/package.json": '{"name":"@scope/b","test":true,"meta":{"v":2}}',
         "project/other/x/package.json": '{"name":"xx"}',
+    }
+
+
+def workspace_manifests():
+    return {
+        "project/package.json": {"name": "root", "version": "1.0.0", "workspaces": ["packages/*"]},
+        "project/packages/a/package.json": {"name": "a", "version": "1.0.0"},
+        "project/packages/b/package.json": {"name": "b", "version": "1.2.3"},
     }
 
 
@@ -63,6 +78,20 @@ def get_cases():
     for extra in [{"project/pkgs/b/package.json": '{"name":"aa"}'},
                   {"project/pkgs/b/package.json": "{"}, *[project({"workspaces": w}) for w in [True, [1]]]]:
         cases.append(Case("pkg get name --workspaces", files=tree | extra))
+    # The empty string must survive a multi-key query, unlike a missing field.
+    root = {"name": "foo", "version": "1.1.1"}
+    cases += [
+        Case("pkg -g"),
+        Case("pkg get name author", files=project({"name": "foo", "author": ""})),
+        Case("pkg get name version dependencies", files=project({"name": "foo"})),
+        Case("pkg get scripts.test", files=project({**root, "scripts": {"test": "node test.js"}})),
+    ]
+    for key in ["version", "files", "files[0]"]:
+        cases.append(Case("pkg get " + key, files=project({**root, "files": ["index.js", "cli.js"]})))
+    members = {path: json.dumps(pkg) for path, pkg in workspace_manifests().items()}
+    for args in ["name version --workspaces", "name version --workspaces --json",
+                 "name version -w packages/a", "version -w packages/a"]:
+        cases.append(Case("pkg get " + args, files=members))
     return cases
 
 
@@ -115,7 +144,74 @@ def edit_cases():
         cases.append(Case(args, files=workspaces()))
     # Per-workspace save order: the first manifest is persisted before the second fails.
     cases.append(Case("pkg set test.nested=bad -w aa -w @scope/b", files=workspaces()))
+    root = {"name": "foo", "version": "1.1.1"}
+    cases.extend([
+        Case(["pkg", "set", "description=Awesome stuff"], files=project(root)),
+        Case("pkg set keywords[]=bar keywords[]=baz", files=project({**root, "keywords": ["foo"]})),
+        Case(["pkg", "set", "bin.foo=foo.js", "scripts.test=node test.js"], files=project(root)),
+        Case("pkg set tap[test-env][0]=LC_ALL=sk", files=project(root)),
+        Case("pkg delete version", files=project(root)),
+        Case("pkg delete version description", files=project({**root, "description": "awesome"})),
+        Case("pkg delete info.foo.bar[0].baz",
+             files=project({**root, "info": {"foo": {"bar": [{"baz": "deleteme"}]}}})),
+    ])
     return cases
+
+
+def check_pkg_sequences(npm, binary, isolated_env):
+    """Replay pkg.js 'set --json' and 'workspaces > set' without resetting files between edits."""
+    def replay(initial, steps):
+        files = {path: json.dumps(pkg) for path, pkg in initial.items()}
+        with tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            root = Path(td) / "fixture"
+            expected = []
+            for original in (True, False):
+                root.mkdir()
+                cwd, env = fixture(Case([], files=files), root, isolated_env)
+                for number, (args, manifests) in enumerate(steps):
+                    cmd = reference_command(npm, args) if original else [binary]
+                    p = subprocess.run(guard([], [*cmd, *args]), cwd=cwd, env=env,
+                                       stdin=subprocess.DEVNULL, capture_output=True, timeout=40)
+                    state = snapshot(root)
+                    observed = (p.returncode, p.stdout, p.stderr, state)
+                    if p.returncode or p.stdout or p.stderr:
+                        raise AssertionError((args, observed))
+                    if original:
+                        expected.append(observed)
+                    elif observed != expected[number]:
+                        raise AssertionError((args, expected[number], observed))
+                    for path, manifest in manifests.items():
+                        actual = json.loads(state[path][2])
+                        if not json_equal(manifest, actual):
+                            raise AssertionError((args, path, manifest, actual))
+                shutil.rmtree(root)
+
+    path = "project/package.json"
+    pkg = {"name": "foo", "version": "1.1.1"}
+    initial = {path: pkg}
+    steps = []
+    for assignment, changes in [
+        ("private=true", {"private": True}),
+        ("tap.timeout=60", {"tap": {"timeout": 60}}),
+        ('foo={ "bar": { "baz": "BAZ" } }', {"foo": {"bar": {"baz": "BAZ"}}}),
+        ('workspaces=["packages/*"]', {"workspaces": ["packages/*"]}),
+        ('description="awesome"', {"description": "awesome"}),
+    ]:
+        pkg = {**pkg, **changes}
+        steps.append((["pkg", "set", assignment, "--json"], {path: pkg}))
+    replay(initial, steps)
+
+    initial = workspace_manifests()
+    funded, deleted = initial.copy(), initial.copy()
+    for member, pkg in initial.items():
+        if member != path:
+            funded[member] = {**pkg, "funding": "http://example.com"}
+            deleted[member] = {"name": pkg["name"], "funding": "http://example.com"}
+    replay(initial, [
+        (["pkg", "set", "funding=http://example.com", "--workspaces"], funded),
+        (["pkg", "delete", "version", "--workspaces"], deleted),
+    ])
+    print("pkg: 5 JSON assignments and 2 workspace edits match after each write.")
 
 
 def fix_cases():

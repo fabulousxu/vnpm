@@ -130,9 +130,9 @@ from check_config_names import check_config_names
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_env_views import expanded_cases, spelling_cases
 from check_config_input import interpolation_cases
-from check_config import agent_input_cases, editor_words, ordered_config_cases, trimmed_writes
+from check_config import agent_input_cases, check_config_sequences, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
-from check_pkg import dependency_order_cases, edit_cases, fix_cases, get_cases
+from check_pkg import check_pkg_sequences, dependency_order_cases, edit_cases, fix_cases, get_cases
 from check_pkg_scale import check_pkg_scale, overlap_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
@@ -959,8 +959,10 @@ def main():
         check_cases("Config dates", list(date_cases()), npm, local_bin, isolated_env)
         check_cases("Config URLs", list(url_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
+        check_config_sequences(npm, local_bin, isolated_env)
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
+        check_pkg_sequences(npm, local_bin, isolated_env)
         check_cases("Package dependency ordering", list(dependency_order_cases()), npm, local_bin, isolated_env)
         check_pkg_scale(npm, local_bin, isolated_env)
         check_cases("Package peer overlaps", list(overlap_cases()), npm, local_bin, isolated_env)

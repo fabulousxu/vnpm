@@ -1,9 +1,14 @@
 """Config commands. Every credential-shaped value below is synthetic and stays offline."""
 
 import json
+from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
-from check_cli import Case
+from check_cli import Case, fixture, snapshot
+from reference import reference_command
+from test_ports import guard
 
 
 JS_SPACES = "".join(map(chr, [*range(9, 14), 32, 160, 0x1680, *range(0x2000, 0x200b),
@@ -189,6 +194,152 @@ def read_cases(npm, env):
                 cases.append(Case(args, files={"home/.npmrc": "registry=" + url + ending}))
         cases.append(Case(["config", "get", "registry", "--registry=" + url]))
     return cases
+
+
+def config_history(cli, root, initial, actions, isolated_env):
+    cwd, env = fixture(initial, root, isolated_env)
+    steps = []
+    markers = (b"dummy-proxy", b"dummy-scope", b"dummy-publish", b"dummy-user", b"dummy-other")
+
+    def run(*args, stdout=None, protected=None):
+        p = subprocess.run(guard([], [*cli, *args]), cwd=cwd, env=env,
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=40)
+        state = snapshot(root)
+        if p.returncode != int(protected is not None) or (stdout is not None and p.stdout != stdout):
+            raise AssertionError((args, p.returncode, p.stdout, p.stderr))
+        if protected and f"The {protected} option is protected".encode() not in p.stderr:
+            raise AssertionError((args, p.stderr))
+        if any(marker in p.stdout or marker in p.stderr for marker in markers):
+            raise AssertionError(("unexpected private config in output", args))
+        steps.append((args, p.returncode, p.stdout, p.stderr, state))
+        return p.stdout, p.stderr, state.get("home/.npmrc")
+
+    actions(run)
+    return steps
+
+
+def check_config_sequences(npm, binary, isolated_env):
+    """Replay test/lib/commands/{config,get,set}.js across persistent npmrc edits."""
+    def replay(initial, actions):
+        # Each CLI keeps its own HOME across steps, at the same absolute path.
+        with tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            root = Path(td) / "fixture"
+            root.mkdir()
+            expected = config_history(reference_command(npm, []), root, initial, actions, isolated_env)
+            shutil.rmtree(root)
+            root.mkdir()
+            actual = config_history([binary], root, initial, actions, isolated_env)
+            for a, b in zip(expected, actual, strict=True):
+                if a != b:
+                    raise AssertionError((actions.__name__, a, b))
+            return len(expected)
+
+    def edits(run):
+        # "config set key" deletes the last user value, including the file.
+        run("config", "get", "access", stdout=b"public\n")
+        _, _, saved = run("config", "set", "access", stdout=b"")
+        if saved is not None:
+            raise AssertionError(("empty user config not removed", saved))
+        run("config", "get", "access", stdout=b"null\n")
+
+        # "config get private key" and "config redacted values". Do not rely
+        # on matching errors alone: check both masked text and JSON omission.
+        scoped = "//localhost:8080/:_password"
+        for key in ("_authToken", "authToken", scoped):
+            run("config", "get", key, protected=key, stdout=b"")
+        run("config", "set", "proxy", "https://proxy.invalid/", stdout=b"")
+        run("config", "get", "proxy", stdout=b"https://proxy.invalid/\n")
+        run("config", "set", "proxy", "https://u:dummy-proxy@proxy.invalid/", stdout=b"")
+        run("config", "get", "proxy", protected="proxy", stdout=b"")
+        run("config", "get", "all", "proxy", "--json", protected="proxy")
+        run("config", "set", scoped + "=dummy-scope", stdout=b"")
+        run("config", "get", scoped, protected=scoped, stdout=b"")
+        out, _, _ = run("config", "ls")
+        if (b'proxy = "https://u:***@proxy.invalid/"' not in out.splitlines() or
+                (scoped + " = (protected)").encode() not in out.splitlines()):
+            raise AssertionError(("config ls", out))
+        data = json.loads(run("config", "list", "--json")[0])
+        if "proxy" in data or scoped in data:
+            raise AssertionError(("private fields in JSON", data))
+
+    def aliases(run):
+        # set.js "test-config-item" and get.js "should retrieve values from config".
+        run("get", "tag", "fund", stdout=b"tag=beta\nfund=true\n")
+        _, _, saved = run("set", "fund=true", stdout=b"")
+        if saved != ("file", 0o600, b"tag=beta\nfund=true\n"):
+            raise AssertionError(("set fund", saved))
+        run("get", "tag", "fund", stdout=b"tag=beta\nfund=true\n")
+        run("get", "editor", "--editor=vigor", stdout=b"vigor\n")
+
+    proxies = {"HTTP_PROXY": "http://proxy.invalid:8080", "HTTPS_PROXY": "https://secure.invalid:8443",
+               "NO_PROXY": "localhost,127.0.0.1"}
+    publish = {"registry": "https://some.invalid", "other": "not defined",
+               "//some.invalid:_authToken": "dummy-publish"}
+
+    def listing(run):
+        # "config list with proxy environment variables" and both branches
+        # of "config list with publishConfig". No registration or publishing.
+        local, warnings, _ = run("config", "list")
+        lines = [b"; environment-related config", b'registry = "https://some.invalid"',
+                 b"//some.invalid:_authToken = (protected)"]
+        lines.extend(f'; {key} = "{value}"'.encode() for key, value in proxies.items())
+        if not set(lines).issubset(local.splitlines()) or b'Unknown publishConfig config "other"' not in warnings:
+            raise AssertionError(("local config", local, warnings))
+        global_out, warnings, _ = run("config", "list", "--global")
+        if b"publishConfig" in global_out or b"some.invalid" in global_out or warnings:
+            raise AssertionError(("global config", global_out, warnings))
+
+    def layers(run):
+        # "config get no args" should be identical to "config list".
+        short, _, _ = run("config", "list")
+        run("config", "get", stdout=short)
+        long, _, _ = run("config", "list", "--long")
+        data = json.loads(run("config", "list", "--json")[0])
+        for key, value in (("tag", "from-project"), ("init-license", "from-global"),
+                           ("init-author-name", "from-user")):
+            line = f'{key} = "{value}"'.encode()
+            if line not in short.splitlines() or line not in long.splitlines() or data.get(key) != value:
+                raise AssertionError(("missing layered config", key, short, long, data))
+        run("config", "get", "all", stdout=b"false\n")
+        run("config", "get", "yes", "all", stdout=b"yes=null\nall=false\n")
+
+    def multiple(run):
+        # "config delete multiple keys" and "config set key1 value1 key2=value2 key3".
+        _, _, saved = run("config", "delete", "access", "all", stdout=b"")
+        if saved != ("file", 0o600, b"audit=false\n"):
+            raise AssertionError(("delete access all", saved))
+        run("config", "get", "access", "all", "audit", stdout=b"access=null\nall=false\naudit=false\n")
+        run("config", "set", "access", "public", "all=true", "audit=true", stdout=b"")
+        _, _, saved = run("config", "set", "access", "restricted", "all=false", "audit", stdout=b"")
+        if saved != ("file", 0o600, b"access=restricted\nall=false\n"):
+            raise AssertionError(("mixed assignments", saved))
+        run("config", "get", "access", "all", "audit", stdout=b"access=restricted\nall=false\naudit=true\n")
+        run("config", "set", "@npm:registry", "https://registry.invalid", stdout=b"")
+        run("config", "get", "@npm:registry", stdout=b"https://registry.invalid\n")
+        _, warnings, _ = run("config", "set", "access=foo", stdout=b"")
+        if b'invalid config access="foo" set in' not in warnings:
+            raise AssertionError(("invalid access", warnings))
+
+    def global_edits(run):
+        # "config delete key" / "config set key=value" with both global flags.
+        for flag in ("--location=global", "--global"):
+            run("config", "delete", "access", flag, stdout=b"")
+            run("config", "get", "access", "all", stdout=b"access=null\nall=true\n")
+            run("config", "set", "access=restricted", flag, stdout=b"")
+            run("config", "get", "access", "all", stdout=b"access=restricted\nall=true\n")
+
+    project = {"project/.npmrc": "tag=value", "project/package.json": json.dumps({"publishConfig": publish})}
+    config = {"project/.npmrc": "tag=from-project", "prefix/npmrc": "init-license=from-global",
+              "home/.npmrc": "init-author-name=from-user\n_auth=dummy-user\n//nerfdart:_auth=dummy-other"}
+    count = replay(Case([], files={"home/.npmrc": "access=public"}), edits)
+    count += replay(Case([], files={"home/.npmrc": "tag=beta"}), aliases)
+    count += replay(Case([], files=project, env=proxies), listing)
+    count += replay(Case([], files=config), layers)
+    count += replay(Case([], files={"home/.npmrc": "access=public\nall=true\naudit=false"}), multiple)
+    count += replay(Case([], files={"prefix/npmrc": "access=public\nall=true"}), global_edits)
+    if count != 43:
+        raise AssertionError(("config sequence coverage", count))
+    print(f"Config sequences: {count} paired steps match (exit, streams, files and permissions).")
 
 
 def ordered_config_cases():
