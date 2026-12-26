@@ -5,12 +5,12 @@ import Vnpm.Runtime.Attestation
    No transport, signing, verification or submission runs in this probe. -/
 open Vnpm Vnpm.Config Vnpm.Registry Vnpm.Runtime
 
-private def attachments (loaded : Loaded) (pkg : Json) (file : String) : IO Json := do
+private def attachments (loaded : Loaded) (pkg : Json) (file nodeVersion : String) : IO (Json × Json) := do
   unless file == Path.absolute loaded.ctx.cwd "valid-bundle.json" do
     throw (IO.userError "unexpected provenance fixture")
   let (.ok bundle, _) ← (Attestation.readBundle loaded file).run.run {} |
     throw (IO.userError "unable to read fixture bundle")
-  let opts : Publish.Options := {registry := "https://example.invalid/", nodeVersion := "24.0.0"}
+  let opts : Publish.Options := {registry := "https://example.invalid/", nodeVersion}
   let .ok release := Publish.prepare ⟨loaded.ctx.cwd, loaded.ctx.home⟩ pkg opts |
     throw (IO.userError "invalid fixture release")
   let bytes ← IO.FS.readBinFile ("npmcli-libnpmpublish-test-1.0.0.tgz" : System.FilePath)
@@ -20,7 +20,20 @@ private def attachments (loaded : Loaded) (pkg : Json) (file : String) : IO Json
   -- Inspecting the subject does not validate a signature. Only exercise
   -- the pure serializer on the fixed fixture alongside its tarball.
   let metadata := Json.obj [("_attachments", .obj [(release.filename, Publish.attachment bytes)])]
-  return (Provenance.attach metadata release bundle).get "_attachments"
+  let attached := (Provenance.attach metadata release bundle).get "_attachments"
+  -- Compare every byte of the post-verification request separately from
+  -- the direct attachment check. No verifier or transport is invoked.
+  let payload : Publish.Payload := {
+    data := bytes, shasum := Binary.hex (← Digest.isolated .sha1 bytes)
+    integrity := "sha512-" ++ Binary.base64 digest }
+  let .ok doc := Publish.body release opts payload | throw (IO.userError "invalid fixture metadata")
+  let complete := Provenance.attach doc release bundle
+  unless complete.get "_attachments" == attached do
+    throw (IO.userError "request and direct serializer disagree")
+  let some op := Publish.request false false release complete |
+    throw (IO.userError "no post-verification request")
+  let some body := op.change.data.bind String.fromUTF8? | throw (IO.userError "missing request bytes")
+  return (attached, .arr [.str op.change.method.text, .str op.path, .str body])
 
 private def probe (input : Json) : IO Json := do
   let env := (input.get "env").fields.map fun (k, v) => (k, v.string?.getD "")
@@ -54,14 +67,17 @@ private def probe (input : Json) : IO Json := do
       | .plain => pure "plain"
       | _ => throw (IO.userError "unexpected provenance plan")
     let mut data := Json.null
+    let mut wire := Json.null
     if input.get "attachments" == .bool true then
       let .supplied path := plan | throw (IO.userError "expected supplied file")
-      data ← attachments loaded pkg path
+      let (fields, request) ← attachments loaded pkg path (input.text "nodeVersion")
+      data := fields
+      wire := request
     rows := rows.push (Json.obj [
       ("name", pkg.get "name"), ("provenance", .bool enabled), ("mode", .str mode),
       ("provenanceFile", if file.isEmpty then .null else .str file),
       ("default", .bool ((cfg.find "provenance").any (·.1 == .defaults))),
-      ("lookups", .num (← count.get)), ("diagnostic", .str out.errors), ("attachments", data)])
+      ("lookups", .num (← count.get)), ("diagnostic", .str out.errors), ("attachments", data), ("wire", wire)])
   return .arr rows.toList
 
 def main : IO Unit := do

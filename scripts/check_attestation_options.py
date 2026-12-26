@@ -71,6 +71,53 @@ function attachments (pkg, file) {
   }
 }
 
+// As in the root publish tests, capture the file at libnpmpublish's
+// verification boundary. Compare serialization after that boundary, not
+// signature acceptance. The real archived bundle is rejected separately
+// by check_sigstore and the installed workspace API (TIMESTAMP_ERROR).
+async function wire (pkg, opts) {
+  const source = req.resolve('./workspaces/libnpmpublish/lib/publish.js')
+  const load = require('node:module').createRequire(source)
+  const bytes = fs.readFileSync('npmcli-libnpmpublish-test-1.0.0.tgz')
+  const sent = []
+  const seen = []
+  const captured = Symbol('local request')
+  const record = Object.assign(async (path, options) => {
+    sent.push([options.method, String(path), JSON.stringify(options.body)])
+    throw captured
+  }, load('npm-registry-fetch'))
+  const boundary = {
+    generateProvenance () { throw new Error('unexpected automatic provenance') },
+    async verifyProvenance (subject, file) {
+      assert.equal(file, path.resolve('valid-bundle.json'))
+      const sample = JSON.parse(fs.readFileSync(file))
+      const statement = JSON.parse(Buffer.from(sample.dsseEnvelope.payload, 'base64'))
+      assert.deepEqual(statement.subject, [subject])
+      assert.equal(subject.digest.sha512, require('node:crypto').createHash('sha512').update(bytes).digest('hex'))
+      seen.push(file)
+      return sample
+    },
+  }
+  const mod = {}
+  require('node:vm').compileFunction(fs.readFileSync(source, 'utf8'), ['module', 'require'], {
+    filename: source,
+  })(mod, id => {
+    if (id === 'npm-registry-fetch') return record
+    if (id === './provenance') return boundary
+    return load(id)
+  })
+  try {
+    await mod.exports(pkg, bytes, { registry: 'https://example.invalid/',
+      provenance: opts.provenance, provenanceFile: opts.provenanceFile })
+    throw new Error('missing request')
+  } catch (e) {
+    if (e !== captured) throw e
+  }
+  assert.deepEqual(seen, [opts.provenanceFile])
+  assert.equal(sent.length, 1)
+  return sent[0]
+}
+
 async function sample ({ env, args, packages, visibility, attachments: include }) {
   process.env = { ...base, ...env }
   delete require.cache[req.resolve('ci-info')]
@@ -115,7 +162,7 @@ async function sample ({ env, args, packages, visibility, attachments: include }
     rows.push({ name: pkg.name, provenance: opts.provenance, provenanceFile: opts.provenanceFile,
       mode: opts.provenance ? 'generate' : opts.provenanceFile ? 'file' : 'plain',
       default: config.isDefault('provenance'), lookups, diagnostic,
-      attachments: include ? attachments(pkg, opts.provenanceFile) : null })
+      attachments: include ? attachments(pkg, opts.provenanceFile) : null, wire: include ? await wire(pkg, opts) : null })
   }
   return rows
 }
@@ -167,7 +214,9 @@ def check_attestation_options(npm, env):
         cwd = Path(tmp) / "project"
         for name in ("valid-bundle.json", TARBALL):
             shutil.copyfile(source / name, cwd / name)
-        samples = list(cases(cwd))
+        version = subprocess.check_output(guard([], ["node", "-p", "process.versions.node"]),
+                                          cwd=cwd, env=local, text=True, timeout=20).strip()
+        samples = [s | {"nodeVersion": version} for s in cases(cwd)]
         node = ["node", "--no-global-search-paths", "-e", ORACLE, npm]
         lean = [Path(sysroot) / "bin/lean", "--run", ROOT / "Tests/AttestationProbe.lean"]
         rows = []
@@ -191,7 +240,11 @@ def check_attestation_options(npm, env):
                 if (item["lookups"] or item["mode"] != "file" or
                         json.loads(bundle["data"]) != json.loads((source / "valid-bundle.json").read_bytes())):
                     raise AssertionError(("supplied provenance file was not preserved", index))
+                method, path, data = item["wire"]
+                if ((method, path) != ("PUT", "@npmcli%2flibnpmpublish-test") or
+                        json.loads(data)["_attachments"] != item["attachments"]):
+                    raise AssertionError(("file attachment changed in request", index))
                 files += 1
         if len(samples) != 13 or files != 3:
             raise AssertionError(("incomplete option checks", len(samples), files))
-        print(f"Publish provenance: {len(samples)} offline option cases match, including {files} file attachments.")
+        print(f"Publish provenance: {len(samples)} offline option cases match, including {files} file attachments and requests.")
