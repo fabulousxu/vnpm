@@ -3,15 +3,17 @@ import Vnpm.Runtime.Oidc
 import Vnpm.Runtime.Sigstore
 import Vnpm.Archive.PackPlan
 import Vnpm.CLI.PackageError
+import Vnpm.CLI.Trace
 
 namespace Vnpm.Runtime.Attestation
 
 open Config CLI RegistryAPI Registry Registry.Attestation
 
-def visibility (cl : HttpClient.Client) (base : String) (p : Package.Spec.Request) : Run Bool := do
+private def endpoint (base : String) (p : Package.Spec.Request) : Endpoint :=
   let path := "/-/package/" ++ p.escapedName?.getD "undefined" ++ "/visibility"
-  let ep : Endpoint := {base,path}
-  let out ← cl.fetch ep.request
+  {base,path}
+
+private def visible (cl : HttpClient.Client) (ep : Endpoint) (out : Http.Outcome) : Run Bool := do
   if let .ok res := out then
     if res.status == 404 then
       log (RegistryError.notice cl.cfg (← cl.forDisplay res))
@@ -21,14 +23,69 @@ def visibility (cl : HttpClient.Client) (base : String) (p : Package.Spec.Reques
   if doc == .null then throw (commandError cl.cfg "" "Cannot read properties of null (reading 'public')")
   return Package.Update.truthy (doc.get "public")
 
+def visibility (cl : HttpClient.Client) (base : String) (p : Package.Spec.Request) : Run Bool := do
+  let ep := endpoint base p
+  visible cl ep (← cl.fetch ep.request)
+
+/-- Only the optional lookup may recover from failure. Never derive a
+    verbose message from a response body, headers or a rendered CLI error. -/
+private def optionalVisibility (cl : HttpClient.Client) (p : Package.Spec.Request) :
+    Run (Except (Option String) Bool) := do
+  let ep := endpoint (HttpClient.registry cl.cfg) p
+  let out ← cl.fetch ep.request
+  try
+    return .ok (← visible cl ep out)
+  catch _ =>
+    match out with
+    | .error e =>
+      -- Only locally generated validation errors have no registry body,
+      -- URL, cache contents or third-party transport diagnostic.
+      let localError := cl.relay.isNone && ["ERR_INVALID_URL", "EINVALIDRESPONSE", "EINVAL"].contains e.code
+      return .error (if localError then some e.message else none)
+    | .ok r => return if r.status < 400 && r.json == some .null then .ok false else .error none
+
+def failureMessage (message : Option String) : String :=
+  let detail := match message with
+    | none | some "" => "Unknown error"
+    | some text => if Http.safeValue text && !Trace.sensitive text then redact text else "***"
+  "Failed to set provenance with message: " ++ detail
+
+/-- The config owning the default is shared across workspaces. Only the
+    current package's flattened options can receive the inferred flag. -/
+def automaticSettings (env : Environment) (original cfg : Layers) (grant : Option Oidc.Grant)
+    (lookup : Run (Except (Option String) Bool)) : Run Layers := do
+  let defaulted := (original.find "provenance").any (·.1 == .defaults)
+  if !candidate env defaulted (cfg.string "provenance-file") grant then return cfg
+  let verbose := fun text => log (Trace.terminal cfg (Trace.event .verbose "oidc" text))
+  match ← lookup with
+  | .ok false => return cfg
+  | .ok true =>
+    verbose "Enabling provenance"
+    return Vnpm.Archive.PackPlan.setFlag cfg "provenance" (.flag true)
+  | .error message =>
+    verbose (failureMessage message)
+    return cfg
+
+/-- A file selected on the command line or by the package rules out even
+    running the optional lookup, regardless of its effects or outcome. -/
+theorem configured_file_skips_lookup (env : Environment) (original cfg : Layers)
+    (grant : Option Oidc.Grant) (lookup : Run (Except (Option String) Bool))
+    (supplied : cfg.string "provenance-file" ≠ "") :
+    automaticSettings env original cfg grant lookup = pure cfg := by
+  simp [automaticSettings, candidate, supplied]
+
+/-- An explicit flag (including --no-provenance) remains authoritative. -/
+theorem explicit_flag_skips_lookup (env : Environment) (original cfg : Layers)
+    (grant : Option Oidc.Grant) (lookup : Run (Except (Option String) Bool)) (flag : Bool)
+    (explicit : original.find "provenance" = some (.cli, .flag flag)) :
+    automaticSettings env original cfg grant lookup = pure cfg := by
+  have ne : (Source.cli == Source.defaults) = false := rfl
+  simp [automaticSettings, candidate, explicit, Option.any, ne]
+
 def automatic (loaded : Loaded) (cl : HttpClient.Client) (p : Package.Spec.Request)
     (grant : Option Oidc.Grant) : Run HttpClient.Client := do
-  let defaulted := (loaded.config.find "provenance").any (·.1 == .defaults)
-  if !candidate loaded.ctx.env defaulted (cl.cfg.string "provenance-file") grant then return cl
-  -- A failed optional probe does not affect the explicit setting.
-  let visible ← try visibility cl (HttpClient.registry cl.cfg) p catch _ => pure false
-  if !visible then return cl
-  return {cl with cfg := Vnpm.Archive.PackPlan.setFlag cl.cfg "provenance" (.flag true)}
+  let cfg ← automaticSettings loaded.ctx.env loaded.config cl.cfg grant (optionalVisibility cl p)
+  return {cl with cfg}
 
 def identity (loaded : Loaded) (cl : HttpClient.Client) : IO (Option String) := do
   let env := loaded.ctx.env

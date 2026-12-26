@@ -6,7 +6,9 @@ namespace Vnpm.Runtime.RegistryAPI
 open Config CLI Registry.Account
 
 def needAuth (cfg : Layers) (text := "This command requires you to be logged in.") :=
-  RegistryError.describe cfg "ENEEDAUTH" text "You need to authorize this machine using `npm login`" "need auth"
+  let failure := RegistryError.describe cfg "ENEEDAUTH" text
+    "You need to authorize this machine using `npm login`" "need auth"
+  {failure with errorCode := "ENEEDAUTH"}
 
 /-- URL-only cache keys cannot distinguish two users of one registry. -/
 def accountEndpoint (base path : String) : Endpoint := {base,path,cache := false}

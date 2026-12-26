@@ -86,20 +86,57 @@ def install (cfg : Layers) (result : Option Grant) : Layers :=
     let cli := cfg.atSource .cli
     cfg.set .cli {cli with bindings := (g.key,.text g.token) :: cli.bindings}
 
+/-- A diagnostic cannot carry the request, credentials or response text.
+    For a failed exchange retain only whether the service provided a message. -/
+inductive Diagnostic where
+  | permissions | noIdentity | invalidUrl
+  | failedIdentity | missingValue
+  | failedExchange (hasMessage : Bool)
+  | missingToken | granted
+  deriving BEq
+
+def skipped (env : Environment) : Option Diagnostic := do
+  guard (enabled env && !CI.present env "NPM_ID_TOKEN")
+  if !CI.github env then return .noIdentity
+  let url := (env.lookup "ACTIONS_ID_TOKEN_REQUEST_URL").getD ""
+  if url.isEmpty || !CI.present env "ACTIONS_ID_TOKEN_REQUEST_TOKEN" then return .permissions
+  if (Address.parse url).isNone then return .invalidUrl
+  none
+
+def rejectedIdentity : Outcome → Diagnostic
+  | .ok r => if 200 ≤ r.status && r.status < 300 then .missingValue else .failedIdentity
+  | .error _ => .failedIdentity
+
+def rejectedExchange : Outcome → Diagnostic
+  | .ok r =>
+    if 200 ≤ r.status && r.status < 300 then .missingToken
+    else .failedExchange (r.json.any fun doc => !(doc.text "message").isEmpty)
+  | .error _ => .failedExchange false
+
 def obtain {m : Type → Type} [Monad m] (p : Plan) (headers : Headers)
-    (get post : Request → m Outcome) : m (Option Grant) := do
-  let token ← match p.source with
-    | .token v => pure (some v)
-    | .request req => do pure (response "value" (← get req))
-  let some id := token | return none
+    (get post : Request → m Outcome) (notify : Diagnostic → m Unit := fun _ => pure ()) :
+    m (Option Grant) := do
+  let id ← match p.source with
+    | .token v => pure v
+    | .request req => do
+      let out ← get req
+      let some value := response "value" out | do
+        notify (rejectedIdentity out)
+        return none
+      pure value
   let out ← post (exchangeRequest headers p.endpoint id)
-  return (response "token" out).map fun t => ⟨p.key,t,id⟩
+  let some token := response "token" out | do
+    notify (rejectedExchange out)
+    return none
+  notify .granted
+  return some ⟨p.key,token,id⟩
 
 def exchange {m : Type → Type} [Monad m] (dry offline : Bool) (plan : Option Plan) (headers : Headers)
-    (get post : Request → m Outcome) : m (Option Grant) :=
+    (get post : Request → m Outcome) (notify : Diagnostic → m Unit := fun _ => pure ()) :
+    m (Option Grant) :=
   if dry || offline then pure none else
     match plan with
     | none => pure none
-    | some p => obtain p headers get post
+    | some p => obtain p headers get post notify
 
 end Vnpm.Registry.Oidc

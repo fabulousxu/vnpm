@@ -1,13 +1,32 @@
 import Vnpm.Registry.Attestation
+import Vnpm.Runtime.Attestation
 
 namespace Tests.Attestation
 
 open Vnpm Registry Registry.Attestation
 
+-- test/lib/commands/publish.js: optional visibility failures must leave
+-- provenance disabled, without allowing a second line or a private field.
+private def visibilityLogs (env : Config.Environment) (grant : Option Oidc.Grant) : IO Unit := do
+  let base := ({} : Config.Layers).set .defaults {bindings := [("provenance", .flag false)]}
+  for level in ["notice", "verbose", "silly", "silent"] do
+    let cfg := base.set .cli {bindings := [("loglevel", .text level)]}
+    for (error, expected) in [(some "Valid error", "Valid error"), (none, "Unknown error"),
+        (some "", "Unknown error"), (some "one\ntwo", "***"), (some "Bearer fixture", "***"),
+        (some "https://user:example@example.invalid", "***")] do
+      let action := Runtime.Attestation.automaticSettings env cfg cfg grant (pure (.error error))
+      let (.ok result, out) ← action.run.run {} | throw (IO.userError "visibility became fatal")
+      let line := "npm verbose oidc Failed to set provenance with message: " ++ expected ++ "\n"
+      let want := if ["verbose", "silly"].contains level then line else ""
+      unless result.find "provenance" == some (.defaults, .flag false) && out.errors == want &&
+          out.text.isEmpty do
+        throw (IO.userError "optional provenance diagnostic or configuration")
+
 def run : IO Unit := do
   let env := [("GITHUB_ACTIONS","true")]
   let claim := Binary.base64 "{\"repository_visibility\":\"public\"}".toUTF8
   let grant := some (Oidc.Grant.mk "key" "registry" ("e30." ++ claim ++ ".unused"))
+  visibilityLogs env grant
   unless candidate env true "" grant && !candidate env false "" grant &&
       !candidate env true "file" grant && !candidate env true "" none &&
       !candidate (("CIRCLECI","yes")::env) true "" grant &&

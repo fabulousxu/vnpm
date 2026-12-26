@@ -124,7 +124,7 @@ def authorize (c : Context) (pkg : Json) (settings : Layers) (workspace : Bool)
   if (Address.parse base).isNone then throw (commandError cfg "ERR_INVALID_URL" "Invalid URL")
   let opts := options c settings base
   let client := {c.pack.cl with cfg := settings}
-  let grant ← HttpClient.exchangeFor c.pack.loaded client resolved.request
+  let grant ← HttpClient.publicationGrant c.pack.loaded client resolved.request
   let cl ← Runtime.Attestation.automatic c.pack.loaded (client.withToken grant) resolved.request grant
   let registry := redact base
   if workspace && Package.Update.truthy (pkg.get "private") then

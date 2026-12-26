@@ -88,8 +88,70 @@ def cases():
                 yield Case(f"{cmd} --json",files=project(APP,auth),env=PUBLIC),mock(token=failed)
 
 
+def identity_cases():
+    # publish.js: selected registry, workspace fallback, and the five fixed
+    # cases where a token's claims give no automatic provenance information.
+    private = jwt(repository_visibility="private")
+    scoped = project(APP|{"name":"@s/p"},auth=False)|{"home/.npmrc":"@s:registry={URL}\n"}
+    yield Case("publish --registry=http://localhost/",files=scoped,env=ACTIONS),private,[("@s/p","fixture-grant")]
+    for fallback in (False,True):
+        tree = project(APP|{"workspaces":["ws/*"]},auth=fallback)
+        for key in ("a","b"):
+            tree["project/ws/"+key+"/package.json"] = json.dumps(APP|{"name":"workspace-"+key})
+        expected = [("workspace-a","fixture-grant"),("workspace-b","fixture-only" if fallback else None)]
+        yield Case("publish --workspaces",files=tree,env=ACTIONS),private,expected
+    for value in ("x.invalid-jwt.x","x.invalid-jwt.","x.invalid-jwt","x.","x"):
+        yield Case("publish",files=project(),env=ACTIONS),value,[("p","fixture-grant")]
+
+
+def check_identities(npm,binary,isolated_env):
+    samples = list(identity_cases())
+    for i,(case,identity,packages) in enumerate(samples):
+        def reply(base,method,path,headers,body):
+            if path.startswith("/identity"):
+                if "audience=npm" not in path:
+                    raise AssertionError("unexpected signing request")
+                return Reply({"value":identity})
+            if path==API+"workspace-b":
+                return Reply({"message":"No trusted publisher configured"},404)
+            return mock()(base,method,path,headers,body)
+
+        a,b = pair("publish_provenance",(f"selection-{i}",(case,reply)),npm,binary,isolated_env)
+        requests,lines = [],[]
+        for name,credential in packages:
+            path = name.replace("/","%2f")
+            requests += [("GET","/identity?x=a+b&n=%7E&f=&audience=npm%3A127.0.0.1","Bearer fixture-request"),
+                         ("POST",API+path,"Bearer "+identity)]
+            if credential is not None:
+                lines.append(f"+ {name}@1.2.3\n")
+                requests += [(method,"/"+path,"Bearer "+credential) for method in ("GET","PUT")]
+        failed = packages[-1][1] is None
+        if (a!=b or a[:2]!=(int(failed),"".join(lines).encode()) or (b"ENEEDAUTH" in a[2])!=failed
+                or [(m,p,h.get("authorization")) for m,p,h,d in a[4]]!=requests):
+            raise AssertionError(("publish identity selection",i,a,b))
+        host = a[4][0][2]["host"]
+        if not host.startswith("127.0.0.1:") or any(h["host"]!=host for m,p,h,d in a[4]):
+            raise AssertionError(("unexpected registry",i))
+        for m,p,h,d in a[4]:
+            if m=="PUT":
+                name = p[1:].replace("%2f","/")
+                if list(json.loads(d)["_attachments"])!=[name+"-1.2.3.tgz"]:
+                    raise AssertionError(("unexpected attachment",i,name))
+            elif d:
+                raise AssertionError(("unexpected lookup body",i,p))
+        home = "home/.npmrc"
+        if home in case.files:
+            expected = case.files[home].replace("{URL}","http://"+host+"/").replace("{AUTH_SCOPE}","//"+host+"/")
+            if a[3][home][2]!=expected.encode():
+                raise AssertionError(("registry settings changed",i))
+        elif home in a[3]:
+            raise AssertionError(("unexpected stored configuration",i))
+    print(f"Publish: {len(samples)} scoped registry, workspace fallback and claim cases match.")
+
+
 def check_publish_provenance(npm,binary,isolated_env):
     check_registry_cases("publish_provenance",list(cases()),npm,binary,isolated_env)
+    check_identities(npm,binary,isolated_env)
     boundaries(npm,binary,isolated_env)
 
 

@@ -85,21 +85,80 @@ theorem other_keys (cfg : Layers) (g : Grant) (key : String) (other : key ≠ g.
     simp [install,Layers.set,Layers.read,List.lookup_cons,beq_eq_false_iff_ne.mpr other]
   · simp [Layers.read,(local_grant cfg g).2 src isCli]
 
+theorem no_io_reporting {m : Type → Type} [Monad m] (dry offline : Bool) (plan : Option Plan)
+    (headers : Headers) (get post : Request → m Outcome)
+    (notify : Diagnostic → m Unit)
+    (deny : dry = true ∨ offline = true ∨ plan = none) :
+    exchange dry offline plan headers get post notify = pure none := by
+  rcases deny with hd | ho | hn <;> simp [exchange, *]
+
 theorem no_io {m : Type → Type} [Monad m] (dry offline : Bool) (plan : Option Plan)
     (headers : Headers) (get post : Request → m Outcome)
     (deny : dry = true ∨ offline = true ∨ plan = none) :
-    exchange dry offline plan headers get post = pure none := by
-  rcases deny with hd | ho | hn <;> simp [exchange, *]
+    exchange dry offline plan headers get post = pure none :=
+  no_io_reporting dry offline plan headers get post _ deny
+
+theorem prepared_no_skip {env : Environment} {target trusted : URL} {name : String} {plan : Plan}
+    (ok : prepare env target trusted name = some plan) : skipped env = none := by
+  obtain ⟨he,_,_,h,_⟩ := prepared ok
+  have present : CI.present env "NPM_ID_TOKEN" =
+      !((env.lookup "NPM_ID_TOKEN").getD "").isEmpty := by
+    cases ht : env.lookup "NPM_ID_TOKEN" <;> simp [CI.present,ht]
+  by_cases hasToken : ((env.lookup "NPM_ID_TOKEN").getD "").isEmpty = true
+  · simp [identity,hasToken,guard,Option.bind_eq_some_iff] at h
+    obtain ⟨github,url,hu,endpoint,hp,secret,hs,⟨_,usableSecret⟩,_⟩ := h
+    have nonempty : url.isEmpty = false := by
+      have ne : url ≠ "" := by
+        intro h
+        subst url
+        have empty : Address.parse "" = none := rfl
+        rw [empty] at hp
+        contradiction
+      simpa using ne
+    have secretSet : CI.present env "ACTIONS_ID_TOKEN_REQUEST_TOKEN" = true := by
+      simp [CI.present,hs]
+      simpa using (Bool.and_eq_true_iff.mp usableSecret).1
+    simp [skipped,he,present,hasToken,github,hu,nonempty,hp,secretSet,guard]
+  · simp [skipped,he,present,hasToken,guard]
+
+theorem skipped_no_io {m : Type → Type} [Monad m] {env : Environment} {note : Diagnostic}
+    (target trusted : URL) (name : String) (dry offline : Bool) (headers : Headers)
+    (get post : Request → m Outcome) (notify : Diagnostic → m Unit)
+    (hint : skipped env = some note) :
+    exchange dry offline (prepare env target trusted name) headers get post notify = pure none := by
+  apply no_io_reporting
+  right
+  right
+  cases hp : prepare env target trusted name with
+  | none => rfl
+  | some _ =>
+    rw [prepared_no_skip hp] at hint
+    contradiction
 
 end Vnpm.Registry.Oidc
 
 namespace Vnpm.Runtime.HttpClient
 
+theorem protected_reporting {m : Type → Type} [Monad m] [MonadLiftT IO m]
+    (loaded : Loaded) (cl : Client) (p : Package.Spec.Request)
+    (notify : Registry.Oidc.Diagnostic → m Unit)
+    (deny : cl.cfg.flag "dry-run" = true ∨ cl.cfg.flag "offline" = true) :
+    exchangeReporting loaded cl p notify = pure none := by
+  unfold exchangeReporting
+  apply Registry.Oidc.no_io_reporting
+  exact deny.imp_right Or.inl
+
 theorem protected_exchange (loaded : Loaded) (cl : Client) (p : Package.Spec.Request)
     (deny : cl.cfg.flag "dry-run" = true ∨ cl.cfg.flag "offline" = true) :
     exchangeFor loaded cl p = pure none := by
-  unfold exchangeFor
-  apply Registry.Oidc.no_io
-  exact deny.imp_right Or.inl
+  exact protected_reporting loaded cl p _ deny
+
+theorem protected_publication (loaded : Loaded) (cl : Client) (p : Package.Spec.Request)
+    (deny : cl.cfg.flag "dry-run" = true ∨ cl.cfg.flag "offline" = true) :
+    publicationGrant loaded cl p = pure none := by
+  have noReport := protected_reporting (m := RegistryAPI.Run) loaded cl p
+  rcases deny with hd | ho
+  · simp [publicationGrant,hd,noReport _ (Or.inl hd)]
+  · simp [publicationGrant,ho,noReport _ (Or.inr ho)]
 
 end Vnpm.Runtime.HttpClient

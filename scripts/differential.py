@@ -84,6 +84,7 @@ from check_oidc import check_oidc
 from check_publish_cli import check_publish_cli
 from check_publish_sources import check_publish_sources
 from check_publish_provenance import check_publish_provenance
+from check_publish_diagnostics import check_publish_diagnostics
 from check_unpublish import check_unpublish
 from check_stage import check_stage
 from check_stage_download import check_stage_download
@@ -188,6 +189,7 @@ from check_package_read import check_package_read
 from check_submit import check_submit
 from check_publish import check_publish
 from check_provenance import check_provenance
+from check_attestation_options import check_attestation_options
 from check_sigstore import check_sigstore
 from check_publish_manifest import check_publish_manifest
 from check_view import cases as view_cases, local_cases as local_view_cases, check_display
@@ -1004,6 +1006,7 @@ def main():
         check_submit(npm, BIN / "dataProbe")
         check_publish(npm, env, BIN / "dataProbe")
         check_provenance(npm, env, BIN / "dataProbe")
+        check_attestation_options(npm, env)
         check_sigstore(npm, BIN / "dataProbe")
         check_publish_manifest(npm, env, BIN / "dataProbe")
         check_display(npm, env, BIN / "dataProbe")
@@ -1044,6 +1047,7 @@ def main():
         check_publish_cli(npm, local_bin, isolated_env)
         check_publish_sources(npm, local_bin, isolated_env)
         check_publish_provenance(npm, local_bin, isolated_env)
+        check_publish_diagnostics(npm, local_bin, isolated_env)
         check_unpublish(npm, local_bin, isolated_env)
         check_stage(npm, local_bin, isolated_env)
         check_stage_download(npm, local_bin, isolated_env)

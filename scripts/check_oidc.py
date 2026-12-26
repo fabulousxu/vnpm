@@ -61,6 +61,30 @@ def cases():
             yield Case("dist-tag "+cmd,env=env,files={"home/.npmrc":config}),route()
 
 
+def tag_selection(npm,binary,isolated_env):
+    # Reuse the fixed public-repository fixture from the publication tests.
+    # The scoped address must win over the unused localhost default. Only
+    # the ephemeral 127.0.0.1 fixture port is allowed by pair's guard.
+    from check_publish_provenance import PUBLIC
+
+    identity = PUBLIC["NPM_ID_TOKEN"]
+    expected = [
+        ("GET","/identity?x=a+b&n=%7E&f=&audience=npm%3A127.0.0.1","Bearer fixture-request"),
+        ("POST",API+"@s%2fp","Bearer "+identity),
+        ("GET","/-/package/@s%2fp/dist-tags","Bearer fixture-grant-@s%2fp"),
+    ]
+    for flag in (""," --registry=http://localhost/"):
+        files = {"home/.npmrc":"@s:registry={URL}\n"} if flag else {}
+        case = Case("dist-tag list @s/p"+flag,env=ACTIONS,files=files)
+        handler = route(identity=Reply({"value":identity}))
+        a,b = pair("oidc",("selection",(case,handler)),npm,binary,isolated_env)
+        # Exact order also rules out a package visibility lookup (dist-tag.js).
+        if (a!=b or a[:3]!=(0,b"dev: 0.0.1\nlatest: 1.0.0\n",b"")
+                or [(m,p,h.get("authorization")) for m,p,h,d in a[4]]!=expected
+                or any(d or not h["host"].startswith("127.0.0.1:") for m,p,h,d in a[4])):
+            raise AssertionError(("dist-tag registry selection",flag,a,b))
+
+
 def refused(npm,binary,isolated_env):
     fallback = "Bearer fixture-fallback"
     challenge = ("GET","/identity?x=a+b&n=%7E&f=&audience=npm%3A127.0.0.1","Bearer fixture-request")
@@ -106,5 +130,6 @@ def refused(npm,binary,isolated_env):
 
 def check_oidc(npm,binary,isolated_env):
     check_registry_cases("oidc",list(cases()),npm,binary,isolated_env)
+    tag_selection(npm,binary,isolated_env)
     refused(npm,binary,isolated_env)
     print("CI exchange: 12 dry run, offline, subpath and redirect differences checked independently.")
