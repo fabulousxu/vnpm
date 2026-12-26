@@ -46,6 +46,11 @@ def echo(url,method,path,headers,body):
 
 
 def cases():
+    # trust/{list,revoke,circleci}.js: distinguish a missing manifest from a nameless one.
+    nameless=DATA|{"project/package.json":'{"version":"1.0.0"}'}
+    for cmd in ("list","revoke --id=test-id",C.replace("circleci pkg","circleci")+" --yes"):
+        yield Case("trust "+cmd,files=nameless),echo
+    yield Case("trust revoke --id=test-id",files=DATA),echo
     for cmd in (G,L,C,C.replace(" --context-id "+U,""),C+" --context-id="+V,
                 G.replace("--repo org/repo","--repository=org/repo")+" --environment prod --allow-stage-publish",
                 L+" --env=test --allow-publish",G.replace("pkg","@s/name@1.0.0")+" --otp=123456",

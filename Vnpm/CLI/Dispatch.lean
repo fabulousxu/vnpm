@@ -68,8 +68,8 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
   let docs ← readDocuments loaded.ctx.appRoot
   return HelpSearch.result terms docs (cfg.flag "long") cfg.stdoutColor
 
-private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw : List String)
-    (columns : Option Nat) : IO Result := do
+private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw queued : List String)
+    (columns : Option Nat) (record : Trace.Event → IO Unit) : IO Result := do
   let cfg := loaded.config
   match handler with
   | .install => InstallCommand.run loaded doc args
@@ -90,7 +90,7 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
   | .membership => MembershipCommand.run loaded doc args
   | .access => AccessCommand.run loaded doc args
   | .owner => OwnerCommand.run loaded doc args
-  | .trust => TrustCommand.run loaded doc raw
+  | .trust => TrustCommand.run loaded doc raw queued record
   | .unpublish => UnpublishCommand.run loaded doc args
   | .publish => PublishCommand.run loaded doc args
   | .exec => ExecCommand.run loaded doc args
@@ -193,7 +193,7 @@ private def execute (loaded : Loaded) (args : Argv) (columns : Option Nat) : Dec
     if let some err := workspaceConflict? cfg then return ⟨.done err, validation⟩
     let initial := validation ++
       (if doc.ownDefinitions || !doc.children.isEmpty then "" else optionMessages cfg args)
-    match routed : route (cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)) doc raw args.command.tail with
+    match routed : route (Trace.requestsUsage cfg args) doc raw args.command.tail with
     | .help target parent => return ⟨.done (.output (Usage.command target parent (unicode := defaultUnicode cfg))), initial⟩
     | .invalid target parent reason => return ⟨.done (usageError cfg target parent reason), initial⟩
     | .run target rest =>
@@ -207,7 +207,8 @@ private def execute (loaded : Loaded) (args : Argv) (columns : Option Nat) : Dec
 private def flattenError (cfg : Layers) (why : SetupIssue) : Decision :=
   { action := .done { exitCode := why.exitCode, stdout := if cfg.flag "json" then jsonError why.code why.message else "" } }
 
-def prepare (loaded : Loaded) (args : Argv) (columns : Option Nat := none) : Decision := Id.run do
+def prepare (loaded : Loaded) (args : Argv) (columns : Option Nat := none)
+    (cooked : List String := []) : Decision := Id.run do
   let cfg := loaded.config
   if let some why := setupFailure loaded then return flattenError cfg why
   let mut messages := configMessages loaded
@@ -224,18 +225,20 @@ def prepare (loaded : Loaded) (args : Argv) (columns : Option Nat := none) : Dec
     let issue := SetupIssue.pathType "paths[0]" value
     let detail := Trace.terminal cfg (Trace.event .verbose "stack" (Trace.typeMessage issue))
     return ⟨.done (commandError cfg issue.code issue.message), messages ++ detail⟩
-  -- This early warning sees the raw value. Command policies still use the validated flag.
-  if cfg.enabled "force" then
-    let key := paint cfg.logColor "94" "39" "using --force"
-    messages := messages ++ logLines cfg "warn" (key ++ " Recommended protections disabled.")
+  -- A trace session has already recorded and displayed these events on
+  -- either side of npm:load. The fast path has no such session.
+  if cfg.traceId.isNone then
+    let events := (Trace.forceEvent? cfg).toList ++ (Trace.dashEvent? args cooked).toList
+    messages := messages ++ String.join (events.map (Trace.terminal cfg))
   let next := execute loaded args columns
   return { next with messages := messages ++ next.messages }
 
 /-- A configuration flattening failure cannot enter a command, including
     a version shortcut. A display or conversion error can take precedence. -/
 theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
-    (failed : loaded.config.flattenFailure = some why) (columns : Option Nat := none) :
-    ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args columns =
+    (failed : loaded.config.flattenFailure = some why) (columns : Option Nat := none)
+    (cooked : List String := []) :
+    ∃ issue, setupFailure loaded = some issue ∧ prepare loaded args columns cooked =
       { action := .done { exitCode := issue.exitCode, stdout :=
           if loaded.config.flag "json" then jsonError issue.code issue.message else "" } } := by
   obtain ⟨msg,issue⟩ := Option.isSome_iff_exists.mp (setupFailure_flatten loaded why failed)
@@ -243,10 +246,18 @@ theorem failed_flatten_stops (loaded : Loaded) (args : Argv) (why : String)
   simp only [prepare,issue,flattenError]
   rfl
 
-def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
-    (nested : String → Nat → Nat → IO Unit := fun _ _ _ => pure ()) : IO Result := do
+/-- The cooked arguments used to hide diagnostic values never influence
+    command selection or the result of any pre-dispatch failure. -/
+theorem prepare_action_cooked (loaded : Loaded) (args : Argv)
+    (columns : Option Nat) (cooked : List String) :
+    (prepare loaded args columns cooked).action = (prepare loaded args columns).action := by
+  simp only [prepare, Id.run]
+  repeat' first | rfl | split
+
+def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
+    (nested : Trace.Event → IO Unit := fun _ => pure ()) : IO Result := do
   let columns ← Terminal.stdoutColumns loaded.config.streams.stdoutTTY
-  let decision := prepare loaded args columns
+  let decision := prepare loaded args columns cooked
   let result ← match decision.action with
     | .done result => pure result
     | .unknown raw => do
@@ -266,12 +277,21 @@ def dispatch (loaded : Loaded) (args : Argv) (raw : List String)
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
+      let run := runCommand handler loaded target rest raw args.warnings columns nested
       if ["get", "set"].contains target.name && timing then
         let start ← IO.monoMsNow
-        let r ← runCommand handler loaded target rest raw columns
-        nested "command:config" start (← IO.monoMsNow)
+        let r ← run
+        nested (Trace.timed "command:config" start (← IO.monoMsNow))
         return r
-      return ← runCommand handler loaded target rest raw columns
+      -- Stage validates the position count before starting the inner timer.
+      -- Definitions-based commands do so after scanning their own flags.
+      let extraStage := handler == .stage && target.name != "list" && !rest.tail.isEmpty
+      if !target.parent.isEmpty && !target.ownDefinitions && !extraStage then
+        let start ← IO.monoMsNow
+        let r ← run
+        nested (Trace.timed ("command:" ++ target.path.replace " " ":") start (← IO.monoMsNow))
+        return r
+      return ← run
   return result.prepend decision.messages
 
 end Vnpm.CLI

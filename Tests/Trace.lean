@@ -64,10 +64,75 @@ private def directoryErrors : IO Unit := IO.FS.withTempDir fun root => do
   unless (← IO.FS.readFile file) == "keep" && (failureLog .directory "" none).isEmpty do
     throw (IO.userError "unexpected mkdir side effect")
 
+-- test/lib/cli/entry.js "non-ascii dash". Inspect parsed argv so values
+-- consumed by an option are kept distinct from words after the terminator.
+private def dashDiagnostics (cfg : Layers) : IO Unit := do
+  let inspect : List String → IO (Option Event) := fun raw => do
+    let .ok (args, words) := Argv.parseTraced raw | throw (IO.userError "dash test parser")
+    return dashEvent? args words
+  let odd := "\u2010not-a-dash"
+  let some issue ← inspect ["scope", odd] | throw (IO.userError "missing dash diagnostic")
+  unless terminal cfg issue ==
+      "npm error arg Argument starts with non-ascii dash, this is probably invalid: \u2010not-a-dash\n" do
+    throw (IO.userError "dash diagnostic spelling")
+  for code in [0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d] do
+    let word := String.singleton (Char.ofNat code)
+    let some ev ← inspect ["root", "--scope", odd, "--", word, "a" ++ odd, word] |
+      throw (IO.userError "missing dash after terminator")
+    unless ev.level == .error && ev.key == "arg" && ev.body == dashMessage ++ word ++ ", " ++ word do
+      throw (IO.userError "dash order or multiplicity")
+  for raw in [[odd], ["", odd], ["root", "--scope", odd], ["--version", "root", odd],
+      ["root", "--versions", odd], ["root", "--", "", "--", "\u200f", "\u2016", "a" ++ odd]] do
+    unless (← inspect raw).isNone do throw (IO.userError "spurious dash diagnostic")
+  for raw in [["token", odd], ["root", "--otp=demo", odd], ["root", odd ++ "-password"]] do
+    let some ev ← inspect raw | throw (IO.userError "private dash not reported")
+    unless ev.body == dashMessage ++ "***" do throw (IO.userError "private dash value leaked")
+
+-- test/lib/npm.js "debug log" > "writes log file". The native writer
+-- flushes the startup events and appends the final batch to the same file.
+private def debugRecords : IO Unit := IO.FS.withTempDir fun dir => do
+  let id := "2026-12-21T01_30_01_004Z"
+  let dest ← Vnpm.Runtime.Trace.reserve dir id true
+  let file := dir / (id ++ "-debug-0.log")
+  let before := [event .silly "test" "before load"]
+  let after := [event .silly "test" "after load", event .silly "test" "hello\x00world"]
+  unless dest.handle.isSome && file? dest.target == some file.toString &&
+      (← Vnpm.Runtime.Trace.writeRecords dest 0 before) &&
+      (← Vnpm.Runtime.Trace.writeRecords dest before.length after) do
+    throw (IO.userError "debug batches were not written")
+  unless (← dir.readDir).size == 1 && (← IO.FS.readFile file) ==
+      "0 silly test before load\n1 silly test after load\n2 silly test hello^@world\n" do
+    throw (IO.userError "debug file count, ordering or NUL escaping")
+
+private def usageTrace : IO Unit := do
+  let base := ({} : Layers).set .defaults (defaults default)
+  let cfg := base.set .cli {bindings := [("usage", .flag true), ("scope", .text "foo")]}
+  let loaded : Loaded := {ctx := default, config := cfg, paths := ⟨"/test", "/prefix"⟩}
+  let activity := fun (loaded : Loaded) (args : Argv) =>
+    Vnpm.Runtime.Trace.usage loaded args (args.command.head?.bind resolve?)
+  for positional in [["ls"], ["trust"], ["trust", "github"]] do
+    unless activity loaded {positional} == .display do
+      throw (IO.userError "usage should return before the command timer")
+  let conflict := cfg.set .cli {bindings := [("usage", .flag true), ("workspaces", .flag false),
+    ("workspace", .text "a")]}
+  unless activity loaded {positional := ["unknown-command"]} == .rejected &&
+      activity loaded {positional := ["trust", "unknown"]} == .rejected &&
+      activity {loaded with config := conflict} {positional := ["ls"]} == .rejected do
+    throw (IO.userError "invalid usage must retain error handling")
+  let raw := ["install", "or", "whatever", "--versions", "--json"]
+  let .ok (args, words) := Argv.parseTraced raw | throw (IO.userError "version argv")
+  unless activity loaded args == .execute && args.command == ["version"] &&
+      arguments args.positional words == ⟨"npm install or whatever", raw⟩ &&
+      arguments ["ls"] ["ls"] == ⟨"npm ls", ["ls"]⟩ do
+    throw (IO.userError "version dispatch and original log title")
+
 def run : IO Unit := do
   directoryErrors
+  debugRecords
+  usageTrace
   let cfg := ({} : Layers).set .defaults { bindings := [("heading",.text "npm"),
     ("logs-max",.number 10),("loglevel",.text "verbose")] }
+  dashDiagnostics cfg
   -- lib/utils/display.js LEVEL_OPTIONS and config set emitted records.
   let quiet := cfg.set .user {bindings := [("loglevel",Value.array [.str "silent"])]}
   let noisy := cfg.set .user {bindings := [("loglevel",Value.array [.arr [.str "verbose"]])]}

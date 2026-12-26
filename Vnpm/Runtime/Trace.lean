@@ -1,7 +1,5 @@
-import Vnpm.CLI.TraceError
-import Vnpm.CLI.Display
+import Vnpm.Runtime.TraceLog
 import Vnpm.Runtime.Node
-import Vnpm.Runtime.Stamp
 
 namespace Vnpm.Runtime.Trace
 
@@ -10,8 +8,6 @@ open Config CLI CLI.Trace System
 def directory (cfg : Layers) : FilePath :=
   let custom := cfg.string "logs-dir"
   if custom.isEmpty then FilePath.mk (cfg.string "cache") / "_logs" else custom
-
-def nextId : IO String := do return ((← nowISO).replace ":" "_").replace "." "_"
 
 /-- Try the requested path first. A regular file at the destination
     gives EEXIST, while one above the destination gives ENOTDIR. -/
@@ -25,36 +21,14 @@ def ensureDirectory (dir : FilePath) : IO (Option IO.Error) := do
   | .ok _ => return none
   | .error e => return if ← dir.isDir then none else some e
 
-structure Destination where
-  id : String
-  target : Option LogTarget := none
-  handle : Option IO.FS.Handle := none
-  failure : Option (FilePath × IO.Error) := none
-
-/-- Never append to a pre-existing path. In particular a symlink or an
-    invocation started in the same millisecond cannot take over this log. -/
-def reserve (dir : FilePath) (id : String) (enabled : Bool) : IO Destination := do
-  if !enabled then return {id}
-  let mut id := id
-  for _ in [:128] do
-    let path := dir / (id ++ "-debug-0.log")
-    match ← (IO.FS.Handle.mk path .writeNew).toBaseIO with
-    | .ok handle => return {id, target := some (.file path.toString), handle := some handle}
-    | .error (.alreadyExists ..) =>
-      -- The public identifier has only millisecond resolution. A tight loop
-      -- retries the very same name and loses logs under simultaneous starts.
-      IO.sleep 1
-      id ← nextId
-    | .error err => return {id, target := some (.failed dir.toString), failure := some (path, err)}
-  return {id, target := some (.failed dir.toString)}
-
 private def regular (path : FilePath) : IO Bool := do
   let .ok info ← path.symlinkMetadata.toBaseIO | return false
   return info.type == .file && info.numLinks == 1
 
 /-- Log directories are assumed stable during the operation. Only regular
     singly linked files in a real directory are candidates. -/
-def cleanup (cfg : Layers) (dir : FilePath) : IO (List Event) := do
+def cleanup (cfg : Layers) (dir : FilePath)
+    (remove : FilePath → IO Unit := IO.FS.removeFile) : IO (List Event) := do
   let limit := LogLimit.read cfg
   if (limit? cfg).isNone && limit != .nan then return []
   unless trustedForCleanup cfg do return []
@@ -79,18 +53,13 @@ def cleanup (cfg : Layers) (dir : FilePath) : IO (List Event) := do
   for file in old do
     let path := dir / file
     if ← regular path then
-      if let .error _ ← (IO.FS.removeFile path).toBaseIO then
-        events := event .silly "logfile" ("error removing log file " ++ file) :: events
+      match ← (remove path).toBaseIO with
+      | .ok _ | .error (.noFileOrDirectory ..) => pure ()
+      | .error err =>
+        let message := fileMessage err "unlink" path.toString
+        events := logEvent .silly "logfile" [.value (.str "error removing log file"),
+          .value (.str path.toString), .value (.str message)] :: events
   return events.reverse
-
-def writeRecords (dest : Destination) (start : Nat) (events : List Event) : IO Bool := do
-  let some out := dest.handle | return true
-  try
-    for ev in events, index in [start:start + events.length] do
-      out.putStr (Display.format (record index ev))
-    out.flush
-    return true
-  catch _ => return false
 
 structure Session where
   dest : Destination
@@ -101,6 +70,7 @@ structure Session where
   early : Bool
   events : List Event
   delayed : List Event
+  clock : Clock
 
 /-- A failed directory expression never yields a filename or an open
     handle. A printable value is used only for the terminal footer. -/
@@ -111,6 +81,23 @@ def failedDirectory (cfg : Layers) (dir : FilePath) : Option LogTarget :=
   match invalidLogs? cfg with
   | some value => rejectedTarget true value
   | none => some (.failed dir.toString)
+
+/-- A successful usage request returns synchronously, before npm's
+    asynchronous log cleanup can run. A rejected request awaits the error
+    handler. Neither path starts a command timer. -/
+inductive Usage where
+  | execute | display | rejected
+  deriving BEq
+
+def usage (loaded : Loaded) (args : Argv) (cmd : Option String) : Usage := Id.run do
+  if !requestsUsage loaded.config args then return .execute
+  let some doc := cmd.bind (lookupDoc? "") | return .rejected
+  let .ok cfg := (validateCommand loaded doc).2 | return .rejected
+  if (workspaceConflict? cfg).isSome then return .rejected
+  match route (requestsUsage cfg args) doc (args.command.headD "") args.command.tail with
+  | .help .. => return .display
+  | .invalid .. => return .rejected
+  | .run .. => return .execute
 
 def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat) :
     IO (Loaded × Option Session) := do
@@ -130,6 +117,8 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
   let badExtension := !parsed.isVersion && (misplacedExtension cfg).isSome
   let cache := cachePath? loaded parsed
   let early := cache.isNone
+  let action := if early || invalidLimit || invalid.isSome then Usage.rejected else usage loaded parsed cmd
+  let cleanLogs := !completion && action != .display
   if early && !timing && !visible mode false .info then
     let cfg := if reportDir && badExtension then {cfg with logTarget := failedDirectory cfg dir}
       else cfg
@@ -140,18 +129,19 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     | some path => pure (failureLog .cache path (← ensureDirectory path))
   let afterCache ← IO.monoMsNow
   if !enabled && !early && !timing && !visible mode false .info then
-    if !completion && invalid.isNone && !invalidLimit then let _ ← cleanup cfg dir
+    if cleanLogs && invalid.isNone && !invalidLimit then let _ ← cleanup cfg dir
     let cfg := if reportDir then {cfg with logTarget := failedDirectory cfg dir} else cfg
     return ({loaded with config := cfg}, none)
   let id ← nextId
   let version := (← nodeVersion loaded.ctx).toOption.getD "unknown"
   let path := CLI.Launcher.scriptPath loaded.ctx.appRoot
   let script ← if ← isFile path then pure path else Launcher.scriptEntry loaded.ctx.appRoot
-  let mut events := prelude cfg loaded.ctx.nodeExe script version
+  let mut events := prelude cfg loaded.ctx.nodeExe script version loaded.paths.localPrefix
   if timing then
     events := events ++ [timed "npm:load:configload" start loaded.flattenStart,
       timed "config:load:flatten" loaded.flattenStart loaded.flattenEnd]
   let mut dest : Destination := {id}
+  let mut buffered := 0
   let mut args := hidden
   if !early then
     events := events ++ cacheWarnings
@@ -173,27 +163,32 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     if let some value := invalid then
       dest := {dest with target := rejectedTarget reportDir value}
     else if !completion then
-      dest ← reserve dir id enabled
+      dest ← reserve dir id enabled {timing}
       if limit == .nan then dest := {dest with target := failedDirectory cfg dir}
       let limit := ((cfg.get "logs-max").map Value.render).getD "10"
       let location := dir / (dest.id ++ "-")
       events := events ++ [event .verbose "logfile" s!"logs-max:{limit} dir:{location}"]
+      buffered := events.length
       if let some (file, err) := dest.failure then
         events := events ++ failureLog .openFile file.toString (some err)
       events := events ++ [event .verbose "logfile" ((file? dest.target).getD "no logfile created")]
   else if reportDir && badExtension then
     dest := {dest with target := failedDirectory cfg dir}
   let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
+  let ready := !early && !invalidLimit && invalid.isNone
+  if ready then events := events ++ (forceEvent? cfg).toList
   if timing then events := events ++ [timed "npm:load" start (← IO.monoMsNow)]
+  if ready then events := events ++ (dashEvent? parsed words).toList
   let mut delayed := []
-  if !early && !invalidLimit && invalid.isNone && !completion && hasCommand then
+  if ready && cleanLogs && hasCommand then
     let cleaned ← cleanup cfg dir
     let completed := cleaned ++ [event .silly "logfile" "done cleaning log files"]
     -- With no debug stream, npm's async readdir completes after the
     -- initial command validation messages. A log file records its own
     -- cleanup as part of the prelude.
     if !enabled then delayed := completed else events := events ++ completed
-  if !(← writeRecords dest 0 events) then
+  if !(← writeRecords dest 0 events buffered) then
+    events := events ++ (← dest.issue).toList
     dest := {id := dest.id, target := some (.failed dir.toString)}
   let cfg := {cfg with logTarget := dest.target, traceId := some dest.id}
   let text := String.join (events.map (terminal cfg))
@@ -202,11 +197,15 @@ def prepare (loaded : Loaded) (parsed : Argv) (words : List String) (start : Nat
     stream.putStr (Display.format text)
     stream.flush
   let skipTotal := !badExtension && (early || (!hasCommand && invalid.isNone && !invalidLimit))
-  return ({loaded with config := cfg}, some ⟨dest, start, version, args, cmd, skipTotal, events, delayed⟩)
+  let timer := if action == .execute then commandName? parsed cmd else none
+  let epoch := (← Std.Time.Timestamp.now).toMillisecondsSinceUnixEpoch.val.toNat
+  let clock := Clock.init (epoch - ((← IO.monoMsNow) - start))
+  return ({loaded with config := cfg}, some ⟨dest, start, version, args, timer, skipTotal, events, delayed, clock⟩)
 
-private def writeTiming (cfg : Layers) (session : Session) (events : List Event) : IO Event := do
+def writeTiming (cfg : Layers) (session : Session) (events : List Event)
+    (unfinished : Json.Fields) (metadata? : Option Json := none) : IO Event := do
   let path := directory cfg / (session.dest.id ++ "-timing.json")
-  let msg := timingFile cfg session.dest.id session.args events
+  let msg := timingFile cfg session.dest.id session.args events unfinished (some (← session.dest.files)) metadata?
   try
     let out ← IO.FS.Handle.mk path .writeNew
     out.putStr msg
@@ -223,15 +222,12 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
   let footer := exitLog cfg
   let printed := !footer.isEmpty && result.stderr.endsWith footer
   let body := if printed then (result.stderr.dropEnd footer.length).toString else result.stderr
-  let mut timers := []
-  let mut done := []
-  if cfg.flag "timing" && !session.early then
-    let endTime := timed "npm" session.start (← IO.monoMsNow)
-    if (invalidLogs? cfg).isSome || (misplacedExtension cfg).isSome || LogLimit.read cfg == .invalid then
-      done := [endTime]
-    else
-      timers := nested ++ session.command.toList.map (fun cmd => timed ("command:" ++ cmd) since now)
-      done := [endTime, ← writeTiming cfg session (session.events ++ timers ++ [endTime])]
+  let commands := nested ++ session.command.toList.map fun cmd => closeCommand nested cmd since now
+  let timers := commands.filter fun ev => ev.level != .timing || cfg.flag "timing"
+  let duration := now - session.start
+  let (clock, ended) := session.clock.stop "npm" (session.clock.origin + duration)
+  let closing := if session.early then [] else
+    (ended.toList.filter fun ev => ev.level != .timing || cfg.flag "timing") ++ clock.off.unfinished
   let os ← Std.Internal.UV.System.osUname
   let last := conclude cfg loaded.ctx.cwd (os.sysname ++ " " ++ os.release)
     session.version result.exitCode
@@ -250,8 +246,17 @@ def finish (loaded : Loaded) (session : Session) (result : Result) (since : Nat)
   let showFooter := printed || (cfg.string "loglevel" == "silent" && !code.isEmpty)
   let extra := if showFooter then [event .error "" (exitMessage cfg)] else []
   let edits := result.configEdits.filterMap settingEvent
-  let records := edits ++ timers ++ failure ++ done ++ last ++ extra
-  let wrote ← writeRecords session.dest session.events.length records
+  let records := edits ++ timers ++ failure ++ closing
+  let first ← writeRecords session.dest session.events.length records
+  let mut info := []
+  if cfg.flag "timing" && !session.early && (invalidLogs? cfg).isNone &&
+      (misplacedExtension cfg).isNone && limit != .invalid then
+    let elapsed := (ended.bind (·.elapsed)).getD duration
+    info := [← writeTiming cfg session (session.events ++ timers ++ closing) (clock.pending elapsed)]
+  let wrote ← writeRecords session.dest (session.events.length + records.length) (info ++ last ++ extra)
+  let done := closing ++ (← session.dest.issue).toList ++ info
+  session.dest.off
+  let wrote := first && wrote
   let cfg := if wrote then cfg else {cfg with logTarget := some (.failed (directory cfg).toString)}
   let stderr := String.join (session.delayed.map (terminal cfg)) ++
     insertTiming body result.beforeTiming (String.join (timers.map (terminal cfg))) ++

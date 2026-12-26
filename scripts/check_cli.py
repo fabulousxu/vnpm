@@ -135,6 +135,57 @@ def default_prefix_cases():
                 yield Case(command + opts, files=files, env=env)
 
 
+def entry_dash_cases():
+    # test/lib/cli/entry.js "non-ascii dash". The command and consumed
+    # option values have already left npm.argv when the diagnostic runs.
+    odd = "\u2010not-a-dash"
+    marks = [chr(c) + "word" for c in (*range(0x2010, 0x2016), 0x2212, 0xfe58, 0xfe63, 0xff0d)]
+    yield Case(["scope", odd])
+    for flags in ([], ["--"], ["--json"], ["--color=always"], ["--heading=tool"], ["--silent"],
+                  ["--usage"], ["--loglevel=error"], ["--force"], ["--unknown-cli"], ["--scope"]):
+        yield Case(["root", *flags, *marks, "ordinary", odd, odd])
+    for args in ([odd], ["--version", "root", odd], ["root", "--versions", odd], ["root", "--scope", odd],
+                 ["root", "--", "", "--", "x"+odd, "\u200f", "\u2016", "\u2213", "\uff0e"]):
+        yield Case(args)
+    yield Case(["root", odd], env={"npm_config_extension_file": "tool.js"})
+
+
+def unknown_config_cases():
+    # test/lib/base-cmd.js "validateCli" and the scoped CLI display.
+    plain = "bogus-user-key=yes\n"
+    both = {"home/.npmrc": plain + "@scope:bogus-scoped=no\n"}
+    for args in ("prefix", "prefix --strict-npmrc", "prefix --loglevel=error",
+                 "config list --strict-npmrc"):
+        yield Case(args, files=both)
+    for flags in ("", " --json", " --color=always"):
+        for strict in ("", "strict-npmrc=true\n"):
+            yield Case("prefix --unknown-cli"+flags, files={"home/.npmrc": strict+plain})
+        yield Case("prefix --@scope:bogus=yes"+flags)
+        yield Case("prefix --strict-npmrc"+flags, env={"npm_config_bogus_env": "yes"})
+
+
+def command_positionals():
+    # test/lib/base-cmd.js: consume an initially unknown option value,
+    # then check whether the same value survives as a real positional.
+    files = {"project/package.json": '{"name":"release-demo"}'}
+    commands = (
+        "revoke --id abc123",
+        "revoke --id abc123 def456",
+        "revoke --id abc123 abc123",
+        "revoke abc123 --id abc123",
+        "revoke --id=abc123 abc123",
+        "revoke --id abc123 --id abc123 abc123",
+        "revoke --id abc123 --id def456 abc123",
+        "revoke --id abc123 abc123 extra",
+        "revoke --id abc123 -- abc123",
+        "github --repo abc123 --repository=org/repo abc123 --file ci.yml --allow-publish",
+    )
+    for cmd in commands:
+        subcommand, args = cmd.split(" ", 1)
+        for mode in ("", " --json", " --color=always", " --silent"):
+            yield Case(f"trust {subcommand} --dry-run{mode} {args}", files=files)
+
+
 def build_path_cases():
     # npm test/lib/commands/{prefix,root}.js and config/test/index.js, 'finding the local prefix'.
     cases = [Case(args) for args in [
@@ -187,6 +238,9 @@ def build_path_cases():
         Case("root", env={"npm_config_globalconfig": "{BASE}/home/.npmrc"}),
         Case("root", "home", dirs=("home/node_modules",), files={"home/.npmrc": "global=true\n"}),
     ]
+    cases.extend(entry_dash_cases())
+    cases.extend(unknown_config_cases())
+    cases.extend(command_positionals())
     return cases
 
 

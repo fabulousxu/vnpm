@@ -16,13 +16,12 @@ def entry (args : List String) : IO UInt32 := do
       Runtime.Progress.run cfg.showProgress ((cfg.get "unicode").any Config.Value.truthy) fun terminal => do
         let (loaded, trace?) ← Runtime.Trace.prepare {loaded with terminal} parsed words start
         let result ← match trace? with
-          | none => dispatch loaded parsed args
+          | none => dispatch loaded parsed args words
           | some session => do
-            let timers ← IO.mkRef #[]
+            let events ← IO.mkRef #[]
             let since ← IO.monoMsNow
-            let result ← dispatch loaded parsed args (fun key a b =>
-              timers.modify (·.push (Trace.timed key a b)))
-            Runtime.Trace.finish loaded session result since (← timers.get).toList
+            let result ← dispatch loaded parsed args words (fun ev => events.modify (·.push ev))
+            Runtime.Trace.finish loaded session result since (← events.get).toList
         Progress.emit loaded.config result
 
 end Vnpm.CLI

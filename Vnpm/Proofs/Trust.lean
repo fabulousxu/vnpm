@@ -1,5 +1,56 @@
 import Vnpm.Commands.Trust
 
+namespace Vnpm.TrustCommand
+
+theorem detail_iff (fields : Json.Fields) (key : String) (value : Json) :
+    (key, value) ∈ details fields ↔
+      (key, value) ∈ fields ∧ key ≠ "type" ∧ key ≠ "id" ∧ value ≠ .null := by
+  cases value <;> simp [details]
+
+theorem link_origin {fields urls : Json.Fields} {target : String} (h : target ∈ links fields urls) :
+    target ≠ "" ∧ ∃ key val, (key, val) ∈ fields ∧ key ≠ "type" ∧
+      key ≠ "id" ∧ urls.lookup key = some (.str target) := by
+  obtain ⟨⟨key, val⟩, member, selected⟩ := List.mem_filterMap.mp h
+  by_cases ht : key = "type"
+  · simp [ht] at selected
+  by_cases hi : key = "id"
+  · simp [hi] at selected
+  cases hu : urls.lookup key with
+  | none => simp [ht, hi, hu] at selected
+  | some url =>
+    cases url <;> simp [ht, hi, hu] at selected
+    obtain ⟨nonempty, rfl⟩ := selected
+    exact ⟨nonempty, key, val, member, ht, hi, hu⟩
+
+end Vnpm.TrustCommand
+
+namespace Vnpm.CLI.Definitions
+
+theorem retained_iff (queued remains : List String) (notice : String) :
+    notice ∈ retained queued remains ↔
+      notice ∈ queued ∧ ∃ word ∈ remains, Argv.positionalNotice word = notice := by
+  simp [retained, List.mem_filter, List.mem_map]
+
+theorem positional_private (queued remains : List String) (msg : String)
+    (h : msg ∈ positionalWarnings queued remains true) :
+    msg = Argv.positionalNotice "***" := by
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
+  rfl
+
+end Vnpm.CLI.Definitions
+
+namespace Vnpm.CLI.Trace
+
+theorem subcommand_already_closed (events : List Event) (name : String) (start stop : Nat) :
+    (closeCommand events name start stop).level = .silly ↔
+      ∃ ev ∈ events, ev.level = .timing ∧ ev.key = "command:" ++ name := by
+  have level (x : Level) : (x == .timing) = true ↔ x = .timing := by
+    cases x <;> simp <;> decide
+  simp [closeCommand, List.any_eq_true, level]
+  split <;> simp_all [event, timed]
+
+end Vnpm.CLI.Trace
+
 namespace Vnpm.Registry.Trust
 
 theorem publish_allowed (publish stage : Bool) :

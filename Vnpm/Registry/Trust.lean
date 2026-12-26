@@ -60,14 +60,15 @@ def Claims.json : Claims → Json
       ("oidc.circleci.com/pipeline-definition-id",.str pipeline),("oidc.circleci.com/vcs-origin",.str origin)]
       ++ ids "oidc.circleci.com/context-ids" contexts)
 
-def Claims.urls : Claims → List String
+def Claims.urls : Claims → Json.Fields
   | .github f repo _ =>
     let base := "https://github.com/" ++ Uri.escape repo "\"<>`{}"
-    [base ++ "/blob/HEAD/.github/workflows/" ++ Uri.escape f "\"<>`{}",base]
+    [("file", .str (base ++ "/blob/HEAD/.github/workflows/" ++ Uri.escape f "\"<>`{}")),
+      ("repository", .str base)]
   | .gitlab f project _ =>
     let base := "https://gitlab.com/" ++ Uri.escape project "\"<>`{}"
-    [base ++ "/-/blob/HEAD/" ++ Uri.escape f "\"<>`{}",base]
-  | .circleci _ _ _ origin _ => ["https://" ++ origin]
+    [("file", .str (base ++ "/-/blob/HEAD/" ++ Uri.escape f "\"<>`{}")), ("project", .str base)]
+  | .circleci _ _ _ origin _ => [("vcsOrigin", .str ("https://" ++ origin))]
 
 inductive Warning where
   | wrongHost

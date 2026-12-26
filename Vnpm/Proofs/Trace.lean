@@ -1,9 +1,31 @@
 import Vnpm.CLI.TraceError
 import Vnpm.Commands.Config
+import Vnpm.Runtime.Trace
 
 namespace Vnpm.CLI.Trace
 
 open Config
+
+theorem dash_event_iff (args : Argv) (cooked : List String) :
+    (dashEvent? args cooked).isSome = true ↔
+      args.isVersion = false ∧ (args.command.head?.getD "").isEmpty = false ∧
+      ∃ word ∈ args.command.tail, ∃ c : Char, word.front? = some c ∧
+        ((0x2010 ≤ c.toNat ∧ c.toNat ≤ 0x2015) ∨ c.toNat = 0x2212 ∨
+         c.toNat = 0xfe58 ∨ c.toNat = 0xfe63 ∨ c.toNat = 0xff0d) := by
+  simp [dashEvent?, dashWords, List.filter_eq_nil_iff]
+  simp [nonAsciiDash, Option.any_eq_true]
+
+theorem dash_private (args : Argv) (cooked : List String) (ev : Event)
+    (secret : privateArgs args.positional cooked = true)
+    (found : dashEvent? args cooked = some ev) :
+    ev = event .error "arg" (dashMessage ++ "***") := by
+  unfold dashEvent? at found
+  split at found <;> simp_all
+
+theorem versions_no_dash (args : Argv) (cooked : List String)
+    (h : args.options.lookup "versions" = some (.flag true)) :
+    dashEvent? args cooked = none := by
+  simp [dashEvent?, dashWords, Argv.command, h]
 
 theorem cooked_private (remain cooked : List String) (word : String)
     (mem : word ∈ cooked) (key : sensitive word = true) :
@@ -208,3 +230,38 @@ theorem no_color_styling (cfg : Layers) (ev : Event) (styled : Option String)
   simp [terminal, plain, Event.decorate]
 
 end Vnpm.CLI.Trace
+
+namespace Vnpm.Runtime.Trace
+
+open Config CLI CLI.Trace
+
+theorem versions_execute (loaded : Loaded) (args : Argv)
+    (flag : args.options.lookup "versions" = some (.flag true)) :
+    args.command = ["version"] ∧ usage loaded args (args.command.head?.bind resolve?) = .execute := by
+  simp [usage, Argv.command, requestsUsage, flag]
+
+theorem display_validated (loaded : Loaded) (args : Argv) (cmd : Option String)
+    (shown : usage loaded args cmd = .display) :
+    loaded.config.flag "usage" = true ∧ args.options.lookup "versions" ≠ some (.flag true) ∧
+    ∃ name doc cfg, cmd = some name ∧ lookupDoc? "" name = some doc ∧
+      (validateCommand loaded doc).2 = .ok cfg ∧ workspaceConflict? cfg = none := by
+  simp only [usage, Id.run] at shown
+  split at shown
+  · contradiction
+  rename_i request
+  simp [requestsUsage] at request
+  split at shown
+  · rename_i doc found
+    split at shown
+    · rename_i cfg validated
+      split at shown
+      · contradiction
+      rename_i ready
+      cases cmd with
+      | none => simp at found
+      | some name =>
+        exact ⟨request.1, request.2, name, doc, cfg, rfl, found, validated, by simpa using ready⟩
+    · contradiction
+  · contradiction
+
+end Vnpm.Runtime.Trace

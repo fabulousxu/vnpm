@@ -21,30 +21,46 @@ def label : Json → String
   | .null => ""
   | v => Inspect.asString v
 
-def settings (cfg : Layers) (fields : Json.Fields) (permissions : Json)
-    (inferred urls : List String := []) : Run Unit := do
+/-- JS properties with value undefined are absent from the ordered JSON
+    fields. Keep false, zero and empty strings in the text renderer. -/
+def details (fields : Json.Fields) : Json.Fields :=
+  fields.filter fun (key, v) => key != "type" && key != "id" && !(v matches .null)
+
+/-- Check URL properties in the order of the option keys. -/
+def links (fields urls : Json.Fields) : List String :=
+  fields.filterMap fun (key, _) =>
+    if key == "type" || key == "id" then none else
+    match urls.lookup key with
+    | some (.str url) => if url.isEmpty then none else some url
+    | _ => none
+
+def settings (cfg : Layers) (values : Option Json.Fields) (permissions : Json)
+    (inferred : List String := []) (urls : Json.Fields := []) (pad := true) : Run Unit := do
   if cfg.flag "json" then
+    let fields := values.getD []
     let data := if Package.Update.truthy permissions then (Json.obj fields).set "permissions" permissions
       else .obj fields
     return ← emit (publicIds (data.render "  "))
+  let some fields := values | return
   let color := cfg.stdoutColor
   let green := paint color "32" "39"
   let mut lines := []
   for k in ["type","id"] do
     if let some v := fields.lookup k then
-      lines := (k ++ ": " ++ green (Inspect.asString v)) :: lines
-  for (k,v) in fields do
-    if k == "type" || k == "id" then continue
+      if Package.Update.truthy v then
+        lines := (k ++ ": " ++ green (Inspect.asString v)) :: lines
+  for (k,v) in details fields do
     let note := if inferred.contains k then " (" ++ paint color "33" "39" "from package.json" ++ ")" else ""
     lines := (reset cfg k ++ ": " ++ green (Inspect.asString v) ++ note) :: lines
   let perms := String.intercalate ", " (permissions.items.map label)
   if !perms.isEmpty then lines := (reset cfg "permissions" ++ ": " ++ green perms) :: lines
-  if !urls.isEmpty then emit ""
+  if pad then emit ""
   emit (publicIds (String.intercalate "\n" lines.reverse))
-  if !urls.isEmpty then
+  let targets := links fields urls
+  if !targets.isEmpty then
     emit ""
-    emit (publicIds (String.intercalate "\n" (urls.map (blue cfg))))
-    emit ""
+    emit (publicIds (String.intercalate "\n" (targets.map (blue cfg))))
+  if pad then emit ""
 
 def display (cfg : Layers) (name : String) (body : Json) (provider := "") : Run Unit := do
   let items := match body with
@@ -58,7 +74,7 @@ def display (cfg : Layers) (name : String) (body : Json) (provider := "") : Run 
       throw (commandError cfg "" s!"Cannot read properties of null (reading '{key}')")
     let kind := if provider.isEmpty then item.text "type" else provider
     emit ""
-    settings cfg (Registry.Trust.response kind item) (item.get "permissions")
+    settings cfg (some (Registry.Trust.response kind item)) (item.get "permissions") (pad := false)
   emit ""
 
 def wrongHost (cfg : Layers) (provider : Provider) : String :=
@@ -82,8 +98,10 @@ def preview (cfg : Layers) (p : Plan) : Run Unit := do
     warn (b "Repository in package.json (" ++ v localName ++ b ") differs from provided " ++
       v provider.entity ++ b " (" ++ v entered ++ b ")")
   | none => pure ()
-  let urls := if official then ["https://www.npmjs.com/package/" ++ Uri.escape p.name "\"<>`{}"] else []
-  settings cfg (("package",.str p.name) :: p.claims.fields) p.permissions p.inferred (urls ++ p.claims.urls)
+  let urls : Json.Fields := if official then
+      [("package", .str ("https://www.npmjs.com/package/" ++ Uri.escape p.name "\"<>`{}"))]
+    else []
+  settings cfg (some (("package",.str p.name) :: p.claims.fields)) p.permissions p.inferred (urls ++ p.claims.urls)
 
 def confirm (cfg : Layers) : Run Bool := do
   match cfg.find "yes" with
@@ -131,9 +149,8 @@ def revoke (loaded : Loaded) (name id : String) : Run Unit := do
     throw (commandError cfg "ETRUST" "Trust configuration was not revoked")
   dialogue cfg (blue cfg "Revoked trusted configuration for package " ++ suffix)
 
-def execute (loaded : Loaded) (doc : CommandDoc) (raw : List String) : Run Result := do
+def execute (loaded : Loaded) (doc : CommandDoc) (args : Argv) : Run Result := do
   let cfg := loaded.config
-  let args ← take (Definitions.parse cfg doc raw 1)
   let arg := args.positional.headD ""
   let pkg := match ← readDocument cfg (loaded.paths.base cfg.isGlobal) with
     | .ok data => data.content
@@ -153,7 +170,23 @@ def execute (loaded : Loaded) (doc : CommandDoc) (raw : List String) : Run Resul
       display cfg name (← take (HttpClient.jsonBody cfg r))
   return {}
 
-def run (loaded : Loaded) (doc : CommandDoc) (raw : List String) : IO Result :=
-  RegistryAPI.run (execute loaded doc raw)
+def run (loaded : Loaded) (doc : CommandDoc) (raw queued : List String)
+    (record : Trace.Event → IO Unit) : IO Result := do
+  let cfg := loaded.config
+  let parsed ← match Definitions.scan cfg doc raw 1 queued with
+    | .error err => return err
+    | .ok parsed => pure parsed
+  let mut messages := ""
+  for warning in parsed.warnings do
+    if cfg.traceId.isSome then record (Trace.event .warn warning "")
+    else messages := messages ++ warnText cfg warning
+  let result ← match Definitions.project cfg doc parsed with
+    | .error err => pure err
+    | .ok args => do
+      let start ← IO.monoMsNow
+      let r ← RegistryAPI.run (execute loaded doc args)
+      record (Trace.timed ("command:" ++ doc.path.replace " " ":") start (← IO.monoMsNow))
+      pure r
+  return {result with stderr := messages ++ result.stderr}
 
 end Vnpm.TrustCommand

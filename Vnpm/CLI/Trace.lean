@@ -13,6 +13,10 @@ def cachePath? (loaded : Runtime.Loaded) (args : Argv) : Option String :=
     none
   else some (loaded.config.string "cache")
 
+/-- --versions replaces the command and clears usage before dispatch. -/
+def requestsUsage (cfg : Layers) (args : Argv) : Bool :=
+  cfg.flag "usage" && args.options.lookup "versions" != some (.flag true)
+
 structure Arguments where
   title : String
   words : List String
@@ -67,7 +71,7 @@ def arguments (remain cooked : List String) : Arguments :=
     cooked.map redact⟩
 
 inductive Level where
-  | info | verbose | silly | timing | warn | error
+  | info | verbose | silly | timing | warn | error | http
   deriving BEq, Repr
 
 def Level.name : Level → String
@@ -77,12 +81,14 @@ def Level.name : Level → String
   | .timing => "timing"
   | .warn => "warn"
   | .error => "error"
+  | .http => "http"
 
 def visible (mode : String) (timing : Bool) (level : Level) : Bool :=
   mode != "silent" && match level with
     | .timing => timing
     | .error => true
     | .warn => mode != "error"
+    | .http => ["http", "info", "verbose", "silly"].contains mode
     | .info => ["info", "verbose", "silly"].contains mode
     | .verbose => mode == "verbose" || mode == "silly"
     | .silly => mode == "silly"
@@ -103,9 +109,49 @@ def settingEvent (entry : String × String) : Option Event :=
     some (event .info "config" ("set " ++ Json.quote entry.1 ++ " " ++ Json.quote entry.2))
   else none
 
+/-- npm.load reads force before command validation can coerce the flag. -/
+def forceEvent? (cfg : Layers) : Option Event :=
+  if cfg.enabled "force" then some (event .warn "using --force" "Recommended protections disabled.")
+  else none
+
+def nonAsciiDash (word : String) : Bool :=
+  word.front?.any fun c =>
+    (0x2010 ≤ c.toNat && c.toNat ≤ 0x2015) || [0x2212, 0xfe58, 0xfe63, 0xff0d].contains c.toNat
+
+/-- lib/cli/entry.js examines npm.argv after shifting the command and
+    replacing the original command line for --versions. -/
+def dashWords (args : Argv) : List String :=
+  if args.isVersion || (args.command.head?.getD "").isEmpty then []
+  else args.command.tail.filter nonAsciiDash
+
+def dashMessage := "Argument starts with non-ascii dash, this is probably invalid: "
+
+/-- Never disclose a private invocation through the argument diagnostic. -/
+def dashEvent? (args : Argv) (cooked : List String) : Option Event :=
+  let words := dashWords args
+  if words.isEmpty then none else
+  let detail := if privateArgs args.positional cooked then "***"
+                else redact (String.intercalate ", " words)
+  some (event .error "arg" (dashMessage ++ detail))
+
 def timed (key : String) (start stop : Nat) : Event :=
   let ms := stop - start
   { level := .timing, key, body := s!"Completed in {ms}ms", elapsed := some ms }
+
+/-- npm.js starts a nested timer when entering a subcommand's implementation.
+    Its key is the same as the outer timer used when routing the subcommand. -/
+def commandName? (args : Argv) (cmd : Option String) : Option String := do
+  let name ← cmd
+  let doc ← lookupDoc? "" name
+  if doc.children.isEmpty then return name
+  let child ← lookupDoc? name (← args.command[1]?)
+  return child.path.replace " " ":"
+
+def closeCommand (nested : List Event) (name : String) (start stop : Nat) : Event :=
+  let key := "command:" ++ name
+  if nested.any (fun ev => ev.level == .timing && ev.key == key) then
+    event .silly "timing" ("Tried to end timer that doesn't exist: " ++ key)
+  else timed key start stop
 
 def Event.decorate (ev : Event) (color : Bool) : String :=
   let style := fun code => paint color code "39" ev.level.name
@@ -113,6 +159,7 @@ def Event.decorate (ev : Event) (color : Bool) : String :=
   | .silly => paint color "34" "39" (paint color "2" "22" ev.level.name)
   | .verbose => style "34"
   | .info => style "36"
+  | .http => style "32"
   | .timing => style "95"
   | .warn => style "33"
   | .error => style "31"
@@ -143,13 +190,23 @@ def record (index : Nat) (ev : Event) : String :=
 def typeMessage (issue : SetupIssue) : String :=
   s!"TypeError [{issue.code}]: {issue.message}"
 
-def prelude (cfg : Layers) (node script version : String) : List Event :=
-  [event .verbose "cli" (node ++ " " ++ script),
-   event .info "using" ("npm@" ++ cfg.toolVersion), event .info "using" ("node@" ++ version)] ++
-  [Source.builtin, .project, .user, .global].filterMap fun src =>
+/-- Workspace discovery runs after the builtin configuration and before
+    the project file. Only discovery sets the workspace default to a path. -/
+def workspaceRoot? (cfg : Layers) (root : String) : Option Event := do
+  let some (.text _) := cfg.read .defaults "workspace" | none
+  let hidden := sensitive root || root.toList.any (fun ch => ch.toNat < 32 || ch.toNat == 127)
+  let dest := if hidden then "***" else redact root
+  return event .info "config" ("found workspace root at " ++ dest)
+
+def prelude (cfg : Layers) (node script version root : String) : List Event :=
+  let configFile := fun src =>
     let layer := cfg.atSource src
     (layer.path <|> layer.rejectedPath.map Value.render).map fun file =>
       event .silly "config" ("load:file:" ++ file)
+  [event .verbose "cli" (node ++ " " ++ script),
+   event .info "using" ("npm@" ++ cfg.toolVersion), event .info "using" ("node@" ++ version)] ++
+  (configFile .builtin).toList ++ (workspaceRoot? cfg root).toList ++
+  [Source.project, .user, .global].filterMap configFile
 
 def title (args : Arguments) : List Event :=
   [event .verbose "title" args.title,
@@ -167,11 +224,14 @@ def file? : Option LogTarget → Option String
   | some (.file name) => some name
   | _ => none
 
-def timingFile (cfg : Layers) (id : String) (args : Arguments) (events : List Event) : String :=
+def timingFile (cfg : Layers) (id : String) (args : Arguments) (events : List Event)
+    (unfinished : Json.Fields := []) (logfiles : Option (List String) := none)
+    (metadata? : Option Json := none) : String :=
   let timers := events.filterMap fun ev => ev.elapsed.map (fun ms => (ev.key, Json.num ms))
   let metadata := Json.obj [("id",.str id), ("command", .arr (args.words.map Json.str)),
-    ("logfiles", .arr ((file? cfg.logTarget).toList.map Json.str)), ("version", .str cfg.toolVersion)]
-  (Json.obj [("metadata",metadata), ("timers",.obj timers), ("unfinishedTimers",.obj [])]).render ++ "\n"
+    ("logfiles", .arr ((logfiles.getD (file? cfg.logTarget).toList).map Json.str)), ("version", .str cfg.toolVersion)]
+  (Json.obj [("metadata",metadata?.getD metadata), ("timers",Json.object timers),
+    ("unfinishedTimers",Json.object unfinished)]).render ++ "\n"
 
 /-- Match the full basename, including the historical unnumbered form.
     A .log backup with extra text before or after is not owned by us. -/

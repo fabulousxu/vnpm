@@ -30,7 +30,42 @@ def logged(command, files=None, env=None, dirs=()):
                 env={"npm_config_logs_max": None, **(env or {})})
 
 
+def entry_cases():
+    # test/lib/cli/entry.js "calling with --versions calls npm version with no args".
+    # npm dispatches version but retains the original title and cooked argv.
+    for flags in ("", " --loglevel=verbose", " --timing --loglevel=silly",
+                  " --usage --timing --loglevel=silly"):
+        yield logged("install or whatever --versions --json" + flags)
+    # test/lib/npm.js "basic title setting". Keep scope and usage out of
+    # the positional title, both when configured and when passed on argv.
+    for level in ("notice", "verbose", "silly"):
+        yield logged("ls", env={"npm_config_scope": "foo", "npm_config_usage": "true",
+                                "npm_config_loglevel": level})
+    for cmd in ("ls --scope=foo --usage", "root --help", "trust --help", "trust github --usage",
+                "stage view --help", "completion --help"):
+        for flags in ("", " --timing --loglevel=silly", " --silent", " --loglevel=silly --logs-max=0"):
+            yield logged(cmd + flags)
+    yield logged("ls --scope=foo --usage --timing --color=always")
+    yield logged("wrong-command --usage --timing --loglevel=silly")
+
+
+def subcommand_cases():
+    # lib/base-cmd.js emits each retained warning before the inner timer.
+    # npm.js uses the same timer key for both levels of a subcommand.
+    for suffix in ("", " def456", " abc123", " --id abc123 abc123"):
+        for mode in ("", " --timing --loglevel=silly", " --timing --logs-max=0",
+                     " --timing --silent", " --json --color=always", " --loglevel=silly --logs-max=0"):
+            yield logged("trust revoke --dry-run --id abc123" + suffix + mode)
+    # Compare the raw failure diagnostics and timing files. The default
+    # verbose stack of a failed JS command is specific to the Node runtime.
+    for cmd in ("trust revoke --dry-run --id abc123 abc123 extra", "trust missing",
+                "trust", "stage view bad", "stage view bad extra"):
+        yield logged(cmd + " --timing --logs-max=0")
+
+
 def cases():
+    yield from subcommand_cases()
+    yield from entry_cases()
     for command in ("prefix", "root", "get tag", "config get registry", "--version"):
         for level in ("silent", "warn", "http", "info", "verbose", "silly"):
             for colors in ("", " --heading=tool --color=always"):
@@ -46,8 +81,21 @@ def cases():
                     "ci --logs-dir=package.json", "ci --logs-max=0", "root --logs-max=0"):
         yield logged(command)
     yield logged(["prefix", "--", "--test", "space here", 'a"b', "🦉"], env={"npm_config_loglevel": "verbose"})
+    # test/lib/cli/entry.js "non-ascii dash". Record the error between
+    # the load timer and command execution, including in silent debug logs.
+    for flags in ([], ["--silent"], ["--force"], ["--loglevel=silly"], ["--timing"],
+                  ["--timing", "--loglevel=silly"], ["--loglevel=silly", "--logs-max=0"],
+                  ["--heading=tool", "--color=always"], ["--force", "--timing"]):
+        yield logged(["root", *flags, "--", "\u2010not-a-dash", "ordinary", "\uff0dwide"])
     yield logged("prefix --timing --logs-max=0", dirs=(LOGS,))
     yield logged("root --loglevel=silly", env={"npm_config_logs_dir": "{BASE}/custom"})
+    # workspaces/config/lib/index.js discovers the workspace root after
+    # loading the builtin npmrc, before reading the project npmrc.
+    files = {"project/package.json": '{"name":"root","workspaces":["a"]}',
+             "project/a/package.json": '{"name":"a"}'}
+    for flags in ("--loglevel=info", "--loglevel=silly", "--loglevel=info --color=always",
+                  "--silent", "--workspaces=false --loglevel=silly"):
+        yield Case(f"prefix {flags}", cwd="project/a", files=files, env={"npm_config_logs_max": None})
     for limit in (0, 1, 2, 5, 10):
         files = {f"{LOGS}{OLD}{i}Z-debug-0.log": str(i) for i in range(5)}
         files[f"{LOGS}{OLD}7Z-debug.log"] = "legacy"
@@ -244,9 +292,37 @@ def check_trace(npm, binary, isolated_env):
     for case in comparisons:
         if any(k.startswith(LOGS+OLD) for k in case.files):
             plain_rotation(work, case, npm, isolated_env)
+    check_usage_retention(work, npm, binary, isolated_env)
     check_failures(work,npm,binary,isolated_env)
     safeguards(work,binary,isolated_env)
-    print("Logs: 5 asynchronous cleanups, 4 ci diagnostics, 10 safeguards and 32 concurrent writers checked.")
+    print("Logs: 5 asynchronous cleanups, 4 ci diagnostics, 14 safeguards and 32 concurrent writers checked.")
+
+
+def check_usage_retention(work, npm, binary, isolated_env):
+    # Usage exits before the asynchronous log cleanup. Do not apply the
+    # separate rotation tests' wait-for-cleanup hook to these invocations.
+    old = {f"{LOGS}{OLD}{i}Z-debug-0.log": f"keep {i}" for i in range(5)}
+    for limit in (0, 1, 10):
+        case = logged(f"root --help --logs-max={limit} --timing --loglevel=silly", old)
+        target = work / f"usage-{limit}"
+        target.mkdir()
+        results = []
+        with tempfile.TemporaryDirectory(dir=npm.parent) as d:
+            root = Path(d) / "fixture"
+            for name, cmd in (("npm", original(npm, target, False)), ("vnpm", [binary])):
+                root.mkdir()
+                cwd, env = fixture(case, root, isolated_env)
+                initial = snapshot(root)
+                result = normalize(execute(cmd, shlex.split(case.args), cwd, env, target/name))
+                code, _, err, files = result
+                assert code == 0 and all(files[key] == initial[key] for key in old), target
+                assert b"cleaning log files" not in err and b"command:root" not in err, target
+                timers = json.loads(files[LOGS+"<RUN>-timing.json"][2])["timers"]
+                assert "npm:load" in timers and "npm" in timers and "command:root" not in timers, target
+                results.append(result)
+                shutil.rmtree(root)
+        assert results[0] == results[1], target
+    print("Logs: 3 usage exits preserve existing logs and omit the command timer.")
 
 
 def plain_rotation(work, case, npm, isolated_env):
@@ -330,6 +406,33 @@ def safeguards(work, binary, isolated_env):
             assert b'argv "***"\n' in err and b'title npm ***\n' in err
             assert b"synthetic-3820" not in b"".join([out,err,*logs]), i
             assert any(b'"command":["***"]' in data for data in logs)
+
+    # The cooked vector alone marks this invocation private. A diagnostic
+    # based on just the positional words would disclose the synthetic value.
+    for i, flags in enumerate((["--logs-max=0"], ["--timing", "--loglevel=silly"])):
+        with tempfile.TemporaryDirectory() as d:
+            case = logged(["prefix", *flags, "--otp=demo", "--", "\u2010synthetic-3820"])
+            cwd, env = fixture(case, Path(d), isolated_env)
+            code, out, err, files, *_ = execute([binary], case.args, cwd, env, work/f"dash-private-{i}")
+            logs = [v[2] for k, v in files.items() if v[0] == "file" and k.startswith(LOGS)]
+            assert code == 0 and out == os.fsencode(cwd)+b"\n" and len(logs) == 2*i
+            message = b"error arg Argument starts with non-ascii dash, this is probably invalid: ***\n"
+            assert err.count(message) == 1 and sum(data.count(message) for data in logs) == i
+            assert b"synthetic-3820" not in b"".join([out, err, *logs])
+
+    # A value can be consumed by a command definition and also survive as a
+    # positional. Keep the warning while hiding sensitive invocation details.
+    for i, flags in enumerate((["--logs-max=0"], ["--timing", "--loglevel=silly"])):
+        with tempfile.TemporaryDirectory() as d:
+            word = "https://x:synthetic-3820@invalid.test/"
+            case = logged(["trust", "revoke", "--dry-run", "--json", "--id", word, word, *flags])
+            cwd, env = fixture(case, Path(d), isolated_env)
+            code, out, err, files, *_ = execute([binary], case.args, cwd, env, work/f"positional-{i}")
+            logs = [v[2] for k,v in files.items() if v[0]=="file" and k.startswith(LOGS)]
+            assert code == 0 and not out and len(logs) == 2*i
+            message = b'warn "***" is being parsed as a normal command line argument.\n'
+            assert err.count(message) == 1 and sum(data.count(message) for data in logs) == i
+            assert b"synthetic-3820" not in b"".join([out, err, *logs])
 
     link = f"{OLD}1Z-debug-0.log"
     hard = f"{OLD}2Z-debug-0.log"

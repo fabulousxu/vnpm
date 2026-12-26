@@ -129,6 +129,7 @@ import Tests.DisplayWrites
 import Tests.Validation
 import Tests.Launcher
 import Tests.Trace
+import Tests.TraceState
 import Tests.Query
 import Tests.Pkg
 import Tests.Normalize
@@ -237,6 +238,7 @@ def main : IO Unit := do
   Tests.Validation.run
   Tests.Launcher.run
   Tests.Trace.run
+  Tests.TraceState.run
   Tests.Query.run
   Tests.Pkg.run
   Tests.Normalize.run
