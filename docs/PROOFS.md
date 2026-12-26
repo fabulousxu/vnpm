@@ -613,3 +613,9 @@
 ### P2.16h 用户代理版本的可见性
 
 `Config.Agent.sequential` 在任意优先级列表上证明从低到高的状态更新同时维护全局版本与最后一次回调捕获的版本，与生产路径从高到低的直接查找一致。`origin_iff` 给出两个分段条件，先定位最高优先级的三个触发键之一，再在该层及其原型中选择没有更高覆盖的版本。`defaults_only`、`cli_refresh`、`no_callback` 覆盖边界。`Lifecycle.command_agent` 把捕获值连到交给脚本的用户代理。9 条新增定理仅依赖标准基础，未把模板替换过程与 JS 引擎等价当作已证结论。
+
+### P2.16i 重复赋值与 PATH 判断
+
+[有序环境](../Vnpm/Proofs/OrderedEnv.lean)的 `distinct_unique`、`lookup_of_unique` 和 `read_all` 支持 `Config.Environment.ordered_existing`。若键唯一且该键已取相同的值，再赋值后整个有序列表保持不变。键唯一这个前提由实际调用中的 `Invocation.unique` 给出。[脚本启动](../Vnpm/Proofs/PackageEnv.lean)的 `Runtime.Script.process_spec` 据此证明，省去默认 node-gyp 路径的重复写入与原先按非空参数覆盖的定义相等。空路径和自定义路径都在结论内。
+
+[调用环境](../Vnpm/Proofs/InvocationEnv.lean)的 `Lifecycle.path_key` 证明按字符数提前排除非四字符键，与直接小写后匹配 `path` 等价。这 6 条新定理和 `prepend_lookup`、`process_lookup`、`process_gyp` 均已检查传递公理。`read_all` 无公理依赖，其余只用标准逻辑基础。证明覆盖传给进程层的环境列表，操作系统实际交付的值与迭代顺序另用[大型脚本环境差分和基准](PERFORMANCE.md)核对。
