@@ -106,6 +106,23 @@ def cases():
         yield root(cmd+" "+flag, extra=files(members), workspaces=["a", "b"])
 
 
+def check_strict_linked(npm, binary, isolated_env):
+    # test/lib/commands/install.js "linked strict install runs root lifecycle scripts only once".
+    script = 'printf "%s\\n" "$npm_lifecycle_event" >> events'
+    events = ("preinstall", "install", "postinstall")
+    app = {"name": "project", "version": "1.0.0", "scripts": dict.fromkeys(events, script)}
+    data = files({"": app, "dep": {"name": "dep", "version": "1.0.0"}})
+    for i, spec in enumerate(["", " ./dep"]):
+        cmd = "install" + spec + " --strict-allow-scripts --install-strategy=linked --no-fund --no-audit"
+        for mode in ["", " --json"]:
+            case = Case(cmd + mode, files=data)
+            a, b = pair(npm, binary, isolated_env, case, f"linked-strict-{i}")
+            expected = None if spec else ("file", 0o644, b"preinstall\ninstall\npostinstall\n")
+            if a != b or a[0] or a[3].get("project/events") != expected:
+                raise AssertionError(("strict linked root lifecycle", case, a, b))
+    print("Strict linked install: 4 CLI cases match, including exact root script order.")
+
+
 def check_root_lifecycle(npm, binary, isolated_env):
     data = list(cases())
 
@@ -118,3 +135,4 @@ def check_root_lifecycle(npm, binary, isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare, enumerate(data)))
     print(f"Root installation lifecycle: {len(data)} CLI cases match (exit, streams, files, CI guards).")
+    check_strict_linked(npm, binary, isolated_env)
