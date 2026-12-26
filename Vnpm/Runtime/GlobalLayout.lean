@@ -5,13 +5,38 @@ namespace Vnpm.Runtime.GlobalLayout
 
 open CLI Config Graph System Install.GlobalLayout
 
-def prepare (root : String) : IO Unit := do
+/-- Arborist checks ancestors before their children. Only a read-only
+    operation may follow a link for diagnostics. Stop at the link itself
+    before the write checks in prepare. -/
+private def missingAt (root : String) (links : Nat) : IO (Option String) := do
+  let mut path := ""
+  for part in Path.components root do
+    path := path ++ "/" ++ part
+    match ← Transaction.kind path with
+    | none => return some path
+    | some .dir => pure ()
+    | some .symlink =>
+      let remaining + 1 := links | return none
+      match ← (IO.FS.realPath path).toBaseIO with
+      | .ok actual => path := if actual.toString == "/" then "" else actual.toString
+      | .error (.noFileOrDirectory ..) =>
+        let target := Path.absolute (Path.parent path) (← Executables.readTarget path)
+        return ← missingAt target remaining
+      | .error _ => return none
+    | _ => return none
+  return none
+
+/-- Use Arborist realpath.js's depth limit for a chain of dangling links. -/
+def missingComponent (root : String) (readOnly : Bool) : IO (Option String) :=
+  missingAt root (if readOnly then 2000 else 0)
+
+def prepare (root : String) (create := true) : IO Unit := do
   let dir := Path.parent root
   unless dir != "/" && root == Path.absolute dir "lib" &&
       Install.BinLinks.safe (root.drop 1).toString do
     throw (IO.userError s!"Unsafe global install root: {root}")
   let _ ← Transaction.parents "/" ((root.drop 1).toString ++ "/node_modules")
-  IO.FS.createDirAll root
+  if create then IO.FS.createDirAll root
   Transaction.requireRoot root
   match ← Transaction.kind (FilePath.mk root / "node_modules") with
   | none | some .dir => pure ()

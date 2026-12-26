@@ -10,12 +10,23 @@ def stale : Graph.Error := ⟨"EAUDITSTALE","Project changed during audit"⟩
 
 def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let cfg := ctx.cfg
+  let lockConflict := Install.Command.lockConflict cfg.isGlobal (cfg.flag "package-lock-only")
   if cfg.isGlobal then
     if let .error e := Global.validate ctx.change then return .error (commandError cfg e.code e.message)
-    if !ctx.dry then
-      try GlobalLayout.prepare ctx.config.graph.root
-      catch e => return .error (commandError cfg "EINSTALL" e.toString)
-  let snapshot ← if ctx.dry then pure none else do
+    let preflight := ctx.access.preflight && cfg.flag "strict-allow-scripts"
+    let root := ctx.config.graph.root
+    try
+      if preflight || ctx.dry then
+        -- buildIdealTree parses update names before resolving the global
+        -- root. Neither a strict preflight nor a dry run may create it.
+        let initial := Install.Command.initial cfg ctx.cmd
+        if let .error e := Resolver.Requests.validate ⟨root, ctx.config.graph.home⟩ ctx.change then
+          return .error (attach (← diagnostic ctx e) initial)
+        if let some path ← GlobalLayout.missingComponent root (ctx.dry || lockConflict) then
+          return .error (attach (PackageError.statMissing cfg path) initial)
+      if !ctx.dry && !lockConflict then GlobalLayout.prepare root (!preflight)
+    catch e => return .error (commandError cfg "EINSTALL" e.toString)
+  let snapshot ← if ctx.dry || lockConflict then pure none else do
     if let some snap := prior then
       match ← snap.check.toBaseIO with
       | .error _ => return .error (commandError cfg stale.code stale.message)
@@ -26,6 +37,10 @@ def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let p ← match ← Reify.resolve ctx with
     | .error err => return .error err
     | .ok p => pure p
+  -- The strict CLI preflight precedes Arborist's global lockfile rejection.
+  if lockConflict then
+    let e := Install.Command.globalLock
+    return .error (attach (commandError cfg e.code e.message) p.messages)
   let (p,snapshot) ← match ← RootScripts.afterCleanup p snapshot with
     | .error err => return .error err
     | .ok prepared => pure prepared

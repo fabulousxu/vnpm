@@ -49,6 +49,40 @@ def rollback (base : System.FilePath) : IO Unit := do
   for dir in [pkg,root,base / "prefix"] do
     if (← dir.readDir).any (·.fileName.startsWith ".vnpm-") then throw (IO.userError "leaked staging")
 
+-- test/lib/commands/install.js, strict global install. A missing prefix
+-- or lib directory must be observed without initializing the global tree.
+private def preflight (base : System.FilePath) : IO Unit := do
+  let prefixDir := base / "prefix"
+  let root := (prefixDir / "nested/lib").toString
+  let missing := Runtime.GlobalLayout.missingComponent
+  unless (← missing root false) == some prefixDir.toString do
+    throw (IO.userError "wrong first missing prefix component")
+  IO.FS.createDir prefixDir
+  let .error _ ← (Runtime.GlobalLayout.prepare root false).toBaseIO |
+    throw (IO.userError "strict preflight created a missing global root")
+  unless (← missing root false) == some (prefixDir / "nested").toString &&
+      (← prefixDir.readDir).isEmpty do
+    throw (IO.userError "strict preflight changed the prefix")
+  IO.FS.createDir (prefixDir / "nested")
+  unless (← missing root true) == some root do throw (IO.userError "expected missing lib")
+  Runtime.GlobalLayout.prepare root
+  Runtime.GlobalLayout.prepare root false
+  unless (← missing root false).isNone && (← (System.FilePath.mk root).readDir).isEmpty do
+    throw (IO.userError "existing global root was modified")
+  symlink "prefix" (base / "alias")
+  let other := (base / "alias/lib").toString
+  unless (← missing other false).isNone && (← missing other true) == some (prefixDir / "lib").toString do
+    throw (IO.userError "global prefix link diagnostics")
+  symlink "absent/subdir" (base / "broken")
+  unless (← missing (base / "broken/lib").toString true) == some (base / "absent").toString do
+    throw (IO.userError "missing linked prefix must report its physical ancestor")
+  for create in [false,true] do
+    let .error err ← (Runtime.GlobalLayout.prepare other create).toBaseIO |
+      throw (IO.userError "linked global root accepted for writing")
+    unless err.toString.contains "Unsafe project directory" &&
+        (← Transaction.kind (prefixDir / "lib")).isNone do
+      throw (IO.userError "linked prefix write guard failed")
+
 def run : IO Unit := do
   let slot := "/opt/lib/node_modules/p"
   let bin := "/opt/bin/run"
@@ -58,6 +92,7 @@ def run : IO Unit := do
     if mayWrite slot bin true (some link) false then throw (IO.userError ("overwriting foreign bin: " ++ link))
   unless isBin "bin/run" && !isBin "bin/a/b" && !isBin "bin/.." && !isBin "other/run" do
     throw (IO.userError "wrong global executables directory")
+  IO.FS.withTempDir preflight
   IO.FS.withTempDir rollback
   IO.println "Global bin ownership, authorized external targets and three-root rollback passed."
 

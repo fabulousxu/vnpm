@@ -26,7 +26,7 @@ def regular (cmd : String) : Bool :=
   ["install","ci","update","uninstall","dedupe","find-dupes","prune"].contains cmd
 
 def explicit (cmd : String) (policy : AllowScripts.Resolution) : Access :=
-  {grants := policy, preflight := ["install","ci","update"].contains cmd}
+  {grants := policy, preflight := Install.Command.preflight cmd}
 
 def cacheAccess (policy : AllowScripts.Resolution) : Access :=
   {grants := policy, preflight := true, oneOff := true, report := false}

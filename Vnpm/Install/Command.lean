@@ -14,6 +14,14 @@ def dedupe (cmd : String) := cmd == "dedupe" || cmd == "find-dupes"
 
 def lockConflict (globalMode only : Bool) := globalMode && only
 
+/-- Commands that explicitly build an ideal tree before calling reify.
+    The strict flag triggers the build even if script review is bypassed. -/
+def preflight (cmd : String) : Bool := ["install", "ci", "update"].contains cmd
+
+def earlyGlobalLock (cfg : Layers) (cmd : String) : Bool :=
+  lockConflict cfg.isGlobal (cfg.flag "package-lock-only") &&
+    !(preflight cmd && cfg.flag "strict-allow-scripts")
+
 def globalLock : Graph.Error :=
   ⟨"ESHRINKWRAPGLOBAL","cannot generate lockfile for global packages"⟩
 
@@ -31,7 +39,7 @@ def validate (cfg : Layers) (doc : CommandDoc) (args : List String) : Option CLI
     return some (commandError cfg "" "Must provide a package name to remove")
   if cmd != "patch" && Lifecycle.Policy.projectConflict cfg then
     return some (commandError cfg "EALLOWSCRIPTS" Lifecycle.Policy.projectMessage)
-  if lockConflict cfg.isGlobal (cfg.flag "package-lock-only") then
+  if earlyGlobalLock cfg cmd then
     return some (commandError cfg globalLock.code globalLock.message)
   return none
 
