@@ -12,6 +12,7 @@ from check_fund import viewer_case
 from check_ls import files
 from check_registry_cli import check_registry_cases,pair
 from mock_registry import Reply
+from offline_pair import pair as local_pair
 
 ORACLE=r"""
 const pages=['bugs','docs','repo'].map(page=>[page,require('./lib/commands/'+page+'.js').prototype])
@@ -111,6 +112,55 @@ def local_cases():
         url=scheme+host+sep+"foo/test.git"
         pkg={"repository":{"url":url} if obj else url}
         yield viewer_case("repo",files({"":pkg})),Reply()
+
+
+def repo_directories():
+    # test/lib/commands/repo.js uses one parent with 28 distinct manifests.
+    packages = {
+        "": {"name": "thispkg", "version": "1.2.3", "repository": "https://example.com/thispkg.git"},
+        "norepo": {"name": "norepo", "version": "1.2.3"},
+        "repoobbj-nourl": {"name": "repoobj-nourl", "repository": {"no": "url"}},
+        "directory": {"repository": {"type": "git",
+            "url": "git+https://github.com/foo/test-repo-with-directory.git", "directory": "some/directory"}},
+    }
+    expected = {".": "https://example.com/thispkg",
+                "directory": "https://github.com/foo/test-repo-with-directory/tree/HEAD/some/directory"}
+    protocols = {"git": "git://", "gitat": "git@", "ssh": "ssh://git@", "gitssh": "git+ssh://git@",
+                 "githttp": "git+http://", "githttps": "git+https://"}
+    hosts = {"hosted": "github.com", "unhosted": "gothib.com"}
+    for (kind, host), (label, scheme), obj in product(hosts.items(), protocols.items(), [False, True]):
+        name = kind + label + ("obj" if obj else "")
+        url = scheme + host + (":" if label == "gitat" else "/") + "foo/" + name
+        packages[name] = {"repository": {"url": url} if obj else url}
+        if kind == "unhosted" and label == "gitat":
+            continue
+        protocol = "http" if kind == "unhosted" and label == "githttp" else "https"
+        expected[name] = f"{protocol}://{host}/foo/{name}"
+    data = files(packages)
+    for name in [*expected, "norepo", "repoobbj-nourl", "unhostedgitat", "unhostedgitatobj"]:
+        yield name, viewer_case("repo ./" + name, data), expected.get(name)
+    yield "default", viewer_case("repo", data), expected["."]
+
+
+def check_repo_directories(npm, binary, isolated_env):
+    rows = list(repo_directories())
+    if len({name for name, _, _ in rows}) != 29 or sum(url is not None for _, _, url in rows) != 25:
+        raise AssertionError("expected 24 directory URLs, the default package and four failures")
+    for name, case, url in rows:
+        a, b = local_pair(npm, binary, isolated_env, case, "repo-" + name)
+        if a != b:
+            raise AssertionError(("repository directory", name, a, b))
+        code, out, err, state = a
+        if url is not None:
+            if code or out or err or state["home/opened"][2] != f"open:{url}\n".encode():
+                raise AssertionError(("repository viewer", name, url, a))
+        else:
+            reason = b"npm error no repository"
+            if name.startswith("unhosted"):
+                reason += b": could not get url"
+            if code != 1 or out or not err.startswith(reason + b"\n") or "home/opened" in state:
+                raise AssertionError(("unknown repository", name, a))
+    print("Repository directories: 25 single viewer calls and 4 rejections match.")
 
 
 def workspaces():
@@ -260,6 +310,7 @@ def safeguards(npm,binary,isolated_env):
 
 
 def check_package_url(npm,binary,isolated_env):
+    check_repo_directories(npm, binary, isolated_env)
     cases=local()+list(browser_options())+list(registry_cases())
     check_registry_cases("package_url",cases,npm,binary,isolated_env)
     check_git(npm,binary,isolated_env)

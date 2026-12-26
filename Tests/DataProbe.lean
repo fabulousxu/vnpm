@@ -7,6 +7,7 @@ import Tests.ApprovalProbe
 import Tests.DisplayWrites
 import Tests.ReifyOutputProbe
 import Tests.ErrorMessage
+import Tests.UserPrompts
 import Tests.ExplainErrors
 import Tests.UpdateNotifier
 import Tests.ExitHandler
@@ -361,6 +362,7 @@ def main (args : List String) : IO Unit := do
     | ["displayOutput"] => pure Tests.DisplayWrites.probe
     | ["reifyOutput"] => pure Tests.ReifyOutputProbe.probe
     | ["errorMessage"] => pure Tests.ErrorMessage.probe
+    | ["userPrompts"] => pure Tests.UserPrompts.probe
     | ["explainErrors"] => pure Tests.ExplainErrors.probe
     | ["outdated"] => pure Tests.Outdated.probe
     | ["installEvents"] => pure Tests.Review.probe

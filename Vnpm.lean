@@ -207,6 +207,7 @@ import Vnpm.Proofs.GitScope
 import Vnpm.Proofs.Review
 import Vnpm.Proofs.ReviewFinish
 import Vnpm.Proofs.AllowScriptsUtils
+import Vnpm.Proofs.UserPrompts
 import Vnpm.Proofs.Approval
 import Vnpm.Proofs.Build
 import Vnpm.Proofs.RootLifecycle

@@ -139,6 +139,10 @@ def legacy_cases():
         user=prompt(b"Username: ",tty)
         password=prompt(b"Password: ",tty)
         steps=[(user,b"alice\n"),(password,SECRET+b"\n")]
+        # login.js: retain the existing email and respect a configured scope.
+        email=creds(extra="{AUTH_SCOPE}:email=acct@example.invalid\n")
+        yield "--auth-type=legacy","",email,tty,steps,couch()
+        yield "--auth-type=legacy --scope=@s","",{FILE:MIRROR},tty,steps,couch()
         for flag in ("","--json","--silent","--color=always"):
             for extra in ("--auth-type=legacy","--otp=000123","--auth-type=legacy --scope=a",""):
                 for data in ({},creds()):

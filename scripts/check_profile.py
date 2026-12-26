@@ -45,6 +45,10 @@ def route(doc=USER,first=None,posted=None,otp=""):
 
 
 def cases():
+    # profile.js: one key prints its value even with --parseable, while
+    # --json still returns the full profile.
+    for flag in FLAGS:
+        yield Case(f"profile get name {flag}",files=creds()),route()
     for target in ("","ls","what","GET","set","set password no","set username alice","set email",
                    "set name","set tfa auth-only","set _auth test","set password extra words","set password"):
         for flag in FLAGS:

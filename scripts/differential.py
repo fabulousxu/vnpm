@@ -107,6 +107,7 @@ from check_owner import check_owner
 from check_trust import check_trust
 from check_mfa import check_mfa
 from check_login import check_login
+from check_user_prompts import check_user_prompts
 from check_web_mfa import check_web_mfa
 from check_token import check_token, token_data
 from check_profile import check_profile
@@ -1093,6 +1094,7 @@ def main():
         check_trust(npm, local_bin, isolated_env)
         check_mfa(npm, local_bin, isolated_env)
         check_login(npm, local_bin, isolated_env)
+        check_user_prompts(npm, local_bin, isolated_env, BIN / "dataProbe")
         check_web_mfa(npm, local_bin, isolated_env)
         check_token(npm, local_bin, isolated_env)
         check_profile(npm, local_bin, isolated_env)

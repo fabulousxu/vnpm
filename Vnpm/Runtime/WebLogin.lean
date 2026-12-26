@@ -21,20 +21,17 @@ private def check (cl : Client) (req : Request) (out : Outcome) (method : String
   let body ← take (jsonBody cl.cfg r)
   return some (r.status,r.headers,body)
 
-private def cancelled (cfg : Layers) : CLI.Result :=
-  {commandError cfg "" "canceled" with errorCode := "ECANCELED"}
-
 private def pause (cfg : Layers) (delay : Nat) : Run Unit := do
   let mut remaining := delay
   while remaining > 0 do
-    if ← IO.checkCanceled then throw (cancelled cfg)
+    if ← IO.checkCanceled then throw (URLPrompt.cancelled cfg)
     IO.sleep (min remaining 100).toUInt32
     remaining := remaining - 100
 
 def poll (cl : Client) (d : WebAuth.Dialog) (fallback : Bool) : Run (Option String) := do
   let req := WebAuth.pollRequest d
   repeat
-    if ← IO.checkCanceled then throw (cancelled cl.cfg)
+    if ← IO.checkCanceled then throw (URLPrompt.cancelled cl.cfg)
     let some (status,headers,body) ← check cl req (← cl.direct req) "GET" fallback | return none
     if status == 200 && body == .null then
       throw (commandError cl.cfg "" "Cannot read properties of null (reading 'token')")
@@ -42,7 +39,7 @@ def poll (cl : Client) (d : WebAuth.Dialog) (fallback : Bool) : Run (Option Stri
     | .token t => return some t
     | .invalid => throw (invalid cl.cfg status)
     | .pending ms => pause cl.cfg ms
-  throw (cancelled cl.cfg)
+  throw (URLPrompt.cancelled cl.cfg)
 
 private def opener (cfg : Layers) (d : WebAuth.Dialog) (pending : Json.Fields) (stop : IO Bool) :
     IO (Except Result String) := do
@@ -50,37 +47,31 @@ private def opener (cfg : Layers) (d : WebAuth.Dialog) (pending : Json.Fields) (
     return .error (commandError cfg "ETERMINAL" "Unable to read terminal input")
   if !pending.isEmpty then Script.standard ((Json.obj pending).render "  " ++ "\n")
   else if action matches .done then Script.standard "\n"
-  match action with
-  | .cancel =>
+  if action matches .cancel then
     unless cfg.flag "json" do Script.standard "\n"
     Script.standard "\r\n"
-    return .error (cancelled cfg)
-  | .line _ =>
-    let out ← openURL cfg d.login "Browser unavailable. Please open the URL manually"
-    if out.exitCode != 0 then return .error out
-    return .ok out.stdout
-  | .done => return .ok ""
-  | .eof => return .error {exitCode := 1}
+  let out ← URLPrompt.finish cfg d.login action (launchURL cfg URLPrompt.unavailable)
+  if out.exitCode != 0 then return .error out
+  return .ok out.stdout
 
 /-- The approval may complete without opening a local browser. Only a
     terminal and an explicit line of input may launch the user's viewer. -/
 def follow (cl : Client) (d : WebAuth.Dialog) (title : String) (fallback : Bool) :
     Run (Option String) := do
   let cfg := cl.cfg
-  let pending : Json.Fields := if cfg.flag "json" then [("title",.str title),("url",.str d.login)] else []
-  if pending.isEmpty then emit (title ++ ":\n" ++ d.login)
+  let plan ← take ((URLPrompt.prepare cfg d.login title).mapError (commandError cfg ""))
+  if let some text := plan.banner then emit text
   flushPending
-  let viewer := cfg.set .project {}
-  if cfg.get "browser" == some (.flag false) || viewer.get "browser" == some (.flag false) ||
-      !(← Terminal.interactive) then
-    queue pending
+  if !plan.enabled || !(← Terminal.interactive) then
+    queue plan.pending
     return ← poll cl d fallback
   let job ← IO.asTask (prio := .dedicated) ((poll cl d fallback).run.run {})
-  let openResult ← opener viewer d pending (do return (← IO.getTaskState job) matches .finished)
+  let openResult ← opener plan.viewer d plan.pending (do return (← IO.getTaskState job) matches .finished)
   if !openResult.isOk then IO.cancel job
   let answer ← IO.wait job
-  let text ← take openResult
+  let (text,fields) := URLPrompt.delivery plan.viewer (← take openResult)
   Script.standard text
+  queue fields
   let .ok (out,notes) := answer | throw (commandError cfg "ELOGIN" "Login status check failed")
   log notes.errors
   take out

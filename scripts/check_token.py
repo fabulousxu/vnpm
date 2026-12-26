@@ -104,6 +104,16 @@ def listing_cases():
 
 def creation_cases():
     pwd="--password="+PASSWORD
+    # token.js: display a read-only response with and without the matching flag.
+    for flag in ("","--read-only"):
+        case=Case(f"token create {pwd} --name=example {flag}",files=creds())
+        yield case,route(post=Reply({"token":"fixture-issued","access":"read-only"}))
+    options=("--name=example --orgs=@fixture --packages=@fixture/pkg --scopes=@fixture "
+             "--orgs-permission=read-write --packages-and-scopes-permission=read-only --packages-all "
+             "--token-description='test token' --cidr=10.0.0.0/8 --cidr=192.168.1.0/24 "
+             "--expires=1000 --bypass-2fa")
+    result={"token":"fixture-issued","cidr_whitelist":["10.0.0.0/8","192.168.1.0/24"],"expires":STAMP}
+    yield Case(f"token create {pwd} {options}",files=creds()),route(post=Reply(result))
     for opt in ("","--name=test","--read-only","--name=''","--bypass-2fa","--packages-all --bypass-2fa",
                 "--expires=0","--expires=15","--expires=21.125","--expires=0.5","--expires=-1",
                 "--name='示例' --token-description='two words' --scopes=s --orgs=myteam",

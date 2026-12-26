@@ -1,5 +1,6 @@
 import Vnpm.CLI.ScriptLog
 import Vnpm.Runtime.Progress
+import Vnpm.Runtime.Terminal
 import Vnpm.Lifecycle.Shell
 import Vnpm.Data.Uri
 
@@ -50,5 +51,55 @@ def routeURL {m : Type → Type} [Monad m] (cfg : Layers) (raw title : String)
 
 def openURL (cfg : Layers) (raw title : String) (terminal : Progress.Input := {}) : IO Result :=
   routeURL cfg raw title fun program url => terminal.during (launchURL cfg title program url)
+
+namespace URLPrompt
+
+structure Plan where
+  viewer : Layers
+  enabled : Bool
+  banner : Option String
+  pending : Json.Fields
+
+/-- Unlike a direct open, a prompt must validate the original URL before
+    producing output, even if no terminal or browser is available. Project
+    settings cannot choose a program or override a user's opt-out. -/
+def prepare (cfg : Layers) (url title : String) : Except String Plan :=
+  if !(Config.url? url).any (fun u => u.startsWith "http://" || u.startsWith "https://") then
+    .error ("Invalid URL: " ++ url)
+  else
+    let viewer := cfg.set .project {}
+    let json := cfg.flag "json"
+    .ok {
+      viewer
+      enabled := cfg.get "browser" != some (.flag false) && viewer.get "browser" != some (.flag false)
+      banner := if json then none else some (title ++ ":\n" ++ url)
+      pending := if json then [("title",.str title),("url",.str url)] else []
+    }
+
+def unavailable := "Browser unavailable. Please open the URL manually"
+
+def cancelled (cfg : Layers) : Result :=
+  {commandError cfg "" "canceled" with errorCode := "ECANCELED"}
+
+/-- A completed background operation and a user interrupt are distinct
+    from a submitted line. Only a submission may invoke the viewer. -/
+def finish {m : Type → Type} [Monad m] (cfg : Layers) (raw : String) (action : Terminal.Answer)
+    (launch : String → String → m Result) : m Result :=
+  match action with
+  | .line _ => routeURL cfg raw unavailable launch
+  | .cancel => pure (cancelled cfg)
+  | .done => pure {}
+  | .eof => pure {exitCode := 1}
+
+/-- After input, a successful fallback is written immediately in text
+    mode. JSON output.buffer fields wait for the final command result. -/
+def delivery (cfg : Layers) (text : String) : String × Json.Fields :=
+  if cfg.flag "json" then
+    match Json.parse text with
+    | .ok (.obj fields) => ("", fields)
+    | _ => (text, [])
+  else (text, [])
+
+end URLPrompt
 
 end Vnpm.Runtime

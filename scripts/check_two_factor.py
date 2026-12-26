@@ -79,6 +79,9 @@ def cases():
 
 def sessions():
     for tty in (True,False):
+        # profile.js: null enrollment response and a preconfigured code on removal.
+        yield tty,"enable-2fa auth-only","",TOKEN,"null"
+        yield tty,"disable-2fa","--otp=123456",TOKEN,"disable"
         for flag in FLAGS:
             for cmd in DISABLE:
                 for auth in (TOKEN,BASIC):
@@ -196,10 +199,39 @@ def dialogue(npm,binary,isolated_env,item):
             order+=["final"]
     if sequence!=order:
         raise AssertionError((item,sequence,order))
+    if kind=="null" and cmd=="enable-2fa auth-only":
+        if b"Unknown error enabling two-factor authentication. Expected otpauth URL, got: null" not in a[2]:
+            raise AssertionError((item,a[:3]))
+    if removing and flag=="--otp=123456":
+        if (b"Two factor authentication disabled." not in a[1] or b"Enter OTP" in a[1]+a[2]
+                or a[4][-1][2].get("npm-otp")!="123456"):
+            raise AssertionError((item,a[:3]))
+
+
+def pending_invalid(npm,binary,isolated_env):
+    # profile.js: a pending setup is cleared before receiving the invalid
+    # protocol. The CLI error must identify the problem and vnpm hides the URL.
+    case=account_case("profile enable-2fa auth-only --color=false --otp=123456",creds(TOKEN))
+    uri="http://host.invalid/fixture?secret=FIXTURE"
+    handler=route(PENDING,reset=Reply({}),setting=Reply({"tfa":uri}))
+    steps=[(b"npm password: ",PASSWORD+b"\n")]
+    (a,ea),(b,eb)=paired(npm,binary,isolated_env,case,handler,steps,tty=False,stdout_tty=False)
+    prefix=(b"npm notice profile Enabling two factor authentication for auth-only\n"
+            b"npm error Unknown error enabling two-factor authentication. Expected otpauth URL, got: ")
+    suffix=b"\nnpm error Log files were not written due to the config logs-max=0\n"
+    expected=[("GET","/-/npm/v1/user",None)]+[
+        ("POST","/-/npm/v1/user",{"tfa":{"password":PASSWORD.decode(),"mode":mode}})
+        for mode in ("disable","auth-only")]
+    if (ea or eb or a[:2]!=(1,b"npm password: \n") or a[:2]!=b[:2] or a[3:]!=b[3:]
+            or a[2]!=prefix+b"'"+uri.encode()+b"'"+suffix or b[2]!=prefix+b"***"+suffix
+            or any(h.get("npm-otp")!="123456" for m,p,h,d in a[4])
+            or [(m,p,json.loads(d) if d else None) for m,p,h,d in a[4]]!=expected):
+        raise AssertionError("pending profile setup, invalid protocol or private diagnostic")
 
 
 def check_two_factor(npm,binary,isolated_env):
     check_registry_cases("two_factor",list(cases()),npm,binary,isolated_env)
+    pending_invalid(npm,binary,isolated_env)
     items=list(sessions())
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(lambda it:dialogue(npm,binary,isolated_env,it),items))
