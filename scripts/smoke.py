@@ -2,7 +2,6 @@
 
 import argparse
 from contextlib import nullcontext
-import smoke_registry
 import json
 import os
 from pathlib import Path
@@ -13,12 +12,21 @@ import sys
 import tempfile
 
 import package_release as release
+import smoke_registry
+import smoke_snapshot
 from reference import ROOT, check_temp_root, isolated_env
 from upstream import full_reference, launcher_env, validate_links, workspace_test
 
 
 def fixed_inputs(directory):
     return {name: release.file_hash(path) for name, path in release.files(directory)}
+
+
+def check_unchanged(directory, pinned):
+    for name, digest in pinned.items():
+        path = directory / name
+        if path.resolve(strict=True) != path or release.file_hash(path) != digest:
+            raise AssertionError(f"test input modified: {name}")
 
 
 def development(app, reference):
@@ -50,15 +58,21 @@ for (const [name, entry] of Object.entries(files)) {
     return tests
 
 
-def run(mode, fixtures=False):
+def run(mode, fixtures=False, snapshot_root=None):
     release.require_loopback()
+    if snapshot_root is not None and not fixtures:
+        raise ValueError("a snapshot requires the isolated registry")
+    snapshot = smoke_snapshot.load(snapshot_root) if snapshot_root is not None else None
     with tempfile.TemporaryDirectory(prefix="vnpm-smoke-", dir=check_temp_root()) as temp:
         base = Path(temp)
         if mode == "original":
             reference, node, env = full_reference(base)
-            ctx = smoke_registry.endpoint(reference, env) if fixtures else nullcontext(env)
+            tests = reference / "smoke-tests"
+            pinned = fixed_inputs(tests)
+            ctx = smoke_registry.endpoint(reference, env, snapshot) if fixtures else nullcontext(env)
             with ctx as test_env:
                 workspace_test(reference, node, test_env, "smoke-tests", fixtures=False)
+            check_unchanged(tests, pinned)
             return
         source, reference = release.prepare(base)
         package = release.manifest()
@@ -112,15 +126,14 @@ def run(mode, fixtures=False):
                 if actual != want:
                     raise AssertionError((actual, want))
         # Use the candidate for the outer workspace as well as the test children.
-        ctx = smoke_registry.endpoint(reference, env) if fixtures else nullcontext(env)
+        ctx = smoke_registry.endpoint(reference, env, snapshot) if fixtures else nullcontext(env)
         with ctx as test_env:
             result = subprocess.run([driver, ".", "test", "--ignore-scripts", "--workspace", "smoke-tests"],
                                     cwd=app, env=test_env, timeout=1500, stdout=subprocess.PIPE)
-        sys.stdout.buffer.write(result.stdout)
-        sys.stdout.buffer.flush()
-        for name, digest in pinned.items():
-            if release.file_hash(tests / name) != digest:
-                raise AssertionError(f"test input modified: {name}")
+            # Flush TAP even when the registry reports missing inputs on exit.
+            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.buffer.flush()
+        check_unchanged(tests, pinned)
         files = re.findall(rb"^(?:not )?ok [0-9]+ - test/([^ ]+\.js)", result.stdout, re.M)
         expected = sorted(path.name.encode() for path in (tests / "test").glob("*.js"))
         if sorted(files) != expected or len(files) != 7 or b"SKIP no tests found" in result.stdout:
@@ -132,11 +145,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["original", "development", "packed"])
     parser.add_argument("--fixture-registry", action="store_true")
+    parser.add_argument("--large-snapshot", type=Path, help="read verified offline data under this directory")
     args = parser.parse_args()
+    if args.large_snapshot is not None and not args.fixture_registry:
+        parser.error("--large-snapshot requires --fixture-registry")
     if args.fixture_registry:
         smoke_registry.isolate()
     else:
         release.isolate()
     if args.mode != "original":
         subprocess.run(["lake", "build", *release.NATIVE], cwd=ROOT, check=True)
-    run(args.mode, args.fixture_registry)
+    run(args.mode, args.fixture_registry, args.large_snapshot.absolute() if args.large_snapshot else None)

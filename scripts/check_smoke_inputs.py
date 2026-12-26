@@ -111,7 +111,7 @@ def probe_archive(dispatch, row):
     return {"status": reply.status, "integrity": actual, "matched": actual == row["integrity"]}
 
 
-def locked_rows(packages, archives, dispatch):
+def lock_inventory(packages, archives):
     rows = {}
     for location, entry in sorted(packages.items()):
         if not location:
@@ -128,9 +128,14 @@ def locked_rows(packages, archives, dispatch):
             raise ValueError(f"conflicting lock records for {url}")
         flags = ("dev", "optional", "devOptional", "os", "cpu", "hasInstallScript")
         row["locations"].append({"path": location, **{k: entry[k] for k in flags if k in entry}})
-    for row in rows.values():
-        row["endpoint"] = probe_archive(dispatch, row)
     return [rows[url] for url in sorted(rows)]
+
+
+def locked_rows(packages, archives, dispatch):
+    rows = lock_inventory(packages, archives)
+    for row in rows:
+        row["endpoint"] = probe_archive(dispatch, row)
+    return rows
 
 
 def request_kind(spec):

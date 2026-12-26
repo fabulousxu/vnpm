@@ -13,6 +13,7 @@ import tempfile
 
 import private_https
 from mock_registry import Registry, Reply
+from reference import BIN
 from upstream_registry import fixture_response, require_loopback
 
 
@@ -34,7 +35,7 @@ def inventory(reference, content):
           f"{matches} with matching archive bytes in Arborist fixtures.",flush=True)
 
 
-def fixture_dispatch(content):
+def fixture_dispatch(content, snapshot=None):
     """Use the same request policy for the offline inventory and the TLS server."""
     archive = ABBREV_ARCHIVE
     metadata = json.loads((content/"abbrev.min.json").read_bytes())
@@ -52,13 +53,15 @@ def fixture_dispatch(content):
             return fixture_response(content,method,path,headers,body)
         if path == archive:
             return Reply(tar,200,{"content-type":"application/octet-stream"})
+        if snapshot is not None:
+            return snapshot.reply(path)
         return Reply({"error":"package unavailable in offline smoke fixture"},404)
 
     return dispatch
 
 
 @contextmanager
-def endpoint(reference, env):
+def endpoint(reference, env, snapshot=None):
     require_loopback()
     listener = socket.socket(fileno=int(os.environ.pop("VNPM_SMOKE_FD")))
     listener.set_inheritable(False)
@@ -67,7 +70,7 @@ def endpoint(reference, env):
     content = reference / "workspaces/arborist/test/fixtures/registry-mocks/content"
     inventory(reference, content)
     archive = ABBREV_ARCHIVE
-    dispatch = fixture_dispatch(content)
+    dispatch = fixture_dispatch(content, snapshot)
 
     with tempfile.TemporaryDirectory(dir=reference.parent) as tmp:
         key = Path(tmp)/"server.key"
@@ -99,5 +102,14 @@ child.spawn = function (opts) {
                 paths = [r[1] for r in registry.requests]
                 print(f"Isolated smoke registry: {len(paths)} GETs, {paths.count('/abbrev')} abbrev metadata, "
                       f"{paths.count(archive)} verified archives.",flush=True)
+                if snapshot is not None:
+                    record = snapshot.summary() | {"requests": paths}
+                    reports = BIN.parent / "smoke-registry"
+                    reports.mkdir(parents=True, exist_ok=True)
+                    with tempfile.NamedTemporaryFile(mode="w", dir=reports, suffix=".json", delete=False) as out:
+                        json.dump(record, out, indent=2)
+                        print(f"Smoke request log: {out.name}", flush=True)
                 if paths.count("/abbrev") != 1 or paths.count(archive) != 1:
                     raise AssertionError("proxy smoke test did not make the expected two HTTPS requests")
+                if snapshot is not None and snapshot.missing:
+                    raise AssertionError(("unavailable snapshot routes", sorted(snapshot.missing)))
