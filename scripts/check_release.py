@@ -14,7 +14,7 @@ from check_fetch import normalize_cache
 from check_release_projects import verify_projects
 from check_release_api import check_diagnostic, verify_workspaces
 import package_release as release
-from reference import BIN, ROOT, isolated_env, reference_command
+from reference import BIN, ROOT, check_temp_root, isolated_env, reference_command
 from test_ports import guard
 
 
@@ -281,7 +281,7 @@ def check_editions(source, docs, base, raw, extended, inventory):
 def check_release(*, with_workspaces=False):
     release.require_loopback()
     os.umask(0o022)
-    with tempfile.TemporaryDirectory(prefix="vnpm-release-") as temp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-release-", dir=check_temp_root()) as temp:
         base = Path(temp)
         source, docs = release.prepare(base)
         first = base / "one.tgz"

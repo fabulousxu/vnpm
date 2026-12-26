@@ -17,7 +17,7 @@ import exec_runtime
 import sigstore_runtime
 from check_api_pack import attest_material
 from api_runtime import EXPECTED, digest, install
-from reference import BIN, ROOT, export_reference
+from reference import BIN, ROOT, check_temp_root, export_reference
 from upstream import full_reference, workspace_test
 
 
@@ -275,7 +275,7 @@ if __name__ == "__main__":
     if [name for _, name in socket.if_nameindex()] != ["lo"]:
         os.execv("/bin/bash", ["bash", str(ROOT / "scripts/loopback.sh"), sys.executable,
                                 str(Path(__file__).resolve()), *sys.argv[1:]])
-    with tempfile.TemporaryDirectory(prefix="vnpm-api-tap-") as temp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-api-tap-", dir=check_temp_root()) as temp:
         source = Path(temp) / "runtime-source"
         if any(name in (*REGISTRY, *CHILD, "config") for name in args.names):
             export_reference(source)

@@ -1641,3 +1641,20 @@ P11 工作区发行快照的再次全量复测在 `scripts/check_arborist_labels
 `scripts/check_export_order.py` 交叉六种版本来源、六种模板来源和四种工作区模式，144 组 CLI 匹配并额外断言来源。另有 192 组命令、配置文件、继承值与参数的组合，原始流保留于 `.lake/build/lifecycle-raw/ordered-*`。仅启动程序身份不同，逐端检查 npm 的 `bin/npm-cli.js` 和 vnpm 的 `bin/vnpm`，要求完整 JSON 键值对各仅一次，按精确键值替换后比较其余全部字节。退出码、stderr 和文件树不变。修正前有 40 组代理值不同，修正后 192 组全部匹配。
 
 额外保留四次较早快照的失败。嵌套 INI 快照的 `check_labels` 在 preview/registry-26/js 计时超过 567358 ns，固定 CPU 60–63 复跑通过。环境视图快照的 `check_fix` 在 registry-48/js 超过 2800693 ns，固定 CPU 68–71 复跑通过。配置键大小写快照的 `libnpmexec/test/registry.js` 在 30122.928 ms 超时，CPU 24–39 复测 30420.625 ms 超时，CPU 48–95 原 11 个工作区、118 个测试文件全部通过。依赖键索引快照的 `scripts/js/pack-file.cjs` 在非串行 rejectedStream 的 npm 参考端录得 4 条 TAR_ENTRY_ERROR 延迟日志，`pool.jsonl` 第 71 行，原检查要求为空。CPU 62–65 的 `check_pack_file` 原样复测通过，覆盖 128 份空闲状态记录。专项复测和全量重跑分开记账。
+
+### P11 临时根目录预检
+
+没有清单的测试项目会向上查找项目根。固定版本的 `workspaces/config/lib/index.js#loadLocalPrefix` 查找 `package.json` 或 `node_modules`，也会读取祖先清单中的工作区声明。把临时目录放在本仓库的 `.lake/` 下时，一次空项目的交互式 `init` 探测将上层仓库识别为项目根，改写根清单并生成工作区、锁文件和链接。已撤回该段清单变化，隔离本次生成的文件，并核实相关路径无未提交变化。原版源码目录未被改写。
+
+[临时根检查](../scripts/reference.py)按 `TMPDIR`、`TEMP`、`TMP` 顺序检查首个显式变量，核对 Python 实际选择，拒绝无效路径、链接、含 `..` 的路径以及自动回落。未设置时检查 `tempfile.gettempdir()`。临时根及全部祖先应位于项目以外，不得有 `package.json`、`node_modules`、`.npmrc`、非空 `.git` 目录、同名文件或链接，悬空链接也会阻断。允许真实且空的 `.git` 占位目录，临时根自身不能选为该目录。检查不递归进入有意创建的测试项目。导出固定版本前再次检查公共临时根，并拒绝解析后位于原版源码树内的目标。若独立实验用 `TemporaryDirectory(dir=...)` 覆盖公共临时根，应先对传入的目录调用 `check_temp_root(directory)`。检查依赖运行期间路径不被并发替换。
+
+在仓库根执行以下命令可复查[单测](../scripts/test_reference.py)。第二条仅触发预检，预期报告仓库中的项目标记并以非零状态退出。若默认临时根已有项目标记，请先把 `TMPDIR` 设为项目之外可写的独立绝对路径。
+
+```sh
+python3 scripts/test_reference.py
+TMPDIR="$PWD/.lake" PYTHONPATH=scripts python3 -B -c 'from reference import check_temp_root; check_temp_root()'
+```
+
+本机在同一临时路径分别不设和设置空 `.git` 祖先，再在已有空 `/tmp/.git` 的环境中核对。每种情形各测空项目和成员目录的 `prefix`、两种输出格式的 `pkg get name --workspaces`、禁用脚本的本地 `pack --dry-run`。三组共 15 对进程的退出状态、双流和文件树相符。打包缓存沿用[原始记录与时间核验](../scripts/check_fetch.py)。测试子目录中的 Git 未识别到仓库，原有空目录仍为空。这项结果只适用于空目录位于测试项目上层的场景。
+
+使用 [完整上游副本](../scripts/upstream.py)时，在复制开发依赖之前还会检查显式传入的目录。源码冒烟、工作区 TAP 和发行验证先检查公共临时根，再创建副本。[离线打包](../scripts/package_release.py)把文档构建、开发依赖和包内容放在项目之外。只有待校验的归档暂存于 `.lake/dist` 下，以便在同一文件系统中用硬链接发布校验后的文件。

@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 import package_release as release
-from reference import ROOT, isolated_env
+from reference import ROOT, check_temp_root, isolated_env
 from upstream import full_reference, launcher_env, validate_links, workspace_test
 
 
@@ -52,7 +52,7 @@ for (const [name, entry] of Object.entries(files)) {
 
 def run(mode, fixtures=False):
     release.require_loopback()
-    with tempfile.TemporaryDirectory(prefix="vnpm-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-smoke-", dir=check_temp_root()) as temp:
         base = Path(temp)
         if mode == "original":
             reference, node, env = full_reference(base)

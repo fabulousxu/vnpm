@@ -361,7 +361,7 @@ from check_api_membership import check_membership_plan, check_membership_live, c
 from check_api_registry import check_api_registry, check_api_http, check_api_stream, check_api_search
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
-from reference import BIN, REVISION, ROOT, export_reference, isolated_env
+from reference import BIN, REVISION, ROOT, check_temp_root, export_reference, isolated_env
 
 
 def check_names(npm, env):
@@ -432,6 +432,7 @@ def preflight(program, namespace):
 
 
 def main():
+    check_temp_root()
     preflight(Path(__file__).read_text(), globals())
     subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
@@ -445,7 +446,7 @@ def main():
         writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
         check_native()
         subprocess.run([sys.executable, ROOT / "scripts/check_platform_matrix.py", "--local"], cwd=ROOT, check=True)
-        for suite in ("test_platform_matrix", "test_smoke_inputs"):
+        for suite in ("test_platform_matrix", "test_smoke_inputs", "test_reference"):
             subprocess.run([sys.executable, ROOT / f"scripts/{suite}.py"], cwd=ROOT, check=True)
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")

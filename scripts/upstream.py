@@ -12,7 +12,7 @@ import sys
 import tarfile
 import tempfile
 
-from reference import BIN, REVISION, ROOT, SOURCE, isolated_env
+from reference import BIN, REVISION, ROOT, SOURCE, check_temp_root, isolated_env
 
 
 def validate_links(target, rebase=False):
@@ -29,6 +29,7 @@ def validate_links(target, rebase=False):
 
 
 def full_reference(base):
+    check_temp_root(base)
     target = base / "npm"
     if target.resolve().is_relative_to(SOURCE):
         raise RuntimeError("temporary directory is inside npm-src")
@@ -221,7 +222,7 @@ def main():
             shell = ROOT / "scripts/loopback.sh"
             os.execv("/bin/bash", ["bash", str(shell), sys.executable, str(Path(__file__).resolve()),
                                     *sys.argv[1:]])
-    with tempfile.TemporaryDirectory(prefix="vnpm-original-") as temp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-original-", dir=check_temp_root()) as temp:
         target, node, env = full_reference(Path(temp))
         if args.action == "test":
             root_test(target, node, env)

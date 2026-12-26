@@ -20,7 +20,7 @@ import child_runtime
 import sigstore_runtime
 import arb_runtime
 import api_runtime
-from reference import BIN, ROOT, export_reference
+from reference import BIN, ROOT, check_temp_root, export_reference
 from sigstore_runtime import digest
 from upstream import full_reference, validate_links, workspace_test
 from upstream_registry import fixture_registry
@@ -711,5 +711,5 @@ if __name__ == "__main__":
     if [name for _, name in socket.if_nameindex()] != ["lo"]:
         os.execv("/bin/bash", ["bash", str(ROOT / "scripts/loopback.sh"), sys.executable,
                                 str(Path(__file__).resolve())])
-    with tempfile.TemporaryDirectory(prefix="vnpm-api-arborist-") as temp:
+    with tempfile.TemporaryDirectory(prefix="vnpm-api-arborist-", dir=check_temp_root()) as temp:
         run(*full_reference(Path(temp)))

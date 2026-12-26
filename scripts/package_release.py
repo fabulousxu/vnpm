@@ -16,7 +16,7 @@ import tempfile
 import tomllib
 
 import sigstore_runtime as provider
-from reference import BIN, ROOT, REVISION, SOURCE, export_reference
+from reference import BIN, ROOT, REVISION, SOURCE, check_temp_root, export_reference
 from upstream import build_docs, full_reference
 from upstream_registry import require_loopback
 
@@ -247,12 +247,14 @@ def build(*, with_workspaces=False):
     if dest.resolve() != dest or dest.resolve().is_relative_to(SOURCE):
         raise ValueError(f"invalid output directory: {dest}")
     dest.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=dest) as temp:
+    # Only the finished archive needs its temporary link on the output filesystem.
+    with (tempfile.TemporaryDirectory(prefix="vnpm-dist-", dir=check_temp_root()) as temp,
+          tempfile.TemporaryDirectory(dir=dest) as output_temp):
         base = Path(temp)
         source, docs = prepare(base)
         app = base / "app"
         stage(app, source, docs, package=package, with_workspaces=with_workspaces)
-        target = base / name
+        target = Path(output_temp) / name
         digest = archive(app, target)
         verify(app, target)
         outdir = dest / digest
