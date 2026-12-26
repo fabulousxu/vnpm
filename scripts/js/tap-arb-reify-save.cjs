@@ -56,6 +56,24 @@ t.test('persist selected aliases and local / hosted sources in declaration order
   } }, null, '\t').replace(/\n/g, '\r\n') + '\r\n')
 })
 
+t.test('write multilingual groups in English order and retain ties and document formatting', async t => {
+  const path = t.testdir({ 'package.json': '{\r\n\t"name": "app",\r\n\t"rating": 1.25\r\n}\r\n' })
+  const { arb, tree, add, raw, events } = make(path)
+  add('z', '*')
+  tree.package = {
+    dependencies: { z: '*', é: '1', 'e\u0301': '2', a: '3', e: '4' },
+    devDependencies: { 'e\u0301': '5', é: '6', b: '7' },
+  }
+  t.equal(await arb[save]({}), true)
+  t.equal(raw(), JSON.stringify({
+    name: 'app',
+    rating: 1.25,
+    dependencies: { a: '3', e: '4', é: '1', 'e\u0301': '2', z: '^1.2.3' },
+    devDependencies: { b: '7', 'e\u0301': '5', é: '6' },
+  }, null, '\t').replace(/\n/g, '\r\n') + '\r\n')
+  t.equal(events.length, 1)
+})
+
 t.test('selected updates exclude pins and retain compatible peer declarations', async t => {
   const path = t.testdir()
   const { arb, tree, add, raw, events } = make(path, { formatPackageLock: false })

@@ -98,6 +98,12 @@ module.exports = (Mock, entry, root, log, forward) => {
           const finish = forward && match && method === 'mkdir'
             ? observeCreation(id, path, match, project)
             : null
+          // Let sibling walks already queued in this turn reach the same
+          // missing component before handing mkdir to the worker pool.
+          // The original mock and the filesystem still decide every outcome.
+          if (finish) {
+            await new Promise(resolve => setImmediate(resolve))
+          }
           let result
           try {
             result = await io[method](path, ...args)
