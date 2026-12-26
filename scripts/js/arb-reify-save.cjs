@@ -82,6 +82,37 @@ const trial = (id, options) => async (Api, trace) => {
   if (mode === 'remove' || options.member) {
     Object.defineProperty(arb, 'explicitRequests', { value: [{ from: member }, { from: tree }, { from: member }] })
   }
+  if (options.track) {
+    const selected = []
+    const requests = [{
+      get name () {
+        trace.push(['read', 'request'])
+        if (options.track === 'fail') {
+          throw new Error('addition interrupted')
+        }
+        if (options.track === 'grow') {
+          selected.push('z')
+        } else if (options.track === 'clear') {
+          selected.length = 0
+        }
+        return 'a'
+      },
+      tree,
+    }]
+    if (['clear', 'named', 'both'].includes(options.track)) {
+      selected.push('z')
+    }
+    const additions = ['none', 'named'].includes(options.track) ? [] : requests
+    for (const [key, label, value] of [
+      [all, 'all', options.track === 'all'], [names, 'names', selected],
+      [added, 'added', additions], ['explicitRequests', 'explicit', [{ from: tree }, { from: tree }]],
+    ]) {
+      Object.defineProperty(arb, key, { get () {
+        trace.push(['read', label])
+        return value
+      } })
+    }
+  }
   if (!options.real) {
     meta.save = async opts => {
       trace.push(['lock', opts, record(path)])
@@ -185,6 +216,29 @@ const tests = async (compare, protect) => {
           }
         }
       }
+    }
+  }
+  // Assert both implementations observe live getters in order. In
+  // particular, do not decide whether names are empty before additions.
+  for (const [track, save, sequence] of [
+    ['all', true, 'all all'],
+    ['all', false, 'all'],
+    ['none', true, 'all names all added names explicit'],
+    ['named', true, 'all names all added names names explicit'],
+    ['named', false, 'all names'],
+    ['add', true, 'all names all added added request names explicit'],
+    ['both', true, 'all names all added added request names names explicit'],
+    ['grow', true, 'all names all added added request names names explicit'],
+    ['clear', true, 'all names all added added request names explicit'],
+    ['fail', true, 'all names all added added request'],
+  ]) {
+    const { state, effects } = await compare(trial(index++, { track, save }))
+    assert.deepEqual(effects.filter(row => row[0] === 'read').map(row => row[1]), sequence.split(' '), track)
+    if (track === 'fail') {
+      assert.equal(state.error?.message, 'addition interrupted')
+      assert(!effects.some(row => row[0] === 'lock'))
+    } else {
+      assert(!state.error)
     }
   }
   for (const kind of ['symlink', 'hardlink', 'directory']) {

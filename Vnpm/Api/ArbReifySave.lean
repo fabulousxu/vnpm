@@ -6,6 +6,19 @@ import Vnpm.Install.Save
 namespace Vnpm.Api.ArbReifySave
 open ArbDecision Install Package
 
+/-- The host must finish a group before observing the next guard:
+    applying an addition can change the live list of update names. -/
+def requests : Tree String (List (Tree String (Option String))) :=
+  .ask "all" (.leaf [.leaf (some "all")])
+    (.leaf [.ask "added" (.leaf (some "added")) (.leaf none),
+            .ask "named" (.leaf (some "named")) (.leaf none),
+            .leaf (some "explicit")])
+
+def encodeRequests (groups : List (Tree String (Option String))) : Json :=
+  .obj [("steps",.arr (groups.map (·.encode id (fun op => (op.map Json.str).getD .null))))]
+
+def requestPlan := requests.encode id encodeRequests
+
 def proceed := anyOf [["requested","local","write"]]
 def direct := anyOf [["notRoot","parent","atRoot","named","mutable"]]
 def edit := anyOf [["present","top"]]
@@ -20,6 +33,7 @@ def formatting := anyOf [["enabled","indent"]]
 def extras := ["bundleDependencies", "patchedDependencies"]
 
 def rules : Json := .obj [
+  ("requests",requestPlan),
   ("proceed",proceed.encode id Json.bool), ("direct",direct.encode id Json.bool),
   ("edit",edit.encode id Json.bool), ("mirror",mirror.encode id Json.bool),
   ("source",source.encode id Json.str), ("drop",drop.encode id Json.bool),

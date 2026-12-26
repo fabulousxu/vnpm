@@ -4,6 +4,36 @@ import Vnpm.Proofs.ApiArbNodeFlags
 namespace Vnpm.Api.ArbReifySave
 open ArbDecision Install Package
 
+/-- Interpret the exact serialized plan evaluated by arb-decision.cjs.
+    Each observation is made at the point the preceding action has finished. -/
+def requestActions (wire : Json) (read : String → Bool) : List String :=
+  ((follow read wire).get "steps").items.filterMap fun guard =>
+    match follow read guard with
+    | .str action => some action
+    | _ => none
+
+theorem wire_requests (read : String → Bool) :
+    requestActions (rules.get "requests") read =
+      if read "all" then ["all"] else
+        (if read "added" then ["added"] else []) ++
+        (if read "named" then ["named"] else []) ++ ["explicit"] := by
+  change requestActions requestPlan read = _
+  cases ha : read "all" <;> cases hb : read "added" <;> cases hn : read "named" <;>
+    simp [requestActions, requestPlan, requests, encodeRequests, Tree.encode, follow,
+      Json.get, Json.get?, Json.fields, Json.items, ha, hb, hn]
+
+theorem all_only (read : String → Bool) (all : read "all") :
+    requests.trace read = ["all"] ∧
+    (requests.run read).flatMap (·.trace read) = [] ∧
+    requestActions (rules.get "requests") read = ["all"] := by
+  simp [wire_requests, requests, Tree.trace, Tree.run, all]
+
+theorem selective_order (read : String → Bool) (someOnly : read "all" = false) :
+    requests.trace read ++ (requests.run read).flatMap (·.trace read) =
+      ["all","added","named"] := by
+  cases ha : read "added" <;> cases hn : read "named" <;>
+    simp [requests, Tree.trace, Tree.run, someOnly, ha, hn]
+
 theorem wire_proceed (read : String → Bool) :
     follow read (rules.get "proceed") =
       .bool (read "requested" && read "local" && read "write") := by

@@ -116,17 +116,26 @@ const changes = (arb, options) => {
       edited.add(tree)
     }
   }
-  if (arb[all]) {
-    apply(updates(arb))
-  } else {
-    if (arb[additions].length) {
-      apply(arb[additions])
-    }
-    if (arb[names].length) {
-      apply(updates(arb, arb[names]))
-    }
-    for (const { from } of arb.explicitRequests) {
-      edited.add(from)
+  const read = {
+    all: () => arb[all],
+    added: () => arb[additions].length,
+    named: () => arb[names].length,
+  }
+  const actions = {
+    all: () => apply(updates(arb)),
+    added: () => apply(arb[additions]),
+    named: () => apply(updates(arb, arb[names])),
+    explicit: () => {
+      for (const { from } of arb.explicitRequests) {
+        edited.add(from)
+      }
+    },
+  }
+  // Each action can mutate the objects consulted by the next guard.
+  for (const guard of choose(rules.requests, read).steps) {
+    const action = choose(guard, read)
+    if (action !== null) {
+      actions[action]()
     }
   }
   return edited

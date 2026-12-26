@@ -3137,6 +3137,20 @@ def arbReifySave : IO Unit := do
       follow (fun k => k == "declared" || k == "local") (rules.get "mirror") == .bool true &&
       follow (· != "write") (rules.get "proceed") == .bool false do
     throw (IO.userError "reify save selection and field synchronization")
+  for all in [false,true] do
+    for added in [false,true] do
+      for named in [false,true] do
+        let read := fun key => match key with
+          | "all" => all
+          | "added" => added
+          | "named" => named
+          | _ => false
+        let steps := (follow read (rules.get "requests")).get "steps"
+        let expected : List Json := if all then [.str "all"] else
+          [if added then .str "added" else .null,
+           if named then .str "named" else .null, .str "explicit"]
+        unless steps.items.map (follow read) == expected do
+          throw (IO.userError s!"reify save request groups {all} {added} {named}")
   let pinned ← request "arb.reifySave" (.arr [.str "exact",.str "=1.2.3",.str "1.2.3"])
   let keep ← request "arb.reifySave" (.arr [.str "registry",.str "^",.str "1.2.3",.str "1.2.x",
     .str "a",.str "b",.bool true])

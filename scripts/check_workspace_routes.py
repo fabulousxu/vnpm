@@ -266,9 +266,11 @@ def render(tables, files, mirrors, consumers, public):
         "- [OverrideSet](../workspaces/arborist/lib/override-set.js) 由 [Lean](../Vnpm/Api/ArbOverrides.lean)"
         "决定各规则的匹配条件、来源解释、可见性和冲突选择。JS 保留迭代器、对象身份和首个命中的短路。"
         "参见[选择轨迹](../scripts/js/arb-override-select.cjs)与[对象和回调](../scripts/js/arb-overrides.cjs)。",
-        "- [保存清单](../workspaces/arb-reify-save.cjs) 的请求分组、对象遍历和就地赋值仍在 JS 中。"
-        "[Lean](../Vnpm/Api/ArbReifySave.lean) 已处理来源选择、版本范围和写回条件。"
-        "需按[保存专项](../scripts/js/arb-reify-save.cjs)区分纯计划、对象身份和 I/O。",
+        "- [保存清单](../workspaces/arb-reify-save.cjs) 按 [Lean](../Vnpm/Api/ArbReifySave.lean)"
+        "生成的分组计划依次执行请求。全量更新独占一组。其余情况先应用新增包，再读取当时的更新名称，"
+        "最后合入显式请求的来源。来源选择、版本范围与写回条件也由 Lean 决定。"
+        "JS 负责读取活对象、保留对象身份、遍历边、就地赋值及文件 I/O。"
+        "[保存专项](../scripts/js/arb-reify-save.cjs)核对动态读序、中断和写盘结果。",
         "",
     ])
     return "\n".join(rows)
