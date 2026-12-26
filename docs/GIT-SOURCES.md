@@ -1,0 +1,72 @@
+# P11 B4 · Git 包来源与离线检出
+
+本文只讨论 Git 依赖。发布版本时的提交和标签另见 [check_git.py](../scripts/check_git.py)。基线为 npm `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`，由 [reference.py](../scripts/reference.py) 从 Git 对象导出。
+
+## 哪些来源可以读取
+
+[规格解析](../Vnpm/Package/Spec/Git.lean)识别来源和保存形式。[来源策略](../Vnpm/Registry/SourcePolicy.lean)在读取前检查 `allow-git`，默认 `none` 返回 `EALLOWGIT`，`root` 只允许根请求，`all` 仍要经过协议、路径和离线检查。首次选择包时的公开 `_resolved`、后续的传输地址和脚本授权身份可能不同。
+
+| 来源 | 实现路径 | 限制与离线行为 |
+| --- | --- | --- |
+| 显式 `git+file:///绝对路径` | [localRepo](../Vnpm/Package/GitSource.lean) 解码路径，[readStore](../Vnpm/Runtime/GitSource.lean) 读取普通或裸 Git 对象库 | 可配合 `--offline`，仓库和提交须已在本地。拒绝带主机名、查询、解码后双斜杠开头或含 NUL 的路径。普通 `file:` 包规格走本地文件或目录逻辑 |
+| 显式 `git://`、`git+http://`、`git+https://` | [GitRemote.route](../Vnpm/Package/GitRemote.lean) 和 [GitRemote.withStore](../Vnpm/Runtime/GitRemote.lean) | 只接受受限的 ASCII 端点。禁用用户信息、查询、百分号编码的远程路径、客户端跳转和交互。离线直接返回 `ENOTCACHED` |
+| GitHub、Gist、GitLab、Bitbucket、SourceHut 的受支持托管写法 | [GitHosted](../Vnpm/Package/GitHosted.lean) 转成公开 HTTPS。固定完整提交时可先尝试[提供商归档](../Vnpm/Archive/GitArchive.lean) | 保存地址可能带 `git+ssh`，传输仍为 HTTPS。[归档请求](../Vnpm/Runtime/GitArchive.lean) 使用 HTTP 缓存策略，离线缺失时不联网。部分 HTTP 或归档错误可回退到受同一离线策略限制的 Git 对象读取 |
+| 其他 SSH / scp、私有托管、`git+ftp`、`git+rsync` | 部分写法可被解析或序列化 | 缺少受支持的传输路由时返回 `ENOTSUP`。未实现私有仓库认证、实际 SSH 传输或代理继承，未连接真实服务做验证 |
+
+系统 Git 的执行、对象一致性、TLS 库、系统 CA 或 `cafile` 都属于外部信任边界。HTTPS Git 传输始终校验证书。明文 HTTP 和 Git 协议不提供服务器身份保证。相关选项和隔离参数可在 [GitRemote](../Vnpm/Runtime/GitRemote.lean) 直接核对。
+
+## 本地检出和授权边界
+
+- [GitSource](../Vnpm/Runtime/GitSource.lean) 以 `/usr/bin/git` 读取引用、提交、树和批量对象，禁用钩子、替换对象、懒抓取和继承的 Git 环境。支持默认引用、分支、标签、完整或短提交号、部分相对引用和 `#semver:范围`。完整 ID 只接受 40 或 64 位小写十六进制，解析提交后再核对。原工作树的未提交修改不参与打包。
+- `#path:apps/pkg` 和 `#引用::path:apps/pkg` 从提交树选择子包。前后斜杠只相对于仓库树。普通本地 CLI 在 `--ignore-scripts` 下还允许 `.` 和中间的空段，例如 `#path:./apps//pkg/.`。只移除这两类段，拒绝任意 `..` 段、大小写变体的 `.git`、反斜杠、冒号和 NUL。该检查针对解析后的路径，规格解析器仍按 npm 规则截取属性值。
+- [lookupFolder](../Vnpm/Package/GitSource.lean) 与 [GitScope.grant](../Vnpm/Lifecycle/GitScope.lean) 分开。允许脚本时、远程来源和 [PackGit API](../Vnpm/Api/PackGit.lean) 均保留严格的 `folder`。授权使用原目录拼写，禁止将 `./sub`、`sub/.` 等别名变成新的脚本许可。即使公开解析结果丢失目录，授权仍保留选择的目录。[GitPrepare](../Vnpm/Lifecycle/GitPrepare.lean) 另行检查忽略脚本、许可、递归和循环。
+- [GitTree](../Vnpm/Archive/GitTree.lean) 忽略符号链接。[属性处理](../Vnpm/Archive/GitAttributes.lean) 用临时仓库里的规则查询 `text`、`crlf`、`eol`、`ident`、`working-tree-encoding`，支持[部分编码](../Vnpm/Archive/GitEncoding.lean)。不执行任意外部检出过滤器。
+- [子模块](../Vnpm/Package/GitModule.lean) 依照同一提交内的 `.gitmodules` 和 gitlink 固定 ID，禁用配置 include。本地子模块限于初始仓库父目录内且该父目录不得是文件系统根，远程模块限制同源。最多 12 层、128 个模块，单个模块配置上限 1 MiB，批量对象等共用 512 MiB 额度。额度不限制远程镜像和引用列表大小。
+
+## 本轮可复核的证据
+
+[独立差分](../scripts/check_git_checkout_matrix.py) 对应固定上游 `test/lib/commands/view.js` 的 `package from git`。路径值由 `node_modules/npm-package-arg/lib/npa.js` 的 `setGitAttrs` 加上前导斜杠，`node_modules/pacote/lib/git.js` 的 `#clone` 将它接到临时检出目录。测试使用新建的无脚本本地仓库，保留两个提交和第三个未提交版本，不读取真实远程。
+
+```sh
+lake build vnpm Vnpm.Proofs.GitSource Vnpm.Proofs.GitScope Tests.GitSource Tests.GitPrepare
+bash scripts/loopback.sh python3 -B scripts/check_git_checkout_matrix.py
+```
+
+脚本默认使用 `.lake/build/bin/vnpm`，可用 `--binary 路径` 指定另一份独立构建。需要支持用户和网络命名空间以及 Landlock TCP 限制的 Linux 环境。每次均新导出固定 npm，使用 [pair](../scripts/check_git_source.py) 隔离项目、HOME、prefix、配置与缓存，限制 Git 仅用文件协议、进程禁止 TCP，显式传入 `--offline --ignore-scripts`。
+
+| 对照 | 本轮结果 |
+| --- | --- |
+| 默认引用、主分支、旧标签、版本范围、完整提交号、短提交号，各 14 种路径 | 84 对成功。逐字节核对退出状态、双流和临时目录快照，另断言 `name`、`version`、`_from`、`_resolved` 的预期 JSON。只有完整提交号保留原带目录的 `_resolved` |
+| `--allow-git=none`，分别选择 `.` 和 `apps/./pkg` | 2 对拒绝均为 `EALLOWGIT`，双流、状态和文件树一致 |
+| 修复前后的回归判据 | 修复前的 `a1Vnpm` 在 8 种别名 × 6 种引用中均报 `EGIT`，同时缺少 3 个缓存目录或文件。修复后独立构建与固定 npm 共 86/86 对一致。两次均核对源仓库和未提交工作树快照 |
+
+[GitSource 证明](../Vnpm/Proofs/GitSource.lean)中的 `strict_lookup`、`retained_scope`、`local_checkout`、`checkout_component` 和 `checkout_roundtrip` 分别约束严格模式、既有授权地址、本地选择成功条件、输入组件和拼接后再拆分的结果。五项 `#print axioms` 均只有 `propext`、`Classical.choice`、`Quot.sound`。[GitSource](../Tests/GitSource.lean) 与 [GitPrepare](../Tests/GitPrepare.lean) 单测已在隔离副本运行。上述证据不覆盖外部 Git 自身或所有命令。
+
+## 完整提交号与同名引用
+
+[复杂引用差分](../scripts/check_git_refs.py)覆盖两类不同的重名。可以直接在导出基线上复核。
+
+```sh
+lake build vnpm dataProbe
+bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
+```
+
+1. `node_modules/pacote/lib/git.js` 将 40 至 64 位小写十六进制的直接请求视为提交声明。上游 `@npmcli/git/lib/clone.js` 先查引用表里的同名分支和标签，`pacote` 再核对返回的提交。vnpm 在[本地对象读取](../Vnpm/Runtime/GitSource.lean)中用 `for-each-ref` 查询这两个名称，优先选完全同名的标签，按提交解析带注标签。校验成功才读取树，未找到同名引用时仍按原提交读取。中间长度的字符串可以触发声明校验，实际对象 ID 仍只接受 40 或 64 位。
+2. 普通同名分支和标签也可能引发另一种差异。上游 `lines-to-revs.js` 的短名表保留后登记的标签，`clone.js` 用 `git clone -b` 检出同名分支却返回标签所指的提交号。原有 10 组用例还包括完整提交号经反向索引选到这种重名的情况。vnpm 继续读取固定提交，逐个对照双方各自的对象内容和公开解析结果，保留差异。
+
+在无脚本离线仓库新增 44 对实测，分别检查根包、子包、带注标签、全限定名、相似短名、版本范围和长度边界。修复前有 14 对差异，10 对意外成功、4 对误报普通引用缺失。修复后 28 对成功和 16 对 `EGITCHECKOUT` 拒绝均逐字节一致。原有 768 组名字查询和 768 组版本目录一致，另 98 对 CLI 完全一致，前述 10 对仍单独断言。以上实测使用 40 位对象 ID 的仓库，64 位名字用作边界输入。
+
+[新增证明](../Vnpm/Proofs/GitSource.lean)中，`declared_commit` 和 `literal_declared` 约束声明格式与已有完整 ID 的关系，`exact_ref` 约束精确匹配及优先级，`confirmed_commit` 和 `declared_mismatch` 约束允许读取的提交及冲突诊断。五项 `#print axioms` 结果只含标准三项。
+
+## 其他已有入口与未解决项
+
+以下为仓库已有检查和实现盘点，本轮未重跑这些整套夹具。
+
+| 入口 | 可复核的内容与缺口 |
+| --- | --- |
+| [本地来源](../scripts/check_git_source.py) | 部分上游命令退出时可能残留临时克隆，按完整差集单列 |
+| [远程 Git](../scripts/check_git_remote.py)、[托管归档](../scripts/check_git_hosted.py) | 使用受控服务核对传输阶段、缓存、错误及回退。原 npm 在部分离线场景仍尝试 Git 连接，vnpm 拒绝。上游尝试 SSH 回退的情况另计 |
+| [子模块](../scripts/check_git_modules.py)、[属性](../scripts/check_git_attributes.py)、[编码](../scripts/check_git_pages.py)、[bin](../scripts/check_git_bins.py)、[准备流程](../scripts/check_git_prepare.py) | 核对固定子提交、检出字节与打包、目录型 bin、脚本准备。未覆盖全部编码、任意外部过滤器和复杂工作树布局 |
+| [API](../scripts/check_api_git.py)、[打包](../scripts/check_api_pack_git.py)、[托管](../scripts/check_api_git_hosted.py)、[准备](../scripts/check_api_git_prepare.py) | API 有独立的来源准入和身份复核，不能从本轮 CLI 的 `view` 结果推断其兼容性 |
+
+[远程引用缓存](../Vnpm/Package/GitRemote.lean)限单个客户端、100 个 URL、每条不足 300 秒，不能替代离线对象库。远程 Git 传输使用 `fetch-timeout` 和 `/usr/bin/timeout`，超时返回 `ETIMEDOUT`。固定上游 `node_modules/@npmcli/git/lib/spawn.js` 对部分错误使用重试，当前 Git 子进程路径没有对应重试循环。后续应在独立受控夹具中分别核对缓存命中和过期、失败后重试次数及退避、缺失清单的临时路径和归档回退。私有 Git、SSH、代理及脚本授权扩展仍需另行设计与验证。

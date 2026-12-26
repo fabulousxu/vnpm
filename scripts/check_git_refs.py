@@ -6,13 +6,16 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 
 from check_cli import snapshot, worker_count
 from check_data import check_values
+from check_git_attributes import git
+from check_git_checkout_matrix import repository
 from check_git_source import pair, source
-from reference import BIN
+from reference import BIN, export_reference, isolated_env
 from test_ports import guard
 
 
@@ -149,3 +152,81 @@ def check_complex_refs(npm, env, binary, isolated_env):
         if before != snapshot(repo):
             raise AssertionError("Git source or worktree was modified")
     print("Complex Git refs: 98 exact CLI pairs, 10 branch/tag collisions verified independently.")
+    check_declared_commits(npm, env, binary, isolated_env)
+
+
+def check_declared_commits(npm, env, binary, isolated_env):
+    """pacote/lib/git.js hashre and checkoutError, @npmcli/git/lib/clone.js resolveRef."""
+    with tempfile.TemporaryDirectory(dir=npm.parent) as temp:
+        repo = Path(temp) / "source"
+        commits = repository(repo, env)
+        first, last = commits["1.0.0"], commits["2.0.0"]
+        # A plain name which looks like a commit is checked against the
+        # advertised target. Fully qualified names still select the named ref.
+        conflicts = [
+            ("heads", first, last), ("tags", last, first),
+            ("heads", "1" * 40, last), ("tags", "2" * 41, first),
+            ("heads", "3" * 52, last), ("tags", "4" * 63, first),
+            ("heads", "5" * 64, last), ("tags", "6" * 40, last),
+        ]
+        # Refer to the original, fully qualified version tags during setup.
+        # Hash-shaped names would themselves be ambiguous as branch targets.
+        versions = {commit: version for version, commit in commits.items()}
+        git(repo, env, "branch", "6" * 40, "refs/tags/v1.0.0")
+        samples = []
+        for namespace, name, target in conflicts:
+            original = "refs/tags/v" + versions[target]
+            if namespace == "heads":
+                git(repo, env, "branch", name, original)
+            else:
+                git(repo, env, "tag", "-a", name, original, "-m", "named")
+            qualified = f"refs/{namespace}/{name}"
+            if git(repo, env, "rev-parse", "--verify", qualified + "^{commit}").decode().strip() != target:
+                raise AssertionError((qualified, target, "incorrect fixture target"))
+            samples.extend([(name, target, True), (qualified, target, False)])
+        for name in (first[:9], "7" * 39, "8" * 65, "A" * 40):
+            git(repo, env, "branch", name, "refs/tags/v2.0.0")
+            samples.append((name, last, False))
+        samples.extend([("semver:^1", first, False), ("semver:^2", last, False)])
+        before = snapshot(repo)
+        url = "git+" + repo.as_uri()
+
+        def compare(item):
+            i, ((ref, target, reject), child) = item
+            spec = url + "#" + ref + ("::path:apps/pkg" if child else "")
+            args = ["view", "--offline", "--ignore-scripts", "--allow-git=all",
+                    spec, "name", "version", "_from", "_resolved", "--json"]
+            a, b = pair(npm, binary, isolated_env, (f"declared-{i}", shlex.join(args)))
+            if reject:
+                summary = f"Commit mismatch: expected SHA {ref} and cloned HEAD {target}"
+                payload = {"error": {"code": "EGITCHECKOUT", "summary": summary, "detail": ""}}
+                if a[0] != 1 or summary.encode() not in a[2]:
+                    raise AssertionError((spec, "expected npm checkout refusal", a[:3]))
+            else:
+                payload = [{"name": "checkout-child" if child else "checkout-root",
+                            "version": versions[target],
+                            "_from": spec, "_resolved": url + "#" + target}]
+                if a[0] != 0 or a[2]:
+                    raise AssertionError((spec, "expected npm checkout", a[:3]))
+            if a[1] != (json.dumps(payload, indent=2) + "\n").encode():
+                raise AssertionError((spec, payload, a[:3]))
+            if a != b:
+                return spec, a[:3], b[:3], sorted(k for k in a[3].keys() | b[3].keys()
+                                                   if a[3].get(k) != b[3].get(k))
+            return None
+
+        cases = list(product(samples, (False, True)))
+        with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+            mismatches = [row for row in pool.map(compare, enumerate(cases)) if row]
+        if snapshot(repo) != before:
+            raise AssertionError("Git source or worktree was modified")
+        if mismatches:
+            raise AssertionError((len(mismatches), len(cases), mismatches))
+    print(f"Git declared commits: {len(cases)} exact CLI pairs including {len(conflicts)*2} refusals.")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="vnpm-git-refs-") as directory:
+        base = Path(directory)
+        export_reference(base / "npm")
+        check_complex_refs(base / "npm", isolated_env(base), BIN / "vnpm", isolated_env)

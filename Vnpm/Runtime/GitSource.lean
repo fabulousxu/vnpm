@@ -80,6 +80,17 @@ def commit (cfg : Layers) (dir ref : String) (o : Observer := {}) : Run Package.
     throw (commandError cfg "EGITCHECKOUT" s!"Commit mismatch: expected SHA {ref} and cloned HEAD {sha.text}")
   return sha
 
+/-- A literal ID can itself be an advertised short name. Look for just
+    these two refs. A detached store with no branches or tags is valid. -/
+private def localCommit (cfg : Layers) (dir claim : String) (o : Observer) :
+    Run Package.GitSource.Id := do
+  let data ← text cfg (← runGit cfg dir #["for-each-ref", "--format=%(refname)", "--",
+    "refs/heads/" ++ claim, "refs/tags/" ++ claim])
+  let actual ← commit cfg dir (declaredRef claim (data.splitOn "\n")) o
+  match confirmCommit claim actual with
+  | .ok sha => return sha
+  | .error msg => throw (commandError cfg "EGITCHECKOUT" msg)
+
 open Package.GitModule Vnpm.Archive.GitModules
 
 private def gitResult {α : Type} (cfg : Layers) (value : Except String α) : Run α :=
@@ -187,16 +198,18 @@ private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Sp
   let path := System.FilePath.mk dir
   unless (← (path / ".git").pathExists) || ((← (path / "objects").isDir) && (← (path / "HEAD").pathExists)) do
     throw (commandError cfg "EGIT" ("Not a local Git repository: " ++ dir))
-  let ref ← match selected with
-    | some ref => pure ref
+  let sha ← match selected with
+    | some ref => commit cfg dir ref o
     | none => do
       let mut refs := []
       if g.attrs.range.isSome || g.attrs.commit.any (fun ref => !validId ref) then
         let data ← text cfg (← runGit cfg dir #["show-ref", "--head", "--dereference"])
         refs := (data.splitOn "\n").filterMap readRef
       let wanted ← select refs
-      pure (Package.GitRemote.pin refs wanted)
-  let sha ← commit cfg dir ref o
+      if let some claim := declaredCommit g.attrs then
+        localCommit cfg dir claim o
+      else
+        commit cfg dir (Package.GitRemote.pin refs wanted) o
   if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
   let root : Child := ⟨← originOf cfg g dir, "", sha⟩
   let contents ← walk cl subdir pack 12 {balance := ⟨Runtime.Archive.limit, 128⟩} dir root
@@ -209,7 +222,7 @@ private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Sp
     | .ok doc => pure doc
   let bins ← gitResult cfg (Vnpm.Archive.GitBins.discover doc.content contents.paths)
   let pkg := manifest g sha (Package.Normalize.withBins doc.content bins)
-  return ⟨doc, pkg, blobs.map Blob.item, files, "", sha, scopedAddress g sha subdir⟩
+  return ⟨doc, pkg, blobs.map Blob.item, files, "", sha, scopedAddress g sha (rawFolder g.attrs)⟩
 
 /-- The manifest path never comes from a checkout. Only request its blob
     for metadata, and use a bounded batch of all regular blobs for packing. -/
@@ -219,7 +232,8 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
     throw (RegistryError.describe cfg d.code d.summary d.detail)
   let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
   let g := Package.GitHosted.transport g
-  let some subdir := folder g.attrs | throw (commandError cfg "EGIT" "Invalid Git subdirectory")
+  let some subdir := lookupFolder g (cfg.flag "ignore-scripts") |
+    throw (commandError cfg "EGIT" "Invalid Git subdirectory")
   let pin := if o.objectsOnly then none else Vnpm.Archive.GitArchive.fixed g spec.request.name
   let mut notice := ""
   if let some fixed := pin then

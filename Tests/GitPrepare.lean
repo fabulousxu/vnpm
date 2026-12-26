@@ -35,6 +35,11 @@ def run : IO Unit := do
     for key in ["#semver:*","#path:sub", "#path:", "#unknown:option","#path:sub:x", "#ff", "#",
         "#" ++ sha ++ "::path:sub","#" ++ sha ++ "::semver:", "#" ++ sha ++ "::extra:options"] do
       unless check (base ++ key) fixed == .skip do throw (IO.userError ("Git scope: " ++ key))
+    for path in [".", "./sub", "sub/.", "sub//pkg", "sub/./pkg"] do
+      let raw := fixed ++ "::path:" ++ path
+      unless check base raw == .skip && check (base ++ "#path:sub") raw == .skip &&
+          check (base ++ "#path:sub/pkg") raw == .skip && check raw raw == .skip do
+        throw (IO.userError ("Git checkout alias must not grant preparation: " ++ path))
     unless check base selected == .skip && check (fixed ++ "::path:other") selected == .skip &&
         check (base ++ "#path:sub") selected == .install [selected] &&
         check (base ++ "#fffffff::path:sub") selected == .install [selected] &&

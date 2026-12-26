@@ -32,11 +32,30 @@ def localRepo (git : Git) : Option String := do
   guard (path.startsWith "/" && !path.startsWith "//" && !path.contains '\x00')
   return path
 
+/-- npm-package-arg prefixes the selector with a slash. Strip only the
+    outer separators when preserving the selector's authorization identity. -/
+def rawFolder (attrs : GitAttributes) : String :=
+  (((attrs.subdir.getD "").dropWhile (· == '/')).dropEndWhile (· == '/')).toString
+
+/-- The strict spelling used for authorization and for script-enabled jobs. -/
 def folder (attrs : GitAttributes) : Option String := do
-  let value := (((attrs.subdir.getD "").dropWhile (· == '/')).dropEndWhile (· == '/')).toString
+  let value := rawFolder attrs
   if value.isEmpty then return ""
-  guard (Archive.safePath (value.splitOn "/"))
+  let parts := value.splitOn "/"
+  guard (Archive.safePath parts && !parts.any (fun s => s.toLower == ".git"))
   return value
+
+/-- In an isolated local checkout, repeated separators and single dots
+    select the same tree. Never resolve a parent or enter Git metadata. -/
+def checkoutParts (attrs : GitAttributes) : List String :=
+  ((attrs.subdir.getD "").splitOn "/").filter fun s => !s.isEmpty && s != "."
+
+def lookupFolder (g : Git) (ignoreScripts : Bool) : Option String := do
+  if ignoreScripts && (localRepo g).isSome then
+    let parts := checkoutParts g.attrs
+    guard (parts.all fun s => Archive.safePart s && s.toLower != ".git")
+    return String.intercalate "/" parts
+  folder g.attrs
 
 def resolved (g : Git) (sha : Id) : String :=
   let fixed := g.attrs.commit == some sha.text
@@ -145,6 +164,26 @@ def requested (g : Git) (name : Option String) (entries : List Ref) (opts : Regi
 
 def verify (requested : String) (sha : Id) : Bool :=
   !validId requested || requested == sha.text
+
+/-- pacote treats 40–64 lowercase hex digits as a declared commit, even
+    when the repository advertises a branch or tag with the same name.
+    This is wider than the two admissible widths of actual object IDs. -/
+def declaredCommit (attrs : GitAttributes) : Option String := do
+  let ref ← attrs.commit
+  guard (attrs.range.isNone && 40 ≤ ref.length && ref.length ≤ 64 &&
+    ref.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')))
+  return ref
+
+/-- Tags follow branches in the advertisement and overwrite their short
+    names. Resolve only an exact match, never a prefix such as NAME/work. -/
+def declaredRef (claim : String) (names : List String) : String :=
+  let tag := "refs/tags/" ++ claim
+  let branch := "refs/heads/" ++ claim
+  if names.contains tag then tag else if names.contains branch then branch else claim
+
+def confirmCommit (claim : String) (actual : Id) : Except String Id :=
+  if claim == actual.text then .ok actual
+  else .error s!"Commit mismatch: expected SHA {claim} and cloned HEAD {actual.text}"
 
 def manifest (g : Git) (sha : Id) (pkg : Json) : Json :=
   (pkg.set "_resolved" (.str (resolved g sha))).set "_from" (.str (GitHosted.fromSpec g))
