@@ -80,18 +80,18 @@ private def Client.decodePackument (cl : Client) (req : Request) (raw : Outcome)
     Return none only for this case so a caller can queue the second GET
     behind other pending first attempts without retaining response bodies. -/
 def Client.firstPackument (cl : Client) (target : Package.Spec.Request) (full : Bool)
-    (respectCutoff := true) : IO (Option (Except PackageError Packument)) := do
+    (respectCutoff := true) (initialMiss := false) : IO (Option (Except PackageError Packument)) := do
   let full := full || (respectCutoff && (Registry.ReleasePolicy.cutoff cl.cfg 0).isSome)
   let req := packumentRequest cl.cfg target full
-  let result ← cl.fetch req
+  let result ← cl.fetch req initialMiss
   if let .ok r := result then
     if !full && r.status == 404 then return none
   return some (← cl.decodePackument req result)
 
 def Client.packument (cl : Client) (target : Package.Spec.Request) (full := true)
-    (respectCutoff := true) (recheck : Option (IO (Option Json)) := none) :
+    (respectCutoff := true) (recheck : Option (IO (Option Json)) := none) (initialMiss := false) :
     IO (Except PackageError Packument) := do
-  if let some packet ← cl.firstPackument target full respectCutoff then return packet
+  if let some packet ← cl.firstPackument target full respectCutoff initialMiss then return packet
   -- Pacote retains its original cache key. Consult that memory cache
   -- again before a second GET.
   if let some lookup := recheck then

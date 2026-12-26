@@ -35,7 +35,7 @@ def check (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (direct : Bool) 
 /-- The effective URL was already rewritten and checked by Arborist. A
     digest remembered from a no-store response stays local to the client. -/
 def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
-    (claim : Option String) : Run Vnpm.Archive.Tarball := do
+    (claim : Option String) (initialMiss := false) : Run Vnpm.Archive.Tarball := do
   -- Isolated nodes lack a public integrity field. Carry the logical
   -- digest in the local check, without sending an extra HTTP header.
   let linked := !s.ctx.cfg.isGlobal && s.ctx.cfg.string "install-strategy" == "linked"
@@ -45,7 +45,7 @@ def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
   let target : Download.Target := {
     url, origin := spec.format, packageId := spec.format, label,
     expected := if linked || n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
-  ExceptT.mk (s.ctx.session.client.download target claim)
+  ExceptT.mk (s.ctx.session.client.download target claim (initialMiss := initialMiss))
 
 /-- A lock can omit registry tarball addresses. Recover the manifest for the
     exact version while retaining any checksum provided by the lock. -/

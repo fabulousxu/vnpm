@@ -103,7 +103,7 @@ def Client.fileManifest (cl : Client) (file : Package.Spec.Local) (asDocument :=
 open Registry
 
 def Client.downloadWithCache (cl : Client) (target : Download.Target) (localIntegrity : Option String := none)
-    (independent : List String := []) :
+    (independent : List String := []) (initialMiss := false) :
     IO (Except PackageError (Tarball × Bool)) := do
   let cfg := cl.cfg
   let req := target.request
@@ -114,7 +114,7 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
   let mut notice := ""
   for attempt in [:2] do
     let started ← cl.started
-    let result ← cl.receiveWithState req
+    let result ← cl.receiveWithState req (initialMiss := initialMiss && attempt == 0)
     if let .ok (r,state) := result then
       if r.status != 200 then cl.completed "GET" r started state
     let mut response := result.map Prod.fst
@@ -178,9 +178,9 @@ def Client.downloadWithCache (cl : Client) (target : Download.Target) (localInte
   return .error (tarError (commandError cfg "EINTEGRITY" "No valid tarball") notice)
 
 def Client.download (cl : Client) (target : Download.Target) (localIntegrity : Option String := none)
-    (independent : List String := []) :
+    (independent : List String := []) (initialMiss := false) :
     IO (Except PackageError Tarball) := do
-  return (← cl.downloadWithCache target localIntegrity independent).map Prod.fst
+  return (← cl.downloadWithCache target localIntegrity independent initialMiss).map Prod.fst
 
 def Client.remoteTarball (cl : Client) (spec : Package.Spec.Result) (raw : String) :
     IO (Except PackageError Tarball) := do

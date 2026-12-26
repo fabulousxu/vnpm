@@ -221,6 +221,13 @@ def cacheDispatch : IO Unit := do
       !(dispatch [(.queued miss, true)]).settle && !(dispatch [(.queued early, false)]).settle do
     throw (IO.userError "Only mixed cache misses defer the probed group")
   let job := Job.queued miss
+  let warm := Job.queued hit
+  let other := Job.queued early
+  let duplicate := Runtime.HttpClient.repeatedURLs ([job, warm, other, job, job].filterMap Job.pendingURL)
+  unless duplicate.size == 1 && duplicate.contains hit.node.resolved &&
+      job.initialMiss duplicate && !warm.initialMiss duplicate && !other.initialMiss duplicate &&
+      !(Job.single hit.node).initialMiss duplicate && !job.initialMiss {} do
+    throw (IO.userError "Only pending remote transfers share the initial HTTP miss")
   unless job.servedBy base && !job.servedBy {base with host := "elsewhere.invalid"} &&
       !job.servedBy {base with path := "/rep/"} do
     throw (IO.userError "Archive must be below the configured registry directory")

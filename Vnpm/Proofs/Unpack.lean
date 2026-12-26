@@ -3,7 +3,7 @@ import Vnpm.Proofs.Extract
 
 namespace Vnpm.Runtime.Unpack
 
-open Vnpm.Archive Integrity
+open Vnpm.Archive Integrity HttpClient
 
 theorem eligible_iff (linked pinned prefer : Bool) (url : String) (claim : Option String) :
     eligible linked pinned prefer url claim = true ↔
@@ -76,6 +76,39 @@ theorem probe_reject (r : Request) (present : Bool) (sri : String) (claim : r.cl
     Install.Extract.authorize (r.afterProbe present).claim (.checked payload) = .error invalid := by
   rw [(probe_preserves_request r present).2.2.1]
   exact missed_reject r sri claim payload bad
+
+private theorem repeatedURLs_acc (urls : List String) (url : String)
+    (seen twice : Std.HashSet String) :
+    url ∈ repeatedURLs urls seen twice ↔ url ∈ twice ∨
+      2 ≤ urls.count url + (if url ∈ seen then 1 else 0) := by
+  induction urls generalizing seen twice with
+  | nil =>
+    by_cases h : url ∈ seen <;> simp [repeatedURLs, h]
+  | cons x xs ih =>
+    rw [repeatedURLs]
+    by_cases eq : x = url
+    · subst x
+      by_cases h : url ∈ seen
+      · simp [Std.HashSet.contains_iff_mem, h, ih]
+      · simp [Std.HashSet.contains_iff_mem, h, ih]
+    · by_cases h : x ∈ seen <;> simp [Std.HashSet.contains_iff_mem, h, ih, eq]
+
+/-- A single pending transfer never consults the batch HTTP snapshot. -/
+theorem repeatedURLs_iff (jobs : List Job) (url : String) :
+    url ∈ repeatedURLs (jobs.filterMap Job.pendingURL) ↔
+      2 ≤ (jobs.filterMap Job.pendingURL).count url := by
+  simp [repeatedURLs_acc]
+
+/-- The snapshot may affect only queued remote fallbacks with an absent URL.
+    A hit at the integrity-addressed layer always keeps its own read path. -/
+theorem initialMiss_iff (j : Job) (missing : Std.HashSet String) :
+    j.initialMiss missing = true ↔ ∃ r url, j = .queued r ∧ r.lookup = false ∧
+      r.spec.source = .remote url ∧ url ∈ missing := by
+  cases j with
+  | queued r =>
+    cases s : r.spec.source <;> cases l : r.lookup <;>
+      simp [Job.initialMiss, Job.pendingURL, l, s, Std.HashSet.contains_iff_mem]
+  | _ => simp [Job.initialMiss, Job.pendingURL]
 
 theorem deferHttp_iff (b : Batch) (e : HttpClient.PackageError) :
     b.deferHttp e = true ↔ b.settle = true ∧

@@ -72,7 +72,8 @@ def remember (docs : Graph.Map Json) (k : String) (doc : Json) : Graph.Map Json 
   let n := documentSize doc
   if 0 < n ∧ n < Api.ArbPackumentCache.large then docs.insert k doc else docs.erase k
 
-def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal) :
+def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool) (snapshot : Journal)
+    (initialMiss := false) :
     IO (Except Graph.Error Json) := do
   let c := s.client
   let opts ← localCutoff (options c target s.now)
@@ -84,7 +85,7 @@ def Session.registry (s : Session) (target : Package.Spec.Request) (full : Bool)
   let doc ← match cached with
     | some doc => pure doc
     | none =>
-      match ← c.packument target full (respectCutoff := false) with
+      match ← c.packument target full (respectCutoff := false) (initialMiss := initialMiss) with
       | .error e => return ← s.exception e
       | .ok packet =>
         s.journal.modify fun j =>
@@ -129,7 +130,8 @@ def Session.remote (s : Session) (spec : Package.Spec.Result) (url : String) (ex
     return (← c.readArchive tar false).map fun p =>
       if cached || expected.isSome then p else {p with data := p.data.erase "_integrity"}
 
-def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) : IO (Except Graph.Error Json) := do
+def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) (initialMiss := false) :
+    IO (Except Graph.Error Json) := do
   let spec := q.spec
   let c := s.client
   let expected := q.hint.bind (·.integrity)
@@ -137,7 +139,7 @@ def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) : IO
     let e := Integrity.invalid
     return ← s.failure ⟨e.code, e.message⟩ (commandError c.cfg e.code e.message)
   if let some (target, _) := spec.registryTarget? then
-    let result ← s.registry target q.full snapshot
+    let result ← s.registry target q.full snapshot initialMiss
     let .ok pkg := result | return result
     let some sri := expected | return result
     match Integrity.combine (Integrity.parse sri) (Integrity.parse (pkg.text "_integrity")) with
@@ -185,7 +187,8 @@ def action (cfg : Layers) (q : Candidate.Request) (j : Journal) : Action :=
 def pinned (q : Candidate.Request) : Candidate.Request :=
   if let some hint := q.hint then {q with spec := hint.spec} else q
 
-def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := fun q => do
+def Session.fetchAt (s : Session) (snapshot : Journal) (q : Candidate.Request) (initialMiss := false) :
+    IO (Except Graph.Error Json) := do
   let cfg := s.client.cfg
   if let some d := Registry.SourcePolicy.check cfg q.spec q.root then
     return ← s.failure ⟨d.code, d.summary⟩ (RegistryError.describe cfg d.code d.summary d.detail)
@@ -197,7 +200,7 @@ def Session.fetchAt (s : Session) (snapshot : Journal) : Candidate.Fetch IO := f
     if q.full && !q.link then
       if let some emit := s.client.report then
         emit (.detail ("fetch manifest " ++ Config.redact q.spec.request.raw))
-    let answer ← s.read q snapshot
+    let answer ← s.read q snapshot initialMiss
     if let .ok pkg := answer then
       if q.full && !q.link then
         s.journal.modify fun j => {j with manifests := j.manifests.insert (key q) pkg}
@@ -227,24 +230,46 @@ def enqueue {α : Type} (parallelism : Nat) (pending : List α) (job : α) : Opt
   if queue.length < Api.ArbIdealTasks.capacity parallelism then (none, queue)
   else (queue.head?, queue.tail)
 
+def pendingURL (cfg : Layers) (j : Journal) (q : Candidate.Request) : Option String := do
+  guard (waiting cfg q j)
+  let q := pinned q
+  guard (!q.hint.any (fun h => h.integrity.any fun sri => (Integrity.parse sri).isEmpty))
+  let (target, _) ← q.spec.registryTarget?
+  return (packumentRequest cfg target q.full).url
+
+structure Pending where
+  journal : Journal
+  request : Candidate.Request
+  url : Option String
+  initialMiss : Bool
+
 def Session.prefetch (s : Session) (requests : List Candidate.Request) : IO Unit := do
   let cores := s.client.parallelism
+  let cfg := s.client.cfg
   if requests.length ≤ Api.ArbIdealTasks.capacity cores then
     let snapshot ← s.journal.get
-    for q in requests do
-      let _ ← s.fetchAt snapshot q
+    let urls := requests.map (pendingURL cfg snapshot)
+    let missing ← s.client.snapshotMisses (urls.filterMap id)
+    for q in requests, url in urls do
+      let _ ← s.fetchAt snapshot q (url.any missing.contains)
     return
-  let mut pending := []
+  let mut pending : List Pending := []
   for q in requests do
     let snapshot ← s.journal.get
-    if !waiting s.client.cfg q snapshot then
+    if !waiting cfg q snapshot then
       let _ ← s.fetchAt snapshot q
       continue
-    let (ready, rest) := enqueue cores pending (snapshot, q)
+    -- A rolling queue may already have completed a transfer of this URL.
+    -- Consult the disk on admission, not when the transfer is consumed.
+    let url := pendingURL cfg snapshot q
+    let missing ← match url with
+      | some u => if pending.any (·.url == some u) then s.client.bucketMissing u else pure false
+      | none => pure false
+    let (ready, rest) := enqueue cores pending ⟨snapshot, q, url, missing⟩
     pending := rest
-    if let some (initial, request) := ready then
-      let _ ← s.fetchAt initial request
-  for (initial, request) in pending do
-    let _ ← s.fetchAt initial request
+    if let some job := ready then
+      let _ ← s.fetchAt job.journal job.request job.initialMiss
+  for job in pending do
+    let _ ← s.fetchAt job.journal job.request job.initialMiss
 
 end Vnpm.Runtime.Manifests

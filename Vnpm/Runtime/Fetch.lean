@@ -17,6 +17,26 @@ def Client.cachePath (cl : Client) :=
   | .arborist dir => FilePath.mk dir
   | .npm => FilePath.mk (cl.cfg.string "cache") / "_cacache"
 
+def repeatedURLs (urls : List String) (seen twice : Std.HashSet String := {}) : Std.HashSet String :=
+  match urls with
+  | [] => twice
+  | url :: rest =>
+    if seen.contains url then repeatedURLs rest seen (twice.insert url)
+    else repeatedURLs rest (seen.insert url) twice
+
+def Client.bucketMissing (client : Client) (url : String) : IO Bool := do
+  let parts := Vnpm.Cache.bucket (← digest .sha256 (Vnpm.Cache.requestKey url).toUTF8)
+  return (← DiskCache.pathFor client.cachePath parts).isNone
+
+/-- Only URLs shared by concurrent transfers can be affected by an earlier
+    write in this batch. Preserve pre-existing entries and avoid loading any
+    response bodies or changing the index while taking the snapshot. -/
+def Client.snapshotMisses (client : Client) (urls : List String) : IO (Std.HashSet String) := do
+  let mut missing : Std.HashSet String := {}
+  for url in repeatedURLs urls do
+    if ← client.bucketMissing url then missing := missing.insert url
+  return missing
+
 /-- Like make-fetch-happen, compact older responses per negotiated variant,
     keeping different media types at the same URL in the shared bucket. -/
 def lookup (root : FilePath) (req : Request) : IO (Option Cache.Entry) := do
@@ -65,7 +85,8 @@ def cached (root : FilePath) (req : Request) : IO (Except Failure (Option Stored
 
 /-- Delay storing a new 200 response until the caller has validated
     the body. Revalidation only updates metadata for existing content. -/
-def Client.receiveWithState (cl : Client) (req : Request) (anonymous := false) :
+def Client.receiveWithState (cl : Client) (req : Request) (anonymous := false)
+    (initialMiss := false) :
     IO (Except Failure (Response × Registry.FetchLog.CacheState)) := do
   let send := fun input prior fresh =>
     if anonymous then cl.publicGet input prior fresh else cl.get input prior fresh
@@ -73,7 +94,9 @@ def Client.receiveWithState (cl : Client) (req : Request) (anonymous := false) :
     pure (Except.ok (ε := Failure) (r,state))
   if !req.cache then return (← send req none false).map (·, .none)
   let root := cl.cachePath
-  let prior ← match ← cached root req with
+  -- Concurrent cold transfers in a reify batch cannot see each other's
+  -- writes. Only suppress the lookup when the bucket was absent at launch.
+  let prior ← match ← if initialMiss then pure (.ok none) else cached root req with
     | .ok saved => pure saved
     | .error e => return .error e
   let conditional := validators ((prior.map (·.response.headers)).getD [])
@@ -96,9 +119,9 @@ def Client.receiveWithState (cl : Client) (req : Request) (anonymous := false) :
       return ← deliver prev.response .revalidated
     deliver r state
 
-def Client.receive (cl : Client) (req : Request) (anonymous := false) : IO Outcome := do
+def Client.receive (cl : Client) (req : Request) (anonymous := false) (initialMiss := false) : IO Outcome := do
   let started ← cl.started
-  let result ← cl.receiveWithState req anonymous
+  let result ← cl.receiveWithState req anonymous initialMiss
   if let .ok (r,state) := result then cl.completed "GET" r started state
   return result.map Prod.fst
 
@@ -110,8 +133,8 @@ def Client.save (cl : Client) (req : Request) (r : Response) (alg := Integrity.A
   let _ ← DiskCache.put cl.cachePath (Cache.requestKey req.url) r.body (some info) none alg
   return {r with headers := ("x-local-cache", cl.cachePath.toString) :: r.headers}
 
-def Client.fetch (cl : Client) (req : Request) : IO Outcome := do
-  match ← cl.receive req with
+def Client.fetch (cl : Client) (req : Request) (initialMiss := false) : IO Outcome := do
+  match ← cl.receive req (initialMiss := initialMiss) with
   | .error e => return .error e
   | .ok response => return .ok (← cl.save req response)
 

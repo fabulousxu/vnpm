@@ -51,6 +51,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   let batch ← Unpack.batch s nodes
   let mut failures : Graph.Map HttpClient.PackageError := {}
   if let some err ← s.ctx.observer.audit.blocked s.ctx.checked then throw err
+  let missing ← Unpack.initialMisses s.ctx.session.client batch.jobs
   for job in batch.jobs do
     if batch.settle then checkInterrupted s state.notes
     let node := job.node
@@ -63,7 +64,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
       state := {state with links := state.links.insert node.location path, notes := state.notes ++ warning}
       s.ctx.observer.stop timer
       continue
-    match ← (Unpack.stageJob s tx job mask).run with
+    match ← (Unpack.stageJob s tx job mask missing).run with
     | .ok data =>
       state := {state with packages := state.packages.insert node.location data
                            notes := state.notes ++ data.notice}

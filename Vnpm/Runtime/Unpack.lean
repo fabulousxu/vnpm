@@ -181,6 +181,21 @@ def Job.coldRemote : Job → Bool
   | .queued r => !r.lookup && (r.spec.source matches .remote _)
   | _ => false
 
+def Job.pendingURL : Job → Option String
+  | .queued r =>
+    if r.lookup then none else
+    match r.spec.source with
+    | .remote url => some url
+    | _ => none
+  | _ => none
+
+def Job.initialMiss (j : Job) (missing : Std.HashSet String) : Bool :=
+  j.pendingURL.any missing.contains
+
+/-- Pacote starts a separate HTTP cache lookup for each pending tarball. -/
+def initialMisses (client : Client) (jobs : List Job) : IO (Std.HashSet String) :=
+  client.snapshotMisses (jobs.filterMap Job.pendingURL)
+
 def Job.servedBy (base : Address.URL) : Job → Bool
   | .queued r =>
     match r.spec.source with
@@ -233,7 +248,7 @@ def batch (s : Reify.Scheduled) (nodes : List Node) : IO Batch := do
   if !plain then return ⟨prepared.map Prod.fst, false⟩
   return dispatch prepared
 
-def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
+def fetch (s : Reify.Scheduled) (r : Request) (initialMiss := false) : Run Tarball := do
   let client := s.ctx.session.client
   let cfg := client.cfg
   let ⟨n,spec,direct,pinnedGit,claim,lookup⟩ := r
@@ -259,7 +274,7 @@ def fetch (s : Reify.Scheduled) (r : Request) : Run Tarball := do
     let access := Lifecycle.Prepare.policy cfg ⟨s.tree.opts.root,s.tree.opts.home⟩ s.ctx.access.grants.entries
     ExceptT.mk (client.gitTarball spec ⟨s.ctx.loaded,s.ctx.scripts,access⟩
       {globalIgnore := ← DiffSource.globalIgnore cfg} direct claim)
-  | .remote url => InstallDownload.remote s n spec url claim
+  | .remote url => InstallDownload.remote s n spec url claim initialMiss
   | .registry (.version _) => InstallDownload.byVersion s spec claim
   | _ => fatal (commandError cfg "EINVALIDTREE" "Unrecognized package location")
 
@@ -269,11 +284,11 @@ structure Unpacked where
   notice : String
 
 def consume (s : Reify.Scheduled) (tx : Transaction.Session) (processMask : Nat)
-    (r : Request) : Run Unpacked := do
+    (r : Request) (initialMiss := false) : Run Unpacked := do
   let cfg := s.ctx.cfg
   let spec := r.spec
   let claim := r.claim
-  let tar ← fetch s r
+  let tar ← fetch s r initialMiss
   let source ← checked cfg claim tar.payload
   let mask := (cfg.string "umask").toNat?.getD 0
   let data ← match ← Extract.decode source mask processMask (spec.type == "file") with
@@ -286,12 +301,12 @@ def consume (s : Reify.Scheduled) (tx : Transaction.Session) (processMask : Nat)
   return ⟨staged,data.pkg,tar.notice⟩
 
 def stageJob (s : Reify.Scheduled) (tx : Transaction.Session) (job : Job)
-    (processMask : Nat) : Run Unpacked := do
+    (processMask : Nat) (missing : Std.HashSet String := {}) : Run Unpacked := do
   let r ← match job with
     | .single n => openRequest s n
     | .failed _ e => throw e
     | .queued r => pure r
-  consume s tx processMask r
+  consume s tx processMask r (job.initialMiss missing)
 
 def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
     (processMask : Nat) : Run Unpacked :=

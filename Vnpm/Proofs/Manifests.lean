@@ -92,6 +92,26 @@ theorem cold_only (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
   cases h : SourcePolicy.check cfg q.spec q.root <;>
     cases a : action cfg (pinned q) j <;> simp_all
 
+/-- Taking the HTTP snapshot is only considered after checking the original
+    request and after the pinned request misses the manifest cache. -/
+theorem pendingURL_load (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
+    (url : String) (active : pendingURL cfg j q = some url) :
+    SourcePolicy.check cfg q.spec q.root = none ∧ action cfg (pinned q) j = .load := by
+  apply cold_only
+  cases h : waiting cfg q j
+  · simp [pendingURL, guard, failure, h] at active
+  · rfl
+
+theorem pendingURL_registry (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
+    (target : Package.Spec.Request) (constraint : Package.Spec.Constraint)
+    (reg : (pinned q).spec.registryTarget? = some (target, constraint)) :
+    pendingURL cfg j q = some (HttpClient.packumentRequest cfg target (pinned q).full).url ↔
+      waiting cfg q j = true ∧
+      (pinned q).hint.any (fun h => h.integrity.any fun sri => (Integrity.parse sri).isEmpty) = false := by
+  cases w : waiting cfg q j <;>
+    cases i : (pinned q).hint.any (fun h => h.integrity.any fun sri => (Integrity.parse sri).isEmpty) <;>
+    simp [pendingURL, w, guard, failure, reg, i]
+
 theorem registry_wait_iff (cfg : Config.Layers) (q : Candidate.Request) (j : Journal)
     (target : Package.Spec.Request) (constraint : Package.Spec.Constraint)
     (ok : SourcePolicy.check cfg q.spec q.root = none) (load : action cfg (pinned q) j = .load)
