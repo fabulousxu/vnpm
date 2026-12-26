@@ -16,6 +16,7 @@ import config_runtime
 import exec_runtime
 import sigstore_runtime
 from check_api_pack import attest_material
+from check_workspace_routes import library_routes, record_routes
 from api_runtime import EXPECTED, digest, install
 from reference import BIN, ROOT, check_temp_root, export_reference
 from upstream import full_reference, workspace_test
@@ -235,8 +236,8 @@ def run(target, node, env, name, reference):
         before[test] = hashlib.sha256(source.read_bytes()).hexdigest()
         added.append(test)
     try:
-        workspace_test(target, node, passed, name, coverage_entry=Path(entry).name, added=added,
-                       adapter_map=adapter_map)
+        report = workspace_test(target, node, passed, name, coverage_entry=Path(entry).name, added=added,
+                                adapter_map=adapter_map)
     except (subprocess.CalledProcessError, RuntimeError):
         missing_branches(workspace)
         raise
@@ -265,6 +266,7 @@ def run(target, node, env, name, reference):
         expected.insert(pos, {"test": "test/tarball.js", "request": "pacote", "adapter": route["tarball"]})
     if sorted(calls, key=lambda call: call["test"]) != expected:
         raise AssertionError((calls, expected))
+    record_routes(workspace, report, calls, library_routes(name, SUITES[name]), added, before)
     print(f"Verified {len(calls)} vnpm imports and {len(before)} source digests: {before}", flush=True)
 
 

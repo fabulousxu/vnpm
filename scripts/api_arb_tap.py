@@ -16,6 +16,7 @@ import tempfile
 from api_tap import missing_branches, sources
 from api_arb_trees import check_consumers
 from check_api_pack import attest_material
+from check_workspace_routes import arborist_routes, record_routes
 import child_runtime
 import sigstore_runtime
 import arb_runtime
@@ -705,6 +706,9 @@ def run(target, node, env):
         raise AssertionError('changed shared archive transport after tree consumer tests')
     if digest(registry) != api_runtime.EXPECTED or digest(provider) != arb_runtime.EXPECTED:
         raise AssertionError("changed runtime files after tree consumer tests")
+    record_routes(workspace, result.stdout, calls, arborist_routes(IMPORTS),
+                  [f"test/vnpm-{name}.js" for name in ADDED], before,
+                  mirrors={f"test/{name}.js" for name in MIRROR}, registry_loads=1 + len(registry_tests))
 
 
 if __name__ == "__main__":
