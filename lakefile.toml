@@ -44,12 +44,46 @@ name = "gzipDecoder"
 path = "native/inflate.c"
 text = true
 
+[[input_file]]
+name = "assetNpmEntry"
+path = "bin/npm-cli.js"
+
+[[input_file]]
+name = "assetNpxEntry"
+path = "bin/npx-cli.js"
+
+[[input_file]]
+name = "assetLauncher"
+path = "bin/launcher.cjs"
+
+[[input_file]]
+name = "assetExitHandler"
+path = "lib/cli/exit-handler.js"
+
+[[input_file]]
+name = "assetValidateEngines"
+path = "lib/cli/validate-engines.js"
+
+[[input_file]]
+name = "assetArboristHelp"
+path = "resources/arborist-help.txt"
+
+[[input_file]]
+name = "assetCompletion"
+path = "resources/completion.sh"
+
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
 moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder", "packageRead"]
+
+# Attach external inputs only to the module embedding their exact bytes.
+[[lean_lib]]
+name = "VnpmAssets"
+roots = ["Vnpm.Assets"]
+needs = ["assetNpmEntry", "assetNpxEntry", "assetLauncher", "assetExitHandler", "assetValidateEngines", "assetArboristHelp", "assetCompletion"]
 
 [[lean_exe]]
 name = "vnpm"

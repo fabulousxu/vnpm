@@ -74,7 +74,7 @@ def sourceRoot? (root : String) : Option String := do
   guard (root.endsWith "/.lake/build")
   return Path.parent (Path.parent root)
 
-def verifiedScript (entry handler : Bool) : Bool := entry && handler
+def verifiedScript (entry handler startup : Bool) : Bool := entry && handler && startup
 
 def scriptRoots (root : String) := root :: (sourceRoot? root).toList
 

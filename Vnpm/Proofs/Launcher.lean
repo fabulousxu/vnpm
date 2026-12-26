@@ -73,9 +73,10 @@ theorem first_valid {cfg : Layers} {paths : Paths} {own d : String} {tail instal
     select cfg paths own installed = d := by
   simp [select,dirs,ok]
 
-theorem script_components {entry handler : Bool} (ok : verifiedScript entry handler = true) :
-    entry = true ∧ handler = true := by
-  simpa [verifiedScript] using ok
+theorem script_components {entry handler startup : Bool}
+    (ok : verifiedScript entry handler startup = true) :
+    entry = true ∧ handler = true ∧ startup = true := by
+  simpa [verifiedScript, and_assoc] using ok
 
 theorem script_verified (own : String) (verified : List String) :
     script own verified = executable own .npm ∨

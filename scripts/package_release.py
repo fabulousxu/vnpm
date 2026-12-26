@@ -153,6 +153,7 @@ def stage(app, source, docs, *, package=None, with_workspaces=False):
         stage_workspaces(app, source, package)
     copy(ROOT / "index.js", app / "index.js")
     copy(ROOT / "lib/cli/exit-handler.js", app / "lib/cli/exit-handler.js")
+    copy(ROOT / "lib/cli/validate-engines.js", app / "lib/cli/validate-engines.js")
     if {key for key, _ in files(ROOT / "bin")} != TOOLS:
         raise ValueError("review the launcher inventory")
     for key in sorted(TOOLS):

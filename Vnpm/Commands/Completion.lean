@@ -1,3 +1,4 @@
+import Vnpm.Assets
 import Vnpm.CLI.Argv
 import Vnpm.CLI.Usage
 import Vnpm.CLI.Command
@@ -14,7 +15,7 @@ open Vnpm.CLI
 
 /-- This is the shell-facing npm compatibility asset. It is emitted, never executed here. -/
 def script : String :=
-  let source := include_str "../../resources/completion.sh"
+  let source := Assets.completion
   if source.startsWith "#!" then String.intercalate "\n" (source.splitOn "\n").tail else source
 
 def unescape (word : String) : String :=

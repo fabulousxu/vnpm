@@ -20,14 +20,15 @@ const execute = (file, args) => {
     const { error, signal, status } = spawnSync(file, args, { stdio: 'inherit' })
     if (error) throw error
     if (signal) process.kill(process.pid, signal)
-    process.exitCode = status ?? 1
+    process.exitCode = status == null ? 1 : status
   }
 }
 
-const run = name => {
-  try {
-    const file = nativePath(name)
-    const ExitHandler = require('../lib/cli/exit-handler.js')
+// Keep this loader parseable before the startup error handler is installed.
+const supervise = file => {
+  const ExitHandler = require('../lib/cli/exit-handler.js')
+  return (_host, support) => {
+    support.off()
     const handler = new ExitHandler()
     const child = spawn(file, process.argv.slice(2), { stdio: 'inherit' })
     let error
@@ -41,6 +42,15 @@ const run = name => {
       for (const name of signals) process.removeListener(name, forward)
       handler.exit(status, signal, error)
     })
+  }
+}
+
+const run = name => {
+  try {
+    // Diagnose an incomplete native installation before loading library files.
+    const file = nativePath(name)
+    const validate = require('../lib/cli/validate-engines.js')
+    return validate(process, () => supervise(file))
   } catch (error) {
     console.error('vnpm: ' + error.message)
     process.exitCode = 1

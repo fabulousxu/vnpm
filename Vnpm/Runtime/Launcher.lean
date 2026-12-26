@@ -1,3 +1,4 @@
+import Vnpm.Assets
 import Vnpm.CLI.Launcher
 import Vnpm.Runtime.Files
 
@@ -15,8 +16,8 @@ def matchesFile (path : FilePath) (expected : String) : IO Bool := do
   return content == expected
 
 def launcher (root : String) : IO Bool := do
-  unless ← matchesFile (scriptPath root) (include_str "../../bin/npm-cli.js") do return false
-  matchesFile (FilePath.mk root / "bin" / "launcher.cjs") (include_str "../../bin/launcher.cjs")
+  unless ← matchesFile (scriptPath root) Assets.npmEntry do return false
+  matchesFile (FilePath.mk root / "bin" / "launcher.cjs") Assets.launcher
 
 def installedVersion (root : String) : IO String := do
   unless ← launcher root do return CLI.npmVersion
@@ -31,8 +32,10 @@ def scriptEntry (root : String) : IO String := do
   let verified ← (scriptRoots root).filterM fun path => do
     let entry ← launcher path
     let handler ← matchesFile (FilePath.mk path / "lib" / "cli" / "exit-handler.js")
-      (include_str "../../lib/cli/exit-handler.js")
-    return verifiedScript entry handler
+      Assets.exitHandler
+    let startup ← matchesFile (FilePath.mk path / "lib" / "cli" / "validate-engines.js")
+      Assets.validateEngines
+    return verifiedScript entry handler startup
   return script root verified
 
 /-- Linux effective-ID permission check. Neither the observations nor
@@ -49,7 +52,7 @@ private def inspect (paths : Config.Paths) (cmd : Program) (root : String) :
   unless bin == expected do return none
   let common ← launcher root
   let npx ← if cmd == .npx then
-      matchesFile (bin / "npx-cli.js") (include_str "../../bin/npx-cli.js")
+      matchesFile (bin / "npx-cli.js") Assets.npxEntry
     else pure false
   let path : FilePath := executable root cmd
   let .ok stat ← path.symlinkMetadata.toBaseIO | return none

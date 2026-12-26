@@ -20,7 +20,7 @@ NODE = ["node", "--no-global-search-paths"]
 def stage(root):
     shutil.copytree(ROOT / "bin", root / "bin")
     (root / "lib/cli").mkdir(parents=True)
-    for name in ("index.js", "package.json", "lib/cli/exit-handler.js"):
+    for name in ("index.js", "package.json", "lib/cli/exit-handler.js", "lib/cli/validate-engines.js"):
         shutil.copy2(ROOT / name, root / name)
     for name in NATIVE:
         shutil.copy2(BIN / name, root / "bin" / name)
@@ -584,6 +584,123 @@ def versioned(tmp):
     return count
 
 
+def embedded_inputs(tmp):
+    # A changed script used to leave include_str in the old .olean until
+    # the Lean source also changed. Build a tiny copy with the real Lake
+    # declarations and check each independent change, keeping the cache.
+    source = {
+        "npmEntry": "bin/npm-cli.js",
+        "npxEntry": "bin/npx-cli.js",
+        "launcher": "bin/launcher.cjs",
+        "exitHandler": "lib/cli/exit-handler.js",
+        "validateEngines": "lib/cli/validate-engines.js",
+        "arboristHelp": "resources/arborist-help.txt",
+        "completion": "resources/completion.sh",
+    }
+    tools = Path(subprocess.check_output(["lean", "--print-prefix"], cwd=ROOT, text=True).strip()) / "bin"
+    folder = tmp / "embedded files"
+    folder.mkdir()
+    env = isolated_env(folder)
+    env["PATH"] = str(tools) + os.pathsep + env["PATH"]
+    work = folder / "project"
+    for filename in ("lean-toolchain", "lakefile.toml", "lake-manifest.json", "Vnpm/Assets.lean", *source.values()):
+        target = work / filename
+        target.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(ROOT / filename, target)
+    check = "import Vnpm.Assets\n#eval do\n" + "".join(
+        f'  unless Vnpm.Assets.{field} == (← IO.FS.readFile "{path}") do\n'
+        f'    throw (IO.userError "stale {field}")\n' for field, path in source.items())
+    for item in (None, *source.values()):
+        if item is not None:
+            with (work / item).open("ab") as stream:
+                stream.write(b"\n")
+        for args, raw in ((["build", "Vnpm.Assets"], b""), (["env", "lean", "--stdin"], check.encode())):
+            result = subprocess.run(guard([], [tools / "lake", *args]), cwd=work, env=env,
+                                    input=raw, capture_output=True, timeout=45)
+            if result.returncode:
+                raise AssertionError(("embedded inputs", item, args, result))
+    print(f"Lake inputs: clean build and {len(source)} standalone file changes matched.")
+
+
+def engine_listeners(npm, app, tmp):
+    # test/lib/cli/validate-engines.js. Compare listener counts before,
+    # during and after loading, with and without pre-existing listeners.
+    case = Case([], files={"project/package.json": "{}"})
+    result = run(tmp / "engines", case,
+                 [*NODE, ROOT / "scripts/js/validate-engines.cjs", npm, app])
+    if result[:3] != (0, b'{"total":16}', b''):
+        raise AssertionError(("engine listeners", result[:3]))
+    print("Launchers: 16 paired engine metadata, listener and startup failure cases match.")
+
+
+def process_title(npm, app, tmp):
+    # test/lib/npm.js "basic title setting". Observe only each test
+    # process's own Node title, with no real arguments or user config.
+    probe = r"""
+const fs = require('node:fs')
+const [out, entry, ...args] = process.argv.slice(1)
+process.argv = [process.execPath, entry, ...args]
+const initial = process.title
+process.once('exit', () => fs.writeFileSync(out, JSON.stringify([initial, process.title])))
+require(entry)
+"""
+    observed = []
+    for root in (npm, app):
+        entry = root / "bin/npm-cli.js"
+        with tempfile.TemporaryDirectory(dir=tmp) as td:
+            marker = Path(td) / "title.json"
+            case = Case(["ls"], files={"project/package.json": "{}"},
+                        env={"npm_config_scope": "foo", "npm_config_usage": "true"})
+            result = run(tmp / "title-fixture", case, [*NODE, "-e", probe, marker, entry])
+            before, after = json.loads(marker.read_bytes())
+            if root == npm:
+                if after != "npm ls":
+                    raise AssertionError(("upstream process.title", after))
+            elif after != before:
+                raise AssertionError(("unexpected supervisor title change", before, after))
+            observed.append(result)
+    if observed[0] != observed[1] or observed[0][0] != 0:
+        raise AssertionError(("usage or config differs", observed))
+    print("Process title: npm sets npm ls. The vnpm Node supervisor retains its original title.")
+
+
+def startup_files(tmp):
+    app = tmp / "startup entry"
+    stage(app)
+    module = app / "lib/cli/validate-engines.js"
+    original = module.read_bytes()
+    case = Case(["test", "--silent"], files={"project/package.json": json.dumps({
+        "name": "entry-check", "scripts": {"test": 'printf "%s" "$npm_execpath"'}})})
+    for mode in ("intact", "changed", "missing", "linked"):
+        if mode == "changed":
+            module.write_bytes(original + b"// changed\\n")
+        if mode == "missing":
+            module.unlink()
+        if mode == "linked":
+            module.symlink_to(ROOT / "lib/cli/validate-engines.js")
+        native = app / "bin/vnpm"
+        expected = app / "bin/npm-cli.js" if mode == "intact" else native
+        result = run(tmp / "startup path", case, [native])
+        if result[:3] != (0, os.fsencode(expected), b""):
+            raise AssertionError(("startup component", mode, result))
+    print("Script entry: 4 startup module checks passed.")
+
+    # Exercise the real CLI, not just the listener unit test. An invalid
+    # downstream JS module must fail before either native child starts.
+    module.unlink()
+    module.write_bytes(original)
+    (app / "lib/cli/exit-handler.js").write_text("const broken = ;\n")
+    for name in ("npm", "npx"):
+        result = run(tmp / "startup syntax", Case(["--version"], files={"project/package.json": "{}"}),
+                     command(app, name))
+        status, out, err = result[:3]
+        if (status != 1 or out or not err.startswith(b"ERROR: npm v12.2.3 is known not to run on Node.js v")
+                or b"\n\nERROR:\n" not in err or b"exit-handler.js:1" not in err
+                or err.count(b"SyntaxError:") != 1):
+            raise AssertionError(("startup syntax error", name, result))
+    print("Launchers: 2 startup syntax errors reported before native execution.")
+
+
 def exit_handler(npm, tmp):
     """Exercise process supervision also while the installation is being retired."""
     from check_signals import relay
@@ -649,6 +766,10 @@ def check_launchers(npm):
         safety = check_selection(app, tmp)
         check_precedence(app, tmp)
         failures(tmp)
+        embedded_inputs(tmp)
+        engine_listeners(npm, app, tmp)
+        process_title(npm, app, tmp)
+        startup_files(tmp)
         exit_handler(npm,tmp)
         print(f"Launchers: {count} CLI and module cases match. {safety} prefix selections "
               "and 2 missing-binary checks passed. Verified paired shims and node-gyp dispatch.")

@@ -1,3 +1,4 @@
+import Vnpm.Assets
 import Vnpm.Arborist.Options
 import Vnpm.Package.Dependencies
 import Vnpm.Graph.Tree
@@ -10,7 +11,7 @@ def version := "10.0.5"
 /-- Help text from @npmcli/arborist/bin/index.js at the pinned baseline.
     See resources/arborist-LICENSE for the accompanying ISC license. -/
 def usage (message := "") : String :=
-  let template := include_str "../../resources/arborist-help.txt"
+  let template := Assets.arboristHelp
   let line := if message.isEmpty then "" else "\n" ++ message ++ "\n"
   (template.replace "{version}" version).replace "{message}" line ++ "\n"
 

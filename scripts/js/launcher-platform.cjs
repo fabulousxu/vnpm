@@ -10,7 +10,7 @@ const { resolve, posix, win32 } = require('node:path')
 const { compileFunction } = require('node:vm')
 const scripts = new Map()
 for (const file of ['bin/npm-cli.js', 'bin/npx-cli.js', 'bin/npm-prefix.js', 'bin/npm-shim.js',
-  'bin/launcher.cjs', 'lib/cli/exit-handler.js']) {
+  'bin/launcher.cjs', 'lib/cli/exit-handler.js', 'lib/cli/validate-engines.js']) {
   const filename = resolve(process.argv[2], file)
   const source = readFileSync(filename, 'utf8')
   scripts.set(file, compileFunction(source, ['module', 'require', '__dirname', 'process', 'console'], { filename }))
@@ -49,7 +49,7 @@ const fixture = (platform, layout, args) => {
   })
   const env = { LANG: 'C', PATH: 'not-used' }
   const host = Object.assign(new EventEmitter(), {
-    platform, env, pid: 43,
+    platform, env, pid: 43, version: process.version,
     kill: (pid, signal) => signals.push([pid, signal]),
     execve: (...args) => actions.push(['execve', ...args]),
   })
@@ -63,6 +63,7 @@ const fixture = (platform, layout, args) => {
     return result
   }
   const modules = new Map([
+    ['../../package.json', JSON.parse(readFileSync(resolve(process.argv[2], 'package.json')))],
     ['node:fs', { existsSync: path => available.has(path) }],
     ['node:path', { join }], ['node:os', { constants }],
     ['node:child_process', {
@@ -75,6 +76,7 @@ const fixture = (platform, layout, args) => {
       const file = new Map([
         ['./launcher.cjs', 'bin/launcher.cjs'],
         ['../lib/cli/exit-handler.js', 'lib/cli/exit-handler.js'],
+        ['../lib/cli/validate-engines.js', 'lib/cli/validate-engines.js'],
       ]).get(key) || key
       assert(scripts.has(file), 'unexpected import ' + file)
       const module = { exports: {} }
@@ -109,6 +111,8 @@ for (const platform of ['linux', 'win32']) {
         const f = fixture(platform, layout, args)
         f.responses.push(finish === 'throw' ? reason : f.child)
         f.run(name + '-cli')
+        assert.equal(f.host.listenerCount('uncaughtException'), 0)
+        assert.equal(f.host.listenerCount('unhandledRejection'), 0)
         assert.deepEqual(f.actions, [['spawn', f.file('v' + name), args, inherited]])
         if (finish !== 'throw') {
           assert.equal(f.host.exitCode, undefined)

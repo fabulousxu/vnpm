@@ -1,6 +1,7 @@
 {
   "name": "vnpm",
   "version": "0.1.0",
+  "npmVersion": "12.2.3",
   "description": "Formal Verified NPM, a Lean 4 implementation of npm and npx",
   "private": true,
   "main": "index.js",
