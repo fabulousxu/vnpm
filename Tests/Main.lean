@@ -112,6 +112,7 @@ import Vnpm
 import Tests.Argv
 import Tests.Config
 import Tests.Usage
+import Tests.UpdateNotifier
 import Tests.Json
 import Tests.Suggest
 import Tests.HelpSearch
@@ -219,6 +220,7 @@ def main : IO Unit := do
   Tests.Argv.run
   Tests.Config.run
   Tests.Usage.run
+  Tests.UpdateNotifier.run
   Tests.Json.run
   Tests.Suggest.run
   Tests.HelpSearch.run
