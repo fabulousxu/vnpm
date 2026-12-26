@@ -6,6 +6,7 @@ import tempfile
 
 import check_cache
 from check_cli import Case, snapshot
+from check_completion import candidate
 
 
 def populated(npm, env):
@@ -76,6 +77,21 @@ def npx_files():
     return files
 
 
+def linked_entry():
+    # test/lib/commands/cache.js "valid entry with a link dependency".
+    # The legacy lock records ../some-other-loc, while the disk symlink
+    # points inside the cache entry. Check which path is actually printed.
+    path = "cache/_npx/link123/"
+    app = {"name": "link-package", "version": "1.0.0"}
+    pkg = {**app, "dependencies": {"linked-dep": "file:./some-other-loc"}}
+    lock = {**app, "dependencies": {"linked-dep": {"version": "file:../some-other-loc"}}}
+    data = {path + "package.json": json.dumps(pkg), path + "package-lock.json": json.dumps(lock),
+            path + "some-other-loc/package.json": json.dumps({"name": "linked-dep", "version": "1.0.0"})}
+    for flags in ["", " --json", " --color=always"]:
+        yield Case("cache npx info link123" + flags, files=data,
+                   links={path + "node_modules/linked-dep": "../some-other-loc"})
+
+
 def cases(npm, env):
     files, dirs = populated(npm, env)
     for query in ["", "a", "aa", "a a aa", "a@1.2.0", "a@^1", "a@2.0.0-beta", "a@*", "a@>1.2",
@@ -95,3 +111,6 @@ def cases(npm, env):
         yield Case("cache npx " + sub, files=npx_files())
     for sub in ["npx ls", "npx info ab", "npx info ./", "npx info ''"]:
         yield Case("cache " + sub, dirs=("cache/_npx",))
+    yield from linked_entry()
+    for args in [[], ["add"], ["clean"], ["verify"]]:
+        yield candidate(["npm", "cache", *args, ""])

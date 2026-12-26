@@ -2,6 +2,7 @@ import Vnpm.Doctor.Permission
 import Vnpm.Runtime.CacheVerify
 import Vnpm.Runtime.RegistryManifest
 import Vnpm.Commands.Ping
+import Vnpm.Registry.ReleaseTime
 
 namespace Vnpm.Runtime.DoctorOps
 
@@ -70,8 +71,24 @@ def bin (loaded : Loaded) : Report :=
   let result := if search.contains path then .ok path else .error ("Error: Add " ++ path ++ " to your $PATH")
   ⟨.bin, result, ""⟩
 
+/-- doctor uses the default cache filter: each missing object rejects
+    precisely one index entry per reference. -/
+def statistics (s : Cache.Stats) (t : DiskCache.VerificationTimes) : Json :=
+  let elapsed := fun a b : Int => Json.num ⟨b - a, 0⟩
+  let times := Json.obj [
+    ("markStartTime", elapsed t.start t.marked), ("fixPerms", elapsed t.marked t.prepared),
+    ("garbageCollect", elapsed t.prepared t.collected), ("rebuildIndex", elapsed t.collected t.rebuilt),
+    ("cleanTmp", elapsed t.rebuilt t.cleaned), ("writeVerifile", elapsed t.cleaned t.written),
+    ("markEndTime", elapsed t.written t.stop), ("total", elapsed t.start t.stop)]
+  .obj [("startTime", .str (Registry.ReleaseTime.iso t.start)), ("runTime", times),
+    ("verifiedContent", .num s.verified), ("reclaimedCount", .num s.reclaimed),
+    ("reclaimedSize", .num s.removed), ("badContentCount", .num s.corrupt),
+    ("keptSize", .num s.kept), ("missingContent", .num s.missing),
+    ("rejectedEntries", .num s.missing), ("totalEntries", .num s.entries),
+    ("endTime", .str (Registry.ReleaseTime.iso t.stop))]
+
 def verify (cl : Client) : IO Report := do
-  let stats ← DiskCache.verifyAll cl.cachePath
+  let (stats, times) ← DiskCache.verifyTimed cl.cachePath
   let warn := diagnostic cl.cfg "warn" "verifyCachedFiles"
   let mut log := ""
   if stats.corrupt > 0 then log := log ++ warn s!"Corrupted content removed: {stats.corrupt}"
@@ -79,6 +96,6 @@ def verify (cl : Client) : IO Report := do
     log := log ++ warn s!"Content garbage-collected: {stats.reclaimed} ({stats.removed} bytes)"
   if stats.missing > 0 then log := log ++ warn s!"Missing content: {stats.missing}"
   if !log.isEmpty then log := log ++ warn "Cache issues have been fixed"
-  return ⟨.verify, .ok s!"verified {stats.verified} tarballs", log⟩
+  return verified cl.cfg stats.verified (statistics stats times) log
 
 end Vnpm.Runtime.DoctorOps

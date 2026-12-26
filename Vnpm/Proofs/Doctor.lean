@@ -11,6 +11,26 @@ theorem no_unrequested_repair (args : List String) (windows : Bool) (nonempty : 
     (noCache : "cache" ∉ args) : .verify ∉ actions args windows := by
   simp [selected, nonempty, Check.groups, noCache]
 
+theorem ping_http_prefix (a b c : Char) (message : String)
+    (digits : (a.isDigit && b.isDigit && c.isDigit) = true) :
+    pingFailure (String.ofList ['E',a,b,c]) message = String.ofList [a,b,c] ++ " " ++ message := by
+  simp only [pingFailure, String.toList_ofList, digits, ite_true]
+
+theorem ping_non_http (code message : String)
+    (other : ∀ a b c, code.toList = ['E',a,b,c] → (a.isDigit && b.isDigit && c.isDigit) = false) :
+    pingFailure code message = message := by
+  unfold pingFailure
+  split
+  · rename_i a b c h
+    simp [other a b c h]
+  · rfl
+
+theorem bypassed_proxy (settings : Registry.Proxy.Settings) (url code message : String)
+    (dest : Registry.Address.URL) (parsed : Registry.Address.parse url = some dest)
+    (skip : Registry.Proxy.bypass settings dest = true) :
+    proxyFailure? settings url code message = none := by
+  simp [proxyFailure?, parsed, Registry.Proxy.select, skip]
+
 theorem summary_success (cfg : Config.Layers) (reports : List Report) :
     (summary cfg reports).exitCode = 0 ↔ ∀ r ∈ reports, r.outcome.isOk = true := by
   by_cases h : reports.all (·.outcome.isOk) = true

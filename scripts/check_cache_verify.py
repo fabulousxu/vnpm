@@ -13,6 +13,7 @@ import time
 
 from check_cache_cli import npx_files, populated
 from check_cli import Case, check_cases, fixture, snapshot, worker_count
+from test_ports import guard
 
 
 def static_cases(files, dirs):
@@ -147,6 +148,37 @@ def observe(case, root, executable, isolated_env, raw):
     return run.returncode, stdout, run.stderr, followup, files
 
 
+def check_selected_removal(npm, binary, isolated_env):
+    """Remove two of three entries in the same tree after a dry run."""
+    keys = ["123removeme", "456removeme", "999keep"]
+    data = {}
+    for key, name in zip(keys, ["removable-package", "another-removable-package", "keep-package"], strict=True):
+        pkg = {"name": name, "_npx": {"packages": [name + "@1.0.0"]}}
+        data[f"cache/_npx/{key}/package.json"] = json.dumps(pkg)
+    observations = []
+    with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+        root = Path(tmp) / "fixture"
+        for tool in [["node", "--no-global-search-paths", npm / "bin/npm-cli.js"], [binary]]:
+            root.mkdir()
+            cwd, env = fixture(Case("", files=data), root, isolated_env)
+            initial = snapshot(root)
+            steps = []
+            for flags in [["--dry-run"], []]:
+                cmd = [*tool, "cache", "npx", "rm", *keys[:2], *flags]
+                proc = subprocess.run(guard([], cmd), cwd=cwd, env=env, capture_output=True, timeout=40)
+                state = snapshot(root)
+                removed = () if flags else tuple("cache/_npx/" + key for key in keys[:2])
+                expected = {k: v for k, v in initial.items() if not k.startswith(removed)}
+                if proc.returncode or state != expected:
+                    raise AssertionError(("selected npx removal", cmd, proc, state, expected))
+                steps.append((proc.returncode, proc.stdout, proc.stderr, state))
+            observations.append(steps)
+            shutil.rmtree(root)
+    if observations[0] != observations[1]:
+        raise AssertionError(("selected npx removal", observations))
+    print("Cache npx rm: dry run and removal of two selected entries match.")
+
+
 def check_mutations(npm, env, binary, isolated_env):
     files, dirs = populated(npm, env)
     check_cases("Cache clean / npx rm", list(static_cases(files, dirs)), npm, binary, isolated_env)
@@ -167,3 +199,4 @@ def check_mutations(npm, env, binary, isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(compare, enumerate(samples)))
     print(f"Cache mutations: {len(samples)} CLI cases and post-removal verify match (time, checksum, streams, files).")
+    check_selected_removal(npm, binary, isolated_env)

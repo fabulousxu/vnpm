@@ -1,4 +1,5 @@
-import Vnpm.CLI.Diagnostics
+import Vnpm.CLI.Trace
+import Vnpm.Registry.Proxy
 import Vnpm.SemVer.RangeParse
 import Vnpm.Package.Update
 
@@ -45,10 +46,61 @@ def actions (args : List String) (windows : Bool) : List Check :=
 
 abbrev Outcome := Except String String
 
+/-- doctor.js#checkPing prefixes only codes of the form E followed by
+    exactly three decimal digits. Transport errors may have no code. -/
+def pingFailure (code message : String) : String :=
+  match code.toList with
+  | ['E',a,b,c] =>
+    if a.isDigit && b.isDigit && c.isDigit then String.ofList [a,b,c] ++ " " ++ message
+    else message
+  | _ => message
+
+/-- Keep unsupported proxy diagnostics to the protocol and host. Never
+    include user information, paths, query strings or fragments. -/
+def proxyFailure? (proxy : Registry.Proxy.Settings) (url code message : String) : Option String := do
+  guard (code == "ERR_INVALID_URL" && message == "Invalid proxy URL")
+  let dest ← Registry.Address.parse url
+  let raw ← Registry.Proxy.select proxy dest
+  let value ← Config.Url.option raw
+  let scheme := (value.splitOn ":").headD ""
+  guard (!["http","https","socks","socks4","socks4a","socks5","socks5h"].contains scheme)
+  let host := ((Registry.Http.authority value).splitOn "@").getLast?.getD ""
+  guard (!host.isEmpty && host.toList.all (fun c => c.isAlphanum || ".-:[]_".contains c))
+  guard (!CLI.Trace.sensitive scheme && !CLI.Trace.sensitive host)
+  return s!"Invalid protocol `{scheme}:` connecting to proxy `{host}`"
+
+def pingError (proxy : Registry.Proxy.Settings) (url : String) (err : Registry.Http.Failure) : Outcome :=
+  let message := (proxyFailure? proxy url err.code err.message).getD err.message
+  .error (pingFailure err.code message)
+
+def versionError (proxy : Registry.Proxy.Settings) (url kind : String)
+    (err : Registry.Http.Failure) : Outcome :=
+  match proxyFailure? proxy url err.code err.message with
+  | some text => .error ("Error: " ++ text)
+  | none => .error (kind ++ ": " ++ err.message)
+
+def Check.activity? : Check → Option String
+  | .ping => some "Pinging registry"
+  | .npm => some "Getting npm package information"
+  | .node => some "Getting Node.js release information"
+  | .git => some "Finding git in your PATH"
+  | .bin => some "getBinPath Finding npm global bin in your PATH"
+  | .verify => some "verifyCachedFiles Verifying the npm cache"
+  | _ => none
+
+def info (cfg : Config.Layers) (text : String) : String :=
+  CLI.Trace.terminal cfg (CLI.Trace.event .info "doctor" text)
+
+def verification (cfg : Config.Layers) (stats : Json) : String :=
+  info cfg ("verifyCachedFiles Verification complete. Stats: " ++ stats.render "  ")
+
 structure Report where
   check : Check
   outcome : Outcome
   log : String := ""
+
+def verified (cfg : Config.Layers) (count : Nat) (stats : Json) (warnings : String) : Report :=
+  ⟨.verify, .ok s!"verified {count} tarballs", warnings ++ verification cfg stats⟩
 
 def Report.render (r : Report) (color : Bool) : String :=
   let paint := fun code => CLI.paint color code "39"
@@ -64,7 +116,9 @@ def summary (cfg : Config.Layers) (reports : List Report) : CLI.Result :=
       "Some problems found. Check logs or disable silent mode for recommendations."
       else "Some problems found. See above for recommendations.")
   let output := if silent then "" else String.join (reports.map (·.render cfg.stdoutColor))
-  {err with stdout := output ++ err.stdout, stderr := String.join (reports.map (·.log)) ++ err.stderr}
+  let logs := info cfg "Running checkup" ++ String.join (reports.map fun r =>
+    (r.check.activity?.map (info cfg)).getD "" ++ r.log)
+  {err with stdout := output ++ err.stdout, stderr := logs ++ err.stderr}
 
 def newer (a b : String) : Bool :=
   match SemVer.parse a, SemVer.parse b with

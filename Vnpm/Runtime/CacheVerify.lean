@@ -89,15 +89,39 @@ private def compact (root : FilePath) (entries : Index) (stats : Stats) : IO Sta
     stats := stats.record present
   return stats
 
-def verifyAll (root : FilePath) : IO Stats := do
+/-- UTC milliseconds at the same boundaries used by cacache.verify.
+    Capture the marker write separately from the end of verification. -/
+structure VerificationTimes where
+  start : Int
+  marked : Int
+  prepared : Int
+  collected : Int
+  rebuilt : Int
+  cleaned : Int
+  written : Int
+  stop : Int
+
+def verifyTimed (root : FilePath) : IO (Stats × VerificationTimes) := do
+  let start ← clock
+  let marked ← clock
   prepare root
+  let prepared ← clock
   let live ← entries root
-  let stats ← compact root live (← sweep root live)
+  let swept ← sweep root live
+  let collected ← clock
+  let stats ← compact root live swept
+  let rebuilt ← clock
   if ← directory root ["tmp"] then IO.FS.removeDirAll (root / "tmp")
+  let cleaned ← clock
   let previous ← match ← pathFor root ["_lastverified"] with
     | none => pure none
     | some file => pure (some (← IO.FS.readFile file))
   replaceFile (root / "_lastverified") previous (toString (← clock)) none
-  return stats
+  let written ← clock
+  let stop ← clock
+  return (stats, {start, marked, prepared, collected, rebuilt, cleaned, written, stop})
+
+def verifyAll (root : FilePath) : IO Stats := do
+  return (← verifyTimed root).1
 
 end Vnpm.Runtime.DiskCache
