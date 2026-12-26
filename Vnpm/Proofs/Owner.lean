@@ -1,8 +1,53 @@
 import Vnpm.Registry.Owner
+import Vnpm.Commands.Owner
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Runtime.AccountCompletion
 
 namespace Vnpm.Registry.Owner
+
+theorem unchanged_iff (op : Action) (user : String) (profile : Json) (owners : List Json) :
+    (OwnerCommand.unchanged? op user owners).isSome = true ↔ edit op user profile owners = .ok none := by
+  have found : owners.any (hasName user) = (owners.find? (hasName user)).isSome :=
+    List.isSome_find?.symm
+  cases op <;> cases h : owners.find? (hasName user) <;>
+    simp [OwnerCommand.unchanged?,edit,found,h]
+  split <;> simp
+
+theorem unchanged_plan {op : Action} {user name : String} {profile pkg : Json}
+    (ok : plan op user name profile pkg = .ok none) :
+    (OwnerCommand.unchanged? op user (pkg.get "maintainers").items).isSome = true := by
+  apply (unchanged_iff op user profile _).mpr
+  unfold plan at ok
+  dsimp only at ok
+  split at ok <;> try contradiction
+  split at ok <;> try contradiction
+  split at ok <;> try contradiction
+  split at ok <;> try contradiction
+  split at ok <;> try contradiction
+  split at ok
+  · contradiction
+  · assumption
+  · split at ok <;> try contradiction
+    split at ok <;> cases ok
+
+theorem hidden_field {s : String} (hidden : Http.safeValue s = false ∨ CLI.Trace.sensitive s = true) :
+    CLI.Trace.registryField s = "***" := by
+  rcases hidden with h | h <;> simp [CLI.Trace.registryField,h]
+
+theorem hidden_path (base part first second : String) (r : Http.Response) (elapsed : Nat)
+    (rev : Option String)
+    (hidden : CLI.Trace.sensitive base = true ∨ CLI.Trace.sensitive part = true ∨
+      rev.any CLI.Trace.sensitive = true) :
+    OwnerCommand.httpEvent base part first r elapsed rev =
+      OwnerCommand.httpEvent base part second r elapsed rev := by
+  simp only [OwnerCommand.httpEvent, CLI.Trace.hidden_registry_path base part _ rev hidden]
+
+/-- Only status and attempt count from the response may affect this event. -/
+theorem response_private (base part url : String) (r s : Http.Response) (elapsed : Nat)
+    (rev : Option String) (status : r.status = s.status) (attempts : r.attempts = s.attempts) :
+    OwnerCommand.httpEvent base part url r elapsed rev =
+      OwnerCommand.httpEvent base part url s elapsed rev := by
+  simp [OwnerCommand.httpEvent,FetchLog.line,status,attempts]
 
 theorem existing {name : String} {owners : List Json} {x : Json}
     (mem : x ∈ owners) (same : x.text "name" = name) (profile : Json) :

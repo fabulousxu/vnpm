@@ -1,9 +1,33 @@
 import Vnpm.Registry.Logout
+import Vnpm.Commands.Logout
 import Vnpm.Proofs.Edit
 
 namespace Vnpm.Registry.Logout
 
 open Config Http
+
+/-- At fixed configuration and registry, changing the credential supplied
+    to revocation cannot change a byte of the terminal description. -/
+theorem description_independent (cfg : Layers) (base first second : String) :
+    LogoutCommand.clearing cfg base (.revoke first) =
+      LogoutCommand.clearing cfg base (.revoke second) := by rfl
+
+theorem hidden_registry (cfg : Layers) (action : Action) {base : String}
+    (hidden : safeUrl base = false ∨ base.contains '#' = true ∨ CLI.Trace.sensitive base = true) :
+    LogoutCommand.clearing cfg base action = LogoutCommand.clearing cfg "" action := by
+  have empty : safeUrl "" = false := by decide
+  rcases hidden with h | h | h <;> simp [LogoutCommand.clearing,h,empty]
+
+theorem description_visible {cfg : Layers} {base : String} {action : Action}
+    (shown : LogoutCommand.clearing cfg base action ≠ "") :
+    cfg.flag "dry-run" = false ∧ (CLI.displayLevel cfg = "verbose" ∨ CLI.displayLevel cfg = "silly") := by
+  by_cases preview : cfg.flag "dry-run" = true
+  · simp [LogoutCommand.clearing,preview] at shown
+  refine ⟨by simpa using preview, ?_⟩
+  by_cases loud : CLI.displayLevel cfg = "verbose" ∨ CLI.displayLevel cfg = "silly"
+  · exact loud
+  simp only [not_or] at loud
+  simp [LogoutCommand.clearing,CLI.Trace.terminal,CLI.Trace.visible,CLI.Trace.event,loud] at shown
 
 theorem removed (doc : Ini.Document) {field : String} {fields : List String} (h : field ∈ fields) :
     (clear doc fields).entries.lookup field = none := Edit.remove_absent h _

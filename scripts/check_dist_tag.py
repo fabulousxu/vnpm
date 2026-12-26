@@ -1,8 +1,16 @@
 """dist-tag aliases, workspace selection, mutations and errors on loopback."""
 
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
 from check_cli import Case
 from check_registry_cli import check_registry_cases, pair
-from mock_registry import Reply
+from check_trace import normalize
+from mock_registry import Registry, Reply, compare_results, run_cli
+from reference import BIN, reference_command
+from test_ports import guard
 
 
 TAGS = {"next":"2.0.0","Alpha":"0.0.1","latest":"1.0.0","_etag":"hash","old":"0.1.0"}
@@ -30,6 +38,8 @@ def cases():
         for raw in ("", "ls", "l", "list", "ls --global", "--json", "--silent"):
             yield Case("dist-tag "+raw, files={"project/package.json":m} if m else {}),route()
     # Mutation aliases, raw versions, bad tags, default tag and no-op.
+    for raw in ("add @s/p@7.7.7 --tag=","add @tag"):
+        yield Case("dist-tag "+raw),route()
     for raw in ("add p@2 beta","a @s/p@1","s p@2.0.0 next","set p@1.0.0","add @s/p@next latest",
                 "add p@2 --tag dev","add p@^3 dev","add p@~1 latest extra","add p@1 2","add p@1 v1.2.3",
                 "add p@2 ' >3.2.0 '","add p@1 ''","add p@2 ' x '","add p@1 'bad tag'","add p@1 a/b",
@@ -72,6 +82,49 @@ def cases():
         yield Case(f"dist-tag {raw}",cwd="project/ws/a",files=files),route()
 
 
+def checked_trace(obs, url):
+    # The fixture cannot be cached. Keep every byte except the validated
+    # invocation timestamp and the one measured GET duration.
+    err = normalize((*obs.result()[:4],obs.start/1000,(obs.end+1)/1000))[2]
+    start = re.escape(f"GET 200 {url} ".encode())
+    match, = re.finditer(start+rb"(\d+)ms \(cache skip\)\n",err)
+    if int(match[1]) > obs.end-obs.start+2:
+        raise AssertionError(("dist-tag request duration",match[0],obs.start,obs.end))
+    return err[:match.start(1)],err[match.end(1):]
+
+
+def diagnostics(npm,binary,isolated_env):
+    # dist-tag.js: compare verbose add/remove messages and missing-tag info.
+    path = "/-/package/@s%2fp/dist-tags"
+    samples = [
+        ("rm @s/p old","verbose",b"-old: @s/p@0.1.0\n",b"dist-tag del old from @s/p",
+         [("DELETE",path+"/old",b"")]),
+        ("add @s/p@1.2.3 beta","verbose",b"+beta: @s/p@1.2.3\n",b"dist-tag add beta to @s/p@1.2.3",
+         [("PUT",path+"/beta",b'"1.2.3"')]),
+        ("set @s/p@2.0.0 next","verbose",b"",b"dist-tag add next is already set to version 2.0.0",[]),
+        ("rm @s/p absent","info",b"",b"dist-tag del absent is not a dist-tag on @s/p",[]),
+    ]
+    for i,(args,level,out,message,write) in enumerate(samples):
+        case = Case(f"dist-tag {args} --loglevel={level}")
+        outputs = []
+        with Registry(route()) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+            root = Path(tmp)/"fixture"
+            for label,cmd in [("npm",reference_command(npm,["dist-tag"])),("vnpm",[binary])]:
+                obs = run_cli(server,root,case,guard([server.server.server_port],cmd),isolated_env)
+                raw = BIN.parent/"dist_tag-raw"/f"trace-{i}-{label}"
+                raw.mkdir(parents=True,exist_ok=True)
+                (raw/"stderr").write_bytes(obs.stderr)
+                (raw/"time").write_text(f"{obs.start} {obs.end}\n")
+                if (obs.code!=int(args.endswith(" absent")) or obs.stdout!=out or obs.stderr.count(message)!=1
+                        or [(m,p,d) for m,p,h,d in obs.requests]!=[("GET",path,b"")]+write):
+                    raise AssertionError((label,args,obs.result()))
+                trace = checked_trace(obs,server.url.rstrip("/")+path)
+                outputs.append((obs.code,obs.stdout,trace,obs.files,obs.requests))
+                shutil.rmtree(root)
+        compare_results(case.args,*outputs)
+    print(f"Distribution tags: {len(samples)} complete command diagnostics and HTTP sequences match.")
+
+
 def safety(npm,binary,isolated_env):
     tags = Reply({**TAGS,".":"1","..":"2","":"3"})
     scenarios = [("add p@1.2.3 .","PUT","p/dist-tags/",b'"1.2.3"',b"+.: p@1.2.3\n"),
@@ -100,5 +153,6 @@ def safety(npm,binary,isolated_env):
 
 def check_dist_tag(npm,binary,isolated_env):
     check_registry_cases("dist_tag",list(cases()),npm,binary,isolated_env)
+    diagnostics(npm,binary,isolated_env)
     safety(npm,binary,isolated_env)
     print("Distribution tag writes: 6 previews and 3 rejected path differences checked.")

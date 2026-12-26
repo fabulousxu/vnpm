@@ -34,6 +34,7 @@ def missing(base,method,path,headers,body):
 
 
 def cases():
+    yield Case("access set 2fa=invalid",files=DATA),roles
     for cmd in ("","get","get mfa p","set","set mfa=default","set status=restricted @s/p","list","ls packages",
                 "list owner","remove t p","grant","grant read","grant read-only","grant write s:t p",
                 "grant read-write s:t","revoke","revoke s:t","grant read-only s pkg","grant read-write :t pkg",
@@ -82,6 +83,20 @@ def cases():
             yield Case(f"access {cmd} {f} --offline",files=DATA),roles
 
 
+def private_status(npm,binary,isolated_env):
+    # access.js: a private write uses "restricted", then reads back the visibility.
+    def private(base,method,path,headers,body):
+        return Reply({"ok":True} if method=="POST" else {"public":False})
+
+    case=Case("access set status=private @s/p",files=creds())
+    a,b=pair("access",("private",(case,private)),npm,binary,isolated_env)
+    expected=[("POST","/-/package/@s%2fp/access",b'{"access":"restricted"}'),
+              ("GET","/-/package/@s%2fp/visibility",b"")]
+    if (a!=b or a[:3]!=(0,b"@s/p: private\n",b"")
+            or [(m,p,d) for m,p,_,d in a[4]]!=expected):
+        raise AssertionError((case,a,b))
+
+
 def boundaries(npm,binary,isolated_env):
     count=0
     for flag in ("","--json","--color=always"):
@@ -125,4 +140,5 @@ def boundaries(npm,binary,isolated_env):
 
 def check_access(npm,binary,isolated_env):
     check_registry_cases("access",list(cases()),npm,binary,isolated_env)
+    private_status(npm,binary,isolated_env)
     boundaries(npm,binary,isolated_env)

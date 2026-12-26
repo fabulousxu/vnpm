@@ -1,7 +1,11 @@
 """Logout origin, password vs combined Basic and transactional failures."""
+import re
+import time
+
 from check_whoami import BASIC, CERT, COMBINED, MIRROR, TOKEN, creds, ini
 from check_registry_cli import check_registry_cases, pair
 from check_cli import Case
+from check_trace import normalize
 from mock_registry import Reply
 
 
@@ -37,6 +41,77 @@ def cases():
 def check_logout(npm,binary,isolated_env):
     check_registry_cases("logout",list(cases()),npm,binary,isolated_env)
     boundaries(npm,binary,isolated_env)
+    descriptions(npm,binary,isolated_env)
+
+
+def descriptions(npm, binary, isolated_env):
+    """logout.js #1-3, #5-6. Check both entire traces, including intentional privacy differences."""
+    fund = "fund=true\n"
+    user = creds(extra=fund)
+    scoped = TOKEN.replace("sample", "sub")
+    project = TOKEN.replace("sample", "project")
+    both = user | creds(project, source="project/.npmrc", extra=fund)
+    tests = [
+        ("default", "", user, TOKEN, fund),
+        ("scoped", "s", creds(extra=MIRROR + ini(scoped, "mirror/")), scoped, ini(TOKEN)),
+        ("basic", "", creds(BASIC, extra=fund), None, fund),
+        ("missing", "missing", user, TOKEN, fund),
+        # Make the nearest project root explicit. A lone .npmrc is not a
+        # project marker, and a temporary directory may have package ancestors.
+        ("parent-root", "", both | {"package.json": '{"name":"parent"}'}, TOKEN, fund),
+        ("project", "", both | {"package.json": '{"name":"parent"}',
+                                "project/package.json": '{"name":"project"}'},
+         project, user["home/.npmrc"]),
+    ]
+    for kind, scope, files, revoked, retained in tests:
+        args = "logout --loglevel=verbose" + (f" --scope={scope}" if scope else "")
+        # Preserve the mock URL independently of the streams, even for a local-only operation.
+        case = Case(args, files=files | {"expected-url": "{URL}"})
+        start = time.time()
+        a, b = pair("logout", ("verbose-" + kind, (case, Reply())), npm, binary, isolated_env)
+        end = time.time()
+        if a[:2] != (0, b"") or b[:2] != a[:2] or b[3:] != a[3:]:
+            raise AssertionError((kind, "logout status, stdout, configuration or requests"))
+        url = a[3]["expected-url"][2]
+        if not re.fullmatch(rb"http://127\.0\.0\.1:\d+/", url):
+            raise AssertionError((kind, "expected a loopback registry"))
+        saved = {"home/.npmrc": retained}
+        if "project/.npmrc" in files:
+            saved["project/.npmrc"] = fund if kind == "project" else files["project/.npmrc"]
+        for path, text in saved.items():
+            data = text.replace("{AUTH_SCOPE}", url.decode().removeprefix("http:")).encode()
+            if a[3][path][2] != data:
+                raise AssertionError((kind, "logout configuration cleanup", path))
+        base = url + (b"mirror/" if scope == "s" else b"")
+        what = b"token" if revoked else b"user credentials"
+        notice = b"npm verbose logout clearing " + what + b" for " + base + b"\n"
+        # Keep the original bytes in a/b. Only the checked log filename timestamp varies.
+        expected, actual = [normalize((*result[:4], start, end))[2] for result in (a, b)]
+        heading = b'npm verbose title npm logout\nnpm verbose argv "logout" "--loglevel" "verbose"'
+        heading += (f' "--scope" "{scope}"'.encode() if scope else b"") + b"\n"
+        hidden = b'npm verbose title npm ***\nnpm verbose argv "***"\n'
+        if (expected.count(heading) != 1 or actual.count(hidden) != 1 or
+                expected.count(notice) != 1 or actual.count(notice) != 1 or
+                b"/-/user/token/" in actual or len(a[4]) != int(bool(revoked))):
+            raise AssertionError((kind, "logout description, privacy or request count"))
+        # Reconstruct npm's full stderr from vnpm's public fields and verify npm's
+        # private DELETE line against the observed request. Never print either stream.
+        reconstructed = actual.replace(hidden, heading)
+        if revoked:
+            method, path, headers, body = a[4][0]
+            value = revoked.partition("=")[2].encode()
+            target = base + b"-/user/token/" + value
+            if (method != "DELETE" or body or value in actual or
+                    ("http://" + headers["host"] + path).encode() != target):
+                raise AssertionError((kind, "logout revocation or disclosure"))
+            line = rb"npm http fetch DELETE 200 " + re.escape(target) + rb" (\d+)ms\n"
+            match = re.search(line, expected)
+            if not match or int(match[1]) > int((end-start)*1000) + 2:
+                raise AssertionError((kind, "logout reference request or duration"))
+            reconstructed = reconstructed.replace(notice, notice + match[0])
+        if reconstructed != expected:
+            raise AssertionError((kind, "logout verbose trace mismatch"))
+    print(f"Logout: {len(tests)} registry descriptions, private traces and saved configurations checked.")
 
 
 def boundary_cases():

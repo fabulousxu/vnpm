@@ -1,4 +1,5 @@
 import Vnpm.Registry.Logout
+import Vnpm.Commands.Logout
 
 namespace Tests.Logout
 
@@ -13,6 +14,19 @@ def run : IO Unit := do
   let .ok p := plan cfg "https://host/" | throw (IO.userError "missing project plan")
   let .ok sub := plan cfg "https://host/s/" | throw (IO.userError "missing nested plan")
   check (p.location == .project && sub.location == .user) "authorization origin"
+  -- test/lib/commands/logout.js: describe the chosen registry and credential
+  -- kind without displaying the revocation resource or a private URI.
+  let verbose := cfg.set .cli {bindings := [("loglevel",.text "verbose")]}
+  let preview := cfg.set .cli {bindings := [("loglevel",.text "verbose"),("dry-run",.flag true)]}
+  check (LogoutCommand.clearing verbose "https://host/s/" sub.action ==
+    "npm verbose logout clearing token for https://host/s/\n") "scoped logout description"
+  check (LogoutCommand.clearing verbose "https://host/" .localOnly ==
+    "npm verbose logout clearing user credentials for https://host/\n") "local logout description"
+  check ((LogoutCommand.clearing cfg "https://host/" p.action).isEmpty &&
+    (LogoutCommand.clearing preview "https://host/" p.action).isEmpty) "silent and preview logout"
+  for uri in ["https://host/?q=1","https://host/#fragment","https://host/\nx","file:///local"] do
+    check (LogoutCommand.clearing verbose uri p.action ==
+      "npm verbose logout clearing token for ***\n") "private logout registry"
   check (path "@sub/" == "/-/user/token/%40sub%2F") "path component"
   for url in ["http://host/","https://host/s","https://host/other/","https://host/?q=1"] do
     let .error .ambiguous := plan cfg url | throw (IO.userError ("unsafe endpoint " ++ url))

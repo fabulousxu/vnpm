@@ -1,9 +1,12 @@
 """test/lib/commands/owner.js. Mock scopes, profile normalization and revision conflicts."""
 from urllib.parse import unquote
 import json
+import re
+import time
 from check_cli import Case
 from check_membership import DATA
 from check_registry_cli import check_registry_cases,pair
+from check_trace import normalize
 from mock_registry import Reply
 
 FLAGS=("", "--json", "--silent", "--color=always","--otp=123456")
@@ -70,8 +73,95 @@ def cases():
 
 def check_owner(npm,binary,isolated_env):
     check_registry_cases("owner",list(cases()),npm,binary,isolated_env)
+    diagnostics(npm,binary,isolated_env)
     boundaries(npm,binary,isolated_env)
     check_registry_cases("owner",list(completions()),npm,binary,isolated_env)
+
+
+def checked_trace(result, start, end):
+    """Match each HTTP line to its request before replacing its duration.
+
+    Keep the raw results from pair intact. Only the checked run timestamp
+    and the individually bounded durations may differ across invocations.
+    """
+    stderr = normalize((*result[:4], start, end))[2]
+    requests = iter(result[4])
+
+    def measured(match):
+        request = next(requests, None)
+        if request is None:
+            raise AssertionError("unexpected owner HTTP event")
+        method, path, headers, _ = request
+        prefix = f"{method} 200 http://{headers['host']}{path} ".encode()
+        suffix = b" (cache skip)" if method == "GET" else b""
+        if (match[1] != prefix or match[3] != suffix or
+                int(match[2]) > int((end-start)*1000) + 2):
+            raise AssertionError("owner request trace or duration")
+        return prefix + b"<MS>ms" + suffix + b"\n"
+
+    clean = re.sub(rb"((?:GET|PUT) 200 http://127\.0\.0\.1:\d+/\S+ )(\d+)ms([^\n]*)\n",
+                   measured, stderr)
+    if next(requests, None) is not None:
+        raise AssertionError("missing owner HTTP event")
+    return clean
+
+
+def diagnostics(npm, binary, isolated_env):
+    # owner.js #12, #20, #21. A mistaken lookup against the default registry
+    # would resolve a different user, who is already on the scoped roster.
+    def scoped(url, method, path, headers, body):
+        if path == "/-/user/org.couchdb.user:bob":
+            return Reply(ALICE)
+        return registry([ALICE, {"name": "other"}])(url, method, path, headers, body)
+
+    local = DATA | {"project/package.json": '{"name":"@s/pkg"}'}
+    duplicate = registry([ALICE | {"email": "first@example.invalid"}, ALICE])
+    entries = [
+        ("add alice pkg", DATA, registry(), "pkg", "Already a package owner: alice <alice@example.invalid>"),
+        ("add alice pkg", DATA, duplicate, "pkg", "Already a package owner: alice <first@example.invalid>"),
+        ("rm bob pkg", DATA, registry(), "pkg", "Not a package owner: bob"),
+        ("rm bob @s/pkg", DATA, scoped, "@s/pkg", "Not a package owner: bob"),
+        ("remove bob @s/pkg", DATA, scoped, "@s/pkg", "Not a package owner: bob"),
+        # #22 and #35. Remove one of two maintainers using only the current
+        # package name or the implicit workspace name.
+        ("rm alice", local, registry([ALICE, BOB]), "@s/pkg", ""),
+        ("rm alice", DATA | WS, registry([ALICE, BOB]), "a", ""),
+    ]
+    count = 0
+    for cmd, files, route, package, message in entries:
+        for flags in ("http", "info", "verbose", "info --json", "info --color=always"):
+            cwd = "project/a" if package == "a" else "project"
+            case = Case(f"owner {cmd} --loglevel={flags}", cwd=cwd, files=files)
+            start = time.time()
+            a, b = pair("owner", (f"trace-{count}", (case, route)), npm, binary, isolated_env)
+            end = time.time()
+            out = b"" if message else f"- alice ({package})\n".encode()
+            if a[:2] != (0, out) or b[:2] != a[:2] or a[3:] != b[3:]:
+                raise AssertionError((count, "owner status, output, fixtures or requests"))
+            prefix = "/mirror" if package.startswith("@") else ""
+            path = prefix + "/" + package.replace("/", "%2f")
+            user = prefix + "/-/user/org.couchdb.user:" + cmd.split()[1]
+            operations = [("GET", user), ("GET", path)]
+            if not message:
+                operations.append(("PUT", path + "/-rev/2-current"))
+            if [(r[0], r[1]) for r in a[4]] != operations or any(r[3] for r in a[4][:2]):
+                raise AssertionError((count, "owner method, target or unexpected write"))
+            if not message and json.loads(a[4][-1][3]) != {
+                    "_id": package, "_rev": "2-current", "maintainers": [BOB]}:
+                raise AssertionError((count, "owner revision or remaining maintainers"))
+            if message and a[2].count(message.encode()) != int(flags != "http"):
+                raise AssertionError((count, "owner information level"))
+            if checked_trace(a, start, end) != checked_trace(b, start, end):
+                raise AssertionError((count, "owner full stderr"))
+            count += 1
+    # #25 and #28. Validate the usage error before making any request.
+    for args, files in [("rm alice --global", local), ("--workspace=a", DATA | WS)]:
+        case = Case("owner " + args, files=files)
+        a, b = pair("owner", (f"usage-{count}", (case, registry())), npm, binary, isolated_env)
+        if a != b or a[:2] != (1, b"") or b"EUSAGE" not in a[2] or a[4]:
+            raise AssertionError((args, "owner usage"))
+        count += 1
+    print(f"Owner: {count} full command traces, scoped lookups, updates and usage failures checked.")
 
 
 def boundaries(npm,binary,isolated_env):
@@ -132,6 +222,23 @@ def suggest(url,method,path,headers,body):
 
 def completions():
     from check_completion import candidate
+    # owner.js #41 and unpublish.js #28-31. Distinguish empty successful
+    # documents from transport errors and from missing fields.
+    local = DATA | {"project/package.json": '{"name":"pkg"}'}
+    yield candidate(["npm", "owner", "rm", ""], files=local), registry([])
+    for word, names in [("pkg", ["pkg"]), ("pkg", ["pkg", "pkga", "pkgb"]),
+                        ("pkg", []), ("", ["pkg", "pkga"])]:
+        def packages(url, method, path, headers, body, names=names):
+            if method != "GET" or body or headers["npm-command"] != "completion":
+                raise AssertionError("unexpected unpublish completion operation")
+            if path.endswith("/-/whoami"):
+                return Reply({"username": "bob"})
+            if path.endswith("/package"):
+                return Reply(dict.fromkeys(names, "write"))
+            if path == "/pkg?write=true" and names == ["pkg"]:
+                return Reply({"versions": {}})
+            raise AssertionError("unexpected version lookup")
+        yield candidate(["npm", "unpublish", word], files=DATA), packages
     for words in ("owner ","owner a","ow ","author ","ow rm ","owner rm ","owner rm a","owner rm z",
                   "owner ls ","owner add ","owner rm alice ","owner --global rm ","owner --offline rm ",
                   "--scope=@s owner rm ","unpublish ","unpublish p","unpublish pack","unpublish pkg",

@@ -1,6 +1,15 @@
 import Vnpm.Registry.DistTag
+import Vnpm.Commands.DistTag
 
 namespace Vnpm.Registry.DistTag
+
+/-- A redirect or response body cannot select the displayed URL or
+    alter the cache diagnostic. -/
+theorem response_private (base name url : String) (r s : Http.Response) (elapsed : Nat)
+    (state : FetchLog.CacheState) (status : r.status = s.status) (attempts : r.attempts = s.attempts) :
+    DistTagCommand.httpEvent base name url r elapsed state =
+      DistTagCommand.httpEvent base name url s elapsed state := by
+  simp [DistTagCommand.httpEvent,FetchLog.line,status,attempts]
 
 theorem group_only (c : Command) (ok : members c = true) :
     c.action = .list ∧ (c.package = "" ∨ c.package = "." ∨ c.package.startsWith ".@" = true) := by

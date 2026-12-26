@@ -23,6 +23,9 @@ def groups(url,method,path,headers,body):
 
 
 def cases():
+    # Preserve an explicit empty argument in its original position (org.js).
+    for cmd in ("org add '' username","org add orgname ''","org rm '' username"):
+        yield Case(cmd,files=DATA),groups
     for cmd in ("org","org list s","org add","org rm","org set s","org rm s","org set @a b user",
                 "org set s u OWNER","org set s u owner extra","org ls","org add s a","org set @s @alice",
                 "org set @s ~alice developer","org add ~s bob admin","org set foo/foo a/b owner",

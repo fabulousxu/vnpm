@@ -1,4 +1,5 @@
 import Vnpm.Registry.Owner
+import Vnpm.CLI.RegistryTrace
 import Vnpm.Runtime.AccountRequest
 import Vnpm.Commands.View
 import Vnpm.Runtime.Mfa
@@ -6,6 +7,43 @@ import Vnpm.Runtime.Mfa
 namespace Vnpm.OwnerCommand
 
 open Config CLI Vnpm.Runtime Registry.Owner RegistryAPI
+
+def requestEvent (action : Action) (user pkg : String) : Trace.Event :=
+  Trace.event .verbose (if action == .add then "owner add" else "owner rm")
+    (Trace.registryField user ++ " to " ++ Trace.registryField pkg)
+
+/-- Only the owner's public lookup and package revision paths are eligible.
+    Check each original component before URL encoding, and never trust a
+    response to choose the printed URL. -/
+def httpEvent (base component url : String) (r : Registry.Http.Response) (elapsed : Nat)
+    (revision : Option String := none) : Trace.Event :=
+  let dest := Trace.registryPath base component url revision
+  let line := if revision.isSome then Registry.FetchLog.line "PUT" {r with url := dest} elapsed .none
+    else Registry.FetchLog.line "GET" {r with url := dest} elapsed .skip
+  Trace.event .http "fetch" (line.dropPrefix "fetch ").toString
+
+/-- The profile and packument used to plan a change must always bypass the
+    cache. Log the actual direct read without changing its redirect policy. -/
+private def lookup (cl : HttpClient.Client) (base component : String) (req : Registry.Http.Request) :
+    Run Json := do
+  unless Trace.visible (displayLevel cl.cfg) false .http do return ← direct cl req
+  let started ← IO.monoMsNow
+  let outcome ← cl.direct req
+  if let .ok r := outcome then
+    log (Trace.terminal cl.cfg (httpEvent base component req.url r ((← IO.monoMsNow) - started)))
+  let res ← response cl req outcome
+  take (HttpClient.jsonBody cl.cfg res)
+
+/-- For an already listed user npm displays the first maintainer's email,
+    which can differ from the one returned by the profile lookup. -/
+def unchanged? (action : Action) (user : String) (owners : List Json) : Option Trace.Event :=
+  match action, owners.find? (hasName user) with
+  | .add, some owner =>
+    some (Trace.event .info "owner add" ("Already a package owner: " ++
+      Trace.registryField user ++ " <" ++ Trace.registryField (Registry.Owner.display owner "email") ++ ">"))
+  | .remove, none => some (Trace.event .info "owner rm" ("Not a package owner: " ++
+    Trace.registryField user))
+  | _, _ => none
 
 def localName (loaded : Loaded) : IO (Option String) := do
   if loaded.config.isGlobal then return none
@@ -32,12 +70,16 @@ private def update (cl : HttpClient.Client) (p : Package.Spec.Result) (u : Updat
     return false
   let ep := RegistryAPI.package cl p u.path
   let fail := fun err => commandError cfg "EOWNERMUTATE" ("Failed to update package: " ++ Json.quote (redact err))
+  let started ← IO.monoMsNow
   let out ← try otpSubmit cl ep op catch err =>
     if err.errorCode == "ECANCELED" then throw (fail "canceled") else throw err
   match out with
   | .ok none => return false
   | .error err => throw (fail err.message)
   | .ok (some r) =>
+    if Trace.visible (displayLevel cfg) false .http then
+      log (Trace.terminal cfg (httpEvent ep.base u.package ep.request.url r
+        ((← IO.monoMsNow) - started) (some u.revision)))
     log (RegistryError.notice cfg (← cl.forDisplay r))
     if r.status >= 400 then throw (fail (RegistryError.cause r op.method.text).message)
     if r.status < 200 || r.status >= 300 then throw (fail "Invalid registry response")
@@ -50,15 +92,19 @@ def change (cl : HttpClient.Client) (p : Package.Spec.Result) (action : Action) 
   let some name := p.request.name | throw (commandError cfg "EOWNERUNSAFE" "Registry package name required")
   unless p.source matches .registry _ do
     throw (commandError cfg "EOWNERUNSAFE" "Registry package name required")
+  let endpoint := RegistryAPI.package cl p (userPath user)
   let profile ← try
-    direct cl (RegistryAPI.package cl p (userPath user)).request
+    lookup cl endpoint.base user endpoint.request
   catch e =>
     log (ScriptLog.line cfg "error" "owner mutate" ("Error getting user data for " ++ redact user))
     throw e
   if profile == .null then throw (commandError cfg "" Problem.missing.diagnostic.2)
-  let pkg ← direct cl (HttpClient.packumentRequest cfg p.request true)
+  let pkg ← lookup cl endpoint.base name (HttpClient.packumentRequest cfg p.request true)
   if pkg == .null then throw (commandError cfg "" "Cannot set properties of null (setting '_contentLength')")
-  let some u ← checked cfg (plan action user name profile pkg) | return
+  let some u ← checked cfg (plan action user name profile pkg) | do
+    if let some ev := unchanged? action user (pkg.get "maintainers").items then
+      log (Trace.terminal cfg ev)
+    return
   if ← update cl p u then
     emit ((if action == .add then "+ " else "- ") ++ redact user ++ " (" ++ redact name ++ ")")
 
@@ -72,8 +118,10 @@ def one (loaded : Loaded) (doc : CommandDoc) (cl : HttpClient.Client) (op : Stri
   let name ← if !raw.isEmpty then pure raw else do
     let some n ← localName loaded | throw usage
     pure n
-  let p ← spec loaded name
-  if listing then list cl p name else change cl p (if op == "add" then .add else .remove) user
+  if listing then return ← list cl (← spec loaded name) name
+  let action : Action := if op == "add" then .add else .remove
+  log (Trace.terminal loaded.config (requestEvent action user name))
+  change cl (← spec loaded name) action user
 
 def execute (loaded : Loaded) (doc : CommandDoc) (args : List String) : Run Result := do
   let cfg := loaded.config
