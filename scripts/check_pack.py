@@ -110,6 +110,21 @@ def workspace_cases():
                 yield pack(args + " " + flags, root, members | extra, cwd="project/members/a")
 
 
+def directory_cases():
+    # test/lib/commands/pack.js: dry-run with directory restrictions, then
+    # workspace selection by a single dot versus the absolute project root.
+    for policy in ("none", "root"):
+        case = pack("--dry-run --allow-directory=" + policy, {"name": "test-package", "version": "1.0.0"})
+        yield case, ["test-package-1.0.0.tgz"], []
+    names = ["workspace-a", "workspace-b"]
+    data = files({"": {"name": "workspaces-test", "version": "1.0.0", "workspaces": names},
+                  **{name: {"name": name, "version": "1.0.0"} for name in names}})
+    for arg, expected in [(".", names), ("{BASE}/project", ["workspaces-test"])]:
+        case = Case("pack --workspaces --no-include-workspace-root " + arg, files=data)
+        archives = [name + "-1.0.0.tgz" for name in expected]
+        yield case, archives, ["project/" + filename for filename in archives]
+
+
 def bundle_cases():
     # gatherBundles as observed by logTar, plus libnpmpack's override check.
     from check_bundles import trees, contents, pkg
@@ -210,6 +225,14 @@ def check_pack(npm, binary, isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         list(pool.map(check, enumerate(rows)))
     print(f"Pack: {len(rows)} local CLI cases match (exit, streams, archive bytes, cache and files).")
+    directories = list(directory_cases())
+    for i, (case, names, archives) in enumerate(directories):
+        a, b = raw_pair(npm, binary, isolated_env, case, f"dir-{i}", cache_label="pack-raw", expand_base=True)
+        compare_results(f"pack directory {i} {case.args}", a, b)
+        written = sorted(path for path in b[3] if path.endswith(".tgz"))
+        if b[:2] != (0, "".join(name + "\n" for name in names).encode()) or written != archives:
+            raise AssertionError((case.args, b[:3], written, names, archives))
+    print(f"Pack: {len(directories)} directory and workspace output checks match.")
     check_boundaries(npm, binary, isolated_env)
     # Keep the exact reproducer in the default suite with VM defaults
     # as well. Both gzip and plain tar cases must match with both engines.

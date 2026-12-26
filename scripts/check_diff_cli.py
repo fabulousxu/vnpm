@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+from urllib.parse import unquote
 
-from check_archive import encoded, package_bytes
+from check_archive import encoded, package_bytes, tar_bytes
 from check_cli import Case, fixture, snapshot
 from check_tarball import package_route
 from mock_registry import Registry, Reply, run_cli
@@ -97,11 +98,140 @@ def registry_cases():
         yield Case("diff --diff=p@1", files=base), package_route(tar_status=status)
 
 
+def release_files(name, version, directory="project", **fields):
+    manifest = {"name": name, "version": version, **fields}
+    files = {"package.json": json.dumps(manifest, indent=2) + "\n"}
+    if name == "@npmcli/foo":
+        files.update({"index.js": f'const version = "{version}"\n',
+                      "a.js": f'const a = "a@{version}"\n', "b.js": f'const b = "b@{version}"\n'})
+    if name == "bar":
+        # A change away from both ends distinguishes the requested context size.
+        files["index.js"] = "".join(f"{i}{version if i == 20 else ''}\n" for i in range(50))
+    return {f"{directory}/{path}": data for path, data in files.items()}
+
+
+def release_route(catalog):
+    """Separate archives and digests for each name and version, with latest last."""
+    archives = {}
+    releases = {}
+    for name, versions in catalog.items():
+        releases[name] = {}
+        for version in versions:
+            path = f"/{name}/-/{name.split('/')[-1]}-{version}.tgz"
+            data = tar_bytes(release_files(name, version, "package"))
+            archives[path] = data
+            releases[name][version] = (path, "sha512-" + encoded(hashlib.sha512(data).digest()))
+
+    def serve(url, method, path, headers, body):
+        if path in archives:
+            return Reply(archives[path])
+        name = unquote(path.removeprefix("/"))
+        if name not in releases:
+            raise AssertionError(("unexpected diff request", method, path))
+        packages = {v: {"name": name, "version": v, "dist": {"tarball": url + source[1:], "integrity": sri}}
+                    for v, (source, sri) in releases[name].items()}
+        return Reply({"name": name, "dist-tags": {"latest": catalog[name][-1]}, "versions": packages})
+
+    return serve
+
+
+def project_cases():
+    # test/lib/commands/diff.js: single spec, file filtering, missing project and workspaces.
+    scoped = release_files("@npmcli/foo", "1.0.0")
+    remote = release_route({"@npmcli/foo": ["0.1.0"]})
+    for flags in ["", "--diff=@npmcli/foo", "--diff=@npmcli/foo@0.1.0", "--diff=@npmcli/foo@~0.1.0",
+                  "--diff=0.1.0", "--diff=0.1.0 ./a.js ./b.js"]:
+        yield Case("diff " + flags, files=scoped), remote
+    # Stop prefix discovery in the fixture without supplying a root manifest.
+    for spec in ["bar", "@npmcli/foo@1.0.0"]:
+        yield Case("diff --diff=" + spec, dirs=("project/node_modules",)), release_route({})
+    project = release_files("my-project", "1.0.0")
+    yield Case("diff --diff=bar@1.0.0", files=project), release_route({"bar": ["1.0.0"]})
+    unnamed = {"project/package.json": json.dumps({"version": "1.0.0"}, indent=2) + "\n"}
+    yield Case("diff --diff=bar", files=unnamed), release_route({"bar": ["2.2.2"]})
+    declared = release_files("my-project", "1.0.0", dependencies={"bar": "^1.0.0"})
+    yield Case("diff --diff=bar", files=declared), Reply({"error": "missing"}, 404)
+
+    members = ["workspace-" + k for k in "abc"]
+    files = release_files("workspaces-test", "1.2.3", workspaces=members)
+    for name in members:
+        files.update(release_files(name, "1.2.3-" + name[-1], "project/" + name))
+    remote = release_route({name: ["2.0.0-" + name[-1]] for name in members})
+    for flags in ["--workspaces", "-w workspace-a"]:
+        yield Case("diff " + flags, files=files), remote
+
+
+def installed_cases():
+    root = release_files("my-project", "1.0.0", dependencies={"bar": "^1.0.0"})
+    installed = root | release_files("bar", "1.0.0", "project/node_modules/bar")
+    remote = release_route({"bar": ["1.0.0", "1.8.0", "2.0.0"], "bar-fork": ["2.0.0"]})
+    for args in ["bar", "bar@2.0.0", "bar@2.0.0 --diff=bar", "bar --diff=bar@2.0.0",
+                 "bar --diff=2.0.0", "bar --diff=bar-fork", "bar-fork --diff=bar"]:
+        yield Case("diff --diff=" + args, files=installed), remote
+    both = release_files("my-project", "1.0.0", dependencies={"bar": "^1", "bar-fork": "^1"})
+    for name in ["bar", "bar-fork"]:
+        both.update(release_files(name, "1.0.0", "project/node_modules/" + name))
+    yield Case("diff --diff=bar --diff=bar-fork", files=both), release_route({})
+    newer = root | release_files("bar", "2.0.0", "project/node_modules/bar")
+    yield Case("diff --diff=1.0.0 --diff=bar", files=newer), remote
+
+    # Pick the incoming edge of a transitive dependency, even when latest is newer.
+    transitive = (root | release_files("bar", "1.0.0", "project/node_modules/bar", dependencies={"lorem": "^2"})
+                  | release_files("lorem", "2.0.0", "project/node_modules/lorem"))
+    yield Case("diff --diff=lorem", files=transitive), release_route({"lorem": ["2.2.2", "3.0.0"]})
+    global_tree = (release_files("my-project", "1.0.0", dependencies={"lorem": "^3.0.0"})
+                   | release_files("lorem", "3.0.0", "project/node_modules/lorem")
+                   | release_files("lorem", "2.0.0", "prefix/lib/node_modules/lorem"))
+    yield Case("diff -g --diff=lorem", files=global_tree), release_route({"lorem": ["1.0.0"]})
+
+
+def inventory_failure_cases():
+    # Global lookup scans prefix/lib. Leave it absent, but keep a valid
+    # prefix manifest so the single-spec fallback can pack that directory.
+    remote = release_route({"lorem": ["1.0.0", "2.0.0", "2.2.2"]})
+    prefix = release_files("lorem", "2.0.0", "prefix")
+    yield Case("diff -g --diff=lorem", files=prefix), remote
+
+    # Two workspaces with the same name make loadActual fail. Even the installed
+    # lorem@9 must now be ignored. Comparing two registry releases can
+    # finish, while packing the invalid directory must report the conflict.
+    conflicts = (release_files("lorem", "2.0.0", workspaces=["pkgs/*"])
+                 | release_files("lorem", "9.0.0", "project/node_modules/lorem")
+                 | release_files("dup", "1.0.0", "project/pkgs/a")
+                 | release_files("dup", "1.0.0", "project/pkgs/b"))
+    for args in ["1.0.0 --diff=lorem@2.0.0", "1.0.0 --diff=lorem", "lorem", "lorem --json"]:
+        yield Case("diff --diff=" + args, files=conflicts, env={"UV_THREADPOOL_SIZE": "1"}), remote
+
+
+def version_cases():
+    # Both packument lookups start concurrently. Use the same scheduling
+    # control as registry_cases and compare the entire request sequence.
+    env = {"UV_THREADPOOL_SIZE": "1"}
+    empty = ("project/node_modules",)
+    remote = release_route({"bar": ["1.0.0", "1.5.0", "2.0.0", "2.2.2", "3.0.0"], "bar-fork": ["2.0.0"]})
+    for a, b in [("bar@1.0.0", "bar@^2.0.0"), ("bar@1.0.0", "2.0.0"), ("bar@1.0.0", "bar-fork"),
+                 ("1.0.0", "bar@2.0.0"), ("bar", "bar@2.0.0")]:
+        yield Case(f"diff --diff={a} --diff={b}", dirs=empty, env=env), remote
+    yield Case("diff --diff=1.0.0 --diff=2.0.0", files={"project/package.json": '{"name":"bar"}'}, env=env), remote
+    for flags in ["--diff-name-only", "--diff-unified=5 --diff-ignore-all-space --diff-text "
+                  "--diff-src-prefix=bar/ --diff-dst-prefix=foo/"]:
+        yield Case("diff --diff=bar@2.0.0 --diff=bar@3.0.0 " + flags, dirs=empty, env=env), remote
+    remote = release_route({"bar": ["1.0.0", "1.5.0", "2.0.0"], "bar-fork": ["2.0.0"]})
+    for args in ["1.0.0 --diff=bar", "bar --diff=^1.0.0"]:
+        yield Case("diff --diff=" + args, dirs=empty, env=env), remote
+    for files in [{}, release_files("my-project", "1.0.0")]:
+        yield Case("diff --diff=bar --diff=bar-fork", files=files, dirs=empty, env=env), remote
+
+
 def cases():
     yield from local_cases()
     yield from invalid_cases()
     yield from registry_cases()
     yield from more_cases()
+    yield from project_cases()
+    yield from installed_cases()
+    yield from version_cases()
+    yield from inventory_failure_cases()
 
 
 def more_cases():

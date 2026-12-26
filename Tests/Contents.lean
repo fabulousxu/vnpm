@@ -50,8 +50,47 @@ def ranks : IO Unit := do
   let .error _ ← Runtime.PackageOrder.order "" .workspace ["p/ñ","p/a"] id |
     throw (IO.userError "Unicode workspace collation without Node accepted")
 
+-- test/lib/utils/tar.js "should log byte sizes correctly". Feed the real
+-- notice formatter synthetic header sizes without allocating large files.
+def tarLogSizes : IO Unit := do
+  let pkg := Json.obj [("name", .str "pkg"), ("version", .str "1.0.0")]
+  for (bytes, normal, compact) in [
+      (0, "0 B", "0B"), (1, "1 B", "1B"), (10, "10 B", "10B"), (999, "999 B", "999B"),
+      (1000, "1.0 kB", "1.0kB"), (1001, "1.0 kB", "1.0kB"), (1500, "1.5 kB", "1.5kB"),
+      (999999, "1.0 MB", "1.0MB"), (1000000, "1.0 MB", "1.0MB"),
+      (999999999, "1.0 GB", "1.0GB"), (1000000000, "1.0 GB", "1.0GB")] do
+    let r := report pkg bytes "" "sha512-xxx" [⟨"package/file.txt", 420, bytes, 48⟩]
+    let messages := (CLI.TarLog.events {} r).filterMap Prod.snd
+    for line in ["package size: " ++ normal, "unpacked size: " ++ normal, compact ++ " file.txt"] do
+      unless messages.contains line do throw (IO.userError s!"missing tar notice for {bytes}: {line}")
+
+/-- test/lib/utils/display.js, both notice deduplication cases. Exercise the
+    pack renderer, where one render call receives a whole command's notices. -/
+def noticeDeduplication : IO Unit := do
+  let render := fun level => CLI.TarLog.render (({} : Config.Layers).set .cli
+    {bindings := [("loglevel", .text level)]})
+  let message := "This is a duplicate notice"
+  let first : CLI.TarLog.Notice := ("", some message)
+  let copies := List.replicate 3 first
+  let printed := "npm notice " ++ message ++ "\n"
+  unless render "notice" copies == printed do throw (IO.userError "repeated notice")
+  let distinct := copies ++ [("", some "This is a different notice")]
+  let two := printed ++ "npm notice This is a different notice\n"
+  unless render "notice" distinct == two do throw (IO.userError "different notice")
+  let titled := distinct ++ [("title", some message)]
+  let three := two ++ "npm notice title " ++ message ++ "\n"
+  unless render "notice" titled == three && render "notice" (titled ++ [first]) == three do
+    throw (IO.userError "notice title and earlier duplicate")
+  unless render "notice" [first] == printed && render "silly" [first] == printed do
+    throw (IO.userError "notice state leaked between renders")
+  let repeated := List.replicate 3 ("", some "Repeated notice")
+  unless render "verbose" repeated == String.join (List.replicate 3 "npm notice Repeated notice\n") do
+    throw (IO.userError "verbose notices lost")
+
 def run : IO Unit := do
   ranks
+  tarLogSizes
+  noticeDeduplication
   unless outputName "@acme/lib" "1.0.0" == "acme-lib-1.0.0.tgz" &&
       outputName "/../lib" "\\..\\x" == "-..-lib--..-x.tgz" &&
       (destination "../lib" "a/b").toOption.any (·.parts == ["..-lib-a-b.tgz"]) &&

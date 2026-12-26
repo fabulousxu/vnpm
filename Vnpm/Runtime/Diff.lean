@@ -87,7 +87,13 @@ def directory (cl : Client) (scripts : Scripts) (dir home : String) (doc : Packa
   let cfg := cl.cfg
   let root := System.FilePath.mk dir
   if let .error e ← Extension.check dir {} then throw (commandError cfg e.code e.message)
-  let result ← Pack.directory root doc pkg {globalIgnore := ← globalIgnore cfg} home
+  -- Spec selection may fall back after an inventory failure. Packing a
+  -- directory still needs its own successful scan after prepare, even
+  -- without bundled dependencies. Do not run extensions from that source.
+  let tree ← match ← loadActual {root := dir, home} with
+    | .error e => throw (graphError cfg "diff" dir e)
+    | .ok tree => pure tree
+  let result ← Pack.directory root doc pkg {globalIgnore := ← globalIgnore cfg} home (some tree)
   let data ← match result with
     | .error err => throw (commandError cfg "" err)
     | .ok data => pure data
