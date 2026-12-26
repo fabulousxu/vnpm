@@ -5,6 +5,25 @@ namespace Vnpm.BrowseCommand
 
 open CLI Config Vnpm.Runtime Lifecycle.Browse
 
+def exploreLoadError (cfg : Layers) (name : String) (err : Result) : Result :=
+  let msg := "It doesn't look like " ++ name ++ " is installed."
+  {err with stderr := ScriptLog.line cfg "error" "explore" msg ++ err.stderr}
+
+/-- Only an interactive child exit hides the diagnostic. A rejected launch
+    still reports its original error and cannot indicate success to the host. -/
+def exploreFailure (cfg : Layers) (interactive : Bool) (err : Script.Failure) : Result :=
+  let result : Result := match interactive, err with
+    | true, .status _ _ _ code => {exitCode := code}
+    | true, .signal .. => {exitCode := 1}
+    | _, failure => failure.result cfg
+  {result with exitCode := if result.exitCode == 0 then 1 else result.exitCode}
+
+theorem exploreFailure_nonzero (cfg : Layers) (interactive : Bool) (err : Script.Failure) :
+    (exploreFailure cfg interactive err).exitCode ≠ 0 := by
+  have nonzero (code : UInt32) : (if code == 0 then (1 : UInt32) else code) ≠ 0 := by
+    by_cases h : code = 0 <;> simp [h]
+  exact nonzero _
+
 def explore (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   let some plan := Lifecycle.Browse.explore (cfg.string "shell") args | return usageError cfg doc
@@ -12,21 +31,13 @@ def explore (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Resul
     (if plan.name.endsWith "/" then "/" else "")
   let pkg ← match ← Script.load cfg dir with
     | .ok pkg => pure pkg
-    | .error err =>
-      let msg := "It doesn't look like " ++ plan.name ++ " is installed."
-      return {err with stderr := ScriptLog.line cfg "error" "explore" msg ++ err.stderr}
+    | .error err => return exploreLoadError cfg plan.name err
   if plan.interactive then Script.standard (banner dir)
   let session ← Script.session doc.path
   let outcome ← Script.invoke loaded session dir pkg "_explore" (.str plan.command)
   match outcome with
   | .ok _ => return {}
-  | .error failure =>
-    if plan.interactive then
-      match failure with
-      | .status _ _ _ code => return {exitCode := code}
-      | .signal .. => return {exitCode := 1}
-      | _ => pure ()
-    return failure.result cfg
+  | .error failure => return exploreFailure cfg plan.interactive failure
 
 def edit (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config

@@ -1,11 +1,43 @@
 import Vnpm.Config.Editor
 import Vnpm.CLI.Progress
+import Vnpm.Commands.Config
 
 namespace Tests.Editor
 
 open Vnpm.Config
 
+-- test/lib/commands/config.js "config edit": the editor must see the
+-- prepared user file after input.start. The final formatter owns input.end.
+private def handoff : IO Unit := IO.FS.withTempDir fun home => do
+  let path := home / ".npmrc"
+  let raw := "foo=bar\nbar=baz\n"
+  IO.FS.writeFile path raw
+  let ctx : Context := ⟨home.toString, home.toString, "/app/npm", "node", [], []⟩
+  let base : Layers := {streams := ⟨true, true, some "xterm"⟩}
+  let cfg := base.set .user {path := some path.toString, raw := some raw}
+  -- A POSIX grep child succeeds only if pause already appended the marker.
+  let cfg := cfg.set .cli {bindings := [("progress", .flag true), ("unicode", .flag false),
+    ("editor", .text "grep -F -x -q ;editor-paused")]}
+  let events ← IO.mkRef ([] : List String)
+  let pause : IO Unit := do
+    let text ← IO.FS.readFile path
+    unless text.contains "foo=bar" && text.contains "bar=baz" &&
+        text.contains "shown below with default values" do
+      throw (IO.userError "config edit paused before preparing the user file")
+    events.modify (· ++ ["pause"])
+    IO.FS.writeFile path (text ++ "\n;editor-paused\n")
+  let terminal : Vnpm.Runtime.Progress.Input := ⟨pause, events.modify (· ++ ["resume"])⟩
+  let loaded : Vnpm.Runtime.Loaded := {ctx, config := cfg, paths := ⟨home.toString, "/prefix"⟩, terminal}
+  let some doc := Vnpm.CLI.lookupDoc? "" "config" | throw (IO.userError "missing config command")
+  let result ← Vnpm.ConfigCommand.run loaded doc ["edit"]
+  unless (← events.get) == ["pause"] && result.exitCode == 0 && result.resumeProgress do
+    throw (IO.userError ("config edit terminal handoff: " ++ result.stderr))
+  let (text, code) ← IO.FS.withIsolatedStreams (Vnpm.CLI.Progress.emit cfg result)
+  unless code == 0 && text == "\\\x1b[1G\x1b[0K" do
+    throw (IO.userError "config edit did not resume and clear progress exactly once")
+
 def run : IO Unit := do
+  handoff
   -- test/lib/commands/config.js "config edit", including additional editor arguments.
   let path := "/tmp/test home/.npmrc"
   let ctx : Context := ⟨"/app", "/tmp/test home", "/app/npm", "/usr/bin/node", [], []⟩
