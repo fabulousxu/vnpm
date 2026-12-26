@@ -1,6 +1,42 @@
-import Vnpm.CLI.Display
+import Vnpm.CLI.BufferedOutput
+import Vnpm.Proofs.Json
 
 namespace Vnpm.CLI.Display
+
+theorem Buffer.enqueue_flush (s : Buffer) (a : Argument) :
+    (s.enqueue a).flush.2 = s.flush.2 ++ [a.clean] := by
+  simp [enqueue,flush]
+
+theorem Buffer.paused_standard (s : Buffer) (a : Argument) (h : s.paused = true) :
+    (s.standard a).2 = [] ∧ (s.standard a).1.flush.2 = s.flush.2 ++ [a.clean] := by
+  simp [standard,h,enqueue_flush]
+
+theorem Buffer.flush_once (s : Buffer) (a : Argument) :
+    s.flush.1.flush.2 = [] ∧ s.flush.1.standard a = (s.flush.1,[a.clean]) := by
+  simp [flush,standard]
+
+theorem queued_order (items : List Json) (s : Buffer) :
+    (items.foldl (fun (q : Buffer) v => q.enqueue (.plain (.value v))) s).flush.2 =
+      s.flush.2 ++ items.map (fun v => (Argument.plain (.value v)).clean) := by
+  induction items generalizing s with
+  | nil => simp
+  | cons x xs ih => simp [ih,Buffer.enqueue_flush]
+
+theorem buffered_text_order (items : List Json) :
+    bufferedText items =
+      String.join (items.map fun v => (Argument.plain (.value v)).clean ++ "\n") := by
+  simp only [bufferedText, queued_order]
+  simp [Buffer.flush,Function.comp_def]
+
+theorem redact_array_length (items : List Json) :
+    (redactItem (.arr items)).items.length = items.length := by
+  simp [redactItem, Json.items]
+
+theorem redact_last_field (xs : Json.Fields) (key : String) (value : Json) :
+    (redactItem (.obj (xs ++ [(key, value)]))).get? (Config.redact key) =
+      some (redactItem value) := by
+  rw [redactItem, List.map_append]
+  exact Json.object_last _ _ _
 
 theorem control_allowed (c : Char) (rest : List Char) (special : control c = true)
     (raw : allowed c rest = true) : c = '\x1b' ∧ sgr rest = true := by

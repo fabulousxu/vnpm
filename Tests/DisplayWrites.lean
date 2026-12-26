@@ -1,3 +1,5 @@
+import Lean.Data.Json
+import Vnpm.CLI.BufferedOutput
 import Vnpm.CLI.Progress
 import Vnpm.Runtime.Progress
 
@@ -23,7 +25,41 @@ def jsonRedaction (cfg : Config.Layers) : IO Unit := do
       .arr [.null, .bool false, .num 0, .str "***", .obj [("***", .str "last")]] do
     throw (IO.userError "redaction changed types, order or duplicate keys")
 
+private def argument (v : Json) : CLI.Display.Argument :=
+  let value := match v.text "type" with
+    | "nan" => CLI.Display.Printable.nan
+    | "undefined" => .undefined
+    | _ => .value (v.get "value")
+  if v.get "custom" == .bool true then .custom (fun () => value) else .plain value
+
+/-- Capture the bytes delivered during each input event, including an
+    empty result when the host has not loaded the display yet. -/
+def probe (input : String) : Lean.Json := Id.run do
+  let .ok doc := Json.parse input | return .null
+  let mut state : CLI.Display.Buffer := {}
+  let mut chunks := #[]
+  for row in doc.items do
+    let (next,lines) ← match row.text "op" with
+      | "buffer" => pure (state.enqueue (argument row), [])
+      | "standard" => pure (state.standard (argument row))
+      | "load" | "flush" => pure state.flush
+      | _ => return .null
+    state := next
+    chunks := chunks.push (String.join (lines.map (· ++ "\n")))
+  return Lean.toJson chunks
+
+-- test/lib/utils/display.js "can buffer output when paused".
+private def paused : IO Unit := do
+  let before := ({} : CLI.Display.Buffer).enqueue (.plain (.value (.str "Message 1")))
+  let (waiting,immediate) := before.standard (.plain (.value (.str "Message 2")))
+  let (active,writes) := waiting.flush
+  let (finished,last) := active.standard (.custom (fun _ => .value (.str "Message 3\x00")))
+  unless immediate == [] && writes == ["Message 1","Message 2"] &&
+      last == ["Message 3^@"] && finished.flush.2.isEmpty do
+    throw (IO.userError "output appeared before load, twice or in the wrong order")
+
 def run : IO Unit := do
+  paused
   -- lib/utils/display.js output.flush and lib/cli/exit-handler.js.
   let cfg : Config.Layers := {streams := ⟨true,true,none⟩, logTarget := some (.file "debug.log")}
   let cfg := cfg.set .cli {bindings := [("progress", .flag true), ("json", .flag true)]}

@@ -1,5 +1,6 @@
 import Vnpm.CLI.Trace
 import Vnpm.CLI.UpdateNotifier
+import Vnpm.CLI.BufferedOutput
 
 namespace Vnpm.CLI.ExitHandler
 
@@ -101,7 +102,7 @@ def output (json : Bool) (buffer : List Json) (error : Json) : String :=
   if json then
     let data := Json.object (buffer.flatMap Json.fields)
     (data.set "error" (jsonFailure error)).render "  " ++ "\n"
-  else String.join (buffer.map fun item => (item.string?.getD item.render) ++ "\n")
+  else Display.bufferedText buffer
 
 def failure (cfg : Layers) (buffer : List Json) (error : Json) : Result :=
   { stdout := output (cfg.flag "json") buffer error

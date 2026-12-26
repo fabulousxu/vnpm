@@ -1,5 +1,5 @@
 import Vnpm.CLI.Trace
-import Vnpm.Data.Inspect
+import Vnpm.CLI.BufferedOutput
 
 namespace Vnpm.CLI.Trace
 
@@ -39,8 +39,7 @@ inductive LogArgument where
   | error (message : String) (frames : Option (List String))
 
 def LogArgument.text : LogArgument → String
-  | .value (.str s) => s
-  | .value v => Inspect.value (some v) false 2
+  | .value v => (Display.Printable.value v).text
   | .error msg none => "[Error: " ++ msg ++ "]"
   | .error msg (some frames) => String.intercalate "\n" (("Error: " ++ msg) :: frames)
 

@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from check_cli import Case, fixture, snapshot, worker_count
-from reference import BIN
+from reference import BIN, REVISION, ROOT, SOURCE
 from test_ports import guard
 
 
@@ -274,7 +274,25 @@ def check_directory_conflict(item, npm, binary, isolated_env, work):
     return 1
 
 
+def check_log_snapshot():
+    # lake test compares the full stream with this literal, including the
+    # final LF. Lock the literal itself to the upstream TAP snapshot.
+    path = "tap-snapshots/test/lib/utils/log-file.js.test.cjs"
+    data = subprocess.check_output(
+        ["git", "--no-optional-locks", "--no-replace-objects", "-C", SOURCE,
+         "cat-file", "blob", f"{REVISION}:{path}"],
+        env={"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}, timeout=15)
+    snapshots = re.findall(rb"^exports\[\x60test/lib/utils/log-file\.js TAP snapshot > "
+                           rb"must match snapshot 1\x60\] = \x60\n([^\x60]*)\n\x60$", data, re.M)
+    test = (ROOT / "Tests/TraceState.lean").read_bytes()
+    literals = re.findall(rb'^private def expectedLog : String := r#"(.*?)"#$',
+                          test, flags=re.M | re.S)
+    if len(snapshots) != 1 or not snapshots[0].endswith(b"\n") or literals != snapshots:
+        raise AssertionError((path, "Lean log snapshot diverged", len(literals), len(snapshots)))
+
+
 def check_trace(npm, binary, isolated_env):
+    check_log_snapshot()
     root = BIN.parent / "trace-raw"
     root.mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=root))
