@@ -113,6 +113,16 @@ def expand (env : Environment) : Part → String
   | .text text => text
   | .field key fallback escaped => escaped.getD ((env.lookup key).getD fallback)
 
+/-- Windows paths use the first environment entry matching modulo ASCII
+    case. Keep non-ASCII characters and the spelling of unresolved names. -/
+def windowsLookup (env : Environment) (name : String) : Option String :=
+  let key := name.toLower
+  (env.find? (fun pair => pair.1.toLower == key)).map Prod.snd
+
+def expandWindows (env : Environment) : Part → String
+  | .field key fallback none => (windowsLookup env key).getD fallback
+  | part => expand env part
+
 end Interpolation
 
 def interpolate (env : Environment) (value : String) : String :=
@@ -126,10 +136,12 @@ def Context.prefixFor (ctx : Context) (windows : Bool) : String :=
   ctx.pathField windows (JS.trim (ctx.rawPrefix windows))
 
 def Context.windowsField (ctx : Context) (trimmed : String) : String :=
-  WinPath.resolveField ctx.cwd ctx.home ctx.env (interpolate ctx.env trimmed)
+  let value := (Interpolation.split trimmed).foldl
+    (fun out p => out ++ Interpolation.expandWindows ctx.env p) ""
+  WinPath.resolveField ctx.cwd ctx.home ctx.env value
 
 def Context.windowsPrefix (ctx : Context) : String :=
-  let supplied := (ctx.env.lookup "PREFIX").getD ""
+  let supplied := (Interpolation.windowsLookup ctx.env "PREFIX").getD ""
   let raw := if supplied.isEmpty then WinPath.parent ctx.nodeExe else supplied
   ctx.windowsField (JS.trim raw)
 

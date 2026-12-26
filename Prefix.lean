@@ -9,7 +9,7 @@ def main (args : List String) : IO UInt32 := do
   let ctx ← Runtime.context
   match ← Runtime.load ctx {} with
   | .error issue =>
-    IO.eprintln issue.message
+    IO.eprintln ("Error: " ++ issue.message)
     return 1
   | .ok loaded =>
     if let ["--select", name] := args then

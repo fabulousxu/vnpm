@@ -10,7 +10,33 @@ private def check [BEq α] [Repr α] (label : String) (got expected : α) : IO U
   unless got == expected do
     throw <| IO.userError s!"{label}: expected {repr expected}, got {repr got}"
 
+-- test/lib/cli/global-prefix.js, "expands ... without regard to case on Windows".
+private def windowsPrefix : IO Unit := do
+  let ctx : Context := {
+    cwd := "C:\\test", appRoot := "C:\\npm", home := "C:\\Users\\test", nodeExe := "C:\\node\\node.exe"
+    env := [("NPM_TEST_GLOBAL_PREFIX","D:\\MixedCase"), ("pkg","leaf"),
+      ("NESTED","${pkg}"), ("pReFiX"," ${Npm_Test_Global_Prefix} ")] }
+  let doc := Ini.decode "prefix=${Npm_Test_Global_Prefix}\n"
+  let some (.str raw) := doc.entries.lookup "prefix" | throw (IO.userError "missing npmrc prefix")
+  check "Windows npmrc prefix" (ctx.windowsField raw) "D:\\MixedCase"
+  let host := if System.Platform.isWindows then ctx else {ctx with cwd := "/test"}
+  let expected := if System.Platform.isWindows then "D:\\MixedCase" else "/test/${Npm_Test_Global_Prefix}"
+  check "host npmrc prefix" ((parseDocument host doc).lookup "prefix") (some (.text expected))
+  check "Windows environment prefix" ctx.windowsPrefix "D:\\MixedCase"
+  check "Windows prefix without override" ({ ctx with env := [] }.windowsPrefix) "C:\\node"
+  check "Windows exact environment spelling" (ctx.windowsField "${NPM_TEST_GLOBAL_PREFIX}") "D:\\MixedCase"
+  check "Windows composite fields" (ctx.windowsField "${Npm_Test_Global_Prefix}/${PKG?}") "D:\\MixedCase\\leaf"
+  check "Windows unknown required spelling" (ctx.windowsField "${MiSs}") "C:\\test\\${MiSs}"
+  check "Windows unknown optional" (ctx.windowsField "child${MiSs?}") "C:\\test\\child"
+  check "Windows escaped optional" (ctx.windowsField "\\${Pkg?}") "C:\\test\\${Pkg?}"
+  check "Windows paired backslashes" (ctx.windowsField "dir\\\\${Pkg}") "C:\\test\\dir\\leaf"
+  check "Windows no second interpolation" (ctx.windowsField "${Nested}") "C:\\test\\${pkg}"
+  check "Windows first matching entry" ({ ctx with env := [("Key","first"), ("KEY","second")] }.windowsField
+    "${KEY}") "C:\\test\\first"
+  check "POSIX case-sensitive name" (interpolate ctx.env raw) "${Npm_Test_Global_Prefix}"
+
 def run : IO Unit := do
+  windowsPrefix
   -- definitions.js flattens the user agent one global replacement at a time.
   let original := "a{Npm-version}b{npm-version}c"
   for (value, expected) in [("$$", "a$b$c"), ("$1", "a$1b$1c"), ("$&", original),

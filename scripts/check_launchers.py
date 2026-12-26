@@ -156,6 +156,43 @@ def prefixes(npm, app):
     return len(cases)
 
 
+def prefix_failures(npm, app, raw):
+    # test/bin/{npm-prefix,npm-shim}.js and test/lib/cli/global-prefix.js.
+    # Point the user and global layers at one real file. No mock replaces
+    # the config reader. Only the Node implementation prints a JS stack.
+    case = Case(["--version"], files={"project/package.json": "{}", "home/.npmrc": "fund=false\n"},
+                env={"npm_config_globalconfig": "{BASE}/home/.npmrc"})
+    entries = ("npm-prefix.js", "shim-npm", "shim-npx")
+    with tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+        path = Path(tmp) / "failed prefix"
+        path.mkdir()
+        fixture(case, path, isolated_env)
+        initial = snapshot(path)
+        shutil.rmtree(path)
+        msg = (f'Error: double-loading config "{path}/home/.npmrc" as "global", '
+               'previously loaded as "user"\n').encode()
+        config = npm / "workspaces/config/lib/index.js"
+        for entry in entries:
+            launcher = "npm-prefix.js:13:17" if entry == "npm-prefix.js" else "npm-shim.js:19:14"
+            stack = (f"    at #loadObject ({config}:639:13)\n"
+                     f"    at {config}:754:32\n"
+                     f"    at async #loadFile ({config}:746:5)\n"
+                     f"    at async Config.load ({config}:272:5)\n"
+                     f"    at async module.exports ({npm}/lib/cli/global-prefix.js:23:3)\n"
+                     f"    at async main ({npm}/bin/{launcher})\n").encode()
+            trailer = b"" if entry == "npm-prefix.js" else b"Could not determine Node.js install directory\n"
+            for name, tree, frames in (("npm", npm, stack), ("vnpm", app, b"")):
+                code, out, err, files = run(path, case, command(tree, entry))
+                target = raw / entry / name
+                target.mkdir(parents=True)
+                (target / "status").write_text(str(code))
+                (target / "stdout").write_bytes(out)
+                (target / "stderr").write_bytes(err)
+                if (code, out, err, files) != (1, b"", msg + frames + trailer, initial):
+                    raise AssertionError((target, code, out, err, files))
+    return len(entries)
+
+
 def removed_api(npm, app):
     probe = """
       const root=process.argv[1]
@@ -593,10 +630,16 @@ def check_launchers(npm):
         stage(app)
         global_links(app)
         count = 0
+        raw = BIN.parent / "launcher-raw"
+        raw.mkdir(exist_ok=True)
+        raw = Path(tempfile.mkdtemp(dir=raw, prefix="prefix-"))
+        failed = 0
         for root in (ROOT, app):
             removed_api(npm, root)
             count += 1 + prefixes(npm, root)
+            failed += prefix_failures(npm, root, raw / ("source" if root == ROOT else "staged"))
             count += check_entries(npm, root, source=root == ROOT)
+        print(f"Launchers: {failed} prefix failures checked with separate Node stacks. Raw output in {raw}.")
         count += relative_entries(npm, app, tmp)
         count += shell_layout(npm, app, tmp)
         shell_conversion(npm, tmp)

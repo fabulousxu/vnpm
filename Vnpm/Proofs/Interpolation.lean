@@ -328,4 +328,44 @@ theorem interpolate_iff (env : Environment) (s output : String) :
     obtain ⟨ps,plan,eq⟩ := h.plan
     rw [(split_iff s ps).mpr plan, eq]
 
+/-- Windows lookup succeeds exactly at the first name matching modulo
+    ASCII case, independent of all later entries. -/
+theorem windowsLookup_some_iff (env : Environment) (key value : String) :
+    windowsLookup env key = some value ↔
+      ∃ (name : String) (pre post : Environment), name.toLower = key.toLower ∧
+        env = pre ++ (name,value) :: post ∧ ∀ p ∈ pre, p.1.toLower ≠ key.toLower := by
+  simp [windowsLookup,Option.map_eq_some_iff,List.find?_eq_some_iff_append]
+
+theorem windowsLookup_none_iff (env : Environment) (key : String) :
+    windowsLookup env key = none ↔ ∀ p ∈ env, p.1.toLower ≠ key.toLower := by
+  simp [windowsLookup,List.find?_eq_none]
+
+/-- A whole-field reference resolves the unmodified value, or the
+    original spelling (empty for optional fields) when absent. -/
+theorem windowsField_reference (ctx : Context) (key : String) (optional : Bool)
+    (ne : key ≠ "") (valid : ∀ c ∈ key.toList, allowed c = true) :
+    ctx.windowsField ("${" ++ key ++ (if optional then "?}" else "}")) =
+      WinPath.resolveField ctx.cwd ctx.home ctx.env
+        ((windowsLookup ctx.env key).getD (if optional then "" else "${" ++ key ++ "}")) := by
+  let f : Field := ⟨key.toList,optional,[]⟩
+  let body := key.toList ++ (if optional then ['?','}'] else ['}'])
+  have parsed : f.recognizes body :=
+    ⟨by simpa [f] using ne, fun c h => (allowed_iff c).mp (valid c h), by simp [f,body]⟩
+  have parts : (split ("${" ++ key ++ (if optional then "?}" else "}"))).toList =
+      [.text "",reference key optional 0,.text ""] := by
+    apply (split_iff _ _).mpr
+    have h := Plan.field (pre := []) (stem := []) (n := 0) (by trivial) rfl
+      (by simp) parsed (Plan.last (pre := []) (by trivial))
+    cases optional <;> simpa [f,body] using h
+  rw [Context.windowsField, ← Array.foldl_toList, parts]
+  cases optional <;> simp [expandWindows,expand,reference]
+
+theorem windowsField_first (ctx : Context) (key name value : String) (pre post : Environment)
+    (ne : key ≠ "") (valid : ∀ c ∈ key.toList, allowed c = true)
+    (env : ctx.env = pre ++ (name,value) :: post)
+    (first : ∀ p ∈ pre, p.1.toLower ≠ key.toLower) (same : name.toLower = key.toLower) :
+    ctx.windowsField ("${" ++ key ++ "}") = WinPath.resolveField ctx.cwd ctx.home ctx.env value := by
+  have found := (windowsLookup_some_iff ctx.env key value).mpr ⟨name,pre,post,same,env,first⟩
+  simpa [found] using windowsField_reference ctx key false ne valid
+
 end Vnpm.Config.Interpolation
