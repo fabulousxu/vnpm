@@ -392,6 +392,7 @@ from check_api_registry import check_api_registry, check_api_http, check_api_str
 from check_launchers import check_launchers, help_cases as launcher_help_cases
 from check_options import check_options
 from reference import BIN, REVISION, ROOT, check_temp_root, export_reference, isolated_env
+from root_ledger import check_root_evidence
 
 
 def check_names(npm, env):
@@ -464,6 +465,7 @@ def preflight(program, namespace):
 def main():
     check_temp_root()
     preflight(Path(__file__).read_text(), globals())
+    check_root_evidence()
     subprocess.run([sys.executable, ROOT / "scripts/check_proofs.py"], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "vnpm", "vnpx", "vnpm-prefix", "vnpm-arborist", "vnpm-api", "vnpm-manual", "resolveProbe", "argvProbe", "dataProbe"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="vnpm-") as tmp, ThreadPoolExecutor(max_workers=1) as worker:
@@ -476,7 +478,7 @@ def main():
         writer = worker.submit(check_writer, npm, isolated_env(writer_dir), BIN / "dataProbe")
         check_native()
         subprocess.run([sys.executable, ROOT / "scripts/check_platform_matrix.py", "--local"], cwd=ROOT, check=True)
-        for suite in ("test_platform_matrix", "test_smoke_inputs", "test_smoke_snapshot", "test_workspace_routes", "test_reference", "test_peer_reports"):
+        for suite in ("test_platform_matrix", "test_smoke_inputs", "test_smoke_snapshot", "test_workspace_routes", "test_reference", "test_peer_reports", "test_root_ledger"):
             subprocess.run([sys.executable, ROOT / f"scripts/{suite}.py"], cwd=ROOT, check=True)
         check_names(npm, env)
         check_argv(npm, env, BIN / "argvProbe")
