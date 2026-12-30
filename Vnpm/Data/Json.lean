@@ -98,34 +98,37 @@ private def pair (value : Parser Json) : Parser (String × Json) := do
   ws
   return (key, ← value)
 
-private def scalar : Parser Json := do
+private def scalar (number : Parser Json) : Parser Json := do
   let value : Json ← match ← peek! with
     | '"' => Json.str <$> Escape.quoted
     | 't' => skipString "true" *> pure (.bool true)
     | 'f' => skipString "false" *> pure (.bool false)
     | 'n' => skipString "null" *> pure .null
-    | _ => Json.num <$> Decimal.number
+    | _ => number
   ws
   return value
 
-private def readValue : Nat → Parser Json
-  | 0 => scalar
+private def readValue (number : Parser Json) : Nat → Parser Json
+  | 0 => scalar number
   | depth + 1 => do
     let c ← peek!
     if c == '{' then
       skip
-      let entries ← commaList '}' (pair (readValue depth))
+      let entries ← commaList '}' (pair (readValue number depth))
       ws
       return object entries
     if c == '[' then
       skip
-      let entries ← commaList ']' (readValue depth)
+      let entries ← commaList ']' (readValue number depth)
       ws
       return .arr entries
-    scalar
+    scalar number
+
+def parseWith (number : Parser Json) (text : String) (maxDepth : Nat := 1024) : Except String Json :=
+  Parser.run (ws *> readValue number maxDepth <* eof) text
 
 def parse (text : String) (maxDepth : Nat := 1024) : Except String Json :=
-  Parser.run (ws *> readValue maxDepth <* eof) text
+  parseWith (Json.num <$> Decimal.number) text maxDepth
 
 end Parse
 

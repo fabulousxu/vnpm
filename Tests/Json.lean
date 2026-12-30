@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Vnpm.Data.Json
+import Vnpm.Data.ManifestJson
 import Vnpm.Data.JsonError
 
 namespace Tests.Json
@@ -18,6 +19,21 @@ private def scalarTests : IO Unit := do
           throw <| IO.userError s!"decimal differs: {token}"
       | .error _, .error _ => pure ()
       | _, _ => throw <| IO.userError s!"decimal validity differs: {token}"
+  -- lib/commands/pkg.js clones the queried data through JSON.stringify.
+  -- Lockfile decoding and application protocol values keep the exact parser.
+  for (token, expected) in [("9007199254740993", "9007199254740992"),
+      ("-9007199254740995", "-9007199254740996"), ("1.8e308", "null"), ("-9e999999", "null"),
+      ("1.29999999999999999", "1.3"), ("4.941e-324", "5e-324"), ("-1e-4000", "0")] do
+    let .ok parsed := ManifestJson.parseFile ("\uFEFF[" ++ token ++ "]") |
+      throw (IO.userError ("package number rejected: " ++ token))
+    unless parsed.render == "[" ++ expected ++ "]" do
+      throw (IO.userError ("incorrect package number: " ++ token))
+  let .ok (.num big) := Json.parseFile "9007199254740993" | throw (IO.userError "exact JSON")
+  unless big.mantissa == 9007199254740993 && big.exponent == 0 do
+    throw (IO.userError "exact JSON rounded through binary64")
+  for token in ["1e+", "0.", "1e-9x", "++1", "01e2", ".5", "-00", "2e999999!"] do
+    if (ManifestJson.parse token).toOption.isSome then
+      throw (IO.userError ("invalid package number accepted: " ++ token))
   let escapes := ["\\uD800","\\udbff","\\uDc00","\\udFFF","\\uDEAD","\\u0000","\\uFFFF",
     "\\u000","\\u000g","\\uZZZZ","\\t","\\'","\\n","\\a","\\\\","\\/","x","\n",""]
   for a in escapes do

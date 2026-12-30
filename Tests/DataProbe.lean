@@ -244,6 +244,10 @@ def main (args : List String) : IO Unit := do
     return
   let inspect ← match args with
     | ["json"] => pure inspectJson
+    | ["manifestJson"] => pure fun s =>
+      match Vnpm.ManifestJson.parse s with
+      | .error _ => .null
+      | .ok j => Lean.toJson [j.render, j.render "  "]
     | ["spinner"] => pure Tests.Spinner.probe
     | ["agentTemplates"] => pure Tests.EnvironmentProbe.agentTemplates
     | ["logLimit"] => pure Tests.EnvironmentProbe.logLimit

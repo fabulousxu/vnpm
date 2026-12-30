@@ -35,7 +35,7 @@ def capture (ctx : Context) : IO Snapshot := do
   if ctx.cfg.isGlobal then return s
   for file in ["package.json", "package-lock.json", "yarn.lock", hiddenFile] do s ← s.read file
   let some raw := (s.files["package.json"]?.join) | return s
-  let .ok pkg := Json.parseFile raw | return s
+  let .ok pkg := ManifestJson.parseFile raw | return s
   let .ok opts ← graphMembers {ctx.config.graph with root := root.toString} pkg | return s
   for (_, path) in opts.workspaces do
     let loc := Path.relative root.toString path

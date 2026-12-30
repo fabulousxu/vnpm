@@ -112,7 +112,7 @@ def change (data : Draft) (op : Operation) (argument : String) : Except Error Dr
     let text := String.intercalate "=" parts
     if key.isEmpty || text.isEmpty then throw op.usage
     let value ← if json then
-        match Json.parse text with
+        match ManifestJson.parse text with
         | .error _ => throw ⟨"", JsonError.describe text false⟩
         | .ok v => pure v
       else pure (Json.str text)

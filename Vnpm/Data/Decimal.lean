@@ -69,7 +69,10 @@ def shift (n : Decimal) (negative : Bool) (power : Nat) : Option Decimal :=
 
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
-def number : Parser Decimal := do
+/-- Parse the same sign, digits and fraction for exact decimals and
+    JavaScript numbers. Leave the exponent unapplied until the caller
+    selects a representation. -/
+def parts (readPower : Decimal → Parser Nat) : Parser (Decimal × Bool × Nat) := do
   let negative := (← peek!) == '-'
   if negative then skip
   let integer ← if (← peek!) == '0' then skip *> pure 0 else digits
@@ -81,12 +84,16 @@ def number : Parser Decimal := do
     value := ⟨Int.ofNat (integer * 10 ^ fraction.length + tail), fraction.length⟩
   if negative then value := -value
   let marker ← peek?
-  if marker != some 'e' && marker != some 'E' then return value
+  if marker != some 'e' && marker != some 'E' then return (value, false, 0)
   skip
   let sign ← peek!
   if sign == '+' || sign == '-' then skip
-  let power ← digits
-  let some result := shift value (sign == '-') power | fail "exponent too large"
+  return (value, sign == '-', ← readPower value)
+
+def number : Parser Decimal := do
+  let (value, negative, power) ← parts (fun _ => digits)
+  if power == 0 then return value
+  let some result := shift value negative power | fail "exponent too large"
   return result
 
 end Decimal

@@ -161,6 +161,7 @@ from check_env_views import expanded_cases, spelling_cases
 from check_config_input import interpolation_cases
 from check_config import agent_input_cases, check_config_sequences, editor_words, ordered_config_cases, trimmed_writes
 from check_config_local import cases as local_address_cases, check_no_addresses
+from check_manifest_numbers import check_manifest_numbers, check_pkg_numbers
 from check_pkg import check_pkg_sequences, dependency_order_cases, edit_cases, fix_cases, get_cases
 from check_pkg_scale import check_pkg_scale, overlap_cases
 from check_normalize import check_normalize
@@ -843,6 +844,7 @@ def main(*, jobs=1, _group=None):
         check_interpolation(npm, env, BIN / "dataProbe")
         check_ascii_order(npm, env, BIN / "dataProbe")
         check_json(npm, env, BIN / "dataProbe")
+        check_manifest_numbers(npm, env, BIN / "dataProbe")
         check_ini(npm, env, BIN / "dataProbe")
         check_json_errors(npm, env, BIN / "dataProbe")
         check_error_context(npm, env, BIN / "dataProbe")
@@ -1140,6 +1142,7 @@ def main(*, jobs=1, _group=None):
         check_cases("pkg get", get_cases(), npm, local_bin, isolated_env)
         check_cases("pkg set and delete", edit_cases(), npm, local_bin, isolated_env)
         check_pkg_sequences(npm, local_bin, isolated_env)
+        check_pkg_numbers(npm, local_bin, isolated_env)
         check_cases("Package dependency ordering", list(dependency_order_cases()), npm, local_bin, isolated_env)
         check_pkg_scale(npm, local_bin, isolated_env)
         check_cases("Package peer overlaps", list(overlap_cases()), npm, local_bin, isolated_env)

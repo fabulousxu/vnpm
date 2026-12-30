@@ -1,4 +1,5 @@
 import Vnpm.Proofs.Binary64
+import Vnpm.Proofs.ManifestJson
 import Vnpm.Proofs.JsonContext
 import Vnpm.Proofs.ArboristTimers
 import Vnpm.Proofs.ArboristErrors
