@@ -182,6 +182,19 @@ theorem Ideal.next_order (w : Work) (follow : Bool) :
   simp only [Work.next?, orderCached_eq]
   split <;> split <;> first | rfl | grind
 
+theorem Ideal.initialFlags_iff (w : Work) (s : Settings) (values : Graph.Map Flags) :
+    initialFlags w s = some values ↔
+      s.loaded = true ∧ w.changed = false ∧ s.transplanted = some values := by
+  by_cases h : s.loaded = true <;> by_cases hm : w.changed = true <;>
+    simp [initialFlags, h, hm]
+
+/-- Once a request modified the tree, even the final pruning and error
+    paths are independent of all inherited flags in the settings. -/
+theorem Ideal.mutation_resets (w : Work) (s : Settings) (changed : w.changed = true) :
+    finishTree w s = finishTree w {s with transplanted := none} := by
+  simp only [finishTree, initialFlags, needsPrune, changed, Bool.not_true, Bool.and_false,
+    Bool.false_eq_true, ↓reduceIte]
+
 theorem Ideal.finished_scope (work : Work) (s : Settings) (result : Result)
     (ok : finish work s = .ok result) :
     result.checked.scope.settings = s ∧ result.checked.scope.conflicts = work.conflicts ∧

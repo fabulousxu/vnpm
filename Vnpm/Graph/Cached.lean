@@ -5,8 +5,10 @@ namespace Vnpm.Graph.Cached
 def allowed (opts : Options) (force : Bool) : Bool := !opts.global && !force
 
 /-- The hidden lock is allowed to replace child metadata, never the live project
-    root. loadActual recalculates flags even for an otherwise up-to-date lock. -/
-def build (opts : Options) (state : Lockfile.State) (root : Node) (localPkgs : Map Json) :
+    root. Standalone queries start with every node marked extraneous.
+    A transplant into an explicit project root retains the original starting flags. -/
+def build (opts : Options) (state : Lockfile.State) (root : Node) (localPkgs : Map Json)
+    (transplant := false) :
     Except Error Tree := do
   if !state.options.hidden || !state.loaded then
     throw ⟨"ENOLOCK", "hidden lock is unavailable"⟩
@@ -16,6 +18,6 @@ def build (opts : Options) (state : Lockfile.State) (root : Node) (localPkgs : M
   let tree ← Overrides.applyRoot tree
   let version := Lockfile.numericVersion (state.originalVersion.getD .null)
   let restored := Virtual.withLockedFlags (if version < 2 then Virtual.assignBundles tree else tree)
-  Flags.restart restored
+  if transplant then Flags.fromStart restored restored.flags else Flags.restart restored
 
 end Vnpm.Graph.Cached

@@ -48,7 +48,8 @@ def reset (graph : Graph.Options) (opts : Lockfile.Options) : IO (Except Graph.E
   return Lockfile.load opts {data, loaded := present}
 
 def Seed.configure (seed : Seed) (s : Settings) : Settings :=
-  {s with loaded := seed.loaded, suspect := seed.suspect}
+  {s with loaded := seed.loaded, suspect := seed.suspect,
+          transplanted := if seed.source == .actual then some seed.tree.flags else none}
 
 def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
     IO (Except Graph.Error Tree) := do
@@ -126,12 +127,15 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
       else virtual graph pkg state
     | .actual => do
       notify (.start .actual)
-      let actual ← loadActual graph opts.lock (bare := !load) (ready := notify (.stop .actual))
+      -- The public lock preference controls the virtual seed. Loading
+      -- installed nodes separately still checks the hidden lock.
+      let actual ← loadActual graph opts.lock (ready := notify (.stop .actual)) (transplant := true)
       pure <| do
         let t ← actual
         let rows := (transplant t.all).map fun n =>
           if n.isRoot && !graph.global then Node.create graph.root "" pkg else n
-        Tree.build graph rows state.packages
+        let next ← Tree.build graph rows state.packages
+        return {next with flags := t.flags}
   let tree ← match records with
     | .error e => return .error e
     | .ok tree => pure tree

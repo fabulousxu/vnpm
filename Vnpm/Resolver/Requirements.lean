@@ -31,6 +31,8 @@ structure Settings where
   workspacePaths : Bool := false
   loaded : Bool := false
   suspect : Bool := false
+  /-- Flags from the installed tree before any mutations by the resolver. -/
+  transplanted : Option (Graph.Map Flags) := none
   omitted : List String := []
   engineStrict : Bool := false
   npm : String := ""

@@ -94,6 +94,16 @@ structure Plan where
   retainedLinks : List Item := []
   report : Diff.Plan := {}
 
+/-- reify.js builds the synthetic actual map with the first descriptor
+    at a path. The ideal side of diff.js uses the last. In particular,
+    a package linked from a previous install may appear first as a
+    workspace-like node and then as a link with a registry resolution. -/
+def firstAtPath (items : List Item) : Graph.Map Item :=
+  items.foldr (fun e m => m.insert e.path e) {}
+
+def resolutionChanged (before after : Item) : Bool :=
+  before.target.isSome && after.target.isSome && before.resolved != after.resolved
+
 def plan (l : Layout) (f : Filter) (obs : Observed) : Except Graph.Error Plan := do
   let allowed ← selection l f
   let active := l.byPath.filter fun e => !allowed.any (!·.contains e.path)
@@ -101,12 +111,17 @@ def plan (l : Layout) (f : Filter) (obs : Observed) : Except Graph.Error Plan :=
   -- new paths follow them in ideal order.
   let (existing,fresh) := active.partition (fun e => obs.present.contains e.path)
   let updates := existing.filter (fun e => obs.missingBins.contains e.path)
+  -- A different descriptor alone is visible in the report. The
+  -- filesystem observation already verified the real target of the link.
   let items := updates ++ fresh
+  let first := firstAtPath l.all
   let mut changes := #[]
-  for e in items do
-    let n ← l.node e
-    let edit := if obs.present.contains e.path then Diff.Edit.change n n else .add n
-    changes := changes.push (Diff.Change.mk edit "")
+  for e in existing do
+    let old := first[e.path]?.getD e
+    if obs.missingBins.contains e.path || resolutionChanged old e then
+      changes := changes.push (Diff.Change.mk (.change (← l.node old) (← l.node e)) "")
+  for e in fresh do
+    changes := changes.push (Diff.Change.mk (.add (← l.node e)) "")
   let links := existing.filter (fun e => e.target.isSome && !obs.missingBins.contains e.path)
   return ⟨items,links,{changes,visits := changes.toList.reverse}⟩
 

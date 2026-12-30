@@ -146,7 +146,8 @@ structure Actual.Observer where
 
 def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (force := false)
     (forDiff := false) (inventory := false) (bare := false)
-    (ready : IO Unit := pure ()) (observe : Actual.Observer := {}) (ignoreMissing := false) :
+    (ready : IO Unit := pure ()) (observe : Actual.Observer := {}) (ignoreMissing := false)
+    (transplant := false) :
     IO (Except Graph.Error Tree) := do
   let .ok path ← (IO.FS.realPath opts.root).toBaseIO |
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
@@ -168,7 +169,7 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
         let root := Graph.Actual.observed opts "" "" pkg err
         match ← graphMembers opts root.pkg with
         | .error e => return .error e
-        | .ok options => return Cached.build options state root (← linkManifests options state)
+        | .ok options => return Cached.build options state root (← linkManifests options state) transplant
   match ← loadLock opts.root opts.home lockOptions with
   | .error e => return .error e
   | .ok state => observe.lock state *> scan state.packages

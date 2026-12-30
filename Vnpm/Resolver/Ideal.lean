@@ -244,8 +244,13 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider :
 def needsPrune (w : Work) (s : Settings) :=
   s.pruneAll || (s.prune && s.loaded && (w.changed || s.suspect))
 
+def initialFlags (w : Work) (s : Settings) : Option (Graph.Map Flags) :=
+  if s.loaded && !w.changed then s.transplanted else none
+
 def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
-  let tree ← Flags.calculate w.tree
+  let tree ← match initialFlags w s with
+    | some flags => Flags.fromStart w.tree flags
+    | none => Flags.calculate w.tree
   if !needsPrune w s then return tree
   let unused := tree.all.filter fun n => n.parent.isSome && (tree.flagsAt n.location).extraneous
   if unused.isEmpty then return tree

@@ -1,9 +1,22 @@
-import Vnpm.Install.Isolated.Layout
+import Vnpm.Install.Isolated.Plan
 import Vnpm.Proofs.BinLinks
 
 namespace Vnpm.Install.Isolated
 
 open Graph
+
+theorem first_descriptor (items : List Item) (e : Item) :
+    (firstAtPath (e :: items))[e.path]? = some e := by
+  simp [firstAtPath]
+
+theorem different_path (items : List Item) (e : Item) (path : String) (other : e.path ≠ path) :
+    (firstAtPath (e :: items))[path]? = (firstAtPath items)[path]? := by
+  simp [firstAtPath, Std.HashMap.getElem?_insert, other]
+
+theorem resolutionChanged_iff (old new : Item) :
+    resolutionChanged old new = true ↔
+      old.target.isSome = true ∧ new.target.isSome = true ∧ old.resolved ≠ new.resolved := by
+  simp [resolutionChanged, and_assoc]
 
 theorem permitted (key name path : String) (ok : location key name = some path) :
     path = Location.dependency ("node_modules/.store/" ++ key) name ∧

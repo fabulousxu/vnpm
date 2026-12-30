@@ -38,6 +38,15 @@ def run : IO Unit := do
       (records.get "node_modules/p").text "resolved" == store.path &&
       records.get? (base "p@1-key") == some (.obj []) && (sweep l {}).keys.contains "p@1-key" do
     throw (IO.userError "incorrect repeat or hidden layout")
+  let member := {link with kind := .member, name := "p", resolved := ""}
+  let both := (({l with order := #[], rows := {}} : Layout).add "p" member).add link.path link
+  let .ok reused := plan both {} {present := .ofList [link.path]} |
+    throw (IO.userError "linked member diff")
+  let [change] := reused.report.visits | throw (IO.userError "missing linked descriptor change")
+  let .change old new := change.edit | throw (IO.userError "unexpected link operation")
+  unless old.name == member.name && new.name == link.name && reused.changes.isEmpty &&
+      (reused.retainedLinks.map (·.path)) == [link.path] do
+    throw (IO.userError "link descriptor changed the write set")
   for path in ["../p",".git/node_modules/p","node_modules/q","package.json"] do
     if (tasks l [{link with path}]).toOption.isSome then throw (IO.userError ("bad write: " ++ path))
   unless orphan "/p" "/p/node_modules/x" {} "x" (.link "../local") &&

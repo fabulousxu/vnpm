@@ -1,4 +1,5 @@
 import Vnpm.Runtime.Resolve
+import Vnpm.Proofs.Ideal
 
 namespace Vnpm.Runtime.IdealInput
 
@@ -32,6 +33,12 @@ theorem transplant_stable (nodes : List Graph.Node) (a b : Graph.Node)
       (fun a b c => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
       (fun a b => by simp [Nat.le_total]) (by simp [rank, tie]) earlier
   · exact earlier
+
+theorem inherited_flags_iff (seed : Seed) (s : Settings) (w : Ideal.Work) (values : Graph.Map Graph.Flags) :
+    Ideal.initialFlags w (seed.configure s) = some values ↔
+      seed.source = .actual ∧ seed.loaded = true ∧ w.changed = false ∧ seed.tree.flags = values := by
+  rw [Ideal.initialFlags_iff]
+  cases h : seed.source <;> simp [Seed.configure, h]
 
 theorem virtual_iff (o : Options) (change : Requests.Change) (loaded : Bool) :
     source o change loaded = .virtual ↔ considerLock o change = true ∧ loaded = true := by

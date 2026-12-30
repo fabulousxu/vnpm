@@ -28,6 +28,7 @@ from check_solve import check_solve
 from check_prefetch import check_prefetch
 from check_install_order import check_install_order
 from check_save_order import check_lock_order, check_manifest_order, check_yarn_order
+from check_hidden_transplant import check_hidden_transplant
 from check_save_ranges import check_missing_add, check_save_ranges
 from check_local_dedupe import check_local_dedupe
 from check_package_extensions import check_extensions
@@ -1051,6 +1052,7 @@ def main(*, jobs=1, _group=None):
         check_manifest_order(npm, local_bin, isolated_env)
         check_save_ranges(npm, local_bin, isolated_env)
         check_missing_add(npm, local_bin, isolated_env)
+        check_hidden_transplant(npm, local_bin, isolated_env)
         check_lock_order(npm, local_bin, isolated_env)
         check_local_dedupe(npm, local_bin, isolated_env)
         check_yarn_order(npm, local_bin, isolated_env)

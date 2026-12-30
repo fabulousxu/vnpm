@@ -136,6 +136,20 @@ def run : IO Unit := do
   let .ok t := Tree.build graph [Node.create graph.root "" (.obj []),
       Node.create graph.root "node_modules/b" (.obj [("version", .str "2.1.0")])] |
     throw (IO.userError "test tree")
+  -- load-actual.js keeps a hidden lock's flags when re-rooting. A
+  -- mutation resets them, while prune alone honors the stored flag.
+  let installed := "node_modules/b"
+  let work : Resolver.Ideal.Work := {tree := t}
+  let s := {Ideal.settings (.obj []) with
+    loaded := true, pruneAll := true
+    transplanted := some (({} : Graph.Map Flags).insert installed {})}
+  for (changed, cfg, keep) in [(false, s, true), (true, s, false),
+      (false, {s with loaded := false}, false), (false, {s with transplanted := none}, false),
+      (false, {s with transplanted := some (({} : Graph.Map Flags).insert installed {extraneous := true})}, false)] do
+    let .ok pruned := Resolver.Ideal.finishTree {work with changed} cfg |
+      throw (IO.userError "hidden lock pruning error")
+    unless (pruned.node? installed).isSome == keep do
+      throw (IO.userError "incorrect transplant flags")
   let fetch : Candidate.Fetch IO := fun _ => throw (IO.userError "unexpected old lock request")
   for version in [2, 3, 4] do
     let data := Json.obj [("lockfileVersion", .num version)]

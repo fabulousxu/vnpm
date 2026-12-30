@@ -115,8 +115,7 @@ def check_missing_add(npm, binary, isolated_env):
             "", "--package-lock-only", "--save-exact", "--no-package-lock"))
         commands = ["install"] if prior else []
         commands.append((ALIAS + " --legacy-peer-deps " + option).strip())
-        if fails:
-            commands.extend(["install", "ci"])
+        commands.extend(["install", "ci"])
         initial_state, rows = observe_sequence(npm, binary, isolated_env, title, serve, initial,
             [(cmd, None) for cmd in commands], [*FLAGS, "--install-strategy=" + layout])
         pos = int(prior)
@@ -146,6 +145,6 @@ def check_missing_add(npm, binary, isolated_env):
                      "--save-peer", "--save-exact", "--no-package-lock"], [True, False])
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         steps, rejected = zip(*pool.map(run, enumerate(cases)), strict=True)
-    if (len(steps), sum(steps), sum(rejected)) != (96, 216, 36):
+    if (len(steps), sum(steps), sum(rejected)) != (96, 336, 36):
         raise AssertionError((steps, rejected))
-    print("Save missing edges: 216 steps match including 36 refusals and recoveries.")
+    print("Save missing edges: 336 steps match including 36 refusals and recoveries.")
