@@ -44,7 +44,49 @@ def target : Tree String Action :=
 def source : Tree String Action :=
   .ask "alias" (.leaf .subSpec) target
 
+/-- A recursive equality method is an observable call on a live object.
+    A subclass can return a value that must be forwarded without coercion. -/
+inductive Equality where
+  | equal | different | parents
+  deriving DecidableEq, Repr
+
+def Equality.json : Equality → Json
+  | .equal => .bool true
+  | .different => .bool false
+  | .parents => .str "parents"
+
+def equality : Tree String Equality :=
+  .ask "same" (.leaf .equal)
+    (requireAll ["present","key","value","children"]
+      (.ask "parent" (.leaf .parents) (.ask "otherParent" (.leaf .different) (.leaf .equal)))
+      (.leaf .different))
+
+def child : Tree String Bool :=
+  requireAll ["present","value","children"] (.leaf true) (.leaf false)
+
+/-- Compare by range only after ruling out identity, equal structure,
+    and references. Both values must be read before the first prefix test. -/
+def comparePair : Tree String Bool :=
+  .ask "present"
+    (.ask "same" (.leaf false)
+      (.ask "equal" (.leaf false)
+        (.ask "reference" (.leaf false) (.ask "otherReference" (.leaf false) (.leaf true)))))
+    (.leaf false)
+
+def specificity : Tree String Selection :=
+  .ask "inside" (.leaf .second)
+    (.ask "outside" (.leaf .first)
+      (.ask "conflict" (.leaf .incompatible) (.leaf .ancestor)))
+
+def code : Selection → String
+  | .first => "first"
+  | .second => "second"
+  | .incompatible => "conflict"
+  | .ancestor => "common"
+
 def policy : Json := .obj [
+  ("equality",equality.encode id Equality.json), ("child",child.encode id Json.bool),
+  ("comparePair",comparePair.encode id Json.bool), ("specificity",specificity.encode id (Json.str ∘ code)),
   ("node",node.encode id Json.bool), ("edge",edge.encode id Action.json),
   ("source",source.encode id Action.json), ("target",target.encode id Action.json)]
 
@@ -68,12 +110,6 @@ def conflicts (a b : String) : Bool :=
   match overlaps a b with
   | .ok shared => !shared
   | .error _ => false
-
-def code : Selection → String
-  | .first => "first"
-  | .second => "second"
-  | .incompatible => "conflict"
-  | .ancestor => "common"
 
 /-- The host stops testing parents as soon as it observes containment.
     Siblings need a separate conflict check before looking up an ancestor. -/

@@ -1,9 +1,67 @@
 import Vnpm.Api.ArbOverrides
 import Vnpm.Proofs.ApiArbEdge
+import Vnpm.Proofs.ApiArbNodeFlags
 
 namespace Vnpm.Api.ArbOverrides
 
 open Graph.OverrideSet ArbDecision Package
+
+theorem wire_child (read : String → Bool) :
+    follow read (policy.get "child") = .bool (child.run read) :=
+  ArbEdge.follow_correct child id Json.bool read (by intro v; rfl)
+
+theorem wire_equality (read : String → Bool) :
+    follow read (policy.get "equality") = (equality.run read).json :=
+  ArbEdge.follow_correct equality id Equality.json read (by intro v; cases v <;> rfl)
+
+theorem wire_pair (read : String → Bool) :
+    follow read (policy.get "comparePair") = .bool (comparePair.run read) :=
+  ArbEdge.follow_correct comparePair id Json.bool read (by intro v; rfl)
+
+theorem wire_specificity (read : String → Bool) :
+    follow read (policy.get "specificity") = .str (code (specificity.run read)) :=
+  ArbEdge.follow_correct specificity id (Json.str ∘ code) read (by intro v; rfl)
+
+theorem child_order (read : String → Bool) :
+    child.run read = (read "present" && read "value" && read "children") ∧
+    child.trace read = "present" ::
+      (if read "present" then "value" :: (if read "value" then ["children"] else []) else []) := by
+  cases p : read "present" <;> cases v : read "value" <;>
+    simp [child, requireAll, Tree.run, Tree.trace, p, v]
+
+theorem equality_result (read : String → Bool) :
+    equality.run read =
+      if read "same" then .equal
+      else if read "present" && read "key" && read "value" && read "children" then
+        if read "parent" then .parents else if read "otherParent" then .different else .equal
+      else .different := by
+  simp [equality, Tree.run, ArbNodeFlags.requireAll_run, Bool.and_assoc]
+
+theorem equality_observations (read : String → Bool) :
+    (read "same" = true → equality.trace read = ["same"]) ∧
+    ("parent" ∈ equality.trace read ↔ read "same" = false ∧ read "present" = true ∧
+      read "key" = true ∧ read "value" = true ∧ read "children" = true) ∧
+    ("otherParent" ∈ equality.trace read ↔ "parent" ∈ equality.trace read ∧ read "parent" = false) := by
+  cases s : read "same" <;> simp [equality, Tree.trace, s, requireAll, and_assoc]
+
+theorem comparable_pair (read : String → Bool) :
+    comparePair.run read = true ↔ read "present" = true ∧ read "same" = false ∧
+      read "equal" = false ∧ read "reference" = false ∧ read "otherReference" = false := by
+  simp [comparePair, Tree.run]
+
+theorem references_order (read : String → Bool) :
+    ("reference" ∈ comparePair.trace read ↔ read "present" = true ∧ read "same" = false ∧
+      read "equal" = false) ∧
+    ("otherReference" ∈ comparePair.trace read ↔ "reference" ∈ comparePair.trace read ∧
+      read "reference" = false) := by
+  simp [comparePair, Tree.trace, and_assoc]
+
+theorem specificity_graph (read : String → Bool) :
+    specificity.run read = select (read "inside") (read "outside") (fun _ => read "conflict") ∧
+    ("outside" ∈ specificity.trace read ↔ read "inside" = false) ∧
+    ("conflict" ∈ specificity.trace read ↔ read "inside" = false ∧ read "outside" = false) := by
+  cases i : read "inside" <;> cases o : read "outside" <;>
+    simp [specificity, select, Tree.run, Tree.trace, i, o]
 
 theorem wire_node (read : String → Bool) :
     follow read (policy.get "node") = .bool (node.run read) :=

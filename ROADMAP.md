@@ -250,6 +250,7 @@
 - [x] P6 处理不满足声明的嵌套高版本遮挡已提升依赖的情况。
 - [x] P6 保留覆盖值类型，在命中依赖时拒绝无效值并报告首个错误比较项。
 - [x] P6 PlaceDep 放置、替换、冲突和待重算集合。
+- [x] P6 Arborist 覆盖规则的相等性、引用与作用域冲突由 Lean 确定读取顺序。
 - [x] P6 版本和父级限定的覆盖规则、传递与冲突检测。
 - [x] P6 可选分支、平台检查及目标图校验器。
 - [x] P6 清单输入、候选 peer 集合、目标图队列和校验器集成。
@@ -4113,3 +4114,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 清单中的 `{"overrides":{"x":{".":true}}}` 原先会让安装误用默认范围，下载包并写锁。[规则表](Vnpm/Graph/OverrideSet.lean)现在保留 JSON 值类型，按下标读取数组规则。空串转为通配符，其余假值沿用键上的选择范围。[依赖边](Vnpm/Graph/Overrides.lean)选中非字符串真值时才报错，未命中的同类规则仍允许安装。命令行和[工作区接口](Vnpm/Api/ArbOverrides.lean)共用范围相交检查，报告首个无效比较项。
 
 [规则证明](Vnpm/Proofs/OverrideSet.lean)、[依赖边证明](Vnpm/Proofs/Overrides.lean)和[接口证明](Vnpm/Proofs/ApiArbOverrides.lean)覆盖值的保留、读出字符串的充要条件与错误传递。[差分](scripts/check_override_sets.py)新增 341 组规则及 258 组直接依赖、传递依赖和无关规则的安装对照，其中 86 组应失败。逐组比较退出、双流、请求和文件，另检查类型与范围错误没有落盘。复核 108 组 CLI、1,084 组理想树、262 组运行时及 Arborist 规则、边、节点与打印接口。
+
+### P6 Arborist 覆盖规则的结构比较
+
+[Lean 决策树](Vnpm/Api/ArbOverrides.lean)安排子项检查、父级比较、引用值延迟与两种包含关系的优先级。[JS 适配](workspaces/arborist/lib/override-set.js)按需访问活对象，保留父级回调的原始返回值。比较版本时，如果调用方的名称读取或字符串转换抛出带错误码的异常，就按 npm 暂缓判断。值读取、前缀判断和解析服务自身的通信故障仍会抛出。
+
+[接口证明](Vnpm/Proofs/ApiArbOverrides.lean)核对编码、短路顺序和[图求解](Vnpm/Graph/OverrideSet.lean)的作用域选择。[对象差分](scripts/js/arb-overrides.cjs)新增 284 组读序、异常和身份检查，合计 8,791 组直接比较、9 组协议拒绝。另复核边、节点与[选择轨迹](scripts/js/arb-override-select.cjs)。[Arborist TAP](scripts/api_arb_tap.py)复核 60 份上游测试及[补充用例](scripts/js/tap-arb-overrides.cjs)，217 份适配文件共 20,595 个计数点，JS 四项覆盖率均为 100%。仍假设用户提供的祖先链和子表递归有限。

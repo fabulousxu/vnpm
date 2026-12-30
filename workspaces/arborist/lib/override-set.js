@@ -83,23 +83,43 @@ const accepts = (rule, edge) => {
   return typeof field === 'boolean' ? field : decide('intersection', spec[field], rule.keySpec)
 }
 
-// Only package parsing errors represent deferred comparisons. An API
-// protocol or process failure must reach the original caller.
-const incompatible = (first, second) => {
-  const firstValue = first.value
-  const secondValue = second.value
-  if (firstValue.startsWith('$') || secondValue.startsWith('$')) {
-    return false
-  }
-  let a, b
+// Failures in user getters and coercion defer the comparison, even
+// when their code resembles an API failure. Transport errors from
+// the parser itself must propagate.
+const argument = (rule, value) => {
+  let input
   try {
-    a = parse(`${first.name}@${firstValue}`)
-    b = parse(`${second.name}@${secondValue}`)
+    input = `${rule.name}@${value}`
+  } catch {
+    return undefined
+  }
+  try {
+    return parse(input)
   } catch (error) {
     recover(error)
+    return undefined
+  }
+}
+
+const incompatible = (first, second) => {
+  let firstValue, secondValue
+  const compare = choose(policy.comparePair, {
+    present: () => second,
+    same: () => first === second,
+    equal: () => first.isEqual(second),
+    reference: () => {
+      firstValue = first.value
+      secondValue = second.value
+      return firstValue.startsWith('$')
+    },
+    otherReference: () => secondValue.startsWith('$'),
+  })
+  if (!compare) {
     return false
   }
-  if (!decide('conflict', a.type, a.fetchSpec || '', b.type, b.fetchSpec || '')) {
+  const a = argument(first, firstValue)
+  const b = a && argument(second, secondValue)
+  if (!b || !decide('conflict', a.type, a.fetchSpec || '', b.type, b.fetchSpec || '')) {
     return false
   }
   try {
@@ -154,9 +174,11 @@ class OverrideSet {
       return false
     }
     for (const [key] of this.children) {
-      if (!other.children.has(key) ||
-          this.children.get(key).value !== other.children.get(key).value ||
-          !this.children.get(key).childrenAreEqual(other.children.get(key))) {
+      if (!choose(policy.child, {
+        present: () => other.children.has(key),
+        value: () => this.children.get(key).value === other.children.get(key).value,
+        children: () => this.children.get(key).childrenAreEqual(other.children.get(key)),
+      })) {
         return false
       }
     }
@@ -164,9 +186,16 @@ class OverrideSet {
   }
 
   isEqual (other) {
-    return this === other || (!!other && this.key === other.key &&
-      this.value === other.value && this.childrenAreEqual(other) &&
-      (this.parent ? this.parent.isEqual(other.parent) : !other.parent))
+    const action = choose(policy.equality, {
+      same: () => this === other,
+      present: () => other,
+      key: () => this.key === other.key,
+      value: () => this.value === other.value,
+      children: () => this.childrenAreEqual(other),
+      parent: () => this.parent,
+      otherParent: () => other.parent,
+    })
+    return action === 'parents' ? this.parent.isEqual(other.parent) : action
   }
 
   getEdgeRule (edge) {
@@ -203,10 +232,12 @@ class OverrideSet {
   }
 
   static findSpecificOverrideSet (first, second) {
-    const inside = contains(second, first)
-    const outside = !inside && contains(first, second)
-    const conflict = !inside && !outside && this.haveConflictingRules(first, second)
-    switch (decide('select', inside, outside, !!conflict)) {
+    const action = choose(policy.specificity, {
+      inside: () => contains(second, first),
+      outside: () => contains(first, second),
+      conflict: () => this.haveConflictingRules(first, second),
+    })
+    switch (action) {
       case 'first': return first
       case 'second': return second
       case 'common': return this.findCommonAncestor(first, second)
@@ -237,7 +268,7 @@ class OverrideSet {
     const right = second.ruleset
     for (const [key, a] of left) {
       const b = right.get(key)
-      if (b && a !== b && !a.isEqual(b) && incompatible(a, b)) {
+      if (incompatible(a, b)) {
         return true
       }
     }

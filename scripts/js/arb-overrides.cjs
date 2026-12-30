@@ -92,7 +92,127 @@ const request = (mode, selector, value, name, spec, fallback = '2') => (C, effec
   return chosen === null ? null : all.indexOf(chosen)
 }
 
+// Reads may throw, change, or return non-boolean values across calls.
+// Exercise the actual object boundary rather than a JSON projection.
+const reader = (effects, fail) => (key, value) => {
+  effects.push(key)
+  if (effects.length === fail) {
+    throw Object.assign(new Error('property read: ' + key), { code: 'EPROPERTY' })
+  }
+  return value
+}
+
+const equal = (stop, fail) => (C, effects) => {
+  const next = reader(effects, fail)
+  const parent = { isEqual: other => next('parents', other ? 'same' : 0) }
+  const left = Object.create(C.prototype, {
+    key: { get: () => next('left key', 'a') },
+    value: { get: () => next('left value', '1') },
+    parent: { get: () => next('left parent', stop === 'roots' || stop === 'child' ? null : parent) },
+    childrenAreEqual: { value: () => next('children', stop !== 'children') },
+  })
+  const right = {
+    get key () { return next('right key', stop === 'key' ? 'b' : 'a') },
+    get value () { return next('right value', stop === 'value' ? '2' : '1') },
+    get parent () { return next('right parent', stop === 'roots' || stop === 'root' ? null : parent) },
+  }
+  return left.isEqual(stop === 'identity' ? left : stop === 'absent' ? undefined : right)
+}
+
+const child = (stop, fail) => (C, effects) => {
+  const next = reader(effects, fail)
+  const entry = (side, value) => ({
+    get value () { return next(side + ' value', value) },
+    childrenAreEqual: () => next('children', stop !== 'children'),
+  })
+  const left = new Map([['a', entry('left', '1')], ['b', entry('last', '3')]])
+  const right = new Map([[stop === 'key' ? 'd' : 'a', entry('right', stop === 'value' ? '2' : '1')]])
+  if (stop !== 'size') {
+    right.set('b', entry('last', '3'))
+  }
+  return C.prototype.childrenAreEqual.call({ get children () { return next('left', left) } },
+    { get children () { return next('right', right) } })
+}
+
+const rules = (stop, fail) => (C, effects) => {
+  const next = reader(effects, fail)
+  const values = []
+  const rule = (side, value) => ({
+    isEqual: () => next('equal', stop === 'equal'),
+    get value () {
+      const observed = next(side + ' value', {
+        startsWith: text => next(side + text, stop === side),
+        toString: () => next(side + ' string', value),
+      })
+      values.push(observed)
+      return observed
+    },
+    get name () { return next(side + ' name', 'x') },
+  })
+  const a = rule('first', '1')
+  const b = stop === 'identity' ? a : stop === 'absent' ? undefined : rule('second', '2')
+  const wrap = item => ({ ruleset: new Map([['x', item]]) })
+  const emit = process.emit
+  process.emit = (event, ...args) => {
+    if (event !== 'log') {
+      return emit.call(process, event, ...args)
+    }
+    const [level, message, data] = args
+    effects.push([level, message, data.package, values.indexOf(data.first), values.indexOf(data.second)])
+    return true
+  }
+  try {
+    return C.haveConflictingRules(wrap(a), wrap(b))
+  } finally {
+    process.emit = emit
+  }
+}
+
+const specificity = (stop, fail) => (C, effects) => {
+  const next = reader(effects, fail)
+  class Sets extends C {
+    static haveConflictingRules () { return next('incompatible', stop === 'conflict') }
+    static findCommonAncestor () { return next('common', 'ancestor') }
+  }
+  const branch = side => ({
+    isEqual: () => next(side + ' equal', side === stop),
+    get parent () { return next(side + ' parent', null) },
+  })
+  const a = branch('a')
+  const b = branch('b')
+  const emit = process.emit
+  process.emit = (event, ...args) => event === 'log'
+    ? next(args[1], true) : emit.call(process, event, ...args)
+  try {
+    const result = Sets.findSpecificOverrideSet(a, b)
+    return result === a ? 'a' : result === b ? 'b' : result
+  } finally {
+    process.emit = emit
+  }
+}
+
+const comparisonTests = async compare => {
+  for (const [fn, stops, count] of [
+    [equal, ['identity', 'absent', 'key', 'value', 'children', 'roots', 'child', 'root', 'parents'], 9],
+    [child, ['size', 'key', 'value', 'children', 'all'], 19],
+    [specificity, ['a', 'b', 'common', 'conflict'], 6],
+    [rules, ['identity', 'absent', 'equal', 'first', 'second', 'versions'], 10],
+  ]) {
+    for (const stop of stops) {
+      for (let fail = 0; fail <= count; fail++) {
+        const trace = await compare(fn(stop, fail))
+        if (fn === rules && stop === 'versions' && fail >= 6) {
+          // Argument coercion and conflict-log observers are inside the
+          // upstream catch. The value and prefix reads above are not.
+          assert.deepStrictEqual(trace.state, { promise: false, value: shape(false) })
+        }
+      }
+    }
+  }
+}
+
 const tests = async (compare, protect) => {
+  await comparisonTests(compare)
   await compare(C => [C.name, C.length, Object.getOwnPropertyNames(C),
     Object.getOwnPropertyNames(C.prototype)])
   for (const input of [null, undefined, 0, true, '', '*', [], {}, { '.': '' }, { x: null },
