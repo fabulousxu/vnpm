@@ -162,6 +162,7 @@ from check_pkg import check_pkg_sequences, dependency_order_cases, edit_cases, f
 from check_pkg_scale import check_pkg_scale, overlap_cases
 from check_normalize import check_normalize
 from check_init import init_cases, workspace_init_cases
+from check_custom_init import check_custom_init
 from check_prompt import check_prompt
 from check_npx import check_npx
 from check_exec import check_exec
@@ -1292,6 +1293,7 @@ def main(*, jobs=1, _group=None):
         check_signals(npm, local_bin, isolated_env)
         check_script_commands(npm, local_bin, isolated_env)
         check_prompt(npm, local_bin, isolated_env)
+        check_custom_init(npm, local_bin, isolated_env)
         check_cases("Unsupported initializers", unsupported_initializers(), npm, local_bin, isolated_env)
         check_external_init(npm, local_bin, isolated_env)
         check_cases("Version listing", list_cases(), npm, local_bin, isolated_env)

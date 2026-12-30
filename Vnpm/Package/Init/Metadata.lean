@@ -121,9 +121,17 @@ def gyp (entries : List String) (data : Json) : Json :=
       !entries.any (fun f => !f.startsWith "." && f.endsWith ".gyp") then data
   else (data.set "scripts" (scripts.set "install" (.str "node-gyp rebuild"))).set "gypfile" (.bool true)
 
+/-- fillTypes uses index.js when main is absent or falsy. It does
+    not insert that default into the manifest returned by a user template. -/
+def typeEntry (data : Json) : Except String String := do
+  let value := data.get "main"
+  if !truthy value then return "index.js"
+  let .str main := value | throw "The \"main\" attribute must be of type string."
+  return main
+
 def finish (fs : Facts) (data : Json) (hasDts : Bool) : Except String Json := do
   let mut out := Fix.fixBin (gyp fs.entries data)
-  let .str main := data.get "main" | throw "The \"main\" attribute must be of type string."
+  let main ← typeEntry data
   if hasDts && (data.get? "types").isNone && (data.get? "typings").isNone then
     out := out.set "types" (.str (declarations main))
   let name ← Fix.fixName (out.get "name")

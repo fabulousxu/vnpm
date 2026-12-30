@@ -4,7 +4,7 @@ import Vnpm.Package.Init.Workspace
 import Vnpm.Package.Init.Create
 import Vnpm.Runtime.PackageFacts
 import Vnpm.Runtime.Write
-import Vnpm.Runtime.Prompt
+import Vnpm.Runtime.InitModule
 
 namespace Vnpm.InitCommand
 
@@ -25,7 +25,8 @@ def baseData (data : Json) : Except String Json :=
     | .arr _ => .obj (Update.entries content)
     | _ => content
 
-private def template (cfg : Layers) (dir : String) : IO Result := do
+private def template (loaded : Loaded) (dir : String) : IO Result := do
+  let cfg := loaded.config
   let path := System.FilePath.mk dir / "package.json"
   let fail := fun msg => failure cfg (commandError cfg "" msg)
   let interactive := !(cfg.flag "yes" || cfg.flag "force")
@@ -41,18 +42,34 @@ private def template (cfg : Layers) (dir : String) : IO Result := do
     let pkg ← match baseData original with
       | .error msg => return fail msg
       | .ok data => pure (Init.initial (← normalizedPackage dir data))
-    let facts ← initFacts dir pkg
-    let draft ← match Init.template cfg facts pkg with
+    let file := cfg.string "init-module"
+    let custom ← if ← isFile file then do
+        match ← InitModule.run loaded.ctx.nodeExe file dir cfg loaded.paths pkg with
+        | .error .eof => return {exitCode := 1}
+        | .error (.error _ "canceled") =>
+          return failure cfg {stderr := logLines cfg "warn" "init canceled"}
+        | .error (.error code msg) => return failure cfg (commandError cfg code msg)
+        | .ok custom => pure custom
+      else pure none
+    let initial := (custom.map Init.Custom.Output.draft).getD pkg
+    let facts ← initFacts dir initial
+    let draft ← match custom with
+      | some _ => pure initial
+      | none =>
+        let draft ← match Init.template cfg facts pkg with
+          | .error msg => return fail msg
+          | .ok draft => pure draft
+        if interactive then
+          let some completed ← Vnpm.Runtime.Prompt.collect pkg draft | return {exitCode := 1}
+          pure completed
+        else pure draft
+    let main ← match Init.typeEntry draft with
+      | .ok main => pure main
       | .error msg => return fail msg
-      | .ok draft => pure draft
-    let draft ← if interactive then do
-        let some completed ← Vnpm.Runtime.Prompt.collect pkg draft | return { exitCode := 1 }
-        pure completed
-      else pure draft
-    let hasDts ← (System.FilePath.mk dir / Init.declarations (draft.text "main")).pathExists
+    let hasDts ← (System.FilePath.mk dir / Init.declarations main).pathExists
     let pkg ← match Init.finish facts draft hasDts with
       | .error msg => return fail msg
-      | .ok final => pure final
+      | .ok final => pure (custom.map (fun o => Init.Custom.cleanup o.exported final) |>.getD final)
     let preview := match original with
       | .arr _ => original
       | _ => pkg
@@ -67,13 +84,14 @@ private def template (cfg : Layers) (dir : String) : IO Result := do
       | some approved => write path existing approved
       return {}
     write path existing pkg
+    if custom.any (·.quiet) then return {}
     return { stdout := "Wrote to " ++ message }
   catch e => return fail e.toString
 
 def initOne (loaded : Loaded) (dir : String) : IO Result := do
   let cfg := loaded.config
   unless cfg.flag "yes" || cfg.flag "force" do Script.standard Init.Prompt.introduction
-  loaded.terminal.during (template cfg dir)
+  loaded.terminal.during (template loaded dir)
 
 private def register (cfg : Layers) (root : String) (original : Json) (dir : String) : IO Result := do
   let members ← match ← workspaceMap root original with
@@ -174,7 +192,6 @@ def external (loaded : Loaded) (doc : CommandDoc) (name : String) (rest : List S
 def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result := do
   let cfg := loaded.config
   if let name :: rest := args then return ← external loaded doc name rest
-  if ← isFile (cfg.string "init-module") then return .failure "vnpm: custom init modules are not supported"
   if Workspaces.requested cfg then return ← workspaces loaded doc
   initOne loaded loaded.ctx.cwd
 

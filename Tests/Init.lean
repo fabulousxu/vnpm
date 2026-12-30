@@ -4,7 +4,37 @@ namespace Tests.Init
 
 open Vnpm Vnpm.Package Vnpm.Package.Init
 
+private def checkCustom : IO Unit := do
+  let data := Json.obj [("author",.str "old"),("x",.str "prior"),("license",.str "old")]
+  let input : Custom.Output := {edited := data, exported := .obj [
+    ("name",.str "custom"), ("x",.null), ("enabled",.bool false), ("description",.str "")]}
+  let draft := input.draft
+  unless draft.text "x" == "prior" && draft.text "name" == "custom" &&
+      draft.get? "enabled" == some (.bool false) do
+    throw (IO.userError "custom init skipped a falsy value or used a null field")
+  let .ok pkg := finish {basename := "custom"} draft true |
+    throw (IO.userError "missing main should allow index.d.ts")
+  let final := Custom.cleanup input.exported pkg
+  unless (final.get? "author").isNone && (final.get? "license").isNone &&
+      (final.get? "main").isNone && final.text "types" == "./index.d.ts" do
+    throw (IO.userError "custom init inherited undeclared fields")
+  let malformed := draft.set "main" (.num 42)
+  unless (finish {basename := "custom"} malformed false).toOption.isNone do
+    throw (IO.userError "custom init accepted an invalid entry point")
+  let q := Custom.question [.str "Label",.str "one",.arr [.null,.str "two",.num 0]]
+  let .ok prompt := q.render "name" .null | throw (IO.userError "custom prompt")
+  unless prompt.prompt == "Label: (two) " && (prompt.validate "").toOption == some "two" &&
+      q.transform == some (.num 0) do throw (IO.userError "custom prompt default or transform")
+  let cfg := Config.Layers.set {} .defaults {bindings := [("k",.text "fallback")]}
+  let (edited,_) := Custom.query cfg [] "set" "k" (.str "cli") (some 1)
+  let (removed,_) := Custom.query cfg edited "delete" "k" (.str "cli") none
+  unless (Custom.query cfg edited "get" "k" .null none).2 == .arr [.str "slot",.num 1] &&
+      (Custom.query cfg removed "get" "k" .null none).2 ==
+        .arr [.str "value",.str "fallback",.str "default"] do
+    throw (IO.userError "custom config did not reveal the next source")
+
 def run : IO Unit := do
+  checkCustom
   -- test/lib/commands/init.js, 'classic npm init -y' and 'init-private'.
   let fs : Facts := {
     basename := "node-A   Project.js", entries := ["app.js", "main.js", "lib"],
