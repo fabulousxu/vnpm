@@ -70,16 +70,23 @@ def outstanding (g : Group) (node : Node) :=
 def sameNode (g : Group) (n : Node) :=
   (g.tree.node? n.location).any (fun current => current.pkg == n.pkg && current.name == n.name)
 
-def explanation (g : Group) (e : Edge) (parent : Option Edge) (current : Node)
-    (depth : Nat) : PeerReport.Report :=
-  { owner := PeerReport.owner g.tree
-    edge := PeerReport.edge g.tree e depth
-    current := some (PeerReport.node g.tree current none {} depth)
-    currentEdge := parent.map (fun edge => PeerReport.edge g.tree edge depth) }
+/-- Only replacement trials carry parent virtual trees. Use the current
+    project on rejection, without retaining old project trees in every group. -/
+def sources (project : Tree) (source : Node) : PeerReport.Sources → PeerReport.Sources
+  | [] => [(project, source)]
+  | (outer, src) :: rest => (outer, source) :: sources project src rest
 
-def reject (g : Group) (e : Edge) (parent : Option Edge) (current : Node) : Error :=
+def explanation (g : Group) (e : Edge) (parent : Option Edge) (current : Node)
+    (origins : PeerReport.Sources) (depth : Nat) : PeerReport.Report :=
+  { owner := PeerReport.owner g.tree
+    edge := PeerReport.edge g.tree e depth origins
+    current := some (PeerReport.node g.tree current none {} depth origins)
+    currentEdge := parent.map (fun edge => PeerReport.edge g.tree edge depth origins) }
+
+def reject (project : Tree) (g : Group) (e : Edge) (parent : Option Edge) (current : Node) : Error :=
+  let origins := sources project g.source g.parents
   .conflict ⟨e, parent, current, g.source,
-    PeerReport.evidence [g.tree] (explanation g e parent current)⟩
+    PeerReport.evidence (g.tree :: origins.map Prod.fst) (explanation g e parent current origins)⟩
 
 /-- Build one virtual peer group. If a peer is already present and
     incompatible, try its own independent group before allowing a replacement.
@@ -110,18 +117,19 @@ def expand (env : Environment) (provider : Provider m) (group : Group) (d : Dema
           if tolerates env g || !g.required.contains dep.location || dep.error.isSome then
             g := {g with conflicts := idOf updated :: g.conflicts}
             continue
-          throw (reject g updated parent dep)
+          throw (reject env.tree g updated parent dep)
         if optionalAbsent env g e then continue
         g ← expand env provider g child fuel
       else
         let current ← need (e.dest.bind g.tree.node?) "missing virtual destination"
-        let trial ← expand env provider (← checked (start env node)) child fuel
+        let base ← checked (start env node ((g.tree, g.source) :: g.parents))
+        let trial ← expand env provider base child fuel
         let replacement ← trial.atName e.name
         if ← checked (canReplace g.tree current replacement) then
           g ← expand env provider g child fuel
           continue
         if tolerates env g || !g.required.contains node.location || current.error.isSome then continue
-        throw (reject g e parent current)
+        throw (reject env.tree g e parent current)
     return g
 
 def hoistable (t : Tree) (src : Node) (e : Edge) : Option Node := Id.run do

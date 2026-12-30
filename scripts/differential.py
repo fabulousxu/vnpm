@@ -75,6 +75,7 @@ from check_nested_install import check_nested_install
 from check_nested_registry import check_nested_registry
 from check_peer_reports import check_peer_reports
 from check_peer_errors import check_peer_errors
+from check_peer_scope import check_peer_scope
 from check_install_linked import check_install_linked
 from check_install_bundles import check_install_bundles
 from check_link import check_link
@@ -1047,6 +1048,7 @@ def main(*, jobs=1, _group=None):
         check_nested_registry(npm, local_bin)
         check_peer_reports(npm, local_bin)
         check_peer_errors(npm, local_bin)
+        check_peer_scope(npm, env, local_bin)
         check_install_linked(npm, local_bin, isolated_env)
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)

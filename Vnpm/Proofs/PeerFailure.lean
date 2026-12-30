@@ -55,21 +55,43 @@ theorem full_reasons (ts : List Tree) (t : Tree) (mem : t ∈ ts)
       omega
   exact ⟨List.take_of_length_le enough, (overflow_iff ..).mpr enough⟩
 
+theorem virtual_source (t outer : Tree) (n src : Node) (via : Option Edge)
+    (seen : Locations) (depth : Nat) (rest : Sources) (root : n.isRoot = true) :
+    node t n via seen depth ((outer, src) :: rest) = node outer src via {} depth rest := by
+  rw [node.eq_def]
+  simp only [root, ite_true]
+
 end Vnpm.Graph.PeerReport
 
 namespace Vnpm.Resolver.Candidate
 
 open Graph
 
-theorem rejected_sources (g : Group) (e : Edge) (parent : Option Edge) (current : Node) :
-    ∃ c, reject g e parent current = .conflict c ∧
+theorem sources_order (project : Tree) (src : Node) (parents : PeerReport.Sources) :
+    (sources project src parents).map Prod.fst = parents.map Prod.fst ++ [project] ∧
+    (sources project src parents).map Prod.snd = src :: parents.map Prod.snd := by
+  induction parents generalizing src with
+  | nil => simp [sources]
+  | cons pair rest ih =>
+    obtain ⟨outer, owner⟩ := pair
+    obtain ⟨trees, nodes⟩ := ih owner
+    simp [sources, trees, nodes]
+
+theorem rejected_sources (project : Tree) (g : Group) (e : Edge) (parent : Option Edge) (current : Node) :
+    let origins := sources project g.source g.parents
+    ∃ c, reject project g e parent current = .conflict c ∧
       c.edge = e ∧ c.current = current ∧ c.parent = parent ∧ c.source = g.source ∧
-      c.explanation.terminal.current = some (PeerReport.node g.tree current none {} 4) ∧
-      c.explanation.file.edge = PeerReport.edge g.tree e c.explanation.depth ∧
-      c.explanation.file.currentEdge = parent.map (fun p => PeerReport.edge g.tree p c.explanation.depth) ∧
-      g.tree.nodes.size + 2 * PeerReport.width g.tree < c.explanation.depth := by
-  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-  exact PeerReport.depth_bound [g.tree] g.tree (by simp)
+      c.explanation.terminal.current = some (PeerReport.node g.tree current none {} 4 origins) ∧
+      c.explanation.file.edge = PeerReport.edge g.tree e c.explanation.depth origins ∧
+      c.explanation.file.currentEdge =
+        parent.map (fun p => PeerReport.edge g.tree p c.explanation.depth origins) ∧
+      g.tree.nodes.size + 2 * PeerReport.width g.tree < c.explanation.depth ∧
+      ∀ tree ∈ origins.map Prod.fst, tree.nodes.size + 2 * PeerReport.width tree < c.explanation.depth := by
+  intro origins
+  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · exact PeerReport.depth_bound (g.tree :: origins.map Prod.fst) g.tree (by simp)
+  · intro tree mem
+    exact PeerReport.depth_bound (g.tree :: origins.map Prod.fst) tree (List.mem_cons_of_mem _ mem)
 
 end Vnpm.Resolver.Candidate
 

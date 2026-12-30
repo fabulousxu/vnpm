@@ -96,14 +96,21 @@ def bind (tree : Tree) (t : OverrideSet.Table) (root : Json) (known : Paths)
   let conflict := !child.deps.isEmpty && known[child.location]?.any (t.conflict selected)
   return {edge with problem := problem <|> (if conflict then some .invalid else none), errors := v.errors}
 
+/-- A virtual root inherits the project of its sourceReference. Its
+    ordinary children see the virtual root itself as their root package.
+    For a real tree all edges use the project package. -/
+def referencePackage (root : Json) (virtual : Option Json) (isRoot : Bool) : Json :=
+  if isRoot then root else virtual.getD root
+
 def applyTable (tree : Tree) (t : OverrideSet.Table) (root : Json)
-    (start : OverrideSet.Path := []) (direct := true) (forward := false) : Except Error Tree := do
+    (start : OverrideSet.Path := []) (direct := true) (forward := false)
+    (virtual : Option Json := none) : Except Error Tree := do
   let known ← paths tree t start forward
   let mut nodes := tree.nodes
   let mut outgoing := tree.outgoing
   for n in tree.all do
     let edges ← (tree.edgesOut n.location).mapM fun e =>
-      bind tree t root known n e (direct && n.isRoot)
+      bind tree t (referencePackage root virtual n.isRoot) known n e (direct && n.isRoot)
     let marked ← overridden tree t known n
     nodes := nodes.insert n.location {
       n with deps := edges.map Edge.toDependency, overridePath := known[n.location]?, overridden := marked}

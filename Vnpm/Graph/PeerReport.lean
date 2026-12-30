@@ -65,26 +65,37 @@ def heading (n : Node) : Json :=
   if n.isRoot then .obj [("location", .str n.path)]
   else ((Explain.identity n).set "location" (.str n.location)).set "isWorkspace" (.bool n.workspace)
 
+abbrev Sources := List (Tree × Node)
+
 /-- Keep the original order of the live edges, including invalid requests
     from the project. A virtual tree has its own insertion order. -/
-def node (t : Tree) (n : Node) (via : Option Edge) (seen : Locations) : Nat → Json
-  | 0 => heading n
-  | depth + 1 => Id.run do
-    if n.isRoot then return heading n
-    if seen.contains n.location then return Explain.identity n
-    let next := seen.insert n.location
-    let edges := reasons t n.location via
-    let count := limit (depth + 1)
-    let rows := (edges.take count).map fun e =>
-      let fromNode := (t.node? e.src).map (fun src => node t src none next depth)
-      Explain.edgeValue t e (fromNode.getD (.obj []))
-    let links := t.all.filterMap fun link =>
-      if link.link == some n.location then some (node t link none next depth) else none
-    return (((heading n).set "dependents" (.arr rows)).set "linksIn" (.arr links)).set
-      "more" (.str (summary t (edges.drop count)))
+def node (t : Tree) (n : Node) (via : Option Edge) (seen : Locations) (depth : Nat)
+    (sources : Sources := []) : Json :=
+  if n.isRoot then
+    -- A virtual sourceReference stands in for a node in the enclosing
+    -- tree. Resolving the reference does not consume a display level.
+    match sources with
+    | [] => heading n
+    | (outer, src) :: rest => node outer src via {} depth rest
+  else
+    match depth with
+    | 0 => heading n
+    | remaining + 1 => Id.run do
+      if seen.contains n.location then return Explain.identity n
+      let next := seen.insert n.location
+      let edges := reasons t n.location via
+      let count := limit (remaining + 1)
+      let rows := (edges.take count).map fun e =>
+        let fromNode := (t.node? e.src).map (fun src => node t src none next remaining sources)
+        Explain.edgeValue t e (fromNode.getD (.obj []))
+      let links := t.all.filterMap fun link =>
+        if link.link == some n.location then some (node t link none next remaining sources) else none
+      return (((heading n).set "dependents" (.arr rows)).set "linksIn" (.arr links)).set
+        "more" (.str (summary t (edges.drop count)))
+termination_by (depth, sources.length)
 
-def edge (t : Tree) (e : Edge) (depth : Nat) : Json :=
-  let src := (t.node? e.src).map fun n => node t n none {} (depth - 1)
+def edge (t : Tree) (e : Edge) (depth : Nat) (sources : Sources := []) : Json :=
+  let src := (t.node? e.src).map fun n => node t n none {} (depth - 1) sources
   Explain.edgeValue t e (src.getD (.obj []))
 
 def owner (proposed : Tree) : Json :=

@@ -29,6 +29,8 @@ structure Group where
   tree : Tree
   required : Locations := {}
   conflicts : List EdgeId := []
+  /-- When trying a replacement from a peer, its source already lives in a virtual tree. -/
+  parents : PeerReport.Sources := []
 
 structure Proposal where
   edge : Edge
@@ -57,18 +59,23 @@ def Environment.create (tree : Tree) (settings : Settings) : Except Graph.Error 
   return ⟨tree, settings, some table, extensions⟩
 
 def build (env : Environment) (source : Node) (nodes : List Node)
-    (previous : Option Tree := none) : Except Graph.Error Tree := do
+    (previous : Option Tree := none) (sourceRoot : Option Json := none) : Except Graph.Error Tree := do
   let opts := {env.tree.opts with root := source.realpath, workspaces := [], global := false}
   let tree ← Tree.build opts nodes .null previous
   let some table := env.overrides | return tree
   let some root := env.tree.node? "" | throw ⟨"", "missing override root"⟩
-  Overrides.applyTable tree table root.pkg (source.overridePath.getD []) false true
+  Overrides.applyTable tree table (sourceRoot.getD root.pkg) (source.overridePath.getD [])
+    false true (some source.pkg)
 
-def start (env : Environment) (source : Node) : Except Graph.Error Group := do
+def sourceRoot (parents : PeerReport.Sources) : Option Json :=
+  parents.head?.map (·.2.pkg)
+
+def start (env : Environment) (source : Node) (parents : PeerReport.Sources := []) :
+    Except Graph.Error Group := do
   let pkg := if source.isTop && !source.globalTop then source.pkg else source.pkg.erase "devDependencies"
   let root := {Node.create source.realpath "" pkg with resolved := pkg.text "_resolved"}
-  let tree ← build env source [root]
-  return {source, tree}
+  let tree ← build env source [root] none (sourceRoot parents)
+  return {source, tree, parents}
 
 def internalDir (root base raw : String) : Bool :=
   if !raw.startsWith "file:../" && !raw.startsWith "file:./" then false
@@ -134,7 +141,7 @@ def Group.insert (g : Group) (env : Environment) (n : Node) (required : Bool) :
   let mut rows := g.tree.all.filter (·.location != n.location)
   if let some dest := n.link then
     if !g.tree.nodes.contains dest then rows := rows ++ [Node.create g.source.realpath dest n.pkg]
-  let tree ← build env g.source (rows ++ [n]) (some g.tree)
+  let tree ← build env g.source (rows ++ [n]) (some g.tree) (sourceRoot g.parents)
   let req := if required then g.required.insert n.location else g.required.erase n.location
   return {g with tree, required := req}
 

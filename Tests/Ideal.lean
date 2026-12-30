@@ -233,7 +233,43 @@ private def checkLocalEdges : IO Unit := do
       unless r.owner.location == "p1" && r.dependency.name == "child" do
         throw (IO.userError "out-of-order failure")
 
+/-- workspaces/arborist/lib/{edge,arborist/build-ideal-tree}.js:
+    the parent and a virtual peer can resolve the same $ reference to
+    different versions. Strict mode must stop before reification. -/
+private def checkVirtualScope : IO Unit := do
+  let .ok data := Json.parse r#"{
+    "root":"/project",
+    "pkg":{"name":"app","version":"1.0.0","dependencies":{"layer":"1","host":"1"},
+           "overrides":{"layer":{"host":"$host"}}},
+    "registry":{
+      "layer":{"name":"layer","dist-tags":{"latest":"1.1.0"},"versions":{
+        "1.1.0":{"name":"layer","version":"1.1.0","dependencies":{"host":"2","addon":"2"}}}},
+      "addon":{"name":"addon","dist-tags":{"latest":"2.0.0"},"versions":{
+        "2.0.0":{"name":"addon","version":"2.0.0","peerDependencies":{"host":"^2.0.0"}}}},
+      "host":{"name":"host","dist-tags":{"latest":"2.0.0"},"versions":{
+        "1.2.0":{"name":"host","version":"1.2.0"},"2.0.0":{"name":"host","version":"2.0.0"}}}
+    }}"# | throw (IO.userError "virtual peer registry")
+  for force in [false, true] do
+    let d := data.set "options" (.obj [("strictPeerDeps", .bool true), ("force", .bool force)])
+    let s := settings d
+    let .ok tree := initial d | throw (IO.userError "virtual peer root")
+    let .ok p := (Requests.prepare (fetch d s) tree s ⟨tree.opts.root, tree.opts.home⟩ (requests d)).run |
+      throw (IO.userError "virtual peer requests")
+    let outcome := (Resolver.Ideal.run p.tree p.settings (fetch d p.settings)).run
+    if force then
+      let .ok final := outcome | throw (IO.userError "forced override failed")
+      unless ((final.tree.node? "node_modules/host").map (·.version)) == some "1.2.0" do
+        throw (IO.userError "overrode host using the wrong package")
+    else
+      let .error failed := outcome | throw (IO.userError "strict peer mismatch accepted")
+      let .peer conflict := failed.error | throw (IO.userError "expected peer group rejection")
+      unless conflict.source.name == "layer" && conflict.current.version == "1.2.0" &&
+          conflict.edge.rawSpec == "^2.0.0" && conflict.edge.spec == "2" &&
+          (conflict.parent.map (·.spec)) == some "1" do
+        throw (IO.userError "peer source, override or original constraint lost")
+
 def run : IO Unit := do
+  checkVirtualScope
   checkLocalEdges
   checkQueue
   checkProposals

@@ -3,6 +3,47 @@ import Vnpm.Proofs.OverrideSet
 
 namespace Vnpm.Graph
 
+private theorem resolved_reference (root pkg : Json) (d : Dependency) (value spec : String)
+    (ref : value.startsWith "$" = true)
+    (selected : (Overrides.reference root (value.drop 1).toString <|>
+      Overrides.reference pkg (value.drop 1).toString) = some spec) :
+    Overrides.effective root pkg d value = .ok spec := by
+  have nonempty : value ≠ "" := by intro eq; subst value; contradiction
+  have notStar : value ≠ "*" := by
+    intro eq
+    subst value
+    obtain ⟨tail, eq⟩ := String.startsWith_string_iff.mp ref
+    have := congrArg List.head? eq
+    exact (by decide : (some '*' : Option Char) ≠ some '$') this.symm
+  simp only [Option.orElse_eq_orElse, Option.orElse_eq_or, String.Slice.toString_eq] at selected
+  simp [Overrides.effective, ref, String.isEmpty_iff, nonempty, notStar, selected,
+    pure, Except.pure]
+
+/-- Distinct specs can govern the parent and the peer in the same
+    virtual tree, even for the same override and dependency name. -/
+theorem Overrides.virtual_specs (project source pkg : Json) (d : Dependency)
+    (value outer inner : String) (ref : value.startsWith "$" = true)
+    (parent : reference project (value.drop 1).toString = some outer)
+    (child : reference source (value.drop 1).toString = some inner) :
+    effective (referencePackage project (some source) true) source d value = .ok outer ∧
+    effective (referencePackage project (some source) false) pkg d value = .ok inner := by
+  constructor
+  · apply resolved_reference _ _ _ _ _ ref
+    simp only [referencePackage, ite_true, parent]
+    rfl
+  · apply resolved_reference _ _ _ _ _ ref
+    simp only [referencePackage, Bool.false_eq_true, ite_false, Option.getD_some, child]
+    rfl
+
+theorem Overrides.virtual_fallback (project source pkg : Json) (d : Dependency)
+    (value spec : String) (ref : value.startsWith "$" = true)
+    (missing : reference source (value.drop 1).toString = none)
+    (present : reference pkg (value.drop 1).toString = some spec) :
+    effective (referencePackage project (some source) false) pkg d value = .ok spec := by
+  apply resolved_reference _ _ _ _ _ ref
+  simp only [referencePackage, Bool.false_eq_true, ite_false, Option.getD_some, missing, present]
+  rfl
+
 theorem Overrides.protect_direct (d : Dependency) (spec : String) (h : ¬spec.startsWith "$")
     (conflict : d.rawSpec ≠ spec) :
     ∃ err, protect true d spec = .error err ∧ err.code = "EOVERRIDE" := by

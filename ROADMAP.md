@@ -255,6 +255,7 @@
 - [x] P6 补丁选择、读取、摘要和孤立条目处理。
 - [x] P6 Yarn v1 解析、目标请求固定和摘要检查。
 - [x] P6 全局请求。
+- [x] P6 虚拟 peer 依赖树中的引用覆盖、严格拒绝与来源说明。
 - [x] P7 ci 前置校验与清理授权。
 - [x] P7 安装差异计划与输出。
 - [x] P7 本地安装与清理命令的无脚本预演。
@@ -4025,3 +4026,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [Git 传输](Vnpm/Runtime/GitRemote.lean)为每次只读查询和克隆分别应用重试设置。临时连接失败可以恢复，永久错误和外层超时直接返回。缓存从读完引用时计时，命中时更新淘汰顺序。[循环证明](Vnpm/Proofs/GitRetry.lean)覆盖任意结果序列上的停止位置和三次尝试上限，[缓存证明](Vnpm/Proofs/GitRemote.lean)覆盖移位后容量与有效期。
 
 [20 组回环差分](scripts/check_git_retry.py)核对 `view`、`install`、`pack` 的请求阶段、输出、退出码和文件。安装恢复后核对包版本、项目锁和隐藏锁中的提交。最终克隆失败的参数、计时和传输限制见[来源说明](docs/GIT-SOURCES.md#远程-git-读取失败与缓存)。
+
+### P6 虚拟 peer 依赖树的引用覆盖
+
+[依赖求解](Vnpm/Resolver/Candidate.lean)按 Arborist 的 `sourceReference` 区分父包和虚拟子包查找 `$host` 的位置。原先嵌套覆盖可能让 `--strict-peer-deps` 接受冲突并写入错误的包与锁。现在在下载归档前返回 `ERESOLVE`，[冲突报告](Vnpm/Graph/PeerReport.lean)沿原依赖链显示实际引入者。[覆盖证明](Vnpm/Proofs/Overrides.lean)核对两个来源与局部回退，[报告证明](Vnpm/Proofs/PeerFailure.lean)核对来源顺序和完整报告的深度。
+
+[新增差分](scripts/check_peer_scope.py)覆盖 432 组依赖树和 24 组安装，含根级与嵌套覆盖、间接引入、强制和旧版 peer 策略。严格失败时另外检查项目目录未变、没有归档请求、完整报告包含父包和 peer 的原约束与生效值。原有 114 组警告、73 组错误和 44 组放置冲突复测通过，7 组调试日志差异仍单列。
