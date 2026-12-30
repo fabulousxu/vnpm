@@ -27,14 +27,29 @@ def route {α : Type} : Option α → Option (α × Bool) → Merge α
   | none, some (j,true) => .adopt j
   | some i, some (_,true) => .redirect i
 
-def nodeData (opts : Graph.Options) (n : Node) : Json := Id.run do
-  let mut data := Json.obj []
-  for k in ["dependencies","optionalDependencies"] do
-    if let some value := (n.pkg.get? k).filter truthy then data := data.set k value
-  if !n.version.isEmpty then data := data.set "version" (.str n.version)
-  if !n.resolved.isEmpty then data := data.set "resolved" (.str (relativeResolution opts n))
-  if !n.integrity.isEmpty then data := data.set "integrity" (.str n.integrity)
-  return data
+/-- The native writer and the Arborist entry API must read the same
+    fields in the same order. Only the resolution needs a path conversion. -/
+inductive Source where
+  | manifest (name : String) | version | resolution | integrity
+  deriving Repr, DecidableEq
+
+def sources : List Source :=
+  [.manifest "dependencies", .manifest "optionalDependencies", .version, .resolution, .integrity]
+
+def Source.name : Source → String
+  | .manifest key => key
+  | .version => "version"
+  | .resolution => "resolved"
+  | .integrity => "integrity"
+
+def Source.value (opts : Graph.Options) (n : Node) : Source → Option Json
+  | .manifest key => (n.pkg.get? key).filter truthy
+  | .version => if n.version.isEmpty then none else some (.str n.version)
+  | .resolution => if n.resolved.isEmpty then none else some (.str (relativeResolution opts n))
+  | .integrity => if n.integrity.isEmpty then none else some (.str n.integrity)
+
+def nodeData (opts : Graph.Options) (n : Node) : Json :=
+  .obj (sources.filterMap fun s => (s.value opts n).map fun v => (s.name, v))
 
 def Table.extend (t : Table) (i : Nat) (specs : List String) (register : Bool) : Table :=
   match t.groups[i]? with

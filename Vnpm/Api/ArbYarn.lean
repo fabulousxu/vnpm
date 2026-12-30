@@ -1,8 +1,8 @@
-import Vnpm.Api.Protocol
+import Vnpm.Api.ArbDecision
 import Vnpm.Lockfile.YarnTree
 
 namespace Vnpm.Api.ArbYarn
-open Lockfile.Yarn
+open Lockfile.Yarn ArbDecision
 
 def strings (xs : List String) : Json := .arr (xs.map Json.str)
 
@@ -36,8 +36,38 @@ def steps (prior : Option Unit) : Json := .obj [
   ("same",.str (action (route prior (some ((),true))))),
   ("different",.str (action (route prior (some ((),false)))))]
 
+inductive Check where
+  | found | prior (field : String) | incoming (field : String) | equal (field : String)
+  deriving DecidableEq, Repr
+
+def Check.key : Check → String
+  | .found => "found"
+  | .prior k => "prior:" ++ k
+  | .incoming k => "incoming:" ++ k
+  | .equal k => "equal:" ++ k
+
+/-- A pair of present fields is decisive, including a disagreement.
+    Comparison must re-read both properties, since either can be a getter. -/
+def comparePlan : List String → Tree Check String
+  | [] => .leaf "same"
+  | key :: more =>
+    let rest := comparePlan more
+    .ask (.prior key) (.ask (.incoming key)
+      (.ask (.equal key) (.leaf "same") (.leaf "different")) rest) rest
+
+def lookup : Tree Check String :=
+  .ask .found (comparePlan compareFields) (.leaf "new")
+
+def projection (s : Source) : Json :=
+  let kind := match s with
+    | .manifest _ => "package"
+    | .resolution => "relative"
+    | _ => "node"
+  strings [kind, s.name]
+
 def rules : Json := .obj [
   ("fields",strings compareFields),("priority",strings priorities),
+  ("lookup",lookup.encode Check.key Json.str), ("sources",.arr (sources.map projection)),
   ("initial",steps none),("matched",steps (some ()))]
 
 def text : Json → Except Error String

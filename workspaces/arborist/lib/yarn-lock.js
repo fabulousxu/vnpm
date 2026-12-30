@@ -3,6 +3,7 @@
 const { dirname } = require('node:path')
 const { call } = require('../../arb-client.cjs')
 const { reach } = require('../../arb-walk.cjs')
+const choose = require('../../arb-decision.cjs')
 const consistentResolve = require('./consistent-resolve.js')
 const decide = (...args) => call('arb.yarn', args)
 const rules = call('arb.yarn', null)
@@ -12,13 +13,20 @@ const priority = new Map(rules.priority.map((key, i) => [key, i]))
 const order = (a, b) => (priority.get(a) ?? priority.size) - (priority.get(b) ?? priority.size) ||
   compare(a, b)
 
-const compatible = (a, b) => {
-  for (const field of rules.fields) {
-    if (a[field] && b[field]) {
-      return a[field] === b[field]
-    }
+// Keep getters and strict identity on the original objects. The same
+// property may be observed twice, with a different value on each read.
+const lookup = values => {
+  let prior
+  const read = { found: () => prior }
+  for (const key of rules.fields) {
+    read['prior:' + key] = () => prior[key]
+    read['incoming:' + key] = () => values[key]
+    read['equal:' + key] = () => prior[key] === values[key]
   }
-  return true
+  return entry => {
+    prior = entry
+    return choose(rules.lookup, read)
+  }
 }
 
 const atom = val => {
@@ -162,6 +170,7 @@ class YarnLock {
   addEntryFromNode (node) {
     const keys = [...node.edgesIn].map(e => `${node.name}@${e.spec}`).sort(compare)
     const values = this.entryDataFromNode(node)
+    const inspect = lookup(values)
     let prior
     const pending = []
     const register = key => {
@@ -170,7 +179,7 @@ class YarnLock {
     }
     for (const key of keys) {
       const old = this.entries.get(key)
-      const state = !old ? 'new' : compatible(old, values) ? 'same' : 'different'
+      const state = inspect(old)
       const step = (prior ? rules.matched : rules.initial)[state]
       switch (step) {
         case 'defer': pending.push(key); break
@@ -194,20 +203,16 @@ class YarnLock {
 
   entryDataFromNode (node) {
     const data = {}
-    for (const key of ['dependencies', 'optionalDependencies']) {
-      if (node.package[key]) {
-        data[key] = node.package[key]
+    for (const [source, key] of rules.sources) {
+      if (source === 'package') {
+        if (node.package[key]) {
+          data[key] = node.package[key]
+        }
+      } else if (node[key]) {
+        data[key] = source === 'relative'
+          ? consistentResolve(node[key], node.isLink ? dirname(node.path) : node.path, node.root.path, true)
+          : node[key]
       }
-    }
-    if (node.version) {
-      data.version = node.version
-    }
-    if (node.resolved) {
-      data.resolved = consistentResolve(node.resolved, node.isLink ? dirname(node.path) : node.path,
-        node.root.path, true)
-    }
-    if (node.integrity) {
-      data.integrity = node.integrity
     }
     return data
   }

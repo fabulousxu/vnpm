@@ -86,6 +86,71 @@ const merge = (a, b, group) => (C, effects) => {
   return view(lock)
 }
 
+// Keep references in the host. Two objects can have equal JSON and still
+// be different identities. A getter can also change between the truthiness
+// check and the comparison, or throw before a lower priority field is read.
+const lookups = (a, b, changed, fail = -1) => (C, effects) => {
+  const lock = new C()
+  const left = new C.Entry(['item@1'])
+  const right = {}
+  const shared = {}
+  let reads = 0
+  const keys = ['integrity', 'resolved', 'version']
+  const watch = (entry, side, mask) => {
+    for (const [i, key] of keys.entries()) {
+      let seen = 0
+      Object.defineProperty(entry, key, {
+        enumerable: true,
+        get () {
+          effects.push([side, key, ++seen])
+          if (++reads === fail) {
+            throw new Error('stop ' + key)
+          }
+          if (!(mask & (1 << i))) {
+            return ''
+          }
+          return changed && seen === 2 && side === 'next' ? {} : shared
+        },
+        set (value) {
+          effects.push(['set', key, value === shared])
+        },
+      })
+    }
+  }
+  watch(left, 'prior', a)
+  watch(right, 'next', b)
+  lock.entries = new Map([['item@1', left]])
+  lock.entryDataFromNode = () => right
+  try {
+    lock.addEntryFromNode(make(['1', '2'], 0, 0))
+  } finally {
+    effects.push([...lock.entries].map(([k, v]) => [k, v === left]))
+  }
+}
+
+const projection = (mask, fail = '') => (C, effects) => {
+  const node = make([], 0, 15)
+  const pkg = node.package
+  const observe = (obj, key, index) => {
+    const value = obj[key]
+    Object.defineProperty(obj, key, {
+      get () {
+        effects.push(key)
+        if (key === fail) {
+          throw new Error('stop ' + key)
+        }
+        return mask & (1 << index) ? value : undefined
+      },
+    })
+  }
+  observe(pkg, 'dependencies', 0)
+  observe(pkg, 'optionalDependencies', 1)
+  observe(node, 'version', 2)
+  observe(node, 'resolved', 3)
+  observe(node, 'integrity', 4)
+  return new C().entryDataFromNode(node)
+}
+
 const tests = async (compare, protect) => {
   await compare(C => [Object.getOwnPropertyNames(C), Object.getOwnPropertyNames(C.prototype),
     C.Entry.name, Object.getOwnPropertyNames(C.Entry.prototype)])
@@ -124,6 +189,24 @@ const tests = async (compare, protect) => {
     for (let b = 0; b < 64; b++) {
       await compare(merge(a, b, ['a', 'b', 'c', 'd', 'e']))
     }
+  }
+  for (let a = 0; a < 8; a++) {
+    for (let b = 0; b < 8; b++) {
+      for (const changed of [false, true]) {
+        await compare(lookups(a, b, changed))
+      }
+    }
+  }
+  for (let fail = 1; fail <= 7; fail++) {
+    const result = await compare(lookups(7, 7, false, fail))
+    assert.match(result.state.error.message, /^stop /)
+  }
+  for (let mask = 0; mask < 32; mask++) {
+    await compare(projection(mask))
+  }
+  for (const key of ['dependencies', 'optionalDependencies', 'version', 'resolved', 'integrity']) {
+    const result = await compare(projection(31, key))
+    assert.equal(result.state.error.message, 'stop ' + key)
   }
   for (const data of [[], false, ['scan', 0], ['split', [2]], ['entry', [[]], []],
     ['entry', [], [['x', [true]]]], ['entry', [], [['x']]], ['file', [42]]]) {

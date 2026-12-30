@@ -56,7 +56,31 @@ private def checkYarnOrder : IO Unit := do
       Lockfile.Yarn.orderFile? none lines == some ["a:\n  x","a:\n y","a:  x"] do
     throw (IO.userError "ASCII lines should stay local and sort LF before space")
 
+/-- workspaces/arborist/test/yarn-lock.js, projection for linked nodes,
+    precedence of common fields and the no-common-field fallback. -/
+private def checkYarnEntry : IO Unit := do
+  let deps := Json.obj [("a", .str "1")]
+  let pkg := Json.obj [("version", .str "9"), ("dependencies", deps),
+                      ("optionalDependencies", .bool false), ("devDependencies", deps)]
+  let opts : Graph.Options := {root := "/p", home := "/home"}
+  let n : Node := {
+      name := "tool", location := "node_modules/tool",
+      path := "/p/node_modules/tool", realpath := "/p/local", pkg,
+      link := some "local", linkVersion := some "2", resolved := "file:../local"}
+  let data := Lockfile.Yarn.nodeData opts n
+  let expected := Json.obj [("dependencies", deps), ("version", .str "2"), ("resolved", .str "file:local")]
+  unless data == expected do
+    throw (IO.userError s!"wrong Yarn fields or resolution {data.render}")
+  let different := data.set "resolved" (.str "file:other")
+  let digest := fun d : Json => d.set "integrity" (.str "sha1-Yg==")
+  unless !Lockfile.Yarn.compatible data different &&
+      Lockfile.Yarn.compatible (digest data) (digest different) &&
+      !Lockfile.Yarn.compatible data (.obj [("version", .str "1")]) &&
+      Lockfile.Yarn.compatible data (.obj [("resolved", .str ""), ("version", .null)]) do
+    throw (IO.userError "Yarn must compare the first shared nonempty field")
+
 def run : IO Unit := do
+  checkYarnEntry
   checkYarnOrder
   let a := Json.obj [("version", .str "1.0.0"), ("integrity", .str "sha1-Yg==")]
   let b := a.set "integrity" (.str "sha1-Yw==")
