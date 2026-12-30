@@ -8,6 +8,7 @@ import json
 from check_cli import worker_count
 from check_data import json_equal
 from check_ideal import collect, example
+from check_ideal_disk import collect_disk
 from check_install_registry import route
 from check_ls import files
 from check_patch_cycle import observe_sequence
@@ -36,6 +37,78 @@ def ideal_cases():
             nodes = {} if old is None else {SLOT: {"name": old[0], "version": old[1]}}
             yield (owner, strategy, required, old), example({}, docs, extra=root, nodes=nodes,
                 options={"installStrategy": strategy}, requests={"add": [ADD]})
+
+
+def alias_peers():
+    fields = {"prod": "dependencies", "dev": "devDependencies",
+              "optional": "optionalDependencies", "peer": "peerDependencies"}
+    for owner, mode, child, old in product(
+            ["prod", "dev", "optional", "peer", "dev-peer"],
+            [{}, {"installStrategy": "nested"}, {"strictPeerDeps": True}],
+            ["1", "2", "^1.2.0"], [None, "host", "leaf"]):
+        root = {"dependencies": {"addon": "1"}}
+        for key in owner.split("-"):
+            root.setdefault(fields[key], {})["host"] = "^1" if key == "prod" else "1"
+        meta = {"dependencies": {"host": child}}
+        docs = {"host": {"1.0.0": {}, "1.2.0": {}, "2.0.0": {}}, "leaf": {"1.0.0": meta},
+                "addon": {"1.0.0": {"peerDependencies": {"host": "*"}}}}
+        nodes = {}
+        if old == "leaf":
+            nodes[SLOT] = {"name": old, "version": "1.0.0", **meta}
+        elif old == "host":
+            nodes[SLOT] = {"name": old, "version": "1.2.0"}
+        request = {"add": [ADD]}
+        if owner == "dev-peer":
+            request["saveType"] = "dev"
+        # An installed provider can already satisfy the peer-only root.
+        conflict = child != "1" and (owner, old) != ("peer", "host")
+        yield conflict, example({}, docs, extra=root, nodes=nodes, options=mode, requests=request)
+
+
+def check_alias_peers(npm, env, binary):
+    labels, cases = zip(*alias_peers(), strict=True)
+    for conflict, (d, expected, got) in zip(labels, collect_disk(npm, env, binary, cases), strict=True):
+        if not json_equal(expected, got):
+            raise AssertionError((d, expected, got))
+        if conflict:
+            if got != [["ERESOLVE", "could not resolve", ["peer", "host", "*"], None], [], None]:
+                raise AssertionError((d, got))
+        elif got[0] or SLOT not in got[2]:
+            raise AssertionError((d, "required slot absent", got))
+    if (len(labels), sum(labels)) != (135, 84):
+        raise AssertionError(labels)
+    print("Alias peer rechecks: 84 placement failures and 51 installed trees match.")
+
+
+    # A successful independent placement must not substitute a different
+    # package. Compare against a clean reference without an explicit add.
+    controls = []
+    for peer, opts, old in product(["1", "*"], [{}, {"installStrategy": "nested"}], [None, "host", "leaf"]):
+        meta = {"dependencies": {"host": "2"}}
+        docs = {"host": {"1.0.0": {}, "1.2.0": {}, "2.0.0": {}}, "leaf": {"1.0.0": meta},
+                "addon": {"1.0.0": {"peerDependencies": {"host": peer}}}}
+        nodes = {} if not old else {SLOT: {"name": old, "version": "1.2.0" if old == "host" else "1.0.0",
+                                           **(meta if old == "leaf" else {})}}
+        mode = {**opts, "force": peer == "*"}
+        controls.append(example({"addon": "1", "host": "npm:leaf@1"}, docs, options=mode))
+        controls.append(example({"addon": "1", "host": "^1"}, docs, options=mode, nodes=nodes,
+                                requests={"add": [ADD]}))
+    trials = collect_disk(npm, env, binary, controls)
+    for (_, clean, candidate), (d, bad, good) in zip(trials[::2], trials[1::2], strict=True):
+        if (not json_equal(clean, candidate) or clean[:2] != [None, []] or clean[2][SLOT][1] != "leaf"
+                or clean[2][INNER][1:3] != ["host", "2.0.0"] or not json_equal(clean[2], good[2])):
+            raise AssertionError((d, clean, candidate, good))
+        forced = d["options"]["force"]
+        warnings = [["ERESOLVE", "host", "*"]] if forced else []
+        if bad[:2] != [None, warnings] or good[:2] != bad[:2]:
+            raise AssertionError((d, bad, good))
+        if forced:
+            missing = ["prod", "host", "npm:leaf@1", "npm:leaf@1", None, "MISSING", False]
+            if SLOT in bad[2] or missing not in bad[2][""][9]:
+                raise AssertionError((d, bad))
+        elif bad[2][SLOT][1:3] != ["host", "1.2.0"] or INNER in bad[2]:
+            raise AssertionError((d, bad))
+    print("Alias peer identity: 12 clean controls, 6 wrong-package and 6 missing upstream slots checked separately.")
 
 
 def check_alias_tree(npm, env, binary):

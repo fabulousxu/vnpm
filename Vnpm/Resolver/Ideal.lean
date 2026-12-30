@@ -32,6 +32,8 @@ structure Work where
   failures : List String := []
   changed : Bool := false
   groups : Map Candidate.Group := {}
+  /-- Peer requests that would have lost their provider during replacement. -/
+  rechecks : List (EdgeId × String) := []
   preload : List Candidate.Request := []
 
 /-- Diagnostics accumulated before an error must reach the caller even
@@ -124,9 +126,22 @@ def recheckSource (replace save requested : Bool) := replace || save || requeste
 def Work.transfer (w : Work) (m : Mutation.Move) : Work :=
   {w with pending := w.pending.map m.location
           links := w.links.map m.location
+          rechecks := w.rechecks.map fun ((src, name), dest) => ((m.location src, name), m.location dest)
           failures := w.failures.map m.location
           seen := .ofList (w.seen.toList.map m.location)
           groups := w.groups.filter (fun loc _ => loc != m.before && m.location loc == loc)}
+
+/-- When a newly placed node still needs a dependency below its own
+    slot, pruneForReplacement temporarily detaches the node. Keep the
+    required node for final verification, but record its satisfied peer
+    consumers so their independent placement checks still run. -/
+def revisitedPeers (t : Tree) (loc : String) (replaced : Bool) (request : Edge) :
+    List (EdgeId × String) :=
+  if replaced && (t.edgesOut loc).any (fun e => e.dest == some loc && e.problem.isSome) then
+    let others := (t.edgesIn loc).filter fun e =>
+      e.src != loc && e.src != request.src && e.kind == .peer && e.problem.isNone
+    others.map fun e => (idOf e, loc)
+  else []
 
 def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run do
   let w := (p.move.map w.transfer).getD w
@@ -135,6 +150,8 @@ def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run 
   let failures := if live.error.isSome then w.failures ++ [n.location] else w.failures
   let mut w := {w with changed := true, failures}
   let replace := p.selected.any (·.decision.self == .replace)
+  let checks := revisitedPeers w.tree n.location replace p.edge
+  w := {w with rechecks := checks ++ w.rechecks.filter (·.2 != n.location)}
   for e in w.tree.edgesIn n.location do
     if idOf e == idOf p.edge || e.problem.isNone || w.conflicts.contains (idOf e) then continue
     w := w.enqueue e.src (recheckSource replace s.save s.requested)
@@ -198,34 +215,71 @@ def repair (tree : Tree) (src name : String) : Except Graph.Error Tree := do
 
 end Shadow
 
-def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) :
-    Except Error (Work × List Place.Placement) := do
-  let some edge := edge? w.tree task.edge.src task.edge.name | return (w, [])
+def Work.place (w : Work) (s : Settings) (task : Candidate.Proposal) (edge : Edge) :
+    Except Error Place.Result := do
   let opts := {s.placement with conflicts := w.conflicts, legacy := w.tree.opts.legacyPeerDeps}
   let policy : Policy := {
     explicitRequest := s.requestedEdge edge, preferDedupe := s.preferDedupe, vulnerable := s.vulnerable }
   let ctx : Context := {tree := w.tree, proposed := task.group.tree, entry := edge, policy}
-  let result ← (Place.run ctx task.dep opts).mapError fun
+  (Place.run ctx task.dep opts).mapError fun
     | .graph e => Error.graph e
     | .peer c => Error.placement c
+
+def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) :
+    Except Error (Work × List Place.Placement) := do
+  let some edge := edge? w.tree task.edge.src task.edge.name | return (w, [])
+  let result ← w.place s task edge
   let tree ← (Shadow.repair result.tree edge.src edge.name).mapError Error.graph
   let next := {w with tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
   return (result.placements.foldl (fun acc p => acc.track s p) next, result.placements)
+
+def propose {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider : Candidate.Provider m)
+    (w : Work) (n : Node) (e : Edge) (group : Option Candidate.Group) (limit : Nat)
+    (fresh : Candidate.Seed env n) : ExceptT Rejection m Candidate.Proposal := do
+  let proposed ← (Candidate.propose env provider n e group limit fresh).run
+  ExceptT.mk (pure (proposed.mapError fun
+    | .graph e => w.reject (.graph e)
+    | .conflict detail => w.reject (.peer detail)))
+
+def Work.peerDecision (w : Work) (probe : Except Error Place.Result) : Except Rejection Work := do
+  let result ← probe.mapError w.reject
+  return {w with warnings := w.warnings ++ result.warnings}
+
+/-- Probe the peer without its temporarily detached provider. Only
+    diagnostics cross this boundary. A successful probe must not replace
+    the user's requested alias with a different package of the same name. -/
+def Work.checkPeer {m : Type → Type} [Monad m] (w : Work) (env : Candidate.Environment)
+    (provider : Candidate.Provider m) (src name dest : String) (limit : Nat) :
+    ExceptT Rejection m Work := do
+  let some old := edge? w.tree src name | return w
+  if old.dest != some dest || old.kind != .peer || old.problem.isSome ||
+      w.conflicts.contains (idOf old) then return w
+  let tree ← ExceptT.mk (pure ((Mutation.remove w.tree (.ofList [dest])).mapError (w.reject ∘ Error.graph)))
+  let some node := tree.node? src | return w
+  let some edge := edge? tree src name | return w
+  if edge.problem.isNone then return w
+  let env := {env with tree}
+  let task ← propose env provider w node edge none limit (Candidate.seed env node)
+  let shadow := {w with tree}
+  ExceptT.mk (pure (w.peerDecision (shadow.place env.settings task edge)))
 
 def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider : Candidate.Provider m)
     (w : Work) (n : Node) (peerLimit : Nat)
     (prefetch : List Candidate.Request → m Unit) (notify : Progress.Observer m) : ExceptT Rejection m Work := do
   let s := env.settings
+  let mut w := w
+  if !w.rechecks.isEmpty then
+    let (checks, rest) := w.rechecks.partition (·.1.1 == n.location)
+    w := {w with rechecks := rest}
+    for ((src, name), dest) in checks do
+      w ← w.checkPeer env provider src name dest peerLimit
   let env := {env with tree := w.tree}
   let fresh := Candidate.seed env n
   let mut groups := w.groups
   let mut tasks := []
   for e in problems w.tree s (.ofList w.failures) w.conflicts n.location do
     let group := groups[n.location]?
-    let proposed ← (Candidate.propose env provider n e group peerLimit fresh).run
-    let task ← ExceptT.mk (pure (proposed.mapError fun
-      | .graph e => w.reject (.graph e)
-      | .conflict detail => w.reject (.peer detail)))
+    let task ← propose env provider w n e group peerLimit fresh
     groups := groups.insert n.location task.group
     tasks := task :: tasks
   let mut next := {w with groups}

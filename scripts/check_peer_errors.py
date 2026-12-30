@@ -15,7 +15,7 @@ import tempfile
 from urllib.parse import unquote
 
 from check_archive import package_bytes
-from check_cli import Case, fixture, worker_count
+from check_cli import Case, fixture, snapshot, worker_count
 from check_fetch import normalize_cache
 from check_ideal import package
 from check_trace import STAMP, execute
@@ -186,12 +186,31 @@ def registry_conflicts(npm, binary, raw):
                         {"req": "1"}, {"count": 3, "secondary": True}]:
             for flags in [[], ["--strict-peer-deps", "--color=always"], ["--dry-run"], ["--package-lock-only"]]:
                 yield options, flags
+        # A replacement may temporarily detach the provider of a valid
+        # peer. A failed independent placement must precede extraction.
+        for field in ["dependencies", "peerDependencies"]:
+            for prior in ([False, True] if field == "dependencies" else [False]):
+                for flags in [[], ["--strict-peer-deps"], ["--dry-run"], ["--package-lock-only"],
+                              ["--install-strategy=linked"], ["--install-strategy=nested"]]:
+                    yield {"alias": field, "prior": prior}, flags
 
     def check(item):
         i, (options, flags) = item
-        project, docs = placement(**options)
-        args = ["install", "--no-fund", "--no-audit", "--ignore-scripts", "--json", *flags]
-        case = Case(args, files={"project/package.json": json.dumps(project)}, dirs=("cache/_logs",),
+        add = []
+        initial = {}
+        if "alias" in options:
+            project = {"name": "app", "version": "1.0.0", "dependencies": {"addon": "1"}}
+            project.setdefault(options["alias"], {})["host"] = "^1"
+            docs = {"host": {"1.0.0": {}, "1.2.0": {}, "2.0.0": {}},
+                    "leaf": {"1.0.0": {"dependencies": {"host": "2"}}},
+                    "addon": {"1.0.0": {"peerDependencies": {"host": "*"}}}}
+            if options["prior"]:
+                initial["project/node_modules/host/package.json"] = json.dumps({"name": "host", "version": "1.2.0"})
+            add = ["host@npm:leaf@1", "--maxsockets=1"]
+        else:
+            project, docs = placement(**options)
+        args = ["install", *add, "--no-fund", "--no-audit", "--ignore-scripts", "--json", *flags]
+        case = Case(args, files={"project/package.json": json.dumps(project), **initial}, dirs=("cache/_logs",),
                     env={"UV_THREADPOOL_SIZE": "1"})
         log = raw / f"registry-{i}"
         log.mkdir()
@@ -218,7 +237,10 @@ def registry_conflicts(npm, binary, raw):
                 env.update(server.env())
                 target = log / label
                 server.requests.clear()
+                before = snapshot(cwd)
                 result = execute(cmd, args, cwd, env, target, ports=(server.server.server_port,))
+                if snapshot(cwd) != before:
+                    raise AssertionError((target, "failed peer placement changed the project"))
                 (target / "requests").write_text(repr(server.requests))
                 values, _, _ = normalize(target, root, "present", result)
                 results.append((*values, list(server.requests)))
@@ -231,10 +253,20 @@ def registry_conflicts(npm, binary, raw):
         expected = "unable to resolve dependency tree" if candidate else "could not resolve"
         if a[0] != 1 or error["code"] != "ERESOLVE" or error["summary"] != expected:
             raise AssertionError((log, a[:3]))
-        if {unquote(path.lstrip("/")) for _, path, _, _ in requests} != set(docs) or len(requests) != len(docs):
+        if "alias" in options:
+            # A peer-only add resolves the explicit request first. Without
+            # a previous provider both placements prefetch the child.
+            paths = ["/leaf", "/addon"] if options["alias"] == "peerDependencies" else ["/addon", "/leaf"]
+            paths += ["/host"] * (1 if options["prior"] else 2)
+            if [path for _, path, _, _ in requests] != paths:
+                raise AssertionError((log, paths, requests))
+        elif {unquote(path.lstrip("/")) for _, path, _, _ in requests} != set(docs) or len(requests) != len(docs):
             raise AssertionError((log, requests))
         report = files["cache/_logs/<RUN>-eresolve-report.txt"][2].decode()
         if ("Conflicting peer dependency:" in report) == candidate:
+            raise AssertionError((log, report))
+        if "alias" in options and ('peer host@"*" from addon@1.0.0' not in report
+                                   or "Conflicting peer dependency: host@2.0.0" not in report):
             raise AssertionError((log, report))
         if options.get("count", 1) > 2 and not candidate:
             count = options["count"]

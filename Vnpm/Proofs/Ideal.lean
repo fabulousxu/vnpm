@@ -163,6 +163,25 @@ theorem Ideal.transfer_work (w : Work) (m : Mutation.Move) (loc : String) :
     (loc ∈ (w.transfer m).seen ↔ ∃ old ∈ w.seen, m.location old = loc) := by
   simp [Work.transfer, Std.HashSet.mem_ofList]
 
+theorem Ideal.revisitedPeers_iff (t : Tree) (loc : String) (replaced : Bool) (request : Edge)
+    (key : EdgeId × String) :
+    key ∈ revisitedPeers t loc replaced request ↔
+      replaced = true ∧ (∃ e ∈ t.edgesOut loc, e.dest = some loc ∧ e.problem.isSome = true) ∧
+      ∃ e ∈ t.edgesIn loc, e.src ≠ loc ∧ e.src ≠ request.src ∧ e.kind = .peer ∧
+        e.problem = none ∧ (idOf e, loc) = key := by
+  simp only [revisitedPeers]
+  split <;> simp_all [List.any_eq_true, and_assoc]
+
+theorem Ideal.peerDecision_success (w next : Work) (probe : Except Error Place.Result) :
+    w.peerDecision probe = .ok next ↔
+      ∃ result, probe = .ok result ∧ {w with warnings := w.warnings ++ result.warnings} = next := by
+  cases probe <;> simp [Work.peerDecision, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+theorem Ideal.peerDecision_rejected (w : Work) (probe : Except Error Place.Result) (err : Rejection) :
+    w.peerDecision probe = .error err ↔
+      ∃ failure, probe = .error failure ∧ w.reject failure = err := by
+  cases probe <;> simp [Work.peerDecision, Except.mapError, bind, Except.bind, pure, Except.pure]
+
 theorem Ideal.requeued (w : Work) (loc : String) :
     loc ∉ (w.enqueue loc true).seen ∧ loc ∈ (w.enqueue loc true).pending := by
   simp [Work.enqueue]
