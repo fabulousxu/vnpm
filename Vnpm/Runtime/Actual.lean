@@ -1,3 +1,4 @@
+import Vnpm.Archive.Tar
 import Vnpm.Graph.Ancestors
 import Vnpm.Runtime.ActualTransform
 import Vnpm.Graph.Cached
@@ -109,7 +110,27 @@ def addAncestors (opts : Graph.Options) (input : Scan) : IO (Except Graph.Error 
         scan ← scanAt opts (Location.dependency loc d.name) scan 512
   return .error ⟨"", "installed graph observation limit exceeded"⟩
 
-def scanTree (opts : Graph.Options) (packages : Json) (ignoreMissing := false) : IO (Except Graph.Error Tree) := do
+/-- Hidden lock entries describe directory names and mtimes. Before
+    using their archive identities for installation, also check the
+    physical manifests. A failed observation falls back to a full scan. -/
+def installedArchives (root : System.FilePath) (packages : Json) : IO Bool := do
+  for (loc, info) in packages.fields do
+    if !Graph.Actual.checkArchive info then continue
+    let parts := loc.splitOn "/"
+    if !parts.contains "node_modules" then continue
+    if !Archive.safePath parts || parts.any (fun part => part.toLower == ".git") then return false
+    let file := root / loc / "package.json"
+    let .ok real ← (IO.FS.realPath file).toBaseIO | return false
+    if real != file then return false
+    let .ok stat ← file.symlinkMetadata.toBaseIO | return false
+    if stat.type != .file then return false
+    let .ok raw ← (IO.FS.readFile file).toBaseIO | return false
+    let .ok pkg := ManifestJson.parseFile raw | return false
+    if !Graph.Actual.matchesArchive (Workspaces.folderName loc) info pkg then return false
+  return true
+
+def scanTree (opts : Graph.Options) (packages : Json) (ignoreMissing := false) (installing := false) :
+    IO (Except Graph.Error Tree) := do
   let mut scan ← scanAt opts "" {} 512
   let some root := scan.nodes[0]? | return .error ⟨"", "missing root"⟩
   let opts ← match ← graphMembers opts root.pkg with
@@ -122,10 +143,10 @@ def scanTree (opts : Graph.Options) (packages : Json) (ignoreMissing := false) :
     | .ok values => pure values
   if let some changed := nodes then
     scan := changed.foldl Scan.add {}
-  if ignoreMissing then return Graph.Actual.build opts scan.nodes.toList packages
+  if ignoreMissing then return Graph.Actual.build opts scan.nodes.toList packages installing
   match ← addAncestors opts scan with
   | .error e => return .error e
-  | .ok complete => return Graph.Actual.build opts complete.nodes.toList packages
+  | .ok complete => return Graph.Actual.build opts complete.nodes.toList packages installing
 
 end Actual
 
@@ -154,7 +175,7 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
   let opts := {opts with root := path.toString}
   let scan : Json → IO (Except Graph.Error Tree) := fun data => do
     let data := if forDiff then Graph.Actual.diffRecords opts data else data
-    let tree ← Actual.scanTree opts data ignoreMissing
+    let tree ← Actual.scanTree opts data ignoreMissing (forDiff || transplant)
     return if inventory then tree.map Actual.inventoryOrder
       else if forDiff then tree.map Actual.forDiff else tree
   ready
@@ -164,7 +185,9 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
     | .error e => return .error e
     | .ok state =>
       observe.lock state
-      if state.loaded then
+      let usable ← if state.loaded && (forDiff || transplant) then Actual.installedArchives path state.packages
+        else pure state.loaded
+      if usable then
         observe.virtual
         let (pkg, err) ← Actual.readManifest opts.root
         let root := Graph.Actual.observed opts "" "" pkg err

@@ -1,3 +1,4 @@
+import Vnpm.Proofs.Integrity
 import Vnpm.Api.ArbDiffAction
 import Vnpm.Proofs.ApiArbNodeFlags
 
@@ -53,15 +54,7 @@ theorem metadata_agrees (a b : Identity) (roots removed bins : Bool) :
     stable.run (observations a b roots removed bins) = (bins && a.same b) := by
   rw [metadata_iff]
   by_cases both : a.integrity = "" ∧ b.integrity = ""
-  · have none : Integrity.parse "" = [] := by
-      rw [Integrity.parse,String.splitToList,String.splitAux]
-      have e : String.Pos.Raw.atEnd "" 0 = true := by decide
-      have f : String.Pos.Raw.extract "" 0 0 = "" := by decide
-      have bad : Integrity.parseHash "" = none := by
-        have name := (String.append_eq_empty_iff.mp (String.takeWhile_append_dropWhile
-          (s := "") (pat := fun c : Char => c != '-'))).1
-        simp [Integrity.parseHash,Integrity.algorithms,Integrity.Algorithm.label,name]
-      simp [e,f,bad]
+  · have none := Integrity.parse_empty
     have empty : "".isEmpty = true := by decide
     simp [observations, Identity.same,both.1,both.2,empty,none,Integrity.equivalent]
   · simp [observations,Identity.same,both,Bool.and_comm]

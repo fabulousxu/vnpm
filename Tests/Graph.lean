@@ -431,6 +431,21 @@ def run : IO Unit := do
       stale.resolved.isEmpty && stale.integrity.isEmpty &&
       conflict.resolved.isEmpty && conflict.integrity == "other" do
     throw (IO.userError "stale or contradictory lock metadata")
+  let direct := Json.obj [("version", .str "1.0.0"), ("resolved", .str "https://example.invalid/a.tgz")]
+  let identity := node.pkg.set "name" (.str node.name)
+  let known := {node with pkg := identity}
+  let aliasPkg := identity.set "name" (.str "other")
+  let alias := direct.set "name" (.str "other")
+  let byDigest := (alias.erase "resolved").set "integrity" (.str "digest")
+  unless Actual.matchesArchive node.name direct identity &&
+      Actual.matchesArchive node.name byDigest aliasPkg &&
+      !(Actual.matchesArchive node.name direct aliasPkg) &&
+      !(Actual.matchesArchive node.name byDigest (aliasPkg.set "version" (.str "2.0.0"))) &&
+      (Actual.decorateObserved opts.root alias known true).resolved.isEmpty &&
+      (Actual.decorateObserved opts.root byDigest known true).integrity.isEmpty &&
+      (Actual.decorateObserved opts.root alias known false).resolved == direct.text "resolved" &&
+      !(Actual.checkArchive (direct.set "link" (.bool true))) && !(Actual.checkArchive info) do
+    throw (IO.userError "load-actual.js: reused stale registry archive after a lock-only update")
   IO.println "Actual tree metadata agreement and mismatch rejection passed."
 
   -- load-actual.js: merge a fresh hidden lock with the live root.

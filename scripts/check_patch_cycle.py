@@ -19,6 +19,30 @@ from reference import BIN
 from test_ports import guard
 
 
+def capture(root, server, isolated_env, initial, cmd, steps, flags, title, label):
+    """Capture a single full workflow at the shared project path."""
+    root.mkdir()
+    cwd,env = fixture(initial,root,isolated_env)
+    before = snapshot(root)
+    env.update(server.env(False))
+    rows = set()
+    observations = []
+    for i,(command,action) in enumerate(steps):
+        if action:
+            action(cwd)
+        server.requests.clear()
+        start = time.time_ns()//1_000_000
+        args = [*cmd,*shlex.split(command),*flags]
+        r = subprocess.run(guard([server.server.server_port],args),cwd=cwd,env=env,
+                           capture_output=True,timeout=40)
+        end = time.time_ns()//1_000_000
+        raw = BIN.parent/"patch-cycle-raw"/f"{title}-{i}-{label}"
+        state = normalize_cache(snapshot(root),raw,start,end,known=rows,pacote=True)
+        observations.append((r.returncode,r.stdout,r.stderr,state,list(server.requests)))
+    shutil.rmtree(root)
+    return before, observations
+
+
 def observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,flags,*,shared_registry=None):
     """Run both commands at one path. The caller checks the status of every step."""
     results = []
@@ -28,26 +52,7 @@ def observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,flags,*,s
         if callable(initial):
             initial = initial(server.url)
         for label,cmd in [("npm",["node","--no-global-search-paths",npm/"bin/npm-cli.js"]),("vnpm",[binary])]:
-            root.mkdir()
-            cwd,env = fixture(initial,root,isolated_env)
-            before = snapshot(root)
-            env.update(server.env(False))
-            rows = set()
-            observations = []
-            for i,(command,action) in enumerate(steps):
-                if action:
-                    action(cwd)
-                server.requests.clear()
-                start = time.time_ns()//1_000_000
-                args = [*cmd,*shlex.split(command),*flags]
-                r = subprocess.run(guard([server.server.server_port],args),cwd=cwd,env=env,
-                                   capture_output=True,timeout=40)
-                end = time.time_ns()//1_000_000
-                raw = BIN.parent/"patch-cycle-raw"/f"{title}-{i}-{label}"
-                state = normalize_cache(snapshot(root),raw,start,end,known=rows,pacote=True)
-                observations.append((r.returncode,r.stdout,r.stderr,state,list(server.requests)))
-            results.append((before,observations))
-            shutil.rmtree(root)
+            results.append(capture(root, server, isolated_env, initial, cmd, steps, flags, title, label))
     if results[0][0] != results[1][0]:
         raise AssertionError((title,"initial project mismatch",results[0][0],results[1][0]))
     for i,(a,b) in enumerate(zip(results[0][1],results[1][1],strict=True)):

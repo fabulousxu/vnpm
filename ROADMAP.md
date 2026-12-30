@@ -284,6 +284,7 @@
 - [x] P7 依赖边缺失时在保存阶段报告错误，保留已安装内容，禁止写入清单和锁。
 - [x] P7 区分开发依赖与 peer 或可选依赖共用名称时的范围冲突和解析错误。
 - [x] P7 --package-lock-only 写清单、根锁、隐藏锁与已有的 Yarn 辅助锁。
+- [x] P7 注册表换版本和换别名后，再次安装核对磁盘清单，识别仅写锁产生的过期记录。
 - [x] P7 本地链接、工作区、清理与重复安装。
 - [x] P7 本地归档与 --install-links 目录解包。
 - [x] P7 POSIX 本地可执行链接、无脚本 rebuild 与捆绑包筛选。
@@ -4263,3 +4264,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 原来传入 `opts.tree` 一律被拒绝。[Lean 打包入口](Vnpm/Runtime/ApiPack.lean)现在接收内存中的文件选择和依赖树，归档仍使用磁盘上的实际内容。[边选择](Vnpm/Api/PackTree.lean)排除缺失、peer 和 dev 边，[适配器](workspaces/pack-tree.cjs)按对象身份处理循环，[目录检查](Vnpm/Runtime/Bundles.lean)核对安装位置及链接目标。[证明](Vnpm/Proofs/ApiPackTree.lean)覆盖短路读取、协议中的选择条件和合法目录。对象和文件系统的假设见[工作区说明](docs/WORKSPACES.md#libnpmpack)。
 
 [打包树差分](scripts/js/pack-tree.cjs)核对 60 份归档和 10 项保护。另复测来源、动态属性和入口 707、251、246 组，以及 1,174 组命令行打包、4 组目录输出和 12 项保护。`libnpmpack`、`libnpmdiff`、`libnpmexec` 三组上游 TAP 和补测合计 56 份通过，JS 适配器四项覆盖率均为 100%。
+
+### P7 仅写锁后的注册表包恢复
+
+先装 `host@1`，再用 `--package-lock-only` 改为 `host@2` 或 `host@npm:plain@1`，两份锁都可能已经更新，目录仍是旧包。[读取实际树](Vnpm/Runtime/Actual.lean)在安装比较和重用已安装树前核对归档清单的包名、版本。记录冲突时重新扫描，[磁盘树](Vnpm/Graph/Actual.lean)不从新锁借用旧包的来源或摘要。[安装差分](Vnpm/Install/Diff.lean)在两边都没有摘要和下载地址时比较已知包名。[清单证明](Vnpm/Proofs/Actual.lean)和[替换证明](Vnpm/Proofs/InstallDiff.lean)覆盖冲突后的实际替换条件。此检查假定读取期间目录稳定，同名同版本的文件内容仍需独立校验。
+
+[连续安装](scripts/check_registry_locked.py)核对四种布局的 256 步。220 步与原版一致，36 步原版成功但留下旧包，vnpm 与恢复旧隐藏锁后的原版逐项相同，另用 `ci` 核对。省略下载地址时再核对 90 步，含 6 次离线拒绝、6 次预演和后续恢复。扩展 216 组的末次实装包名和版本全部正确，其中 18 组 v1 锁的别名元数据仍有误。[旧隐藏锁](scripts/check_hidden_transplant.py)的 432 步原断言保留。

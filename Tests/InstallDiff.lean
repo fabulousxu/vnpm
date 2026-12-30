@@ -71,6 +71,12 @@ def run : IO Unit := do
       action none (some b) false true false false == none &&
       action (some a) none false true false false == some .remove do
     throw (IO.userError "wrong diff action")
+  let old := Graph.Node.create "/p" "node_modules/host" (.obj [("name",.str "host")])
+  let next := {old with pkg := .obj [("name",.str "plain")]}
+  unless Diff.renamedArchive old next && Diff.renamedArchive next old &&
+      !Diff.renamedArchive old old && !Diff.renamedArchive {old with link := some "host"} next &&
+      !Diff.renamedArchive {old with pkg := .null} next && !Diff.renamedArchive old {next with integrity := "sri"} do
+    throw (IO.userError "reify: missing alias target in archive identity")
   IO.println "Reify diff digest, removal, missing bins and bundled nodes passed."
 
 def output (text : String) : Lean.Json := Id.run do

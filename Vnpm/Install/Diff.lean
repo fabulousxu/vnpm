@@ -113,11 +113,20 @@ def Edit.desired? : Edit → Option Node
   | .add n | .change _ n => some n
   | .remove _ => none
 
+/-- When the registry did not return a digest and the lock omits
+    resolved URLs, changing the alias target is still a replacement.
+    Empty names alone and links do not identify a different tarball. -/
+def renamedArchive (a b : Node) : Bool :=
+  !a.isLink && !b.isLink && a.resolved.isEmpty && b.resolved.isEmpty &&
+    a.integrity.isEmpty && b.integrity.isEmpty &&
+    !a.packageName.isEmpty && !b.packageName.isEmpty && a.packageName != b.packageName
+
 def decideEdit (i : Input) (loc : String) (prior want : Option Node) : Option Edit :=
   let o := i.options
   let bundled := prior.isNone && (Bundle.bundler i.ideal.tree loc).any (!·.isEmpty)
+  let forceChange := o.patches.removed.contains loc || prior.any fun a => want.any (renamedArchive a)
   let decision := action (prior.map (oldIdentity i.actual.tree)) (want.map (newIdentity o))
-    loc.isEmpty bundled (o.patches.removed.contains loc) (!o.missingBins.contains loc)
+    loc.isEmpty bundled forceChange (!o.missingBins.contains loc)
   match decision, prior, want with
   | some .add, _, some n => some (.add n)
   | some .remove, some n, none => some (.remove n)

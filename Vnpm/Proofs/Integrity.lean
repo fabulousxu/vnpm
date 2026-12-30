@@ -2,6 +2,16 @@ import Vnpm.Runtime.Digest
 
 namespace Vnpm.Integrity
 
+theorem parse_empty : parse "" = [] := by
+  rw [Integrity.parse,String.splitToList,String.splitAux]
+  have e : String.Pos.Raw.atEnd "" 0 = true := by decide
+  have f : String.Pos.Raw.extract "" 0 0 = "" := by decide
+  have bad : Integrity.parseHash "" = none := by
+    have name := (String.append_eq_empty_iff.mp (String.takeWhile_append_dropWhile
+      (s := "") (pat := fun c : Char => c != '-'))).1
+    simp [Integrity.parseHash,Integrity.algorithms,Integrity.Algorithm.label,name]
+  simp [e,f,bad]
+
 theorem match_iff (expected : List Hash) (actual : Hash) :
     matchesDigest expected actual ↔ strongest expected = some actual.alg ∧
       ∃ h ∈ expected, h.alg = actual.alg ∧ h.digest = actual.digest := by

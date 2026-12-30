@@ -36,11 +36,23 @@ theorem change_iff (i : Input) (path : String) (a b : Graph.Node) :
         (oldIdentity i.actual.tree a).patch ≠ (newIdentity i.options b).patch ∨
         i.options.patches.removed.contains path = true ∨
         i.options.missingBins.contains path = true ∨
-        (oldIdentity i.actual.tree a).same (newIdentity i.options b) = false) := by
+        (oldIdentity i.actual.tree a).same (newIdentity i.options b) = false ∨
+        renamedArchive a b = true) := by
   have old : (oldIdentity i.actual.tree a).version = a.version := rfl
   have new : (newIdentity i.options b).version = b.version := rfl
   simp [decideEdit,action,old,new]
   <;> grind
+
+theorem missing_source_alias (i : Input) (loc : String) (a b : Graph.Node) (child : loc ≠ "")
+    (ordinary : a.isLink = false ∧ b.isLink = false)
+    (urls : a.resolved = "" ∧ b.resolved = "")
+    (digests : a.integrity = "" ∧ b.integrity = "")
+    (known : a.packageName ≠ "" ∧ b.packageName ≠ "") (changed : a.packageName ≠ b.packageName) :
+    decideEdit i loc (some a) (some b) = some (.change a b) := by
+  apply (change_iff _ _ _ _).mpr
+  refine ⟨child,.inr (.inr (.inr (.inr (.inr ?_))))⟩
+  simp [renamedArchive,ordinary.1,ordinary.2,urls.1,urls.2,digests.1,digests.2,
+    known.1,known.2,changed]
 
 theorem missing_bin (i : Input) (path : String) (a b : Graph.Node) (child : path ≠ "")
     (missing : i.options.missingBins.contains path) :
@@ -52,7 +64,7 @@ theorem different_archive (i : Input) (path : String) (a b : Graph.Node) (child 
     (distinct : Integrity.equivalent (Integrity.parse a.integrity) (Integrity.parse b.integrity) = false) :
     decideEdit i path (some a) (some b) = some (.change a b) := by
   apply (change_iff _ _ _ _).mpr
-  refine ⟨child,.inr (.inr (.inr (.inr ?_)))⟩
+  refine ⟨child,.inr (.inr (.inr (.inr (.inl ?_))))⟩
   cases h : (oldIdentity i.actual.tree a).same (newIdentity i.options b) with
   | false => rfl
   | true =>

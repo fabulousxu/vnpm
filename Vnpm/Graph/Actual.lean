@@ -49,13 +49,30 @@ def diffRecords (opts : Options) (records : Json) : Json :=
     let raw := info.text "resolved"
     !(raw.contains '#' && opts.gitAddress raw))
 
-def records (opts : Options) (nodes : List Node) (packages : Json) : List Node :=
+/-- A package-lock-only update may record a new tarball in both locks
+    without replacing the installed directory. A directory mtime alone
+    cannot certify its name or version. -/
+def checkArchive (info : Json) : Bool :=
+  let url := info.text "resolved"
+  !Update.truthy (info.get "link") && !(info.text "version").isEmpty &&
+    (url.isEmpty || url.startsWith "https://" || url.startsWith "http://")
+
+def matchesArchive (name : String) (info pkg : Json) : Bool :=
+  !checkArchive info ||
+    (pkg.text "name" == info.text "name" name && pkg.text "version" == info.text "version")
+
+/-- After a cache miss, do not borrow a digest or URL from the public
+    lock for a different package occupying the same slot. -/
+def decorateObserved (root : String) (info : Json) (n : Node) (installing : Bool) : Node :=
+  if installing && !matchesArchive n.name info n.pkg then n else decorate root info n
+
+def records (opts : Options) (nodes : List Node) (packages : Json) (installing := false) : List Node :=
   if opts.global then
     let pkg := globalPackage nodes
     nodes.map fun n => if n.isRoot then { n with pkg } else n
   else
     let locked := Std.HashMap.ofList packages.fields
-    nodes.map fun n => decorate opts.root (locked[n.location]?.getD .null) n
+    nodes.map fun n => decorateObserved opts.root (locked[n.location]?.getD .null) n installing
 
 /-- The isolated layout keeps an undeclared workspace off disk at the
     project root. Only a direct filesystem child can back this virtual
@@ -93,8 +110,8 @@ def workspaces (opts : Options) (nodes : List Node) : List Node := Id.run do
   let candidates := opts.workspaces.filterMap fun (name,path) => workspaceLink opts known root.pkg name path
   return nodes ++ fillSlots (occupied nodes) candidates
 
-def build (opts : Options) (nodes : List Node) (packages : Json) : Except Error Tree := do
-  let tree ← Tree.build opts (workspaces opts (records opts nodes packages)) packages
+def build (opts : Options) (nodes : List Node) (packages : Json) (installing := false) : Except Error Tree := do
+  let tree ← Tree.build opts (workspaces opts (records opts nodes packages installing)) packages
   Flags.calculate (← Overrides.applyRoot tree)
 
 end Vnpm.Graph.Actual
