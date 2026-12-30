@@ -18,6 +18,8 @@ def select : String → Option (Json → Result)
   | "exec.add" => some ExecCache.addition
   | "exec.lookup" => some ExecSearch.lookup
   | "exec.find" => some ExecMatch.choose
+  | "exec.scan" => some ExecMatch.scan
+  | "exec.test" => some ExecMatch.test
   | "exec.required" => some ExecPolicy.start
   | "exec.plan" => some ExecRun.plan
   | "exec.prompt" => some ExecRun.prompt

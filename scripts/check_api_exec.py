@@ -38,7 +38,7 @@ def check_exec_actual_api(npm):
 
 def check_exec_discover_api(npm):
     private_api_check(npm, "exec-discover", "exec-discover.jsonl",
-                      {"direct": 446, "protection": 10, "contrasts": 6})
+                      {"direct": 558, "protection": 10, "contrasts": 6})
 
 
 def check_exec_cache_api(npm):
@@ -75,4 +75,4 @@ def check_exec_entry_api(npm):
 
 
 def check_exec_pure_api(npm):
-    private_api_check(npm, "exec-pure", "exec-pure.jsonl", {"direct": 0, "protection": 103})
+    private_api_check(npm, "exec-pure", "exec-pure.jsonl", {"direct": 0, "protection": 125})

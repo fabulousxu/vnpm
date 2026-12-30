@@ -5,6 +5,11 @@ const tree = require('./tree-options.cjs')
 const { callSync } = require('./exec-pure.cjs')
 const prepare = opts => tree.prepare(opts, callSync, 'exec.options')
 
+// Lean's actual tree projects isTop directly. An injected Arborist
+// inventory instead exposes a live depth getter, as read by libnpmexec.
+const projectedTop = new WeakMap()
+const atRoot = node => projectedTop.get(node) ?? !node.depth
+
 class Inventory extends Map {
   query (field, name) {
     if (field !== 'packageName') {
@@ -44,10 +49,12 @@ const load = async (path, opts) => {
   }
   const inventory = new Inventory()
   for (const [location, name, dir, realpath, pkgid, top, pkg] of rows) {
-    inventory.set(location, { location, name, path: dir, realpath, pkgid, isTop: top,
-      package: pkg, packageName: pkg.name || null })
+    const node = { location, name, path: dir, realpath, pkgid, isTop: top,
+      package: pkg, packageName: pkg.name || null }
+    projectedTop.set(node, top)
+    inventory.set(location, node)
   }
   return { inventory }
 }
 
-module.exports = { prepare, load }
+module.exports = { prepare, load, atRoot }

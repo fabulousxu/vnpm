@@ -1191,6 +1191,28 @@ def execMatch : IO Unit := do
       ("p@latest",false,false,"/real",.num 0),("p@latest",false,false,"",.null),
       ("file:../x",false,false,"/real",.null),("file:../x",true,false,"file:../x",.num 0)] do
     unless (← find raw cache shallow (resolvedEntry url)) == expected do throw (IO.userError ("exec " ++ raw))
+  let scan := fun raw cache shallow =>
+    request "exec.scan" (.arr [context raw,.bool cache,.bool shallow])
+  let yes := Json.bool true
+  let no := Json.bool false
+  let version := Json.arr [.str "version",yes,no]
+  let location := Json.arr [.str "resolved",yes,.arr [.str "realpath",yes,no]]
+  for (raw,cache,shallow,mode,test) in [
+      ("p",false,false,"name",yes), ("p",false,true,"name",.arr [.str "top",yes,no]),
+      ("p@1.0.0",false,false,"name",.arr [.str "exact",yes,version]),
+      ("p@1.0.0",true,false,"name",.arr [.str "exact",yes,no]),
+      ("p@^1",false,false,"name",version), ("p@^1",true,false,"name",no),
+      ("p",true,false,"source",location), ("p@latest",false,true,"source",location),
+      ("file:../d",false,false,"fresh",no), ("file:../d",true,false,"source",location)] do
+    unless (← scan raw cache shallow) == .arr [.str mode,test] do
+      throw (IO.userError s!"exec live inventory {raw} {cache} {shallow}")
+  for (kind,a,b,ok) in [("source","","",false),("source","/p","/p",true),
+      ("version","1.2.3","^1",true),("version","1.2.3-rc.1","^1",false)] do
+    unless (← request "exec.test" (.arr [.str kind,.str a,.str b])) == .bool ok do
+      throw (IO.userError s!"exec compare {kind} {a} {b}")
+  for (name,input) in [("exec.scan",Json.arr [context "p",yes]),("exec.test",.arr [.str "unknown",yes,no])] do
+    let .error e ← Runtime.Api.dispatch name input | throw (IO.userError name)
+    unless e.code == "EAPIPROTOCOL" do throw (IO.userError (name ++ " bad wire shape"))
 
 def execSearch : IO Unit := do
   let one := Json.arr [.str "name"]

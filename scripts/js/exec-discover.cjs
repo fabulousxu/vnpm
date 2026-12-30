@@ -28,7 +28,7 @@ const installed = (name, version, bin, top = true, extra = {}) => ({
 const fakeTree = nodes => ({ inventory: { query: (key, value) => {
   assert.equal(key, 'packageName')
   events.push(['query', key, value])
-  return new Set(nodes.filter(n => name(n) === value))
+  return Array.isArray(nodes) ? new Set(nodes.filter(n => name(n) === value)) : nodes
 } } })
 
 class Arborist {
@@ -131,6 +131,48 @@ const tests = async (compare, protect, origin, contrast) => {
         const projects = { sub: { bin: { [cmd]: 'ok' } }, '.': 'EJSONPARSE' }
         await check(opts, { projects })
         await check(opts, { projects, error: 'ESCRIPT' })
+      }
+    }
+  }
+  // Real inventory queries are ordered iterables. The first acceptable
+  // node closes the iterator. Unused getters must stay untouched.
+  const watch = (n, field, stop) => {
+    const obj = field === 'version' || field === 'resolved' ? n.package : n
+    const value = obj[field]
+    Object.defineProperty(obj, field, { get () {
+      events.push(['read', field])
+      if (field === stop) {
+        throw failure('EREAD')
+      }
+      return value
+    } })
+  }
+  const live = (stop, index, top) => {
+    const node = installed('p', index ? '2.0.0' : '1.0.0', 'translated', top,
+      { resolved: index ? 'https://example.test/p/2.0.0' : 'https://example.test/p/1.0.0' })
+    for (const field of ['depth', 'isTop', 'pkgid', 'version', 'resolved', 'realpath', 'packageName']) {
+      watch(node, field, stop)
+    }
+    return node
+  }
+  for (const raw of ['p', 'p@*', 'p@1.0.0', 'p@2.0.0', 'p@^1', 'p@^2', 'p@latest', 'p@next']) {
+    for (const global of [false, true]) {
+      for (const stop of [null, 'depth', 'pkgid', 'version', 'resolved', 'realpath', 'after']) {
+        const rows = { * [Symbol.iterator] () {
+          try {
+            events.push(['next', 0])
+            yield live(stop, 0, !global)
+            events.push(['next', 1])
+            yield live(stop, 1, true)
+            events.push(['next', 2])
+            if (stop === 'after') {
+              throw failure('EEXHAUST')
+            }
+          } finally {
+            events.push(['close'])
+          }
+        } }
+        await check({ ...project, args: [raw] }, global ? { remote: rows } : { nodes: rows })
       }
     }
   }

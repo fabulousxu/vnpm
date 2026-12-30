@@ -1,5 +1,7 @@
 'use strict'
 
+const follow = require('./arb-decision.cjs')
+const { atRoot } = require('./exec-actual.cjs')
 const { homedir } = require('node:os')
 const { callSync } = require('./exec-pure.cjs')
 
@@ -9,28 +11,30 @@ const request = (value, path = '.') => {
   return { context, raw, name, rawSpec, type, canonical, registry, local, cached }
 }
 
-const row = n => [n.packageName || '', n.package.version || '', n.pkgid, n.isTop ?? (n.depth === 0),
-  n.package.resolved || '', n.realpath]
-
-const find = (tree, spec, cache, shallow, manifest) => {
-  const name = manifest ? manifest.name : spec.name
-  const nodes = Array.from(tree.inventory.query('packageName', name))
-  const meta = manifest && { name, _resolved: manifest._resolved }
-  const hit = callSync('exec.find', [spec.context, cache, shallow, meta, nodes.map(row)])
-  return hit === null ? null : nodes[hit]
-}
+// The caller's inventory owns the name index. Interpret Lean's plan on
+// the live iterator so an early hit also closes a generator on the host.
+const text = value => typeof value === 'string' ? value : ''
+const test = (kind, value, expected) => callSync('exec.test', [kind, text(value), text(expected)])
 
 const missing = async (tree, spec, getManifest, cache = false, shallow = false) => {
-  if (cache ? spec.cached : spec.local) {
-    const node = find(tree, spec, cache, shallow)
-    return node ? { node } : { manifest: await getManifest(spec) }
+  const [lookup, rule] = callSync('exec.scan', [spec.context, cache, shallow])
+  const manifest = lookup === 'name' ? null : await getManifest(spec)
+  if (lookup !== 'fresh') {
+    const name = lookup === 'name' ? spec.name : manifest.name
+    for (const node of tree.inventory.query('packageName', name)) {
+      const hit = follow(rule, {
+        top: () => atRoot(node),
+        exact: () => node.pkgid === spec.raw,
+        version: () => test('version', node.package.version, spec.rawSpec),
+        resolved: () => test('source', node.package.resolved, manifest._resolved),
+        realpath: () => test('source', node.realpath, manifest._resolved),
+      })
+      if (hit) {
+        return { node }
+      }
+    }
   }
-  const manifest = await getManifest(spec)
-  if (!cache && spec.type === 'directory') {
-    return { manifest }
-  }
-  const node = find(tree, spec, cache, shallow, manifest)
-  return node ? { node } : { manifest }
+  return { manifest: lookup === 'name' ? await getManifest(spec) : manifest }
 }
 
 module.exports = { request, missing }

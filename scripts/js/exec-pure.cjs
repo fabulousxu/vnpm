@@ -13,6 +13,8 @@ const calls = [
   ['exec.request', input],
   ['exec.bin', [[['a', '0', true]], 'a']],
   ['exec.find', [input, true, true, null, []]],
+  ['exec.scan', [input, false, true]],
+  ['exec.test', ['version', '1.0.0', '^1']],
   ['exec.add', [input, { name: 'x', version: '1.0.0', _from: 'x@1.0.0', _id: 'x@1.0.0' }]],
   ['exec.required', [true, false, false]],
   ['exec.plan', ['sh', 'sh', '', ['script', 'a']]],

@@ -3,7 +3,7 @@ import Vnpm.Api.ExecPure
 namespace Vnpm.Api.ExecPure
 
 def names : List String := ["exec.bin","exec.request","exec.initial","exec.add","exec.lookup",
-  "exec.find","exec.required","exec.plan","exec.prompt","exec.options"]
+  "exec.find","exec.scan","exec.test","exec.required","exec.plan","exec.prompt","exec.options"]
 
 theorem accepted (method : String) :
     (select method).isSome = true ↔ method ∈ names := by

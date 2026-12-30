@@ -42,6 +42,38 @@ t.test('tree overrides, linked inventory and lookup errors', async t => {
   t.equal((await missing(absent, request('p@1.0.0'), async () => manifest)).manifest, manifest)
 })
 
+t.test('inventory selection stops at the first matching candidate', async t => {
+  const never = async () => t.fail('a matching node needs no manifest')
+  const top = {
+    get depth () { return 0 },
+    pkgid: 'p@1.0.0',
+    package: { version: '1.0.0', resolved: '/src/p' },
+    get realpath () { throw new Error('resolved already matched') },
+  }
+  const nested = { depth: 1, get pkgid () { throw new Error('non-top node') } }
+  let closed = 0
+  const inventory = { * query () {
+    try {
+      yield nested
+      yield top
+      throw new Error('exhausted')
+    } finally {
+      closed++
+    }
+  } }
+  const tree = { inventory }
+  t.equal((await missing(tree, request('p@1.0.0'), never, false, true)).node, top)
+  t.equal((await missing(tree, request('p@^1'), never, false, true)).node, top)
+  t.equal(closed, 2)
+  const manifest = { name: 'p', _resolved: '/src/p' }
+  const local = { inventory: { query: () => [top] } }
+  t.equal((await missing(local, request('p@latest'), async () => manifest)).node, top)
+  const linked = { inventory: { query: () => [{ package: {}, realpath: '/src/p' }] } }
+  t.equal((await missing(linked, request('p@latest'), async () => manifest)).node.realpath, '/src/p')
+  const directory = { inventory: { query: () => t.fail('a local directory is always fetched') } }
+  t.equal((await missing(directory, request('./p'), async () => manifest)).manifest, manifest)
+})
+
 t.test('protocol failures during local and global discovery propagate', async t => {
   const path = t.testdir()
   const err = Object.assign(new Error('transport'), { code: 'EAPIPROCESS' })
