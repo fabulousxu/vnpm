@@ -28,7 +28,7 @@ def projectMessage :=
     "Add the entries to the \"allowScripts\" field in package.json, or to .npmrc, instead."
 
 def checkWorkspace (cfg : Layers) (filters : List String) : Bool :=
-  cfg.flag "workspaces-update" && !filters.isEmpty && cfg.flag "strict-allow-scripts" &&
+  cfg.flag "workspaces-update" && !filters.isEmpty && cfg.strictScriptReview &&
     !cfg.ignorePackageScripts && !(cfg.flag "dangerously-allow-all-scripts")
 
 end Vnpm.Lifecycle.Policy

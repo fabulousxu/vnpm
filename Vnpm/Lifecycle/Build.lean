@@ -18,7 +18,7 @@ structure Settings where
 
 def settings (cfg : Layers) (entries : Json.Fields) : Settings :=
   {entries, ignore := cfg.ignorePackageScripts, bypass := cfg.flag "dangerously-allow-all-scripts"
-   bins := cfg.flag "bin-links", strict := cfg.flag "strict-allow-scripts"}
+   bins := cfg.flag "bin-links", strict := cfg.strictScriptReview}
 
 /-- Links into the isolated store receive bins at their logical locations
     but run lifecycle events only on the physical package. -/

@@ -15,7 +15,9 @@ theorem strict (ctx : Config.Context) (o : Options) :
 theorem needs_review (ctx : Config.Context) (o : Options) :
     Reify.strict (loaded ctx o).config = true ↔ o.flag "strictAllowScripts" = true ∧
       o.flag "ignoreScripts" = false ∧ o.arb.get "dangerouslyAllowAllScripts" ≠ .bool true := by
-  simp [Reify.strict, strict, package_scripts, ← Bool.not_eq_true, explicit_bypass, and_assoc]
+  have noCache : (loaded ctx o).config.flatStrictScripts = false := rfl
+  simp [Reify.strict, Config.Layers.strictScriptReview, strict, noCache, package_scripts,
+    ← Bool.not_eq_true, explicit_bypass, and_assoc]
 
 theorem no_implicit_grant (s : ScriptIdentity.Subject) :
     AllowScripts.verdict s [] = none := by

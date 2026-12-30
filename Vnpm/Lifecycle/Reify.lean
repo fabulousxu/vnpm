@@ -32,7 +32,7 @@ def cacheAccess (policy : AllowScripts.Resolution) : Access :=
   {grants := policy, preflight := true, oneOff := true, report := false}
 
 def strict (cfg : Layers) : Bool :=
-  cfg.flag "strict-allow-scripts" && !cfg.ignorePackageScripts &&
+  cfg.strictScriptReview && !cfg.ignorePackageScripts &&
     !cfg.flag "dangerously-allow-all-scripts"
 
 /-- An archive may explicitly signal an install hook even when its

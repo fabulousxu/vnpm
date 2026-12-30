@@ -3,6 +3,38 @@ import Vnpm.Runtime.BuildScripts
 
 namespace Vnpm.Lifecycle.Build
 
+/-- Flat settings may change review and output handling. The authority to
+    run dependency scripts still comes from the checked configuration. -/
+theorem captured_permission (checked snapshot : Config.Layers) (cmd : String)
+    (entries : Json.Fields) (x : Item) :
+    allowed (settings (checked.scriptOptions snapshot cmd) entries) x =
+      allowed (settings checked entries) x := by
+  rfl
+
+theorem captured_review (checked snapshot : Config.Layers) (cmd : String)
+    (kept : cmd ≠ "link" ∧ cmd ≠ "find-dupes")
+    (strict : snapshot.enabled "strict-allow-scripts") (entries : Json.Fields) :
+    (settings (checked.scriptOptions snapshot cmd) entries).strict = true := by
+  simp [settings,Config.Layers.strictScriptReview,Config.Layers.scriptOptions,kept.1,kept.2,strict]
+
+theorem cached_preflight (cfg : Config.Layers) (tree : Graph.Tree)
+    (opts : Review.Options) (once : Bool) (strict : cfg.flatStrictScripts) :
+    Runtime.BuildScripts.preflight cfg tree opts once =
+      (do return CLI.BuildLog.strict cfg (← Runtime.Review.collect tree opts) once) := by
+  simp [Runtime.BuildScripts.preflight,Config.Layers.strictScriptReview,strict]
+
+theorem captured_foreground (cfg raw : Config.Layers) (cmd : String)
+    (retained : cmd ≠ "link" ∧ cmd ≠ "find-dupes" ∧ cmd ≠ "pack")
+    (fg : raw.enabled "foreground-scripts") :
+    (cfg.scriptOptions raw cmd).foregroundPackageScripts = true := by
+  simp [Config.Layers.foregroundPackageScripts,Config.Layers.scriptOptions,fg,
+    retained.1,retained.2.1,retained.2.2]
+
+theorem pack_uses_checked (cfg raw : Config.Layers) :
+    (cfg.scriptOptions raw "pack").foregroundPackageScripts = cfg.flag "foreground-scripts" := by
+  change (_ || false) = _
+  exact Bool.or_false _
+
 theorem scheduled {o : Settings} {xs : List Item} {event : String} {h : Hook}
     (mem : h ∈ queue o xs event) :
     h.item ∈ xs ∧ runnable o h.item ∧ h.event = event ∧

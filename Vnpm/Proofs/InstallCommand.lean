@@ -139,7 +139,7 @@ theorem global_ci_forbidden (cfg : Layers) (doc : CommandDoc) (args : List Strin
 theorem early_lock_iff (cfg : Layers) (cmd : String) :
     earlyGlobalLock cfg cmd = true ↔ cfg.isGlobal = true ∧
       cfg.flag "package-lock-only" = true ∧
-      (cfg.flag "strict-allow-scripts" = false ∨
+      (cfg.strictScriptReview = false ∨
         (cmd ≠ "install" ∧ cmd ≠ "ci" ∧ cmd ≠ "update")) := by
   simp [earlyGlobalLock, lockConflict, preflight]
   grind
@@ -150,14 +150,14 @@ theorem strict_global_install (cfg : Layers) (doc : CommandDoc) (args : List Str
     validate cfg doc args = if args.any (·.isEmpty) then some (usageError cfg doc) else none := by
   cases empty : args.any (·.isEmpty) <;>
     simp [validate, install, globalMode, strict, dedupe, Lifecycle.Policy.projectConflict,
-      earlyGlobalLock, preflight, empty]
+      earlyGlobalLock, preflight, Layers.strictScriptReview, empty]
 
 theorem strict_global_update (cfg : Layers) (doc : CommandDoc) (args : List String)
     (update : doc.path = "update") (globalMode : cfg.isGlobal = true)
     (strict : cfg.flag "strict-allow-scripts" = true) :
     validate cfg doc args = none := by
   simp [validate, update, globalMode, strict, dedupe, Lifecycle.Policy.projectConflict,
-    earlyGlobalLock, preflight]
+    earlyGlobalLock, preflight, Layers.strictScriptReview]
 
 theorem no_bin_without_parent (t : Graph.Tree) (n : Graph.Node)
     (top : n.parent = none) : binFiles t n = [] := by
@@ -192,8 +192,10 @@ theorem global_missing_preflight (ctx : Context) (prior : Option Snapshot)
         .ok (some path) t) :
     reify ctx prior s = .ok (.error (attach (PackageError.statMissing ctx.cfg path)
       (Install.Command.initial ctx.cfg ctx.cmd))) t := by
-  have inspect : (ctx.access.preflight && ctx.cfg.flag "strict-allow-scripts" || ctx.dry) = true := by
-    simpa [or_comm] using check
+  have inspect : (ctx.access.preflight && ctx.cfg.strictScriptReview || ctx.dry) = true := by
+    rcases check with dry | ⟨active,strict⟩
+    · simp [dry]
+    · simp [active,Config.Layers.strictScriptReview,strict]
   have checked : reifyTree ctx prior s = .ok (.error (attach (PackageError.statMissing ctx.cfg path)
       (Install.Command.initial ctx.cfg ctx.cmd))) t := by
     simp only [reifyTree, globalMode, inspect, change, valid, ite_true]

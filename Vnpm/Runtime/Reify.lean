@@ -211,7 +211,7 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
     else pure none
   -- Reify starts the physical scan alongside the ideal tree. With an
   -- active extension its side effects must precede candidate callbacks.
-  let deferred := ctx.cmd == "prune" || (ctx.access.preflight && cfg.flag "strict-allow-scripts")
+  let deferred := ctx.cmd == "prune" || (ctx.access.preflight && cfg.strictScriptReview)
   let active ← if cfg.flag "package-lock-only" || graph.extension.ignore ||
       graph.extensionHost.isNone || ctx.observed.isSome then pure false
     else pure (← Extension.discover graph.root graph.extension.file).toOption.join.isSome

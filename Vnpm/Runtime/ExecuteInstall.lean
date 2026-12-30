@@ -13,7 +13,7 @@ def reifyTree (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := 
   let lockConflict := Install.Command.lockConflict cfg.isGlobal (cfg.flag "package-lock-only")
   if cfg.isGlobal then
     if let .error e := Global.validate ctx.change then return .error (commandError cfg e.code e.message)
-    let preflight := ctx.access.preflight && cfg.flag "strict-allow-scripts"
+    let preflight := ctx.access.preflight && cfg.strictScriptReview
     let root := ctx.config.graph.root
     try
       if preflight || ctx.dry then

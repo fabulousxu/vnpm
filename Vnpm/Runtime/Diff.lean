@@ -162,7 +162,7 @@ def pair (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Sc
     if let some path := sourceDir top m then allow cfg (← parse cfg ctx path) false
   let hook := fun (m : Manifest) => (sourceDir top m).bind fun path =>
     Lifecycle.Prepare.command scripts.access path m.pkg
-  let (first,second) ← if !cfg.flag "foreground-scripts" && (hook left).isSome && (hook right).isSome &&
+  let (first,second) ← if !cfg.foregroundPackageScripts && (hook left).isSome && (hook right).isSome &&
       sourceDir top left != sourceDir top right then do
       if let .error e ← Script.environment scripts.loaded scripts.session then throw e
       let job ← IO.asTask (prio := .dedicated) (prepare scripts top left)
@@ -172,7 +172,7 @@ def pair (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Sc
     else do
       let a ← prepare scripts top left
       if let .error e := a then
-        if !cfg.flag "foreground-scripts" || e.errorCode != "SIGPIPE" || (hook right).isSome then throw e
+        if !cfg.foregroundPackageScripts || e.errorCode != "SIGPIPE" || (hook right).isSome then throw e
       pure (a,← prepare scripts top right)
   let fetch := read cl ctx top scripts
   match first,second with
@@ -187,7 +187,7 @@ def pair (cl : Client) (ctx : Package.Spec.Context) (top : String) (scripts : Sc
   | .error e,.ok m | .ok m,.error e =>
     -- Node ignores SIGPIPE, so run-script keeps the process alive for
     -- the signal grace period. A ready local peer finishes its cache write.
-    if cfg.flag "foreground-scripts" && e.errorCode == "SIGPIPE" && (sourceDir top m).isSome then
+    if cfg.foregroundPackageScripts && e.errorCode == "SIGPIPE" && (sourceDir top m).isSome then
       let _ ← fetch m
     throw e
   | .error e,.error _ => throw e

@@ -9,7 +9,7 @@ open CLI Config Graph Lifecycle Lifecycle.Build
 
 def preflight (cfg : Layers) (tree : Tree) (opts : Lifecycle.Review.Options)
     (oneOff := false) : IO (Option Result) := do
-  if !cfg.flag "strict-allow-scripts" then return none
+  if !cfg.strictScriptReview then return none
   return BuildLog.strict cfg (← Review.collect tree opts) oneOff
 
 def hydrate (n : Node) (path : String) (ancient : Bool) : IO Node := do
@@ -66,7 +66,7 @@ def captured (cfg : Layers) (inv : Invocation) (r : Posix.Output) : Execution :=
 def executeHook (loaded : Loaded) (state : Script.Session) (n : Node) (event : String) (cmd : Json)
     (extra : Environment := []) : IO Execution := do
   let cfg := loaded.config
-  if cfg.flag "foreground-scripts" then
+  if cfg.foregroundPackageScripts then
     match ← Script.invoke loaded state n.path n.pkg event cmd [] extra with
     | .ok _ => return {}
     | .error e => return {failure := some e}
@@ -191,7 +191,7 @@ def stages (b : Builder) (waves : List (List Hook)) : IO (Option Result) := do
   for wave in waves do
     let first :: _ := wave | continue
     b.observer.start (phase first)
-    if !b.loaded.config.flag "foreground-scripts" && wave.length > 1 then
+    if !b.loaded.config.foregroundPackageScripts && wave.length > 1 then
       if let .error err ← Script.environment b.loaded b.session then return some err
       let cpus := ((← b.session.base.get).map Prod.snd).getD 1
       if let some e ← parallel b wave (max 1 (cpus - 1)) then return some e

@@ -110,6 +110,8 @@ structure Layers where
   /-- A truthy ignore-scripts in Config.flat can suppress library hooks
       even if BaseCommand subsequently validated the value as false. -/
   flatIgnoreScripts : Bool := false
+  flatStrictScripts : Bool := false
+  flatForegroundScripts : Bool := false
 
 namespace Layers
 
@@ -151,12 +153,24 @@ def flag (config : Layers) (key : String) : Bool :=
 /-- link and find-dupes set another option before creating Arborist.
     Config.set invalidates the flat cache and forces a validated read. -/
 def scriptOptions (cfg snapshot : Layers) (command : String) : Layers :=
-  {cfg with flatIgnoreScripts :=
-    command != "link" && command != "find-dupes" && snapshot.enabled "ignore-scripts"}
+  let cached := command != "link" && command != "find-dupes"
+  {cfg with
+    flatIgnoreScripts := cached && snapshot.enabled "ignore-scripts"
+    flatStrictScripts := cached && snapshot.enabled "strict-allow-scripts"
+    -- npm pack explicitly passes the checked setting or its own default.
+    flatForegroundScripts := cached && command != "pack" && snapshot.enabled "foreground-scripts"}
 
 /-- Both decisions can suppress a hook. A cached value never grants permission. -/
 def ignorePackageScripts (cfg : Layers) : Bool :=
   cfg.flag "ignore-scripts" || cfg.flatIgnoreScripts
+
+/-- Strict preflight and Arborist both consult flatOptions. These switches
+    do not change the project grants, the bypass, or the root hooks. -/
+def strictScriptReview (cfg : Layers) : Bool :=
+  cfg.flag "strict-allow-scripts" || cfg.flatStrictScripts
+
+def foregroundPackageScripts (cfg : Layers) : Bool :=
+  cfg.flag "foreground-scripts" || cfg.flatForegroundScripts
 
 def string (config : Layers) (key : String) (fallback : String := "") : String :=
   match config.get key with

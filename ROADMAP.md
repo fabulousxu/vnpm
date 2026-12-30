@@ -312,6 +312,7 @@
 - [x] P5/P7/P8 安装与 diff 所用的目录归档、prepare 环境和来源授权。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
 - [x] P8 / P2 区分根事件和包管理库的脚本开关，核对安装、重建、打包、版本和目录准备。
+- [x] P8 / P2 同步严格脚本预审、依赖构建和前台输出的配置读取，保留命令行覆盖与包授权。
 - [x] P8 explore、edit、交互退出与浅层安装包补全。
 - [x] P8 npx 参数改写、exec 的 bin 选择与命令编码。
 - [x] P8 exec、vnpx 本地入口、缓存与命令执行。
@@ -4226,3 +4227,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 同一项目以 `--package=./z --package=./ä` 执行时，两个程序都能成功，先前会写进不同的缓存目录。[执行入口](Vnpm/Runtime/ExecInstall.lean)仅在指定多个包且参数中有字符超出可打印 ASCII 范围时向现有的 [ICU 接口](Vnpm/Runtime/PackageOrder.lean)请求英文排序值。[Lean](Vnpm/Exec/Cache.lean)用稳定排序生成摘要输入，清单保留调用顺序。排序值缺失时在创建目录前报错。
 
 [证明](Vnpm/Proofs/ExecCache.lean)核对输入多重集、按序排列、同序值的相对位置及 `_npx.packages`，排序值的语义依赖 Node 的 ICU 数据。[双向差分](scripts/check_exec_order.py)通过 52 组独立命令和 24 组三次连续调用，覆盖同序字符、重复包、参数反转和两种启动器。逐次比较退出码、输出、文件、链接和模式。另复核 8 组缓存竞争与重用、3 组失锁、6 组缓存路径保护和 3 组外部 bin 拒绝。
+
+### P8 / P2 严格审核与前台脚本的配置
+
+项目或环境中的 `strict-allow-scripts=0.0` 经配置校验后为假，npm 预审与 Arborist 已在此前缓存了非空字符串。540 组安装对照中，vnpm 曾在 18 组返回成功，另有 50 组前台输出差异。[配置层](Vnpm/Config/Layers.lean)区分缓存值、命令行显式关闭和 `Config.set` 后的重新读取。[严格预审与构建](Vnpm/Runtime/BuildScripts.lean)使用同一审核开关，前台构建沿用串行调度。[目录比较](Vnpm/Runtime/Diff.lean)沿用前台选择，`pack` 仍读取校验后的显式值或打包默认值。
+
+[证明](Vnpm/Proofs/Build.lean)覆盖依赖授权不变、预审调用和前台选择。[常规安装](Vnpm/Proofs/InstallCommand.lean)与[工作区更新](Vnpm/Proofs/WorkspaceUpdate.lean)同步核对审核和报错条件。复核 540 组安装、180 组其他命令和 192 组链接与执行缓存，均匹配。[默认差分](scripts/check_script_options.py)新增 296 组安装与重建、90 组其他命令，核对 22 组 `ESTRICTALLOWSCRIPTS` 和 11 组参数错误或离线找不到包。文件中的数值和命令行中的同一拼写分别比较，布尔选项后的 `0` 或 `null` 可以成为位置参数。

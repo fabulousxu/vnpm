@@ -6,7 +6,7 @@ open Config Lifecycle
 
 theorem rejected (cfg : Layers) (names : List String) :
     forbidden cfg names ↔ cfg.flag "workspaces-update" ∧ names ≠ [] ∧
-      cfg.flag "strict-allow-scripts" ∧ cfg.flag "ignore-scripts" = false ∧
+      cfg.strictScriptReview ∧ cfg.flag "ignore-scripts" = false ∧
       cfg.flatIgnoreScripts = false ∧ cfg.flag "dangerously-allow-all-scripts" = false ∧
       Policy.projectConflict cfg := by
   simp [forbidden,Policy.checkWorkspace,Layers.ignorePackageScripts,and_assoc]

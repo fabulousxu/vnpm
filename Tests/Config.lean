@@ -57,6 +57,20 @@ def run : IO Unit := do
   check "validated ignore always wins" (disabled.scriptOptions validated "install").ignorePackageScripts true
   let allow := validated.set .cli {bindings := [("ignore-scripts",.flag false)]}
   check "explicit override wins at load" (allow.scriptOptions allow "install").ignorePackageScripts false
+  let scriptRaw := raw.set .project {bindings := [
+    ("strict-allow-scripts",.text "0.0"), ("foreground-scripts",.text "0")]}
+  let scriptCfg := validated.set .project {bindings := [
+    ("strict-allow-scripts",.flag false), ("foreground-scripts",.flag false)]}
+  for cmd in ["install","ci","update","rebuild","prune","exec","diff"] do
+    let opts := scriptCfg.scriptOptions scriptRaw cmd
+    check "flat strict review" opts.strictScriptReview true
+    check "flat script output" opts.foregroundPackageScripts true
+    check "validated strict setting" (opts.flag "strict-allow-scripts") false
+  check "pack reads explicit foreground" (scriptCfg.scriptOptions scriptRaw "pack").foregroundPackageScripts false
+  for cmd in ["link","find-dupes"] do
+    let opts := scriptCfg.scriptOptions scriptRaw cmd
+    check "strict after config change" opts.strictScriptReview false
+    check "foreground after config change" opts.foregroundPackageScripts false
   -- definitions.js flattens the user agent one global replacement at a time.
   let original := "a{Npm-version}b{npm-version}c"
   for (value, expected) in [("$$", "a$b$c"), ("$1", "a$1b$1c"), ("$&", original),

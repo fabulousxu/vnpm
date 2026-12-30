@@ -20,7 +20,7 @@ def preflight (cmd : String) : Bool := ["install", "ci", "update"].contains cmd
 
 def earlyGlobalLock (cfg : Layers) (cmd : String) : Bool :=
   lockConflict cfg.isGlobal (cfg.flag "package-lock-only") &&
-    !(preflight cmd && cfg.flag "strict-allow-scripts")
+    !(preflight cmd && cfg.strictScriptReview)
 
 def globalLock : Graph.Error :=
   ⟨"ESHRINKWRAPGLOBAL","cannot generate lockfile for global packages"⟩

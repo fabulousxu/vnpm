@@ -1,4 +1,4 @@
-"""Cached ignore-scripts in CLI commands that call a library.
+"""Cached lifecycle options in CLI commands that call a library.
 Every script only appends the current package/event to a fixture-owned file.
 """
 
@@ -15,8 +15,8 @@ from check_rebuild_scripts import fixture, pkg, root
 from check_reify import pair
 
 
-def install(cmd, grant, value, source, events):
-    project = {"project/.npmrc": f"ignore-scripts={value if source == 'project' else '0'}\n"}
+def install(cmd, grant, value, source, events, key="ignore-scripts"):
+    project = {"project/.npmrc": f"{key}={value if source == 'project' else '0'}\n"}
     data = project if source != "env" else {}
     if cmd.startswith("rebuild"):
         policy = {} if grant is None else {"p": grant}
@@ -34,9 +34,9 @@ def install(cmd, grant, value, source, events):
         case = dcase(cmd, policy, locked=cmd in ("ci", "cit"), link=directory, p=child,
                      r={"scripts": dict.fromkeys(events, TRACE)}, data=data)
     if source == "env":
-        return replace(case, env={**case.env, "npm_config_ignore_scripts": value})
+        return replace(case, env={**case.env, "npm_config_" + key.replace("-", "_"): value})
     if source == "cli":
-        return replace(case, args=case.args + " --ignore-scripts=" + value)
+        return replace(case, args=case.args + " --" + key + "=" + value)
     return case
 
 
@@ -56,7 +56,7 @@ def commands():
         yield install(cmd, grant, value, source, events), refused
 
 
-def other_commands():
+def other_commands(key="ignore-scripts"):
     events = ("preversion", "version", "postversion", "pretest", "test", "posttest", "prepack", "prepare",
               "postpack", "preshow", "show", "postshow")
     app = {"name": "app", "version": "1.0.0", "scripts": dict.fromkeys(events, TRACE)}
@@ -66,12 +66,68 @@ def other_commands():
         data = files({"": app, "sub": dict(app, name="child")})
         env = {"UV_THREADPOOL_SIZE": "1"}
         if source == "user":
-            data["home/.npmrc"] = f"ignore-scripts={value}\n"
+            data["home/.npmrc"] = f"{key}={value}\n"
         elif source == "env":
-            env["npm_config_ignore_scripts"] = value
+            env["npm_config_" + key.replace("-", "_")] = value
         else:
-            cmd += " --ignore-scripts=" + value
+            cmd += " --" + key + "=" + value
         yield Case(cmd, files=data, env=env)
+
+
+def review_cases():
+    # lib/utils/strict-allow-scripts-preflight.js and the Arborist rebuild
+    # stages both read flatOptions before the first dependency hook.
+    events = ("preinstall", "dependencies", "postinstall", "test")
+    modes = ("i", "ci", "up", "prune", "dedupe", "rebuild", "rm missing",
+             "i --install-strategy=linked", "i --no-bin-links", "it", "cit")
+    for key, cmd, grant, source, value in product(("strict-allow-scripts", "foreground-scripts"),
+                                                 modes, (None, True, False), ("project", "env"),
+                                                 ("0.0", "false")):
+        case = install(cmd, grant, value, source, events, key)
+        refused = key == "strict-allow-scripts" and grant is None and value == "0.0"
+        yield case, refused
+    for cmd, source, flag in product(("i", "ci", "up", "prune", "dedupe", "rebuild"), ("project", "env"),
+                                     ("--no-strict-allow-scripts", "--ignore-scripts")):
+        case = install(cmd, None, "-1e-324", source, events, "strict-allow-scripts")
+        yield replace(case, args=case.args + " " + flag), False
+    for cmd, source in product(("i", "ci", "prune", "rebuild"), ("project", "env")):
+        case = install(cmd, True, "0", source, events, "foreground-scripts")
+        yield replace(case, args=case.args + " --no-foreground-scripts"), False
+
+
+def other_error(case):
+    # nopt consumes only literal true/false for a Boolean-only CLI option.
+    # Unlike config-file numbers, 0 and null remain positional arguments.
+    # version accepts one positional; pack treats the extra word as a package.
+    name = case.args.split()[0]
+    if case.args.endswith(("--foreground-scripts=0", "--foreground-scripts=null")):
+        return {"version": "EUSAGE", "pack": "ENOTCACHED"}.get(name)
+    # The leading hyphen starts a separate unknown option; version accepts it.
+    if case.args.endswith("--foreground-scripts=-1e-324") and name != "version":
+        return "EUNKNOWNCONFIG"
+    return None
+
+
+def check_script_review(npm, binary, isolated_env):
+    steps = list(review_cases())
+    others = list(other_commands("foreground-scripts"))
+
+    def compare(item):
+        i, (case, refused) = item
+        run = pair if i < len(steps) else pack_pair
+        a, b = run(npm, binary, isolated_env, case, f"flat-review-{i}")
+        error = "ESTRICTALLOWSCRIPTS" if refused else other_error(case)
+        if a != b or a[0] != int(error is not None) or (error and error.encode() not in a[1] + a[2]):
+            raise AssertionError(("script review and output", i, case, a, b))
+
+    denied = sum(refused for case, refused in steps)
+    option_errors = sum(other_error(case) is not None for case in others)
+    if (len(steps), len(others), denied, option_errors) != (296, 90, 22, 11):
+        raise AssertionError("incomplete review/foreground matrix")
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        list(pool.map(compare, enumerate(steps + [(case, False) for case in others])))
+    print(f"Script review and output: {len(steps)} installs/rebuilds including {denied} strict rejections, "
+          f"{len(others)} commands including {option_errors} CLI errors match.")
 
 
 def check_script_options(npm, binary, isolated_env):
