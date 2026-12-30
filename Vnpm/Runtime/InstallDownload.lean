@@ -47,15 +47,20 @@ def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
     expected := if linked || n.integrity.isEmpty then none else some n.integrity, cacheTarball := false}
   ExceptT.mk (s.ctx.session.client.download target claim (initialMiss := initialMiss))
 
+abbrev Selected := Except HttpClient.PackageError HttpClient.Packument
+
 /-- A lock can omit registry tarball addresses. Recover the manifest for the
     exact version while retaining any checksum provided by the lock. -/
-def byVersion (s : Reify.Scheduled) (spec : Spec.Result) (claim : Option String) :
+def byVersion (s : Reify.Scheduled) (spec : Spec.Result) (claim : Option String)
+    (selected : Option Selected := none) :
     Run Vnpm.Archive.Tarball := do
   let client := s.ctx.session.client
   let cfg := client.cfg
   let some (req, .version _) := spec.registryTarget? |
     fail cfg "EINVALIDTREE" "Missing exact version for registry download"
-  let packet ← ExceptT.mk (client.manifest req)
+  let packet ← match selected with
+    | some result => ExceptT.mk (pure result)
+    | none => ExceptT.mk (client.manifest req)
   let target ← match Download.registry cfg req packet.data with
     | .error e => fail cfg e.code e.message
     | .ok target => pure target

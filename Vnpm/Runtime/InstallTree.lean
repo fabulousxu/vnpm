@@ -52,56 +52,69 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
   let mut failures : Graph.Map HttpClient.PackageError := {}
   if let some err ← s.ctx.observer.audit.blocked s.ctx.checked then throw err
   let missing ← Unpack.initialMisses s.ctx.session.client batch.jobs
-  for job in batch.jobs do
-    if batch.settle then checkInterrupted s state.notes
-    let node := job.node
-    let warning := deprecated s.ctx.cfg node
-    let timer := "reifyNode:" ++ physical[node.location]?.getD node.location
-    s.ctx.observer.start timer
-    if node.isLink then
-      let path ← prepareLink tx s.tree node
-      reportDeprecated s node
-      state := {state with links := state.links.insert node.location path, notes := state.notes ++ warning}
-      s.ctx.observer.stop timer
-      continue
-    match ← (Unpack.stageJob s tx job mask missing).run with
-    | .ok data =>
-      state := {state with packages := state.packages.insert node.location data
-                           notes := state.notes ++ data.notice}
-      if let some patch := s.solution.patches.byLocation[node.location]? then
-        if let .error e ← PatchApply.confirm s.tree.opts.root patch then
-          throw (attach (commandError cfg e.code e.message) state.notes)
-        if let .error e ← (PatchApply.applyTo (tx.root / data.staged) patch.content).run then
-          if cfg.read .cli "ignore-patch-failures" != some (.flag true) then
-            throw (attach (e.render cfg) state.notes)
-          if node.inStore then
-            let error := PatchApply.linked node.name
-            let msg := error.message
-            let result := commandError cfg error.code msg
-            let stderr := ScriptLog.line cfg "error" "code" error.code ++
-              ScriptLog.line cfg "error" "path" patch.path ++ logLines cfg "error" msg ++ exitLog cfg
-            throw (attach {result with stderr} state.notes)
-          state := {state with unpatched := state.unpatched.insert node.location
-                               notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
-      reportDeprecated s node
-      state := {state with notes := state.notes ++ warning}
-    | .error e =>
-      if batch.deferHttp e then
-        -- Remote requests are already in flight in Arborist. Finish the
-        -- batch before surfacing its first failure in the input order.
-        failures := failures.insert node.location e
+  -- Each selected job has at most three stages: compact metadata,
+  -- full metadata on 404, then materialization. Preserve input order
+  -- within each round, even when a sibling has failed.
+  let mut work := batch.jobs.map (Unpack.Transfer.begin batch.settle)
+  for _ in [:Unpack.Transfer.rounds] do
+    if work.isEmpty then break
+    let mut later := []
+    for task in work do
+      if batch.settle then checkInterrupted s state.notes
+      let .ready job selected := task | do
+        later := (← task.fetch s.ctx.session.client) :: later
+        continue
+      let node := job.node
+      let warning := deprecated s.ctx.cfg node
+      let timer := "reifyNode:" ++ physical[node.location]?.getD node.location
+      s.ctx.observer.start timer
+      if node.isLink then
+        let path ← prepareLink tx s.tree node
+        reportDeprecated s node
+        state := {state with links := state.links.insert node.location path, notes := state.notes ++ warning}
         s.ctx.observer.stop timer
         continue
-      let failed := if e.code.isEmpty || e.code.startsWith Install.Retention.patchPrefix then none
-        else Install.Retention.dropOnError s.tree state.failed node.location
-      let some failed := failed | do
-        s.ctx.observer.unpackFailure e
-        throw (attach e.result state.notes)
-      if let some failure ← BuildScripts.terminated cfg s.ctx.scripts then
-        throw (attach failure state.notes)
-      s.ctx.observer.build.dropped s.tree node node.location state.failed failed
-      state := {state with failed, notes := state.notes ++ e.notice}
-    s.ctx.observer.stop timer
+      match ← (Unpack.stageJob s tx job mask missing selected).run with
+      | .ok data =>
+        state := {state with packages := state.packages.insert node.location data
+                             notes := state.notes ++ data.notice}
+        if let some patch := s.solution.patches.byLocation[node.location]? then
+          if let .error e ← PatchApply.confirm s.tree.opts.root patch then
+            throw (attach (commandError cfg e.code e.message) state.notes)
+          if let .error e ← (PatchApply.applyTo (tx.root / data.staged) patch.content).run then
+            if cfg.read .cli "ignore-patch-failures" != some (.flag true) then
+              throw (attach (e.render cfg) state.notes)
+            if node.inStore then
+              let error := PatchApply.linked node.name
+              let msg := error.message
+              let result := commandError cfg error.code msg
+              let stderr := ScriptLog.line cfg "error" "code" error.code ++
+                ScriptLog.line cfg "error" "path" patch.path ++ logLines cfg "error" msg ++ exitLog cfg
+              throw (attach {result with stderr} state.notes)
+            state := {state with unpatched := state.unpatched.insert node.location
+                                 notes := state.notes ++ PatchApply.ignored cfg node.name patch.path e.message}
+        reportDeprecated s node
+        state := {state with notes := state.notes ++ warning}
+      | .error e =>
+        if batch.deferHttp e || batch.deferSelection selected then
+          -- Remote requests are already in flight in Arborist. Finish the
+          -- batch before surfacing its first failure in the input order.
+          failures := failures.insert node.location e
+          s.ctx.observer.stop timer
+          continue
+        let failed := if e.code.isEmpty || e.code.startsWith Install.Retention.patchPrefix then none
+          else Install.Retention.dropOnError s.tree state.failed node.location
+        let some failed := failed | do
+          s.ctx.observer.unpackFailure e
+          throw (attach e.result state.notes)
+        if let some failure ← BuildScripts.terminated cfg s.ctx.scripts then
+          throw (attach failure state.notes)
+        s.ctx.observer.build.dropped s.tree node node.location state.failed failed
+        state := {state with failed, notes := state.notes ++ e.notice}
+      s.ctx.observer.stop timer
+    work := later.reverse
+  if !work.isEmpty then
+    throw (commandError cfg "EINVALIDTREE" "Incomplete registry transfer")
   if batch.settle then checkInterrupted s state.notes
   if !failures.isEmpty then
     let some e := Unpack.firstFailure nodes failures |

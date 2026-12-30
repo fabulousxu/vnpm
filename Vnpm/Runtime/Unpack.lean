@@ -203,6 +203,69 @@ def Job.servedBy (base : Address.URL) : Job → Bool
     | _ => false
   | _ => false
 
+/-- Only exact-version lookups for the same registry can share the
+    download batch. A local source, warm cache or policy error is a barrier. -/
+def Job.exact? : Job → Option Spec.Request
+  | .queued r => do
+    guard (!r.lookup)
+    let .registry (.version _) := r.spec.source | none
+    let (req, .version _) ← r.spec.registryTarget? | none
+    return req
+  | _ => none
+
+def Job.localVersion (cfg : Layers) (base : Address.URL) (job : Job) : Bool :=
+  job.exact?.any fun req =>
+    (Address.parse (HttpClient.registry cfg req.scope?)).any (Install.RegistrySource.agrees base)
+
+def versionBatch (cfg : Layers) (base : Address.URL) (jobs : List (Job × Bool)) : Bool :=
+  jobs.length > 1 && jobs.any (fun j => j.1.exact?.isSome) &&
+    jobs.all fun (job, _) =>
+      (job.coldRemote && job.servedBy base) || job.localVersion cfg base
+
+/-- The first round starts compact metadata reads and direct transfers.
+    Requests that had to check the content cache come after these starts.
+    A compact 404 requires one more metadata read before the transfer. -/
+inductive Transfer where
+  | start (job : Job) (target : Spec.Request)
+  | expand (job : Job) (target : Spec.Request)
+  | ready (job : Job) (response : Option InstallDownload.Selected := none)
+
+def Transfer.job : Transfer → Job
+  | .start j _ | .expand j _ | .ready j _ => j
+
+def Transfer.begin (settle : Bool) (job : Job) : Transfer :=
+  if settle then
+    match job.exact? with
+    | some target => .start job target
+    | none => .ready job
+  else .ready job
+
+def Transfer.rounds : Nat := 3
+
+/-- A compact read can schedule a retry. A full read cannot. -/
+def Transfer.Reply : Transfer → Type
+  | .start .. => Option InstallDownload.Selected
+  | .expand .. => InstallDownload.Selected
+  | .ready .. => Unit
+
+def Transfer.advance : (t : Transfer) → t.Reply → Transfer
+  | .start job _, some reply => .ready job (some reply)
+  | .start job req, none => .expand job req
+  | .expand job _, reply => .ready job (some reply)
+  | t@(.ready ..), _ => t
+
+def Transfer.read (client : Client) : (t : Transfer) → IO t.Reply
+  | .start _ req => client.firstManifest req
+  | .expand _ req => client.manifest req true
+  | .ready .. => pure ()
+
+def Transfer.fetch (client : Client) (work : Transfer) : IO Transfer := do
+  return work.advance (← work.read client)
+
+def afterProbes (jobs : List (Job × Bool)) : List Job :=
+  let (early, later) := jobs.partition (fun p => !p.2)
+  (early ++ later).map Prod.fst
+
 structure Batch where
   jobs : List Job
   settle : Bool
@@ -212,14 +275,20 @@ structure Batch where
 def Batch.deferHttp (b : Batch) (e : HttpClient.PackageError) : Bool :=
   b.settle && e.status.any (fun status => 400 ≤ status && status < 600)
 
+/-- Selection errors from a received packument settle with the other
+    already scheduled transfers. Never defer integrity or transport errors. -/
+def Batch.deferSelection (b : Batch) (selected : Option InstallDownload.Selected) : Bool :=
+  b.settle && match selected with
+    | some (.error e) => e.code == "ETARGET" || e.code == "ENOVERSIONS"
+    | _ => false
+
 /-- Pacote can start a remote request immediately when there is no digest
     to probe. A fallback waits for a cache miss. Keep the probe order and
     the order of each group. Do not move work around failures, cache hits
     or local sources (which can themselves run preparation hooks). -/
 def dispatch (jobs : List (Job × Bool)) : Batch :=
   if jobs.all (fun p => p.1.coldRemote) ∧ jobs.any Prod.snd ∧ jobs.any (fun p => !p.2) then
-    let (early, later) := jobs.partition (fun p => !p.2)
-    ⟨(early ++ later).map Prod.fst, true⟩
+    ⟨afterProbes jobs, true⟩
   else ⟨jobs.map Prod.fst, false⟩
 
 /-- promise-all-reject-late chooses the first error in the original visit
@@ -241,14 +310,18 @@ def batch (s : Reify.Scheduled) (nodes : List Node) : IO Batch := do
   -- after probing, before consuming or replacing any of those blobs.
   if prepared.any (fun p => !p.1.node.isLink) then discard s.ctx.observer.audit.join
   -- Do not delay rejection across registries, optional branches or patches.
-  let plain := (Address.parse (s.ctx.cfg.string "registry")).any fun base =>
-    prepared.all fun (job, _) =>
-      let loc := job.node.location
-      job.servedBy base && !(s.tree.flagsAt loc).optional && !s.solution.patches.byLocation.contains loc
-  if !plain then return ⟨prepared.map Prod.fst, false⟩
-  return dispatch prepared
+  let simple := prepared.all fun (job, _) =>
+    let loc := job.node.location
+    !(s.tree.flagsAt loc).optional && !s.solution.patches.byLocation.contains loc
+  if simple then
+    if let some base := Address.parse (s.ctx.cfg.string "registry") then
+      if versionBatch s.ctx.cfg base prepared then
+        return ⟨afterProbes prepared, true⟩
+      if prepared.all (fun p => p.1.servedBy base) then return dispatch prepared
+  return ⟨prepared.map Prod.fst, false⟩
 
-def fetch (s : Reify.Scheduled) (r : Request) (initialMiss := false) : Run Tarball := do
+def fetch (s : Reify.Scheduled) (r : Request) (initialMiss := false)
+    (selected : Option InstallDownload.Selected := none) : Run Tarball := do
   let client := s.ctx.session.client
   let cfg := client.cfg
   let ⟨n,spec,direct,pinnedGit,claim,lookup⟩ := r
@@ -275,7 +348,7 @@ def fetch (s : Reify.Scheduled) (r : Request) (initialMiss := false) : Run Tarba
     ExceptT.mk (client.gitTarball spec ⟨s.ctx.loaded,s.ctx.scripts,access⟩
       {globalIgnore := ← DiffSource.globalIgnore cfg} direct claim)
   | .remote url => InstallDownload.remote s n spec url claim initialMiss
-  | .registry (.version _) => InstallDownload.byVersion s spec claim
+  | .registry (.version _) => InstallDownload.byVersion s spec claim selected
   | _ => fatal (commandError cfg "EINVALIDTREE" "Unrecognized package location")
 
 structure Unpacked where
@@ -284,11 +357,12 @@ structure Unpacked where
   notice : String
 
 def consume (s : Reify.Scheduled) (tx : Transaction.Session) (processMask : Nat)
-    (r : Request) (initialMiss := false) : Run Unpacked := do
+    (r : Request) (initialMiss := false)
+    (selected : Option InstallDownload.Selected := none) : Run Unpacked := do
   let cfg := s.ctx.cfg
   let spec := r.spec
   let claim := r.claim
-  let tar ← fetch s r initialMiss
+  let tar ← fetch s r initialMiss selected
   let source ← checked cfg claim tar.payload
   let mask := (cfg.string "umask").toNat?.getD 0
   let data ← match ← Extract.decode source mask processMask (spec.type == "file") with
@@ -301,12 +375,13 @@ def consume (s : Reify.Scheduled) (tx : Transaction.Session) (processMask : Nat)
   return ⟨staged,data.pkg,tar.notice⟩
 
 def stageJob (s : Reify.Scheduled) (tx : Transaction.Session) (job : Job)
-    (processMask : Nat) (missing : Std.HashSet String := {}) : Run Unpacked := do
+    (processMask : Nat) (missing : Std.HashSet String := {})
+    (selected : Option InstallDownload.Selected := none) : Run Unpacked := do
   let r ← match job with
     | .single n => openRequest s n
     | .failed _ e => throw e
     | .queued r => pure r
-  consume s tx processMask r (job.initialMiss missing)
+  consume s tx processMask r (job.initialMiss missing) selected
 
 def stage (s : Reify.Scheduled) (tx : Transaction.Session) (n : Node)
     (processMask : Nat) : Run Unpacked :=

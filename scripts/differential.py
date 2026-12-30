@@ -67,6 +67,7 @@ from check_browse import check_browse
 from check_rebuild import check_rebuild
 from check_retention import check_retention
 from check_install_registry import check_install_registry, check_registry_source
+from check_install_versions import check_install_versions
 from check_registry_duplicates import check_registry_duplicates
 from check_document_eviction import check_document_eviction
 from check_peer_optional_install import check_peer_optional_install
@@ -1040,6 +1041,7 @@ def main(*, jobs=1, _group=None):
         check_linked_scripts(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
+        check_install_versions(npm, local_bin, isolated_env)
         check_registry_duplicates(npm, local_bin, isolated_env)
         check_document_eviction(npm, local_bin, isolated_env)
         check_peer_optional_install(npm, local_bin, isolated_env)

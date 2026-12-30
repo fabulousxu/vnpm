@@ -110,6 +110,65 @@ theorem initialMiss_iff (j : Job) (missing : Std.HashSet String) :
       simp [Job.initialMiss, Job.pendingURL, l, s, Std.HashSet.contains_iff_mem]
   | _ => simp [Job.initialMiss, Job.pendingURL]
 
+theorem afterProbes_perm (jobs : List (Job × Bool)) :
+    (afterProbes jobs).Perm (jobs.map Prod.fst) := by
+  rw [afterProbes, List.partition_eq_filter_filter]
+  exact (List.filter_append_perm _ _).map Prod.fst
+
+theorem versionBatch_members (cfg : Config.Layers) (base : Registry.Address.URL)
+    (jobs : List (Job × Bool)) (ok : versionBatch cfg base jobs = true)
+    (job : Job) (probe : Bool) (mem : (job, probe) ∈ jobs) :
+    (job.coldRemote = true ∧ job.servedBy base = true) ∨
+      ∃ req, job.exact? = some req ∧ ∃ url,
+        Registry.Address.parse (HttpClient.registry cfg req.scope?) = some url ∧
+        Install.RegistrySource.agrees base url = true := by
+  have h := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp ok).2 (job, probe) mem
+  simpa only [Bool.or_eq_true, Bool.and_eq_true, Job.localVersion, Option.any_eq_true] using h
+
+theorem Transfer.begin_job (job : Job) (settle : Bool) :
+    (begin settle job).job = job := by
+  cases settle <;> cases h : job.exact? <;> simp [begin, h, Transfer.job]
+
+theorem Transfer.advance_job (work : Transfer) (reply : work.Reply) :
+    (work.advance reply).job = work.job := by
+  cases work with
+  | start j req =>
+    change Option InstallDownload.Selected at reply
+    cases reply <;> rfl
+  | _ => rfl
+
+def Transfer.remaining : Transfer → Nat
+  | .start .. => 3
+  | .expand .. => 2
+  | .ready .. => 1
+
+theorem Transfer.budget (t : Transfer) :
+    0 < t.remaining ∧ t.remaining ≤ rounds := by
+  cases t <;> simp [remaining, rounds]
+
+theorem Transfer.progress (t : Transfer) (reply : t.Reply) :
+    (∃ job packet, t = .ready job packet) ∨ (t.advance reply).remaining < t.remaining := by
+  cases t with
+  | ready j p => exact .inl ⟨j, p, rfl⟩
+  | expand j req => exact .inr (by simp [advance, remaining])
+  | start j req =>
+    change Option InstallDownload.Selected at reply
+    right
+    cases reply <;> simp [advance, remaining]
+
+theorem Transfer.recover (j : Job) (req : Package.Spec.Request) (full : InstallDownload.Selected) :
+    ((Transfer.start j req).advance none).advance full = .ready j (some full) := rfl
+
+theorem Transfer.selected (j : Job) (req : Package.Spec.Request) (packet : InstallDownload.Selected) :
+    (Transfer.start j req).advance (some packet) = .ready j (some packet) := rfl
+
+theorem selection_failure_iff (b : Batch) (packet : Option InstallDownload.Selected) :
+    b.deferSelection packet = true ↔ b.settle = true ∧
+      ∃ e, packet = some (.error e) ∧ (e.code = "ETARGET" ∨ e.code = "ENOVERSIONS") := by
+  cases packet with
+  | none => simp [Batch.deferSelection]
+  | some r => cases r <;> simp [Batch.deferSelection]
+
 theorem deferHttp_iff (b : Batch) (e : HttpClient.PackageError) :
     b.deferHttp e = true ↔ b.settle = true ∧
       ∃ status, e.status = some status ∧ 400 ≤ status ∧ status < 600 := by
@@ -119,13 +178,12 @@ theorem dispatch_groups (jobs : List (Job × Bool)) (cold : ∀ p ∈ jobs, p.1.
     (probe : jobs.any Prod.snd = true) (direct : jobs.any (fun p => !p.2) = true) :
     dispatch jobs = ⟨(jobs.filter (fun p => !p.2)).map Prod.fst ++
       (jobs.filter Prod.snd).map Prod.fst, true⟩ := by
-  simp [dispatch, List.all_eq_true.mpr cold, probe, direct, List.partition_eq_filter_filter, Function.comp_def]
+  simp [dispatch, afterProbes, List.all_eq_true.mpr cold, probe, direct, List.partition_eq_filter_filter, Function.comp_def]
 
 theorem dispatch_perm (jobs : List (Job × Bool)) : (dispatch jobs).jobs.Perm (jobs.map Prod.fst) := by
   unfold dispatch
   split
-  · rw [List.partition_eq_filter_filter]
-    exact (List.filter_append_perm _ _).map Prod.fst
+  · exact afterProbes_perm jobs
   · exact List.Perm.refl _
 
 theorem dispatch_barrier (jobs : List (Job × Bool)) (j : Job) (wasLookup : Bool)

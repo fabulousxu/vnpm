@@ -236,6 +236,29 @@ def cacheDispatch : IO Unit := do
       !delayed.deferHttp {code := "ECANCELED", result := .failure "canceled"} &&
       !delayed.deferHttp {code := "EINTEGRITY", result := .failure "bad digest"} do
     throw (IO.userError "Interruption and integrity failures are immediate")
+  let cfg := Config.Layers.set {} .cli {bindings := [
+    ("registry", .text base.format), ("@else:registry", .text "https://elsewhere.invalid/repo/")]}
+  let version := fun name raw => do
+    let .ok spec := Package.Spec.resolve ⟨"/project","/home/person"⟩ name raw |
+      throw (IO.userError "version request")
+    return Job.queued {early with spec}
+  let queued ← version "foo" "1.0.0"
+  let otherScope ← version "@else/foo" "1.0.0"
+  let range ← version "foo" "^1"
+  let together := fun a b => versionBatch cfg base [(a, true), (b, false)]
+  unless together job queued && !together warm queued && !together job range &&
+      !together job otherScope && !together (.single hit.node) queued &&
+      !together (.failed hit.node rejected) queued && !together job other do
+    throw (IO.userError "registry metadata scheduling barriers")
+  let .start _ req := Transfer.begin true queued | throw (IO.userError "compact lookup")
+  let .expand _ fallback := (Transfer.start queued req).advance none |
+    throw (IO.userError "missing compact lookup fallback")
+  let .ready _ (some (.error err)) := (Transfer.expand queued fallback).advance (.error rejected) |
+    throw (IO.userError "lost full metadata failure")
+  unless err.status == some 404 && fallback == req &&
+      delayed.deferSelection (some (.error {rejected with code := "ETARGET"})) &&
+      !delayed.deferSelection (some (.error {rejected with code := "ECANCELED"})) do
+    throw (IO.userError "version selection failures")
 
 def hooks : IO Unit := do
   let cfg : Config.Layers := {}
