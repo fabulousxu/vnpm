@@ -113,6 +113,11 @@ def mixed_documents(seed=20261223, count=5000):
 def documents():
     yield from command_inputs()
     yield from mixed_documents()
+    for value in ("1e309", "-1e400", "1.7976931348623157e308", "1e99999999", "3e-324", "-1e-324"):
+        yield f"tag='{value}'\n"
+        yield f"tag='[[{value}],null,{value}]'\n"
+        yield f"tag='{{\"x\":[{value}],\"y\":{value}}}'\n"
+        yield f"'{value}'=as-key\n'[{value},1]'=as-array\n"
     yield from [
         "a[]=null\n[a]\n4=last\n2=filled", "a[]=x\n[a]\nlength=6\nlength=2",
         "a[]=x\n[a.1.0]\nk=v", "a[]=x\n[a.0.b]\nk=v", "a[]=x\n[a.4]\nfoo=bar",

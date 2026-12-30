@@ -68,7 +68,7 @@ def fileDates (bindings : Bindings) : IO Layer := do
 def readConfig (ctx : Context) (path : String) : IO (Except String Layer) := do
   if ← isFile path then
     if let .ok contents ← (IO.FS.readFile path).toBaseIO then
-      let doc := Ini.decode contents
+      let doc := Ini.forLoad contents
       if let some error := doc.sparse.error then return .error error
       let layer ← fileDates (parseDocument ctx doc)
       return .ok { layer with

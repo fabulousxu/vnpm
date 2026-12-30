@@ -211,6 +211,16 @@ def run : IO Unit := do
   check "npmrc" ini [("key", .text "a#b"), ("message", .text "x=y"), ("workspace", .text "b"),
     ("workspace", .text "a"), ("prefix", .text "/users/u/bar/lib"), ("global", .flag true)]
   check "last wins" (parseFile ctx "global=false\r\nglobal=true") [("global", .flag true)]
+  let manyNumbers := "tag='[1e309,[-1e99999999],null]'\nomit='-1e400'\n"
+  let live := parseDocument ctx (Ini.forLoad manyNumbers)
+  check "signed overflow in lists" (live.lookup "tag")
+    (some (.indexed [.infinity false,.nested [.infinity true],.value (some .null)]))
+  check "signed overflow in a list option" (live.lookup "omit") (some .negativeInfinity)
+  check "serialize nonfinite fields" (Ini.encode (Ini.decode manyNumbers))
+    "tag[]=null\ntag[]=[null]\ntag[]=null\nomit=null\n"
+  check "underflow is zero" (parseFile ctx "omit='-1e-324'") [("omit",.number ⟨0,0⟩)]
+  check "plain exponent text" (parseFile ctx "tag=1e309") [("tag",.text "1e309")]
+  check "malformed exponent" (parseFile ctx "tag='1e+'") [("tag",.text "1e+")]
   check "project fallback" (localBase "/cwd" none [⟨"/cwd", false, false⟩]) "/cwd"
   -- node_modules/ini/lib/ini.js and workspaces/config/test/index.js.
   let escaped := "[a\\.b]\nx=first\n[a\\.b.child]\nz=1\n[a\\.b]\ny=second\n"

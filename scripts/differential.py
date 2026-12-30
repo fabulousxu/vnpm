@@ -157,6 +157,7 @@ from check_config import date_cases, numeric_cases as numeric_config_cases, url_
 from check_config_roundtrip import check_projection
 from check_config_names import check_config_names
 from check_config_switches import check_config_switches
+from check_quoted_numbers import check_quoted_numbers
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_env_views import expanded_cases, spelling_cases
 from check_config_input import interpolation_cases
@@ -1138,6 +1139,7 @@ def main(*, jobs=1, _group=None):
         check_cases("Negated flags", list(negated_commands()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_config_switches(npm, local_bin, isolated_env)
+        check_quoted_numbers(npm, local_bin, isolated_env)
         check_config_sequences(npm, local_bin, isolated_env)
 
     @groups.cli

@@ -2,6 +2,7 @@ import Vnpm.Commands.Config
 import Vnpm.Proofs.Validation
 import Vnpm.Proofs.Display
 import Vnpm.Proofs.Export
+import Vnpm.Proofs.Binary64
 
 namespace Vnpm.Config
 
@@ -53,6 +54,78 @@ theorem Value.fromValues_section (values : List Value) (fields : Json.Fields)
   exact ⟨List.any_eq_true.mpr ⟨_,member,by simp [ArrayItem.hasSection]⟩,List.mem_map.mpr ⟨_,member,rfl⟩⟩
 
 namespace Ini
+
+section
+set_option exponentiation.threshold 2048
+set_option maxRecDepth 4096
+
+/-- A bounded exponent still places every nonzero integral coefficient
+    beyond the largest finite binary64 number. Prove this from the
+    rounding bin, independently of the fast decimal digit-count branch. -/
+theorem huge_integer (n : Nat) (huge : 10^309 ≤ n) : Binary64.decimal n 0 = none := by
+  have limit : 2^1024 < n := Nat.lt_of_lt_of_le (by decide) huge
+  have positive : n > 0 := by omega
+  have order : 1024 ≤ Binary64.order n 1 := by
+    by_cases small : 1024 ≤ Binary64.order n 1
+    · exact small
+    have top : (Binary64.order n 1).toNat ≤ 1023 := by omega
+    have le := Nat.pow_le_pow_right (by decide : 0 < 2) top
+    have lower : n ≤ n * 2 ^ (-Binary64.order n 1).toNat :=
+      Nat.le_mul_of_pos_right n (by exact Nat.pow_pos (by decide))
+    have bound := (Binary64.order_bounds n 1 positive (by decide)).2
+    rw [Nat.one_mul] at bound
+    omega
+  have bad : Binary64.round n 1 = none :=
+    (Binary64.round_overflow_iff _ _ positive).mpr (.inl (by omega))
+  unfold Binary64.decimal
+  rw [ite_eq_right (by omega : ¬n = 0), ite_eq_right (by omega : ¬(0 = (0 : Int) ∧ n < 2^53))]
+  simp only [Int.add_zero]
+  split
+  · rfl
+  · rw [ite_eq_right (by omega : ¬((toString n).length : Int) < -323)]
+    simpa using congrArg (Option.map Binary64.Number.shortest) bad
+
+theorem magnitude_overflow (n : Decimal) (p : Nat) (large : n.exponent + 309 ≤ p)
+    (nonzero : n.mantissa ≠ 0) :
+    overflow (magnitude n false p) = true ∧
+    numeric (magnitude n false p) =
+      (if n.mantissa < 0 then .negativeInfinity else .infinity) := by
+  have sat : min 309 (p - n.exponent) = 309 := by omega
+  have sign : n.mantissa * 10 ^ 309 < 0 ↔ n.mantissa < 0 := by omega
+  have huge : 10^309 ≤ (n.mantissa * 10 ^ 309).natAbs := by
+    rw [Int.natAbs_mul,Int.natAbs_pow]
+    change 10^309 ≤ n.mantissa.natAbs * 10^309
+    exact Nat.le_mul_of_pos_left _ (by omega)
+  have smaller : 2^53 ≤ (n.mantissa * 10 ^ 309).natAbs := by omega
+  have exp : (-((p : Int) - n.exponent)).toNat = 0 := by omega
+  have mag : magnitude n false p = ⟨n.mantissa * 10 ^ 309,0⟩ := by
+    simp [magnitude,sat,exp]
+  rw [mag]
+  have val : numeric ⟨n.mantissa * 10 ^ 309,0⟩ =
+      (if n.mantissa < 0 then .negativeInfinity else .infinity) := by
+    simp only [numeric,Numeric.convert, Int.ofNat_zero,Int.neg_zero,huge_integer _ huge, sign]
+    simp
+  refine ⟨?_, val⟩
+  unfold overflow
+  rw [val]
+  simp only [ge_iff_le,decide_eq_true smaller, Bool.true_and]
+  by_cases neg : n.mantissa < 0
+  · rw [ite_eq_left neg]; rfl
+  · rw [ite_eq_right neg]; rfl
+
+theorem overflow_views (n : Decimal) (doc : Document) (key : String)
+    (huge : overflow n) :
+    doc.annotate key (.number n) = numeric n ∧
+      project (.num n) = .null ∧
+      project (.num n) true = .str (numeric n).render ∧
+      readItem (.num n) = .infinity (n.mantissa < 0) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact ite_eq_left huge
+  · rw [project,ite_eq_left huge]; rfl
+  · rw [project,ite_eq_left huge]; rfl
+  · rw [readItem,ite_eq_left huge]
+
+end
 
 theorem classify_slot (s : Bool) (slot : Option Json) :
     (classify s false slot).slot = slot := by

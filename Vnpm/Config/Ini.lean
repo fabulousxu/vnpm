@@ -1,4 +1,5 @@
 import Vnpm.Config.IniArray
+import Vnpm.Data.ManifestJson
 import Vnpm.Data.Inspect
 
 namespace Vnpm.Config.Ini
@@ -30,18 +31,55 @@ def unescape (s : String) : String := Id.run do
   if escaped then out := out.push '\\'
   return JS.trim out
 
-/-- Conversion to a JS number is local to npmrc. The JSON parser itself
-    preserves the exact decimal representation used in lockfiles. -/
-def numbers (j : Json) : Json :=
-  match j with
-  | .num n =>
-    match Numeric.convert (n.mantissa < 0) n.mantissa.natAbs (-(n.exponent : Int)) with
-    | .number x => .num x
-    | _ => .null
-  | .arr xs => .arr (xs.map numbers)
-  | .obj xs => .obj (xs.map fun p => (p.1, numbers p.2))
+/-- Keep finite decimal magnitudes until we know whether a quoted INI
+    value is being read by parse-field or serialized to JSON. Beyond 309
+    powers of ten every nonzero integer coefficient overflows binary64. -/
+def magnitude (n : Decimal) (negative : Bool) (power : Nat) : Decimal :=
+  let shift := (if negative then -(power : Int) else power) - n.exponent
+  ⟨n.mantissa * (10 : Int) ^ min 309 shift.toNat, (-shift).toNat⟩
+
+def numeric (n : Decimal) :=
+  Numeric.convert (n.mantissa < 0) n.mantissa.natAbs (-(n.exponent : Int))
+
+open Std.Internal.Parsec Std.Internal.Parsec.String in
+def number : Parser Json := do
+  let (value,negative,power) ← Decimal.parts fun d => ManifestJson.exponent d <$> many1Chars digit
+  let n := magnitude value negative power
+  match numeric n with
+  | .number x => return .num x
+  | _ => return .num n
+
+/-- Non-finite numbers must stay distinct from a literal null for
+    String(), Boolean(), array joins, length checks and nopt. -/
+def overflow (n : Decimal) : Bool :=
+  -- Small coefficients divided by a power of ten cannot overflow.
+  n.mantissa.natAbs ≥ (2 : Nat) ^ 53 && !(numeric n matches .number _)
+
+def hasOverflow (value : Json) : Bool :=
+  match value with
+  | .num n => overflow n
+  | .arr xs => xs.attach.any (fun x => hasOverflow x.val)
+  | .obj xs => xs.attach.any (fun x => hasOverflow x.val.2)
+  | _ => false
+termination_by sizeOf value
+decreasing_by
+  · have h := List.sizeOf_lt_of_mem x.property
+    simp_wf
+    omega
+  · have h := List.sizeOf_lt_of_mem x.property
+    cases eq : x.val
+    simp [eq] at h ⊢
+    omega
+
+def project (value : Json) (stringify : Bool := false) : Json :=
+  match value with
+  | .num n => if overflow n then
+      if stringify then .str (numeric n).render else .null
+    else value
+  | .arr xs => .arr (xs.map (project · stringify))
+  | .obj xs => .obj (xs.map fun p => (p.1, project p.2 stringify))
   | other => other
-termination_by sizeOf j
+termination_by sizeOf value
 decreasing_by
   · decreasing_tactic
   · rename_i hp
@@ -55,11 +93,11 @@ def readToken (raw : String) : Json :=
   if !quoted text then .str (unescape text)
   else
     let body := if text.startsWith "'" then ((text.drop 1).dropEnd 1).toString else text
-    match Json.parse body with
-    | .ok j => numbers j
+    match Json.parseWith number body with
+    | .ok j => j
     | .error _ => .str body
 
-def unquote (value : String) : String := Inspect.asString (readToken value)
+def unquote (value : String) : String := Inspect.asString (project (readToken value) true)
 
 def scalar (raw : String) : Json :=
   match readToken raw with
@@ -253,8 +291,14 @@ def regroup (doc : Document) : Document := Id.run do
   let kept := entries.filter fun p => !remove.contains p.1
   return ⟨(Json.object kept).fields, sections.filter (!remove.contains ·), marked, sparse⟩
 
-def decode (input : String) : Document :=
+def forLoad (input : String) : Document :=
   regroup (((input.replace "\r" "\n").splitOn "\n").foldl step {}).doc
+
+/-- The JSON and ini.stringify views serialize non-finite numbers as null.
+    Config loading reads the intermediate object instead. -/
+def decode (input : String) : Document :=
+  let doc := forLoad input
+  {doc with entries := doc.entries.map fun (k,v) => (k, project v)}
 
 def safe (value : String) : String :=
   if value.contains '=' || value.contains '\r' || value.contains '\n' || value.startsWith "[" ||

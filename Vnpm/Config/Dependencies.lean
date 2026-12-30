@@ -48,7 +48,7 @@ def fileScalar (cfg : Layers) (key : String) : Option Value := do
   let (src,v) ← cfg.find key
   guard ([Source.builtin, .global, .user, .project].contains src || (cfg.atSource src).scalarList src key)
   match v with
-  | .flag _ | .null | .undefined | .record .. => return v
+  | .flag _ | .null | .undefined | .record .. | .number _ | .infinity | .negativeInfinity => return v
   | _ => none
 
 def inputs (cfg : Layers) (key : String) : List Value :=
@@ -65,7 +65,10 @@ def resolve (cfg : Layers) : Selection := combine cfg (actions cfg)
 def nonArray (cfg : Layers) (key : String) : Option String := do
   let v ← fileScalar cfg key
   guard v.truthy
-  return if v == .flag true then "boolean true" else "object"
+  return match v with
+    | .flag true => "boolean true"
+    | .number _ | .infinity | .negativeInfinity => "number " ++ v.render
+    | _ => "object"
 
 def actionError (cfg : Layers) : Action → Option String
   | .fail why => some why

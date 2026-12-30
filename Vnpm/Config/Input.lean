@@ -284,11 +284,31 @@ def markSlot (items : List ArrayItem) : List Nat → List ArrayItem
   | [] => items
   | i :: rest => items.modify i (fun x => markItem x rest)
 
+/-- Only an array that actually contains an overflow needs the extra
+    representation. Unrelated entries keep their normal parse-field values. -/
+def readItem (j : Json) : ArrayItem :=
+  match j with
+  | .num n => if overflow n then .infinity (n.mantissa < 0) else .value (some j)
+  | .arr xs => .nested (xs.map readItem)
+  | _ => .value (some (project j))
+termination_by sizeOf j
+decreasing_by decreasing_tactic
+
+def annotateSlot (missing : Bool) (slot : Option Json) : ArrayItem :=
+  if missing then .hole else
+    match slot with
+    | some j => if hasOverflow j then readItem j else classify false false slot
+    | none => .value none
+
 def Document.annotate (doc : Document) (name : String) (v : Value) : Value := Id.run do
+  if let .number n := v then return if overflow n then numeric n else v
+  if let .record sectionObject fields := v then
+    return .record sectionObject (fields.map fun (key,item) => (key,project item))
   let .sequence slots := v | return v
   let paths := doc.arraySections.filterMap fun (key,indices) => if key == name then some indices else none
-  if paths.isEmpty && !doc.sparse.gaps.any (·.path == [name]) then return v
-  let items := slots.mapIdx fun i slot => classify false (doc.sparse.missing [name] i) slot
+  if paths.isEmpty && !doc.sparse.gaps.any (·.path == [name]) &&
+      !(slots.any (·.any hasOverflow)) then return v
+  let items := slots.mapIdx fun i slot => annotateSlot (doc.sparse.missing [name] i) slot
   return .indexed (paths.foldl markSlot items)
 
 end Ini
@@ -305,7 +325,7 @@ def parseDocument (ctx : Context) (doc : Ini.Document) : Bindings :=
 /-- Flat interface for consumers of scalar bindings. The runtime retains
     the complete object and array shape from parseDocument. -/
 def parseFile (ctx : Context) (input : String) : Bindings :=
-  (parseDocument ctx (Ini.decode input)).flatMap fun (key, value) =>
+  (parseDocument ctx (Ini.forLoad input)).flatMap fun (key, value) =>
     let items := match value with
       | .record .. | .sequence [] => Ini.flatValues value.json
       | .sequence xs => xs.map Value.ofSlot

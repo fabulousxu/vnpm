@@ -54,6 +54,27 @@ theorem failure_omit (cfg : Layers) (steps : List Action) (kind : String)
     failure cfg steps = some (iterableError kind) := by
   simp [failure,ok,bad]
 
+theorem numeric_scalar (cfg : Layers) (key : String) (src : Source) (n : Decimal)
+    (selected : cfg.find key = some (src,.number n))
+    (file : src ∈ [Source.builtin,.global,.user,.project]) :
+    inputs cfg key = [] ∧
+      nonArray cfg key = (if n.mantissa = 0 then none else some ("number " ++ n.render)) := by
+  have scalar : fileScalar cfg key = some (.number n) := by
+    simp at file
+    rcases file with rfl|rfl|rfl|rfl <;> simp [fileScalar,selected,guard] <;> rfl
+  refine ⟨(input_scalar _ _ _ scalar).1, ?_⟩
+  by_cases zero : n.mantissa = 0 <;> simp [nonArray,scalar,Value.truthy,zero,guard,Value.render]
+  rfl
+
+theorem numeric_omit_failure (cfg : Layers) (steps : List Action) (src : Source) (n : Decimal)
+    (selected : cfg.find "omit" = some (src,.number n))
+    (file : src ∈ [Source.builtin,.global,.user,.project])
+    (nonzero : n.mantissa ≠ 0)
+    (ok : steps.findSome? (actionError cfg) = none) :
+    failure cfg steps = some (iterableError ("number " ++ n.render)) := by
+  apply failure_omit _ _ _ ok
+  simp [(numeric_scalar _ _ _ _ selected file).2,nonzero]
+
 theorem failure_filter (cfg : Layers) (steps : List Action) (kind : String)
     (ok : steps.findSome? (actionError cfg) = none) (good : nonArray cfg "omit" = none)
     (bad : nonArray cfg "include" = some kind)
