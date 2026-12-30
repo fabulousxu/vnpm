@@ -164,6 +164,7 @@
 - [x] P2.17a / P7 区分布尔校验和安装的缓存选项，分开核对 `ci` 的清理和写入。
 - [x] P2.17b 否定参数保留联合类型的下一词选择，核对长选项、数值、枚举和本机地址。
 - [x] P2.17c 区分 `.npmrc` 中的数值、字符串和数组，校验溢出值并在执行命令前拒绝非法列表。
+- [x] P2.17d / P9 分开处理 Arborist 的 `Array` 和 npm 的字符串列表，保留否定参数后的操作数。
 - [ ] P2 继续其余配置类型与平台差异。
 - [x] P3 清单路径查询、设置和删除的纯函数。
 - [x] P3 `pkg get` 常见文本、JSON 和清单错误。
@@ -4184,10 +4185,16 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 
 `--no-` 会让非布尔选项先进入布尔分支，联合类型还可以消费紧随其后的值。例如 `--no-depth -2` 的值是负二，`--no-diff --diff` 的第二个词是字符串，`--no-omit dev` 会排除开发依赖。原来 5,838 组对照中 50 个选项共 652 处不同。[扫描器](Vnpm/CLI/Argv.lean)按类型读取可选值，枚举取自基线定义，`local-address` 复用[入口](Vnpm/CLI/Entry.lean)采集的本机地址。[证明](Vnpm/Proofs/Argv.lean)核对消费条件及已消费词不再作为短选项或分隔符处理。
 
-[配置对照](scripts/check_options.py)扩展到 11,736 组，核对原始分词、选项顺序、剩余参数、告警和序列化。另测 632 次命令，默认套件保留 60 次真实取值和 6 次安装，核对退出、输出与文件树。原 871 组参数、7,331 组命令配置、10,106 组 URL、2,662 组数值、16,302 组日期及 4,909 组 Arborist 选项与 630 组开关通过。
+[配置对照](scripts/check_options.py)扩展到 11,736 组，核对原始分词、选项顺序、剩余参数、告警和序列化。另测 632 次命令，默认套件保留 60 次真实取值和 6 次安装，核对退出、输出与文件树。原 871 组参数、7,331 组命令配置、10,106 组 URL、2,662 组数值和 16,302 组日期通过。单独运行的 Arborist 选项检查用了旧的 `dataProbe`，重建后发现回归，见 P2.17d。
 
 ### P2.17c 配置文件里的数值与列表
 
 `omit='1'` 经 INI 解码后得到单个数字。npm 构造依赖选择时无法遍历非零数字，直接报错。原实现会继续安装或运行脚本。[依赖配置](Vnpm/Config/Dependencies.lean)区分这种标量、零及 `omit[]` 数组。[解码](Vnpm/Config/Ini.lean)和[加载](Vnpm/Config/Input.lean)保留正负无穷与空值的区别。JSON 和 INI 写出时再将非有限值转为空值。[证明](Vnpm/Proofs/IniLayer.lean)根据二进制舍入上界验证十进制指数截断、符号和序列化，[列表证明](Vnpm/Proofs/DependencyRules.lean)覆盖文件来源及失败分支。
 
 [命令对照](scripts/check_quoted_numbers.py)中 528 组依赖配置原有 448 处差异，修复后全部一致。又核对 16 个选项的 768 组取值与写回、88 组本地安装，包括错误退出时的文件树。[INI 原值和写回](scripts/check_ini.py)核对 7,022 组，另有 1,146 组数组及错误结果。
+
+### P2.17d / P9 Arborist 的数组参数
+
+重新构建探针的完整差分在 `arborist_commands` 组复现了 `--no-add=always` 的回归。原来该值成了要添加的依赖。独立 Arborist 把 `false` 追加到 `add` 数组，并把 `always` 留给位置参数。[类型](Vnpm/Config/Schema.lean)区分裸数组和包含字符串的联合类型，[独立入口](Vnpm/Arborist/Options.lean)按前者处理 `add`、`rm`、`omit`、`update`、`workspaces`。[分词证明](Vnpm/Proofs/Argv.lean)验证否定数组只消费布尔字面量，[累积证明](Vnpm/Proofs/ArboristOptions.lean)核对重复选项的追加顺序。
+
+重新构建 `argvProbe` 和 `dataProbe` 后，[选项](scripts/check_arborist.py)5,089 组、开关 630 组通过，原有用例全部保留。[独立命令](scripts/check_arborist_cli.py)匹配 402 组，另核对 72 组 V8 日志差异、17 组失败和 12 组写入保护。npm 的 11,736 组否定参数及原有类型对照通过。

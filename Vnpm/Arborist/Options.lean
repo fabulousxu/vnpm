@@ -30,8 +30,8 @@ structure Options where
 namespace Options
 
 def table : CLI.Argv.Table := {
-  types := [("add", .strings), ("rm", .strings), ("omit", .strings), ("update", .strings),
-    ("workspaces", .strings), ("global", .switch), ("force", .switch), ("global-style", .switch),
+  types := [("add", .array), ("rm", .array), ("omit", .array), ("update", .array),
+    ("workspaces", .array), ("global", .switch), ("force", .switch), ("global-style", .switch),
     ("prefer-dedupe", .switch), ("legacy-peer-deps", .switch), ("update-all", .switch),
     ("before", .value), ("path", .path), ("cache", .path), ("command", .text),
     ("loglevel", .text), ("colors", .switch), ("timing", .color), ("logfile", .text)]
@@ -67,7 +67,7 @@ def value (cfg : Settings) (key : String) (raw : Value) : Option Json := do
 def insert (raw : Json) (key : String) (v : Json) : Json :=
   let old := raw.get? key
   let kind := table.types.lookup key
-  if kind == some .strings || (kind.isNone && old.isSome) then
+  if kind.any Kind.multiple || (kind.isNone && old.isSome) then
     let prev := match old with
       | some (.arr values) => values
       | _ => old.toList

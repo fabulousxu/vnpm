@@ -51,6 +51,14 @@ def words():
         yield [short, *base]
         yield [*base, short, "yes", "-f"]
         yield [short+"=abc",*base]
+    # Array by itself has no String member. Even --no-omit in this
+    # workspace leaves a value like "dev" for the positional query.
+    for key in ("add", "rm", "omit", "update", "workspaces"):
+        for prefix in ("--no-", "--no-no-"):
+            flag = prefix + key
+            for value in ("dev", "alias@1", "--force", "true", "false", "null", "", "a=b", "--"):
+                yield [*base, flag + "=" + value, "tail"]
+                yield [*base, flag, value, "tail"]
     for change in [[],["--update=p"],["--update", "a", "--update=b"],["--update=1","--update=1"]]:
         for all_flag in [[],["--update-all"],["--no-update-all"],["--update-all=false"]]:
             yield ["reify", *change, *all_flag]

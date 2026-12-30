@@ -10,6 +10,16 @@ theorem consumed_step (table : Table) (st : Scan) (p : Pending) (word : String) 
     transition table st word = .ok (st.put p v, [word]) := by
   simp [transition,offer,active,waiting,accept]
 
+/-- A bare Array only accumulates values. Unlike [String, Array],
+    nopt gives it no string alternative after a Boolean negation. -/
+theorem negated_array (key word : String) (neg eq : Bool) (addresses : List String)
+    (yes : word ≠ "true") (no : word ≠ "false") :
+    (Pending.mk key (some .array) (some neg) eq).consume? word addresses = none := by
+  simp [Pending.consume?,Pending.isBool,Config.Kind.nullable,yes,no,
+    show (Config.Kind.array == Config.Kind.color) = false by rfl,
+    show (Config.Kind.array == Config.Kind.browser) = false by rfl,
+    Pending.alternative?,guard]
+
 theorem negated_number (key word : String) (neg eq : Bool) (addresses : List String)
     (yes : word ≠ "true") (no : word ≠ "false") (nonnull : word ≠ "null")
     (provided : word.isEmpty = false) :

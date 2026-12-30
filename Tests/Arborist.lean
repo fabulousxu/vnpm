@@ -383,6 +383,14 @@ def recheck : IO Unit := do
     unless failure.errorCode == err.errorCode do throw (IO.userError "wrong concurrent failure")
 
 def run : IO Unit := do
+  -- workspaces/arborist/bin/lib/options.js has bare Array types.
+  for name in ["add","rm","omit","update","workspaces"] do
+    let .ok o := Options.parse config ["actual",".","a","--no-" ++ name ++ "=dev","b"] |
+      throw (IO.userError "negated array")
+    let expected := Json.arr [.bool false]
+    let result := if name == "update" then Json.obj [("names",expected)] else expected
+    unless o.args == ["a","dev","b"] && o.arb.get name == result do
+      throw (IO.userError s!"negated {name}: {o.json.render}")
   recheck
   advisoryEntries
   auditLabels

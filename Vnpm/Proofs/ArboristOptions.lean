@@ -37,9 +37,8 @@ theorem update_negative (names : List Json) :
   simp [update, Package.Update.truthy]
 
 theorem repeated {raw : Json} {key : String} {vs : List Json} (v : Json)
-    (kind : table.types.lookup key = some .strings) (found : raw.get? key = some (.arr vs)) :
+    (kind : (table.types.lookup key).any Config.Kind.multiple) (found : raw.get? key = some (.arr vs)) :
     (insert raw key v).get? key = some (.arr (vs ++ [v])) := by
-  have eq : (Config.Kind.strings == Config.Kind.strings) = true := by decide
-  simp [insert, found, kind, eq, Json.get_set]
+  simp [insert, found, kind, Json.get_set]
 
 end Vnpm.Arborist.Options

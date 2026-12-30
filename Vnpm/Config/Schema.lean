@@ -8,6 +8,8 @@ inductive Kind where
   | switch | nullableSwitch | color | browser
   | text | nullableText | path | nullablePath | number | nullableNumber
   | strings | nullableStrings | choices | value | nullableValue
+  /-- The standalone Arborist bin uses Array without a String alternative. -/
+  | array
   deriving Repr, BEq, DecidableEq, Inhabited
 
 def Kind.nullable : Kind → Bool
@@ -16,7 +18,7 @@ def Kind.nullable : Kind → Bool
   | _ => false
 
 def Kind.multiple : Kind → Bool
-  | .strings | .nullableStrings | .choices => true
+  | .strings | .nullableStrings | .choices | .array => true
   | _ => false
 
 def Kind.boolean : Kind → Bool

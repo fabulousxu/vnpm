@@ -119,6 +119,9 @@ def cases():
                       "--install-links", "--foo=bar --foo=x --foo=false", "--foo=1 --bar",
                       "--prefer-dedupe", "--save --saveHidden", "--no-save --no-saveHidden"):
             yield Case(f"{cmd} --loglevel=info {flags}", files=files)
+        for key in ("add", "rm", "omit", "update", "workspaces"):
+            yield Case(f"{cmd} --loglevel=info . x --no-{key}=dev", files=files)
+            yield Case(f"{cmd} --loglevel=info . --no-{key} --colors x", files=files)
         yield Case(f"{cmd} --loglevel=info . x -- y", files=files)
         for flags in (f"--command={cmd} .", f"{cmd} --path=.", f"--path=. {cmd}",
                       f"{cmd} ../project", f"{cmd} --color=true"):
