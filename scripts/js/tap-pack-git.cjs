@@ -65,6 +65,60 @@ t.test('real checkout, revision errors and offline route', async t => {
   await t.rejects(invalid.archive(warnings, opts, null), protocol)
 })
 
+t.test('Git retry options, ordered notices and typed failures', async t => {
+  const spec = 'git+https://git.test/u/test.git'
+  const cases = [
+    [{ fetchRetries: 0, fetchRetryFactor: '2', fetchRetryMintimeout: 5 },
+      { fetchRetries: 0, fetchRetryMintimeout: 5 }],
+    [{ retry: [0, 3, NaN, '4'] }, { retry: [0, 3, null, null] }],
+    [{ retry: { retries: 2, maxTimeout: 1, factor: 4, irrelevant: true } },
+      { retry: { retries: 2, maxTimeout: 1, factor: 4, forever: false } }],
+    [{ retry: { retries: Infinity } }, { retry: { forever: true } }],
+    [{ retry: { forever: true, minTimeout: 0 } }, { retry: { forever: true, minTimeout: 0 } }],
+  ]
+  for (const [opts, plan] of cases) {
+    const job = await api.plan(spec, opts, true)
+    t.equal(job.network, true)
+    t.strictSame(job.input[3].gitRetry, plan)
+  }
+  const opts = { cache: t.testdir(), offline: true }
+  const job = await api.plan(spec, opts, true)
+  const events = []
+  const observe = (level, category, message) => {
+    if (category === 'git') events.push([level, message])
+  }
+  process.on('log', observe)
+  t.teardown(() => process.off('log', observe))
+  const read = request => api.objects(job, opts, true, undefined, undefined, request)
+  const bytes = Buffer.from('archive')
+  const packet = await read(async (method, [args]) => {
+    t.equal(method, 'pack.gitNetwork')
+    t.equal(args[0], job.input)
+    return { metadata: { gitEvents: ['retry one', 'retry two'], value: ['main'] }, body: bytes }
+  })
+  t.strictSame(packet.metadata, ['main'])
+  t.equal(packet.body, bytes)
+  t.strictSame(events.splice(0), [['silly', 'retry one'], ['silly', 'retry two']])
+  for (const connection of [true, false]) {
+    const detail = { code: 128, signal: null, stdout: '', stderr: 'fixture failure' }
+    const source = Object.assign(new Error('failed'), {
+      gitEvents: ['last attempt'], gitFailure: [connection, detail, 3],
+    })
+    const failure = await read(async () => { throw source }).catch(e => e)
+    t.type(failure, connection ? git.GitConnectionError : git.GitUnknownError)
+    t.equal(failure.message, 'failed')
+    t.strictSame({ ...failure }, detail)
+    t.equal(failure.shouldRetry(2), connection)
+    t.equal(failure.shouldRetry(3), false)
+    t.equal(Object.hasOwn(source, 'gitEvents'), false)
+    t.strictSame(events.splice(0), [['silly', 'last attempt']])
+  }
+  const other = Object.assign(new Error('interrupted'), { gitEvents: ['interrupted'] })
+  t.equal(await read(async () => { throw other }).catch(e => e), other)
+  t.equal(Object.hasOwn(other, 'gitEvents'), false)
+  t.strictSame(events, [['silly', 'interrupted']])
+})
+
 t.test('Git authorization, repeat visits and native install', async t => {
   const { root, url, repo, opts, id } = create(t, { prepare: 'echo prepared >> prepared' })
   const allowScripts = { [url]: true, skipped: 1 }

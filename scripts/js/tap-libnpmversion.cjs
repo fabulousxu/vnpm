@@ -39,6 +39,15 @@ t.test('real locally authored tag and commits', async t => {
   await t.rejects(git.spawn(['tag', 'v2.1.0'], { cwd: path }), /unknown git error/)
 })
 
+t.test('only connection failures may retry before the supplied limit', t => {
+  const lost = new git.GitConnectionError('offline', 3)
+  t.same([1, 2, 3, 4].map(n => lost.shouldRetry(n)), [true, true, false, false])
+  for (const ErrorType of [git.GitUnknownError, git.GitPathspecError]) {
+    t.equal(new ErrorType('local error').shouldRetry(1), false)
+  }
+  t.end()
+})
+
 t.test('no checkout or git, object identity and argument types', async t => {
   const path = t.testdir()
   const pkg = { _id: 'p@1', version: '1.0.0' }
