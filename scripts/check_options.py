@@ -303,6 +303,51 @@ def results(npm, env, binary, inputs):
         yield case, want, got
 
 
+def negated_cases(npm, env):
+    # nopt-lib.js parse(): no- selects the Boolean branch, then the
+    # alternative types of a union decide whether lookahead is consumed.
+    source = """
+      const { definitions } = require('@npmcli/config/lib/definitions')
+      const rows = Object.entries(definitions).map(([key, def]) =>
+        [key, [def.type].flat().filter(v => typeof v === 'string')])
+      console.log(JSON.stringify(rows))
+    """
+    definitions = json.loads(subprocess.check_output(
+        guard([], ["node", "--no-global-search-paths", "-e", source]), env=env, cwd=npm, timeout=40))
+    ordinary = ["true", "false", "null", "-", "--", "-v", "--version", "--tag=x", "alpha",
+                "0", "3", "-2", "0.5", "  ", ""]
+    for name, choices in definitions:
+        for word in dict.fromkeys(ordinary + choices):
+            for prefix in ("--no-", "--no-no-"):
+                flag = prefix + name
+                yield ["config", "get", name, flag, word, "--json", "--", "file"]
+                yield ["config", "get", name, flag + "=" + word, "--json", "--", "file"]
+
+
+def negated_commands():
+    # Applying the resulting options is visible beyond the token stream.
+    from check_cli import Case
+    for key, value in (("diff", "--diff"), ("diff", "--"), ("script-shell", "--no-save"),
+                       ("name", "-x"), ("depth", "-3.5"), ("depth", "0x10"),
+                       ("lockfile-version", "3"), ("omit", "dev"), ("omit", "invalid"),
+                       ("include", "peer"), ("allow-directory", "root"),
+                       ("replace-registry-host", "npmjs"), ("access", "restricted"),
+                       ("browser", "--browser"), ("noproxy", "example.test")):
+        for prefix in ("--no-", "--no-no-"):
+            yield Case(["config", "get", key, prefix + key, value])
+            yield Case(["config", "get", key, prefix + key + "=" + value])
+
+    project = {"project/package.json": '{"name":"app","version":"1.0.0",'
+               '"dependencies":{"x":"file:x"},"devDependencies":{"y":"file:y"}}',
+               "project/x/package.json": '{"name":"x","version":"1.0.0"}',
+               "project/y/package.json": '{"name":"y","version":"1.0.0"}'}
+    for args in (["--no-omit", "dev"], ["--no-no-omit=dev", "--no-include", "dev"],
+                 ["--no-install-strategy", "nested"], ["--no-lockfile-version=2"],
+                 ["--no-allow-directory", "root"], ["--no-allow-directory=none"]):
+        yield Case(["install", "--no-audit", "--offline", "--no-fund", "--ignore-scripts",
+                    "--json", *args], files=project)
+
+
 def check_options(npm, env, binary):
     inputs = list(cases(npm, env))
     def check(environment, rows):
@@ -312,6 +357,9 @@ def check_options(npm, env, binary):
                                      f"npm={want!r}, vnpm={got!r}")
 
     check(env, inputs)
+    negated = list(negated_cases(npm, env))
+    for start in range(0, len(negated), 600):
+        check(env, negated[start:start + 600])
     urls = 0
     for rows in url_batches():
         check(env, rows)
@@ -331,5 +379,5 @@ def check_options(npm, env, binary):
         check(dict(env, TZ=zone) if zone else env, date_rows)
         check(dict(env, TZ=zone) if zone else env, generated)
     print(f"Typed config: {len(inputs)} command and global CLI cases, "
-          f"{urls} URL cases, {len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases, "
+          f"{len(negated)} negated cases, {urls} URL cases, {len(numbers)} numeric cases and {len(date_rows)*len(zones)} timezone cases, "
           f"{len(generated)*len(zones)} generated dates match.")

@@ -2,6 +2,57 @@ import Vnpm.CLI.Argv
 
 namespace Vnpm.CLI.Argv
 
+/-- A successful read by the pending type takes precedence even over a
+    delimiter or shorthand. Consuming it must not change any remaining word. -/
+theorem consumed_step (table : Table) (st : Scan) (p : Pending) (word : String) (v : Config.Value)
+    (active : st.stopped = false) (waiting : st.pending = some p)
+    (accept : p.consume? word st.localAddresses = some v) :
+    transition table st word = .ok (st.put p v, [word]) := by
+  simp [transition,offer,active,waiting,accept]
+
+theorem negated_number (key word : String) (neg eq : Bool) (addresses : List String)
+    (yes : word ≠ "true") (no : word ≠ "false") (nonnull : word ≠ "null")
+    (provided : word.isEmpty = false) :
+    (Pending.mk key (some .nullableNumber) (some neg) eq).consume? word addresses =
+      Config.Numeric.parse? word := by
+  simp [Pending.consume?,Pending.isBool,Config.Kind.nullable,yes,no,nonnull,
+    Pending.alternative?,provided,guard]
+  rfl
+
+theorem negated_choice (key word : String) (neg eq : Bool) (addresses : List String)
+    (yes : word ≠ "true") (no : word ≠ "false") (provided : word.isEmpty = false)
+    (normal : key ≠ "replace-registry-host") (staticKey : key ≠ "local-address") :
+    (Pending.mk key (some .choices) (some neg) eq).consume? word addresses =
+      if (Config.domains.lookup key).getD [] |>.contains word then some (.text word) else none := by
+  simp [Pending.consume?,Pending.isBool,Config.Kind.nullable,yes,no,
+    show (Config.Kind.choices == Config.Kind.color) = false by rfl,
+    show (Config.Kind.choices == Config.Kind.browser) = false by rfl,
+    Pending.alternative?,provided,guard,normal,staticKey]
+  split <;> rfl
+
+theorem negated_address (word : String) (neg eq : Bool) (addresses : List String)
+    (yes : word ≠ "true") (no : word ≠ "false") (nonnull : word ≠ "null")
+    (provided : word.isEmpty = false) :
+    (Pending.mk "local-address" (some .nullableValue) (some neg) eq).consume? word addresses =
+      if addresses.contains word then some (.text word) else none := by
+  simp [Pending.consume?,Pending.isBool,Config.Kind.nullable,yes,no,nonnull,
+    show (Config.Kind.nullableValue == Config.Kind.color) = false by rfl,
+    show (Config.Kind.nullableValue == Config.Kind.browser) = false by rfl,
+    Pending.alternative?,provided,guard]
+  split <;> rfl
+
+theorem negated_text (key word : String) (neg eq : Bool) (addresses : List String)
+    (yes : word ≠ "true") (no : word ≠ "false") (nonnull : word ≠ "null")
+    (provided : word.isEmpty = false) :
+    (Pending.mk key (some .nullableText) (some neg) eq).consume? word addresses =
+      if word.startsWith "-" && !word.startsWith "--" && word != "-" then none
+      else some (.text (JS.trim word)) := by
+  simp [Pending.consume?,Pending.isBool,Config.Kind.nullable,yes,no,nonnull,
+    show (Config.Kind.nullableText == Config.Kind.color) = false by rfl,
+    show (Config.Kind.nullableText == Config.Kind.browser) = false by rfl,
+    Pending.alternative?,provided,guard]
+  split <;> simp_all <;> grind
+
 /-- Once scanning stops, any suffix is preserved verbatim. No options or warnings
     can be injected by the program arguments after the delimiter. -/
 theorem stopped_suffix (tail : List String) (st : Scan) (h : st.stopped = true) :

@@ -1,4 +1,5 @@
-import Vnpm.Config.Schema
+import Vnpm.Config.DefaultData
+import Vnpm.Config.Numeric
 import Vnpm.Data.Space
 
 namespace Vnpm.CLI
@@ -38,8 +39,28 @@ def isTerminator (s : String) : Bool :=
   | '-' :: '-' :: rest => rest.all (· == '-')
   | _ => false
 
+/-- A negation makes even a non-Boolean flag enter nopt's Boolean
+    branch. A union type can still consume one of its own alternatives.
+    String members reject a single-dash option but accept a long one. -/
+def Pending.alternative? (p : Pending) (word : String) (addresses : List String) :
+    Option Value := do
+  guard (!word.isEmpty)
+  match p.kind with
+  | some .nullableNumber => Numeric.parse? word
+  | some .nullableText | some .strings | some .nullableStrings =>
+    guard (!(word.startsWith "-" && !word.startsWith "--" && word != "-"))
+    return .text (JS.trim word)
+  | some .value | some .nullableValue | some .choices =>
+    if p.key == "replace-registry-host" then
+      guard (!(word.startsWith "-" && !word.startsWith "--" && word != "-"))
+      return .text (JS.trim word)
+    let values := if p.key == "local-address" then addresses else (domains.lookup p.key).getD []
+    guard (values.contains word)
+    return .text word
+  | _ => none
+
 /-- Determine whether the current flag consumes the next word, before expanding it. -/
-def Pending.consume? (p : Pending) (word : String) : Option Value := Id.run do
+def Pending.consume? (p : Pending) (word : String) (addresses : List String := []) : Option Value := Id.run do
   let nullable := p.kind.any Kind.nullable
   if p.isBool || (nullable && word == "false") then
     if word == "true" || word == "false" then
@@ -54,7 +75,7 @@ def Pending.consume? (p : Pending) (word : String) : Option Value := Id.run do
       let s := JS.trim word
       if s == "null" then return some .null
       return some (.text s)
-    return none
+    return p.alternative? word addresses
   if isTerminator word then return none
   if p.kind == some .text && word.startsWith "-" && word != "-" &&
       !word.startsWith "---" then return none
@@ -68,6 +89,7 @@ structure Scan where
   warnings : List String := []
   pending : Option Pending := none
   stopped : Bool := false
+  localAddresses : List String := []
 
 def Scan.put (st : Scan) (p : Pending) (value : Value) : Scan :=
   { st with options := (p.key, value) :: st.options, pending := none }
@@ -130,7 +152,7 @@ private def startFlag (table : Table) (st : Scan) (rawName : String) (hadEq : Bo
 /-- A pending option can consume a raw token, including a dashed path. -/
 def offer (st : Scan) (word : String) : Scan × Bool := Id.run do
   let some p := st.pending | return (st, false)
-  if let some value := p.consume? word then return (st.put p value, true)
+  if let some value := p.consume? word st.localAddresses then return (st.put p value, true)
   if p.kind == some .text && !p.isBool && isTerminator word then
     return (st.put p (.flag true), false)
   let next := st.flush
@@ -190,10 +212,11 @@ def traceStep (state : Scan × Array String) (word : String) :
 
 /-- Config checks multi-letter single-hyphen shorthands across the original argv
     before nopt sees the option terminator. -/
-def parseTraced (args : List String) : Except String (Argv × List String) := do
+def parseTraced (args : List String) (localAddresses : List String := []) :
+    Except String (Argv × List String) := do
   if let some (key, _) := shorthands.find? (fun (s, _) => s.length > 1 && args.contains ("-" ++ s)) then
     throw (incorrect key)
-  let (st, words) ← args.foldlM traceStep ({}, #[])
+  let (st, words) ← args.foldlM traceStep ({localAddresses}, #[])
   return (st.finish, words.toList)
 
 def parse (args : List String) : Except String Argv :=

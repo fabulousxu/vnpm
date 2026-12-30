@@ -6,10 +6,11 @@ namespace Vnpm.CLI
 
 def entry (args : List String) : IO UInt32 := do
   let start ← IO.monoMsNow
-  match Argv.parseTraced args with
+  let ctx ← Runtime.context
+  match Argv.parseTraced args ctx.localAddresses with
   | .error msg => (Result.configError msg).emit
   | .ok (parsed, words) =>
-    match ← Runtime.load (← Runtime.context) parsed with
+    match ← Runtime.load ctx parsed with
     | .error issue => issue.result.emit
     | .ok loaded =>
       let cfg := loaded.config

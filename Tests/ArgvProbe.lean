@@ -16,7 +16,7 @@ private def inspectArgs (words : List String) : Json :=
     ]
 
 private def inspectOptions (ctx : Context) (words : List String) : IO Json := do
-  match Argv.parseTraced words with
+  match Argv.parseTraced words ctx.localAddresses with
   | .error e => return Json.mkObj [("error", toJson e)]
   | .ok (parsed, cooked) =>
     let (parsedLayer, events) ← Vnpm.Runtime.cliLayer ctx parsed.options

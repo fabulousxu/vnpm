@@ -404,7 +404,7 @@ from check_api_read import check_api_read
 from check_api_membership import check_membership_plan, check_membership_live, check_api_access
 from check_api_registry import check_api_registry, check_api_http, check_api_stream, check_api_search
 from check_launchers import check_launchers, help_cases as launcher_help_cases
-from check_options import check_options
+from check_options import check_options, negated_commands
 from reference import BIN, REVISION, ROOT, check_temp_root, export_reference, isolated_env
 from root_ledger import check_root_evidence
 
@@ -1135,6 +1135,7 @@ def main(*, jobs=1, _group=None):
         check_cases("Config numbers", list(numeric_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config dates", list(date_cases()), npm, local_bin, isolated_env)
         check_cases("Config URLs", list(url_config_cases()), npm, local_bin, isolated_env)
+        check_cases("Negated flags", list(negated_commands()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
         check_config_switches(npm, local_bin, isolated_env)
         check_config_sequences(npm, local_bin, isolated_env)
