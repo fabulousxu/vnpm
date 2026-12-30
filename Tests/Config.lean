@@ -43,6 +43,20 @@ def run : IO Unit := do
     check s!"numeric Boolean {input}" (Validation.coerce (some .switch) "save" (.text input)) (.flag false)
   for input in ["0x", "0x1", "3e-324", "-3e-324", "Infinity", "1e400", "FALSE", "0x0p"] do
     check s!"nonzero or other {input}" (Validation.coerce (some .switch) "save" (.text input)) (.flag true)
+  -- lib/commands/{install,ci}.js read validated ignore-scripts for
+  -- root events. Arborist reify and rebuild read the cached flat value.
+  let raw := ({} : Layers).set .project {bindings := [("ignore-scripts",.text "0")]}
+  let validated := raw.set .project {bindings := [("ignore-scripts",.flag false)]}
+  for cmd in ["install","ci","rebuild","version","pack"] do
+    let opts := validated.scriptOptions raw cmd
+    check "validated root decision" (opts.flag "ignore-scripts") false
+    check "cached package decision" opts.ignorePackageScripts true
+  for cmd in ["link","find-dupes"] do
+    check "Config.set refresh" (validated.scriptOptions raw cmd).ignorePackageScripts false
+  let disabled := raw.set .cli {bindings := [("ignore-scripts",.flag true)]}
+  check "validated ignore always wins" (disabled.scriptOptions validated "install").ignorePackageScripts true
+  let allow := validated.set .cli {bindings := [("ignore-scripts",.flag false)]}
+  check "explicit override wins at load" (allow.scriptOptions allow "install").ignorePackageScripts false
   -- definitions.js flattens the user agent one global replacement at a time.
   let original := "a{Npm-version}b{npm-version}c"
   for (value, expected) in [("$$", "a$b$c"), ("$1", "a$1b$1c"), ("$&", original),

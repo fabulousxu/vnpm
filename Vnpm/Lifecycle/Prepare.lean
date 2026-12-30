@@ -21,7 +21,7 @@ structure Policy where
 
 def policy (cfg : Layers) (ctx : Package.Spec.Context) (entries : Json.Fields)
     (direct : List String := []) : Policy :=
-  {ctx,entries,direct,ignore := cfg.flag "ignore-scripts",bypass := cfg.flag "dangerously-allow-all-scripts"}
+  {ctx,entries,direct,ignore := cfg.ignorePackageScripts,bypass := cfg.flag "dangerously-allow-all-scripts"}
 
 def explicitDirs (ctx : Package.Spec.Context) (dir : String) (args : List String) : List String :=
   dir :: args.filterMap fun raw => do

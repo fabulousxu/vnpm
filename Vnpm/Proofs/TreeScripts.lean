@@ -15,7 +15,7 @@ theorem owner_gate (ctx : Context) (o : Arborist.Options) (global : Bool) :
       global = false ∧ o.arb.get "dangerouslyAllowAllScripts" = .bool true ∧
         o.flag "ignoreScripts" = false := by
   simp [LinkedBuild.includeRoot, Lifecycle.Reify.Access.build, Build.settings,
-    Arborist.Plan.explicit_bypass, Arborist.Plan.skip_scripts, and_assoc]
+    Arborist.Plan.explicit_bypass, Arborist.Plan.package_scripts, and_assoc]
 
 theorem direct (loaded : Loaded) (notify : String → IO Unit) (bin cmd : String) (p : Platform) :
     (Script.Caller.direct notify).environment loaded bin cmd p = loaded.ctx.env := by

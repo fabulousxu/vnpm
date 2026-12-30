@@ -267,7 +267,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
       -- Timers start at load time, before command validation can coerce the switch.
       let snapshot := loaded.config
       let timing := loaded.config.flag "timing"
-      let loaded := {loaded with config := cfg}
+      let loaded := {loaded with config := cfg.scriptOptions snapshot target.path}
       let review ← Runtime.DevEngines.before loaded
       if review.exitCode != 0 then return review.prepend decision.messages
       let allowed := if target.ownDefinitions then

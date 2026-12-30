@@ -19,7 +19,7 @@ def Access.build (a : Access) (cfg : Layers) (payload : List String := []) : Bui
     payload, reviewOnly := a.review, owners := a.owners, trustWorkspace := !a.oneOff}
 
 def Access.options (a : Access) (cfg : Layers) (inert : Locations := {}) : Review.Options :=
-  {entries := a.grants.entries, ignore := cfg.flag "ignore-scripts", inert
+  {entries := a.grants.entries, ignore := cfg.ignorePackageScripts, inert
    bypass := cfg.flag "dangerously-allow-all-scripts", skipExtraneous := true}
 
 def regular (cmd : String) : Bool :=
@@ -32,7 +32,7 @@ def cacheAccess (policy : AllowScripts.Resolution) : Access :=
   {grants := policy, preflight := true, oneOff := true, report := false}
 
 def strict (cfg : Layers) : Bool :=
-  cfg.flag "strict-allow-scripts" && !cfg.flag "ignore-scripts" &&
+  cfg.flag "strict-allow-scripts" && !cfg.ignorePackageScripts &&
     !cfg.flag "dangerously-allow-all-scripts"
 
 /-- An archive may explicitly signal an install hook even when its

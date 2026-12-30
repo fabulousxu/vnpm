@@ -11,6 +11,12 @@ theorem ignored (p : Policy) (path : String) (pkg : Json) :
     command {p with ignore := true} path pkg = none := by
   simp [command,allowed,guard]
 
+theorem cached_suppresses_prepare (cfg : Config.Layers) (ctx : Package.Spec.Context)
+    (entries : Json.Fields) (direct : List String) (path : String) (pkg : Json)
+    (skip : cfg.flatIgnoreScripts) :
+    command (policy cfg ctx entries direct) path pkg = none := by
+  simp [command,allowed,policy,Config.Layers.ignorePackageScripts,skip,guard]
+
 theorem refusal {p : Policy} {path : String} (pkg : Json) (normal : p.bypass = false)
     (denied : AllowScripts.verdict (subject p.ctx path) p.entries = some false) :
     command p path pkg = none := by

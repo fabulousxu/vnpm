@@ -735,7 +735,7 @@ theorem on_changes_error (ctx : Context) (out : Completed) (result : Result)
   unfold onChanges at failed
   split at failed
   · rename_i root found
-    have ran : ctx.access.hooks ctx.dry ctx.cfg.isGlobal (ctx.cfg.flag "ignore-scripts")
+    have ran : ctx.access.hooks ctx.dry ctx.cfg.isGlobal ctx.cfg.ignorePackageScripts
         (!out.plan.changes.isEmpty) root.pkg ≠ [] := by
       intro empty
       simp only [empty, List.forIn_nil] at failed
@@ -747,7 +747,7 @@ theorem on_changes_error (ctx : Context) (out : Completed) (result : Result)
     · exact False.elim (ran rfl)
     rename_i enabled
     simp only [Bool.not_not, Bool.or_eq_true, not_or, Bool.not_eq_true] at enabled
-    exact ⟨enabled.1.2, enabled.1.1.1, enabled.2⟩
+    exact ⟨(Bool.or_eq_false_iff.mp enabled.1.2).1, enabled.1.1.1, enabled.2⟩
   · cases pure_return failed
 
 theorem after_install_error (ctx : Context) (result : Result)

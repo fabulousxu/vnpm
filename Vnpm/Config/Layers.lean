@@ -107,6 +107,9 @@ structure Layers where
   flattenCode : String := ""
   /-- Once a source omits dev, later sources do not undo NODE_ENV. -/
   productionEnv : Bool := false
+  /-- A truthy ignore-scripts in Config.flat can suppress library hooks
+      even if BaseCommand subsequently validated the value as false. -/
+  flatIgnoreScripts : Bool := false
 
 namespace Layers
 
@@ -144,6 +147,16 @@ def enabled (config : Layers) (key : String) : Bool :=
 def flag (config : Layers) (key : String) : Bool :=
   if key == "timing" || key == "usage" || key == "workspaces" then config.enabled key
   else config.get key == some (.flag true)
+
+/-- link and find-dupes set another option before creating Arborist.
+    Config.set invalidates the flat cache and forces a validated read. -/
+def scriptOptions (cfg snapshot : Layers) (command : String) : Layers :=
+  {cfg with flatIgnoreScripts :=
+    command != "link" && command != "find-dupes" && snapshot.enabled "ignore-scripts"}
+
+/-- Both decisions can suppress a hook. A cached value never grants permission. -/
+def ignorePackageScripts (cfg : Layers) : Bool :=
+  cfg.flag "ignore-scripts" || cfg.flatIgnoreScripts
 
 def string (config : Layers) (key : String) (fallback : String := "") : String :=
   match config.get key with

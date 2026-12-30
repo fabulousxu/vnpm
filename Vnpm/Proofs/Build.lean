@@ -46,6 +46,12 @@ theorem refused {o : Settings} {xs : List Item} {links : Bool} {h : Hook}
 
 /-- With no grants, an ordinary dependency cannot contribute a hook
     to any phase, even when script execution has not been disabled. -/
+theorem cached_suppresses_queue (cfg : Config.Layers) (entries : Json.Fields)
+    (xs : List Item) (event : String) (skip : cfg.flatIgnoreScripts) :
+    queue (settings cfg entries) xs event = [] := by
+  apply ignored
+  simp [settings,Config.Layers.ignorePackageScripts,skip]
+
 theorem ungranted_queue (o : Settings) (xs : List Item) (event : String)
     (normal : o.bypass = false) (empty : o.entries = [])
     (dependencies : ∀ x ∈ xs, x.node.workspace = false) :

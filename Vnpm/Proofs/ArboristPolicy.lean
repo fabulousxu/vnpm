@@ -15,7 +15,7 @@ theorem strict (ctx : Config.Context) (o : Options) :
 theorem needs_review (ctx : Config.Context) (o : Options) :
     Reify.strict (loaded ctx o).config = true ↔ o.flag "strictAllowScripts" = true ∧
       o.flag "ignoreScripts" = false ∧ o.arb.get "dangerouslyAllowAllScripts" ≠ .bool true := by
-  simp [Reify.strict, strict, skip_scripts, ← Bool.not_eq_true, explicit_bypass, and_assoc]
+  simp [Reify.strict, strict, package_scripts, ← Bool.not_eq_true, explicit_bypass, and_assoc]
 
 theorem no_implicit_grant (s : ScriptIdentity.Subject) :
     AllowScripts.verdict s [] = none := by
@@ -28,7 +28,7 @@ theorem direct_scripts {ctx : Config.Context} {o : Options} {xs : List Item}
     o.flag "ignoreScripts" = false ∧ o.arb.get "dangerouslyAllowAllScripts" = .bool true := by
   have ready := (permitted scheduled).2.1
   simp [runnable, allowed, dependency, Reify.Access.build, settings, no_implicit_grant,
-    skip_scripts, explicit_bypass] at ready
+    package_scripts, explicit_bypass] at ready
   exact ⟨ready.1.1,ready.2⟩
 
 theorem direct_denial (cfg : Config.Layers) (o : Build.Settings) (xs : List Item) (links : Bool) :

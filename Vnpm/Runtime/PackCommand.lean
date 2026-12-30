@@ -54,7 +54,7 @@ def flush : Run Unit := do
 
 def script (c : Context) (dir : String) (pkg : Json) (event : String)
     (extra : Environment := []) : Run Unit := do
-  let some cmd := hook (c.cfg.flag "ignore-scripts") pkg event | return
+  let some cmd := hook c.cfg.ignorePackageScripts pkg event | return
   flush
   let loaded := {c.loaded with config := foreground c.cfg}
   if let some err ← BuildScripts.invoke loaded c.session (Graph.Node.create dir "" pkg) event cmd extra then

@@ -29,6 +29,6 @@ def projectMessage :=
 
 def checkWorkspace (cfg : Layers) (filters : List String) : Bool :=
   cfg.flag "workspaces-update" && !filters.isEmpty && cfg.flag "strict-allow-scripts" &&
-    !(cfg.flag "ignore-scripts") && !(cfg.flag "dangerously-allow-all-scripts")
+    !cfg.ignorePackageScripts && !(cfg.flag "dangerously-allow-all-scripts")
 
 end Vnpm.Lifecycle.Policy

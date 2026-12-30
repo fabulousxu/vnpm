@@ -7,8 +7,9 @@ open Config Lifecycle
 theorem rejected (cfg : Layers) (names : List String) :
     forbidden cfg names ↔ cfg.flag "workspaces-update" ∧ names ≠ [] ∧
       cfg.flag "strict-allow-scripts" ∧ cfg.flag "ignore-scripts" = false ∧
-      cfg.flag "dangerously-allow-all-scripts" = false ∧ Policy.projectConflict cfg := by
-  simp [forbidden,Policy.checkWorkspace,and_assoc]
+      cfg.flatIgnoreScripts = false ∧ cfg.flag "dangerously-allow-all-scripts" = false ∧
+      Policy.projectConflict cfg := by
+  simp [forbidden,Policy.checkWorkspace,Layers.ignorePackageScripts,and_assoc]
 
 theorem skipped (cfg : Layers) (names : List String) :
     plan cfg names = none ↔ cfg.flag "workspaces-update" = false ∨ names = [] := by

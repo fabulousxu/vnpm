@@ -17,7 +17,7 @@ structure Settings where
   trustWorkspace : Bool := true
 
 def settings (cfg : Layers) (entries : Json.Fields) : Settings :=
-  {entries, ignore := cfg.flag "ignore-scripts", bypass := cfg.flag "dangerously-allow-all-scripts"
+  {entries, ignore := cfg.ignorePackageScripts, bypass := cfg.flag "dangerously-allow-all-scripts"
    bins := cfg.flag "bin-links", strict := cfg.flag "strict-allow-scripts"}
 
 /-- Links into the isolated store receive bins at their logical locations

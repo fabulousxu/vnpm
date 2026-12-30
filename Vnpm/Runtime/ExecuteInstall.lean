@@ -97,7 +97,7 @@ def configure (ctx : Context) : IO (Except Result Context) := do
 def onChanges (ctx : Context) (out : Completed) : IO (Option Result) := do
   let cfg := ctx.cfg
   let some root := out.tree.node? "" | return none
-  let hooks := ctx.access.hooks ctx.dry cfg.isGlobal (cfg.flag "ignore-scripts")
+  let hooks := ctx.access.hooks ctx.dry cfg.isGlobal cfg.ignorePackageScripts
     (!out.plan.changes.isEmpty) root.pkg
   for (event,cmd) in hooks do
     ctx.observer.running root event cmd

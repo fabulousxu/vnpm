@@ -233,7 +233,7 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
     throw (RegistryError.describe cfg d.code d.summary d.detail)
   let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
   let g := Package.GitHosted.transport g
-  let some subdir := lookupFolder g (cfg.flag "ignore-scripts") |
+  let some subdir := lookupFolder g cfg.ignorePackageScripts |
     throw (commandError cfg "EGIT" "Invalid Git subdirectory")
   let pin := if o.objectsOnly then none else Vnpm.Archive.GitArchive.fixed g spec.request.name
   let mut notice := ""

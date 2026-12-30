@@ -60,6 +60,7 @@ from check_tree_links import check_tree_links
 from check_ci_orphans import check_ci_orphans
 from check_install_native import check_install_native
 from check_dependency_scripts import check_dependency_scripts
+from check_script_options import check_script_options
 from check_linked_scripts import check_linked_scripts
 from check_link_scripts import check_link_scripts
 from check_implicit_scripts import check_implicit_scripts
@@ -1044,6 +1045,7 @@ def main(*, jobs=1, _group=None):
         check_ci_orphans(npm, local_bin, isolated_env)
         check_ci_sequences(npm, local_bin, isolated_env)
         check_dependency_scripts(npm, local_bin, isolated_env)
+        check_script_options(npm, local_bin, isolated_env)
         check_linked_scripts(npm, local_bin, isolated_env)
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)

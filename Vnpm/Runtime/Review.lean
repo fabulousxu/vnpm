@@ -25,7 +25,7 @@ def warnings (cfg : Layers) (policy : AllowScripts.Resolution) :=
   String.join (policy.warnings.map (Install.Command.warning cfg "install-scripts"))
 
 def options (cfg : Layers) (policy : AllowScripts.Resolution) : Lifecycle.Review.Options :=
-  {entries := policy.entries, ignore := cfg.flag "ignore-scripts"
+  {entries := policy.entries, ignore := cfg.ignorePackageScripts
    bypass := cfg.flag "dangerously-allow-all-scripts"}
 
 def binding (path : String) : IO Bool := do

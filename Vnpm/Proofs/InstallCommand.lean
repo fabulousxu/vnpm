@@ -66,6 +66,40 @@ theorem root_ignore_scripts (cmd : String) (snapshot checked : Layers) :
   have direct : cachedSwitch cmd "ignore-scripts" = false := by rfl
   simp [Layers.flag, Layers.get, direct_preserved cmd _ snapshot checked direct]
 
+/-- The root events use the validated flag, independently of what
+    Config.flat captured before command validation. -/
+theorem split_scripts (cmd : String) (snapshot checked : Layers) :
+    let cfg := libraryOptions cmd snapshot (checked.scriptOptions snapshot cmd)
+    cfg.flag "ignore-scripts" = checked.flag "ignore-scripts" ∧
+    (cfg.ignorePackageScripts = false ↔
+      checked.flag "ignore-scripts" = false ∧
+      (cmd = "link" ∨ cmd = "find-dupes" ∨ snapshot.enabled "ignore-scripts" = false)) := by
+  dsimp only
+  have flag : (checked.scriptOptions snapshot cmd).flag "ignore-scripts" =
+      checked.flag "ignore-scripts" := rfl
+  have flat : (libraryOptions cmd snapshot (checked.scriptOptions snapshot cmd)).flatIgnoreScripts =
+      (checked.scriptOptions snapshot cmd).flatIgnoreScripts := rfl
+  simp only [Layers.ignorePackageScripts, root_ignore_scripts, flag, flat,
+    Bool.or_eq_false_iff]
+  simp [Layers.scriptOptions]
+  grind
+
+theorem install_script_effects (snapshot checked : Layers)
+    (cached : snapshot.enabled "ignore-scripts")
+    (access : Lifecycle.Reify.Access) (payload : List String)
+    (dry globalMode changed : Bool) (pkg : Json) :
+    let cfg := libraryOptions "install" snapshot (checked.scriptOptions snapshot "install")
+    (access.build cfg payload).ignore = true ∧
+    (access.options cfg).ignore = true ∧
+    access.hooks dry globalMode cfg.ignorePackageScripts changed pkg = [] := by
+  dsimp only
+  have skip : (libraryOptions "install" snapshot (checked.scriptOptions snapshot "install")).ignorePackageScripts = true := by
+    have captured : (libraryOptions "install" snapshot (checked.scriptOptions snapshot "install")).flatIgnoreScripts =
+        snapshot.enabled "ignore-scripts" := rfl
+    simp [Layers.ignorePackageScripts,captured,cached]
+  simp [Lifecycle.Reify.Access.build,Lifecycle.Build.settings,Lifecycle.Reify.Access.options,
+    Lifecycle.Reify.Access.hooks,Lifecycle.Reify.root,skip]
+
 theorem update_save (snapshot checked : Layers) :
     save (libraryOptions "update" snapshot checked) "update" = save checked "update" := by
   have direct := direct_preserved "update" "save" snapshot checked (by rfl)

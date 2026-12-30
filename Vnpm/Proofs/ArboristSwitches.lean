@@ -17,6 +17,12 @@ theorem skip_scripts (ctx : Config.Context) (o : Options) :
   change (some (Config.Value.flag (o.flag "ignoreScripts")) == some (.flag true)) = _
   cases o.flag "ignoreScripts" <;> rfl
 
+/-- Standalone Arborist has no earlier npm Config.flatten pass. -/
+theorem package_scripts (ctx : Config.Context) (o : Options) :
+    (loaded ctx o).config.ignorePackageScripts = o.flag "ignoreScripts" := by
+  have noCache : (loaded ctx o).config.flatIgnoreScripts = false := rfl
+  simp [Config.Layers.ignorePackageScripts,noCache,skip_scripts]
+
 theorem offline (ctx : Config.Context) (o : Options) :
     (loaded ctx o).config.flag "offline" = o.flag "offline" := by
   change (some (Config.Value.flag (o.flag "offline")) == some (.flag true)) = _

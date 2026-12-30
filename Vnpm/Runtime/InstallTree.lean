@@ -209,7 +209,7 @@ def buildTree (s : Scheduled) (scope : Runtime.GlobalLayout.Scope)
   let cfg := s.ctx.cfg
   let tree := inventory.tree
   let active := queue.filter (!staged.failed.contains ·.location)
-  if cfg.flag "ignore-scripts" && !cfg.flag "bin-links" then return .ok (staged.failed,none)
+  if cfg.ignorePackageScripts && !cfg.flag "bin-links" then return .ok (staged.failed,none)
   let failed ← IO.mkRef staged.failed
   let builder : BuildScripts.Builder := {
     loaded := s.ctx.loaded, session := s.ctx.scripts, tree, failed, optional := true, linkBins

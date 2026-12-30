@@ -310,6 +310,7 @@
 - [x] P7/P8 隐式工作区更新和 patch 的严格审核、元数据恢复。
 - [x] P5/P7/P8 安装与 diff 所用的目录归档、prepare 环境和来源授权。
 - [x] P8 项目根生命周期、install-test、install-ci-test。
+- [x] P8 / P2 区分根事件和包管理库的脚本开关，核对安装、重建、打包、版本和目录准备。
 - [x] P8 explore、edit、交互退出与浅层安装包补全。
 - [x] P8 npx 参数改写、exec 的 bin 选择与命令编码。
 - [x] P8 exec、vnpx 本地入口、缓存与命令执行。
@@ -4198,3 +4199,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 重新构建探针的完整差分在 `arborist_commands` 组复现了 `--no-add=always` 的回归。原来该值成了要添加的依赖。独立 Arborist 把 `false` 追加到 `add` 数组，并把 `always` 留给位置参数。[类型](Vnpm/Config/Schema.lean)区分裸数组和包含字符串的联合类型，[独立入口](Vnpm/Arborist/Options.lean)按前者处理 `add`、`rm`、`omit`、`update`、`workspaces`。[分词证明](Vnpm/Proofs/Argv.lean)验证否定数组只消费布尔字面量，[累积证明](Vnpm/Proofs/ArboristOptions.lean)核对重复选项的追加顺序。
 
 重新构建 `argvProbe` 和 `dataProbe` 后，[选项](scripts/check_arborist.py)5,089 组、开关 630 组通过，原有用例全部保留。[独立命令](scripts/check_arborist_cli.py)匹配 402 组，另核对 72 组 V8 日志差异、17 组失败和 12 组写入保护。npm 的 11,736 组否定参数及原有类型对照通过。
+
+### P8 / P2 安装事件与脚本开关
+
+配置文件或环境中的 `ignore-scripts=0` 经校验得到假值，但在先前的配置快照中仍是非空字符串。npm 在 `install` 和 `ci` 运行根项目的安装事件，却不运行依赖脚本和根项目的 `dependencies` 系列事件。此前 vnpm 多执行了后两类事件，原 144 组对照有 72 处差异，还会影响 `pack` 的归档内容。[配置层](Vnpm/Config/Layers.lean)保留两次读取结果，`link` 和 `find-dupes` 写入配置后重新取值。缓存仅能抑制执行，不能提供脚本授权。命令行显式覆盖仍按来源优先级生效。
+
+[安装证明](Vnpm/Proofs/InstallCommand.lean)区分根开关、依赖构建、审查和变更事件。[队列](Vnpm/Proofs/Build.lean)与[目录准备](Vnpm/Proofs/Prepare.lean)分别证明跳过执行。[独立 Arborist](Vnpm/Proofs/ArboristSwitches.lean)仍直接采用自己的选项。[专项](scripts/check_script_options.py)匹配 410 次安装与重建、90 次其他命令，另有 4 次目录准备沿用原有拒绝策略。npm 会为未获批或明确拒绝的本地目录执行 `prepare`，vnpm 保留拒绝。除验证标记外，退出、输出、缓存及文件逐项相同。原有 1,008 次依赖脚本、319 次根事件、476 次重建和 409 次目录准备匹配，原有 7 次链接回滚和 61 次授权差异仍单列。

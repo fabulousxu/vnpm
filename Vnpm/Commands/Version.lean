@@ -94,7 +94,7 @@ private def changeOne (loaded : Loaded) (session : Script.Session) (git : Option
     | .ok permission => pure permission
   if !permission.warning.isEmpty then
     Script.diagnostic (logLines cfg "warn" ("version " ++ permission.warning))
-  let steps := Lifecycle.versionSteps file.content change.next (cfg.flag "ignore-scripts")
+  let steps := Lifecycle.versionSteps file.content change.next cfg.ignorePackageScripts
   let mut lockUpdated := false
   for step in steps do
     match step with
