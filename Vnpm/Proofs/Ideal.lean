@@ -58,7 +58,8 @@ theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
     (ok : initial t settings = .ok w) :
     ∃ reached, dependencySet t [""] (fun _ => true) = .ok reached ∧
       ∀ loc, loc ∈ w.pending ↔ loc = "" ∨ loc ∈ settings.targets ∨
-        (loc ∈ reached ∧ needsVisit t settings loc = true ∧ loc ∈ t.all.map Node.location) := by
+        (loc ∈ t.all.map Node.location ∧
+          ((loc ∈ reached ∧ needsVisit t settings loc = true) ∨ requestedVisit t settings loc = true)) := by
   unfold initial at ok
   cases h : dependencySet t [""] (fun _ => true) with
   | error e =>
@@ -71,6 +72,31 @@ theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
     intro loc
     simp [initialQueue, seeds]
     grind
+
+theorem Ideal.update_requested (t : Tree) (settings : Settings) (w : Work)
+    (ok : initial t settings = .ok w) (loc : String) (e : Edge) (n : Node)
+    (member : loc ∈ t.all.map Node.location) (edge : e ∈ t.edgesOut loc)
+    (target : e.dest.bind t.node? = some n)
+    (localTree : t.opts.global = false) (selected : settings.targets ≠ [])
+    (named : n.name ∈ settings.placement.updateNames) (child : n.isTop = false)
+    (free : (Bundle.bundler t n.location).any (!·.isEmpty) = false) :
+    loc ∈ w.pending := by
+  obtain ⟨_,_,pending⟩ := initial_pending t settings w ok
+  apply (pending loc).mpr
+  refine Or.inr (Or.inr ⟨member, Or.inr ?_⟩)
+  apply List.any_eq_true.mpr
+  exact ⟨e, edge, by simp [target,namedTarget,localTree,selected,named,child,free]⟩
+
+theorem Ideal.deferred_unrequested (t : Tree) (settings : Settings) (w : Work)
+    (ok : initial t settings = .ok w) {reached : Locations}
+    (closure : dependencySet t [""] (fun _ => true) = .ok reached)
+    (loc : String) (other : loc ≠ "") (outside : loc ∉ reached)
+    (implicit : loc ∉ settings.targets) (idle : requestedVisit t settings loc = false) :
+    loc ∉ w.pending := by
+  obtain ⟨_,h,pending⟩ := initial_pending t settings w ok
+  rw [closure] at h
+  cases h
+  simp [pending,other,outside,implicit,idle]
 
 theorem Ideal.requeued (w : Work) (loc : String) :
     loc ∉ (w.enqueue loc true).seen ∧ loc ∈ (w.enqueue loc true).pending := by

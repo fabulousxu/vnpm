@@ -65,6 +65,34 @@ private def linkedTargets : IO Unit := do
   unless selected.pending == ["", "pkg/b"] do
     throw (IO.userError s!"wrong explicit target queue {selected.pending}")
 
+  -- #queueNamedUpdates walks incoming edges of installed nodes even
+  -- when #initTree left their workspace source for #resolveLinks.
+  let parent := "node_modules/host"
+  let host := node parent "host" "layer" "*"
+  let layer := Node.create graph.root (parent ++ "/node_modules/layer")
+    (.obj [("name", .str "layer"), ("version", .str "1.0.0")])
+  let .ok nested := Tree.build graph (moved ++ [host,layer]) |
+    throw (IO.userError "nested workspace dependencies")
+  let update := {config with targets := ["pkg/b"], placement.updateNames := ["layer"]}
+  let .ok refreshed := Resolver.Ideal.initial nested update |
+    throw (IO.userError "named workspace update")
+  unless refreshed.pending == [parent, "", "pkg/b"] do
+    throw (IO.userError s!"missing named update source {refreshed.pending}")
+  let .ok globalTree := Tree.build {graph with global := true} (moved ++ [host,layer]) |
+    throw (IO.userError "global tree")
+  let other := {update with placement.updateNames := ["other"]}
+  unless !(Resolver.Ideal.requestedVisit nested other parent) &&
+      !(Resolver.Ideal.requestedVisit nested {update with targets := []} parent) &&
+      !(Resolver.Ideal.requestedVisit globalTree update parent) &&
+      Resolver.Ideal.requestedVisit nested {config with vulnerable := fun n => n.name == "layer"} parent do
+    throw (IO.userError "wrong named or audit update scope")
+  let bundle := {host with pkg := host.pkg.set "bundleDependencies" (.arr [.str "layer"])}
+  let .ok bundled := Tree.build graph (moved ++ [bundle,layer]) |
+    throw (IO.userError "nested bundle")
+  if Resolver.Ideal.requestedVisit bundled update parent ||
+      Resolver.Ideal.requestedVisit bundled {config with vulnerable := fun _ => true} parent then
+    throw (IO.userError "scheduled a dependency bundled by a dependency")
+
 def run : IO Unit := do
   linkedTargets
   let .error e := Runtime.Global.validate {} | throw (IO.userError "missing global request accepted")

@@ -79,17 +79,32 @@ def Work.next? (w : Work) (follow : Bool) : Option (Node × Work) := do
 
 def seeds (targets : List String) := ("" :: targets).eraseDups
 
+/-- #initTree scans only the ordinary dependency closure. -/
 def needsVisit (t : Tree) (settings : Settings) (loc : String) : Bool :=
   (t.edgesOut loc).any fun e =>
-    (!settings.ignoreOptionalPeer e && (e.dest.isNone || e.problem.isSome)) ||
-    settings.requestedEdge e || settings.placement.updateNames.contains e.name ||
-    (e.dest.bind t.node?).any settings.vulnerable
+    !settings.ignoreOptionalPeer e && (e.dest.isNone || e.problem.isSome)
+
+/-- #queueNamedUpdates selects installed nodes across the inventory.
+    A dependency bundled by the project itself is not in a dep bundle. -/
+def namedTarget (t : Tree) (settings : Settings) (n : Node) : Bool :=
+  !t.opts.global && !settings.targets.isEmpty &&
+    settings.placement.updateNames.contains n.name && !n.isTop &&
+    !(Bundle.bundler t n.location).any (!·.isEmpty)
+
+/-- A named update or repair needs each incoming edge's source even
+    behind a workspace link. Audit repair skips all bundled nodes. -/
+def requestedVisit (t : Tree) (settings : Settings) (loc : String) : Bool :=
+  (t.edgesOut loc).any fun e =>
+    settings.requestedEdge e || (e.dest.bind t.node?).any fun n =>
+      namedTarget t settings n ||
+      (settings.vulnerable n && (Bundle.bundler t n.location).isNone)
 
 def initialQueue (t : Tree) (settings : Settings) (reached : Locations) : List String :=
   let base := seeds settings.targets
   let requested := (.ofList base : Locations)
   let retry := (t.all.map Node.location).filter fun loc =>
-    reached.contains loc && !requested.contains loc && needsVisit t settings loc
+    !requested.contains loc &&
+      ((reached.contains loc && needsVisit t settings loc) || requestedVisit t settings loc)
   retry.eraseDups.reverse ++ base
 
 def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do

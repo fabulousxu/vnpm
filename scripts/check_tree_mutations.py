@@ -150,6 +150,58 @@ def validate(variant, result):
         check_duplicates(variant, result)
 
 
+def named_updates(npm, binary, isolated_env):
+    # build-ideal-tree.js #queueNamedUpdates visits the sources of the
+    # *installed* duplicates. They belong to a workspace hidden by a link.
+    from check_registry_cli import pair
+    original = duplicate_case("workspace")
+    target = "node_modules/" + SUB
+    children = {"node_modules/" + name + "/" + target for name in PARENTS}
+    checked = 0
+    for cmd in (["dedupe"], ["update", SUB], ["find-dupes"], ["update", "other"]):
+        for opt in ("", "--dry-run", "--package-lock-only", "--install-strategy=nested",
+                    "--install-strategy=shallow", "--workspaces", "--include-workspace-root",
+                    "--no-package-lock"):
+            args = [*cmd, "--maxsockets=1", "--no-audit", "--json", "--no-fund"]
+            if opt != "--workspaces":
+                args.append("--workspace=member")
+            if opt:
+                args.append(opt)
+            case = replace(original, args=args)
+            label = f"member-{checked}"
+            results = pair("install_registry", (label, (case, routes("workspace"))), npm, binary, isolated_env)
+            compare_results(f"{label} {args}", *results)
+            code, out, err, tree, requests = results[0]
+            preview = cmd[0] == "find-dupes" or opt == "--dry-run"
+            selected = cmd[-1] != "other"
+            hoist = selected and not opt.startswith("--install-strategy=")
+            plan = hoist and opt != "--package-lock-only"
+            applied = plan and not preview
+            summary = json.loads(out)
+            if code or err or (summary["added"], summary["removed"]) != ((1, 2) if plan else (0, 0)):
+                raise AssertionError((args, code, out, err))
+            paths = ["/" + SUB] if selected else []
+            if applied:
+                paths.append(ARCHIVE)
+            if [(r[0], r[1]) for r in requests] != [("GET", path) for path in paths]:
+                raise AssertionError((args, requests))
+            slots = children | {target}
+            installed = {s for s in slots if "project/" + s + "/package.json" in tree}
+            if installed != ({target} if applied else children):
+                raise AssertionError((args, installed))
+            for name in ("package-lock.json", "node_modules/.package-lock.json"):
+                lock = tree.get("project/" + name)
+                written = not preview and (name != "package-lock.json" or opt != "--no-package-lock")
+                if (lock is not None) != written:
+                    raise AssertionError((args, name, written))
+                if written:
+                    locked = slots.intersection(json.loads(lock[2])["packages"])
+                    if locked != ({target} if hoist else children):
+                        raise AssertionError((args, name, locked))
+            checked += 1
+    print(f"Workspace dedupe, find-dupes and update: {checked} CLI pairs match.")
+
+
 def check_tree_mutations(npm, binary, isolated_env):
     variants = ["preview", "no-audit", "default", "depth", "breadth", "multi", "optional", "retired", "workspace"]
     examples = [*removal_cases(), *((v, duplicate_case(v)) for v in variants)]
@@ -168,3 +220,4 @@ def check_tree_mutations(npm, binary, isolated_env):
                 shutil.rmtree(root)
         compare_results("tree mutation " + variant, *results)
     print(f"Uninstall, dedupe and find-dupes: {len(examples)} CLI pairs match (raw in {raw}).")
+    named_updates(npm, binary, isolated_env)
