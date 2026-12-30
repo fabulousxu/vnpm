@@ -81,21 +81,33 @@ structure Group where
 
 def Group.members (g : Group) := g.first :: g.more
 
-def group (nodes : List (Node × Subject)) : List Group × List String := Id.run do
-  let mut names := []
-  let mut byName : Graph.Map (List Subject) := {}
-  let mut warnings := []
-  for (n,s) in nodes do
-    let some name := nameKey s | do
-      let name := if n.name.isEmpty then "<unknown>" else n.name
-      warnings := ("skipping " ++ name ++ ": no trusted identity for policy key") :: warnings
-      continue
-    if !byName.contains name then names := (name,Json.null) :: names
-    byName := byName.insert name (s :: byName[name]?.getD [])
-  let groups := (Json.object names.reverse).fields.filterMap fun (name,_) => do
-    let first :: more := (byName[name]?.getD []).reverse | none
+structure Buckets where
+  names : Json.Fields := []
+  byName : Graph.Map (List Subject) := {}
+
+def Buckets.add (b : Buckets) (key : String) (s : Subject) : Buckets :=
+  let names := if b.byName.contains key then b.names else (key, Json.null) :: b.names
+  ⟨names, b.byName.insert key (s :: b.byName[key]?.getD [])⟩
+
+def Buckets.groups (b : Buckets) : List Group :=
+  (Json.object b.names.reverse).fields.filterMap fun (name,_) => do
+    let first :: more := (b.byName[name]?.getD []).reverse | none
     return (⟨name,first,more⟩ : Group)
-  return (groups,warnings.reverse)
+
+def skipped (n : Node) : String :=
+  let label := if n.name.isEmpty then "<unknown>" else n.name
+  "skipping " ++ label ++ ": no trusted identity for policy key"
+
+/-- Preserve command diagnostics separately from the package writer.
+    A node without a trusted key must never reach a writer group. -/
+def collect (acc : Buckets × List String) (p : Node × Subject) : Buckets × List String :=
+  match nameKey p.2 with
+  | some key => (acc.1.add key p.2, acc.2)
+  | none => (acc.1, skipped p.1 :: acc.2)
+
+def group (nodes : List (Node × Subject)) : List Group × List String :=
+  let (b, warnings) := nodes.foldl collect ({}, [])
+  (b.groups, warnings.reverse)
 
 structure Change where
   key : String

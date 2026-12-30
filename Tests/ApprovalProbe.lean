@@ -20,6 +20,13 @@ private def packageJson (e : Approval.Edit) : Lean.Json :=
   .arr #[.str (Json.obj (Json.object e.entries).fields).render,
     Lean.toJson (e.changes.map fun c => [c.key,c.kind]), Lean.toJson e.warning.toList]
 
+private def groupJson (groups : List Approval.Group) (messages : List String)
+    (out : Approval.UpdateResult) : Lean.Json :=
+  let summaries := out.summaries.map fun row =>
+    Lean.Json.arr #[.str row.name, Lean.toJson (row.changes.map fun c => [c.key, c.kind])]
+  .arr #[Lean.toJson (groups.map fun g => (g.name, g.members.length)),
+    Lean.toJson messages, Lean.toJson summaries, Lean.toJson out.warnings, .str (Json.obj out.entries).render]
+
 /-- Pure writer checks. Grouping uses the same identity boundary as InstallScripts.write.
     The writer returns its own warnings separately from the CLI's grouping notices. -/
 def probe (input : String) : Lean.Json := Id.run do
@@ -49,11 +56,16 @@ def probe (input : String) : Lean.Json := Id.run do
       if flag d "repeat" then
         return .arr #[packageJson first, packageJson (applyEdit first.entries)]
       return packageJson first
-    let pairs := nodes.zipWith (fun j s => (Graph.Node.create base (j.text "location") j, s)) subjects
-    let (groups, _) := Approval.group pairs
+    -- The upstream writer fixtures include nodes without a disk location.
+    -- Preserve the display name for the grouping diagnostic in that case.
+    let pairs := nodes.zipWith (fun j s =>
+      let n := Graph.Node.create base (j.text "location") j
+      ({n with name := j.text "name"}, s)) subjects
+    let (groups, messages) := Approval.group pairs
     let pin := d.get "pin" != .bool false
     let applyEdit := fun entries => Approval.update groups entries (d.text "action" == "approve") pin
     let first := applyEdit (d.get "existing").fields
+    if flag d "grouped" then return groupJson groups messages first
     if flag d "repeat" then
       return .arr #[editJson first, editJson (applyEdit first.entries)]
     return editJson first

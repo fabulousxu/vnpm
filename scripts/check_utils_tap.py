@@ -18,7 +18,7 @@ from upstream_registry import require_loopback
 def sources(env):
     files = pinned_inputs(env)
     for path in ("test/lib/utils/allow-scripts-writer.js", "lib/utils/allow-scripts-writer.js",
-                 "workspaces/arborist/lib/script-allowed.js",
+                 "workspaces/arborist/lib/script-allowed.js", "lib/utils/allow-scripts-cmd.js",
                  "test/lib/utils/reify-output.js", "lib/utils/reify-output.js",
                  "lib/utils/audit-error.js", "lib/utils/allow-scripts-remediation.js",
                  "tap-snapshots/test/lib/utils/reify-output.js.test.cjs",

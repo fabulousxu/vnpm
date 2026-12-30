@@ -20,6 +20,8 @@ bash scripts/loopback.sh python3 -B scripts/check_utils_tap.py
 
 2026-12-26 在 Linux 上复核固定的 npm `7acc37758c66bd6c7fb04d80e21b61c2e886a71a`，用 [editPackage](../Vnpm/Lifecycle/Approval.lean) 直接对照包级写入器的 90 次调用全部一致，实参保存在 `writer/package-inputs.json`。另保留 CLI 先分组再写入的独立对照，其中 89 次调用的输出一致。余下一次位于第 45 个子测、第 538 行。输入是没有可信包名的远程归档以及已有的同地址拒绝项。两侧均保留原策略且变更为空。JS 写入工具会返回版本拒绝警告，Lean 的 [group 和 update](../Vnpm/Lifecycle/Approval.lean)在形成待写入组之前排除无可信名称的节点，写入器警告为空。命令层另有分组诊断。这项差异发生在 CLI 分组路径，不能直接推断整个 CLI 的输出。程序逐字检查两边的结果，将差异写入 `writer/differences.json`。差异消失、改变或新增时均须复核。
 
+为确认第 45 项的实际行为，[命令对照](../scripts/check_writer_tap.py)还用[原始命令的两个方法](../scripts/js/approval-groups.cjs)先运行 `groupByPackage` 再运行 `writePolicyChanges`，只提供配置、临时清单和摘要接收器。以同一批节点调用 Lean 的 `group` 与 `update`。逐组核对键、成员数、分组诊断、写入变更摘要、写入诊断和最终策略（含键顺序）。原测 58 次写入和 16 组混合顺序、重名、多版本及空名称输入全部一致。第 45 项中两侧分组都给出 `skipping pkg: no trusted identity for policy key`，都保留原策略。此处仅复核选出节点之后的处理。
+
 JS 允许向两个键函数传入 `null`，探针将其投影为没有来源的节点。单版本键判断使用该原测涉及的同名包作为上下文。针对这些边界和原测专有断言，以[逐项证据](../scripts/root_evidence/utils.json)的范围说明为准。常规[数据对照](../scripts/check_approval_writer.py)另有 66 组 71 条构造输入和 218 条补充输入，包含重复写入、版本顺序与作用域包。
 
 ## 安装结果摘要

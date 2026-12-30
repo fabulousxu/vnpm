@@ -146,3 +146,42 @@ def check_writer_tap(npm, node, env, raw, binary=BIN / "dataProbe"):
         if not json_equal(want, got):
             raise AssertionError(("package writer", call["line"], want, got))
     print(f"Package writer before CLI grouping: all {len(answers)} original calls match.")
+    check_grouped_writes(npm, cmd, env, raw, binary, calls)
+
+
+def check_grouped_writes(npm, cmd, env, raw, binary, calls):
+    # The package writer alone has no CLI grouping step. Compare this step
+    # at both ends, preserving the earlier cross-boundary check verbatim.
+    selected = [c for c in calls if c["method"] in ("applyApprovalForPackage", "applyDenyForPackage")]
+    if len(selected) != 58:
+        raise AssertionError("review package writer calls")
+    rows = [dict(project(c, npm), grouped=True) for c in selected]
+    remote = next(i for i, c in enumerate(selected) if c["line"] == 538)
+    unknown, = rows[remote]["nodes"]
+    existing = rows[remote]["existing"]
+    a, b = package("a"), package("b")
+    for action in ("approve", "deny"):
+        for pin in (True, False):
+            for nodes in ([unknown], [a, unknown, b, dict(unknown, name=""), package("a", "2.0.0")],
+                          [unknown, b, a, unknown, b], [dict(unknown, name=""), unknown]):
+                rows.append(dict(base=str(npm), nodes=nodes, action=action, existing=existing, pin=pin, grouped=True))
+    payload = json.dumps([json.dumps(row) for row in rows]).encode()
+    (raw / "group-inputs.json").write_bytes(payload)
+    program = f"""
+const compare = require({json.dumps(str(ROOT / 'scripts/js/approval-groups.cjs'))})
+const Command = require('./lib/utils/allow-scripts-cmd.js')
+const inputs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+compare(inputs, Command, process.env.TMPDIR).then(results => {{
+  console.log(JSON.stringify(results))
+}})
+"""
+    expected_rows = json.loads(run([*cmd, "-e", program], npm, env, raw / "groups-reference", payload))
+    answers = json.loads(run([binary, "approvalWriter"], npm, env, raw / "groups-lean", payload))
+    for i, (row, expected_row, answer) in enumerate(zip(rows, expected_rows, answers, strict=True)):
+        if not json_equal(expected_row, answer):
+            raise AssertionError(("command grouping", i, row, expected_row, answer))
+    unchanged = json.dumps(existing, separators=(",", ":"))
+    if answers[remote] != [[], ["skipping pkg: no trusted identity for policy key"], [], [], unchanged]:
+        raise AssertionError(("unidentified archive diagnostic", answers[remote]))
+    print(f"Approval command: {len(selected)} writer inputs and {len(rows) - len(selected)} additional "
+          "grouping, warning, summary and policy comparisons match.")
