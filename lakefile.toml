@@ -77,7 +77,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Vnpm"
-moreLinkObjs = ["posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder", "packageRead"]
+moreLinkObjs = ["apiChannel", "posixProcess", "cacheLock", "requestBody", "terminalInput", "evpDigest", "gzipDecoder", "packageRead"]
 
 # Attach external inputs only to the module embedding their exact bytes.
 [[lean_lib]]
@@ -104,7 +104,6 @@ root = "Arborist"
 [[lean_exe]]
 name = "vnpm-api"
 root = "Api"
-moreLinkObjs = ["apiChannel"]
 
 [[lean_exe]]
 name = "vnpm-manual"

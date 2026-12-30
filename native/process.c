@@ -8,6 +8,8 @@
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <spawn.h>
+#include <sys/socket.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,8 +56,7 @@ static char **strings(b_lean_obj_arg data) {
 
 // Keep control descriptors separate from stdio, even if one or more of
 // the caller's standard streams have been closed.
-static int make_pipe(int fds[2]) {
-    if (pipe2(fds, O_CLOEXEC) < 0) return errno;
+static int separate_stdio(int fds[2]) {
     for (int i = 0; i < 2; ++i) {
         if (fds[i] >= 3) continue;
         int next = fcntl(fds[i], F_DUPFD_CLOEXEC, 3);
@@ -69,6 +70,11 @@ static int make_pipe(int fds[2]) {
         fds[i] = next;
     }
     return 0;
+}
+
+static int make_pipe(int fds[2]) {
+    if (pipe2(fds, O_CLOEXEC) < 0) return errno;
+    return separate_stdio(fds);
 }
 
 static int exec_error(int fd) {
@@ -298,4 +304,54 @@ LEAN_EXPORT lean_obj_res vnpm_posix_capture(b_lean_obj_arg cwd, b_lean_obj_arg c
     free(argv);
     free(env);
     return lean_io_result_mk_ok(pair(lean_box_uint32(result), pair(data[0], data[1])));
+}
+
+// Start an interactive child with untouched standard streams. Only the
+// child's end of the socket pair survives exec, on descriptor 3. The
+// Lean caller supplies an absolute executable and an explicit environment.
+LEAN_EXPORT lean_obj_res vnpm_control_spawn(b_lean_obj_arg args, b_lean_obj_arg environment) {
+    char **argv = strings(args);
+    char **env = strings(environment);
+    int channels[2] = {-1, -1};
+    int error = 0;
+    pid_t pid = -1;
+    if (!argv || !env || !argv[0] || argv[0][0] != '/') {
+        error = EINVAL;
+    } else if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, channels) < 0) {
+        error = errno;
+    } else if (!(error = separate_stdio(channels))) {
+        posix_spawn_file_actions_t actions;
+        error = posix_spawn_file_actions_init(&actions);
+        if (!error) {
+            // adddup2 also clears FD_CLOEXEC in the equal-fd case.
+            error = posix_spawn_file_actions_adddup2(&actions, channels[1], 3);
+            if (!error)
+                error = posix_spawn(&pid, argv[0], &actions, NULL, argv, env);
+            posix_spawn_file_actions_destroy(&actions);
+        }
+        close(channels[1]);
+        if (error) close(channels[0]);
+    }
+    free(argv);
+    free(env);
+    if (error)
+        return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(strerror(error))));
+    return lean_io_result_mk_ok(pair(lean_box_uint32(pid), lean_box_uint32(channels[0])));
+}
+
+// Exactly one matching finish per spawn, also for a failed exchange.
+// No pid may be repurposed between checking ownership and cancellation.
+LEAN_EXPORT lean_obj_res vnpm_control_finish(uint32_t child, uint32_t fd, uint8_t cancel) {
+    int status = 0;
+    pid_t pid = (pid_t)child, waited;
+    if (pid <= 0) return lean_io_result_mk_ok(lean_box_uint32(512 + EINVAL));
+    close(fd);
+    if (cancel) {
+        do { waited = waitpid(pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
+        if (waited != 0)
+            return lean_io_result_mk_ok(lean_box_uint32(outcome(status, waited < 0 ? errno : 0)));
+        kill(pid, SIGKILL);
+    }
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    return lean_io_result_mk_ok(lean_box_uint32(outcome(status, waited < 0 ? errno : 0)));
 }

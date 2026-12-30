@@ -34,8 +34,9 @@
 
 ## 信任边界
 
-- 13 个 Lean 外部入口属于 [Posix](../Vnpm/Runtime/Posix.lean)、[Terminal](../Vnpm/Runtime/Terminal.lean)、[CacheLock](../Vnpm/Runtime/CacheLock.lean)、[Payload](../Vnpm/Runtime/Payload.lean)、[Digest](../Vnpm/Runtime/Digest.lean) 和 [Archive](../Vnpm/Runtime/Archive.lean)。本次只在 Runtime 接受有源码位置的外部接口。其实现、ABI、系统调用、动态库、进程与外部工具行为需要测试和环境保证。
-- 内核环境中另有 117 个标为 unsafe 的构造器索引实现、102 个标为 partial 的递归实现。均为 Lean 生成的、无源码声明位置的 `ctorIdx._impl` 和 `_unsafe_rec`。遇到其他形式会报错。它们与手写的终止性证明、内核检查得到的结论和最终机器码运行的可信度分别审视。
+- P11.11a 的 13 个 Lean 外部入口属于 [Posix](../Vnpm/Runtime/Posix.lean)、[Terminal](../Vnpm/Runtime/Terminal.lean)、[CacheLock](../Vnpm/Runtime/CacheLock.lean)、[Payload](../Vnpm/Runtime/Payload.lean)、[Digest](../Vnpm/Runtime/Digest.lean) 和 [Archive](../Vnpm/Runtime/Archive.lean)。索引器只在 Runtime 接受有源码位置的外部接口。其实现、ABI、系统调用、动态库、进程与外部工具行为需要测试和环境保证。
+- 复核初始化模板时共 23 个外部入口，另涉及 [ApiChannel](../Vnpm/Runtime/ApiChannel.lean)、[Http](../Vnpm/Runtime/Http.lean)、[Launcher](../Vnpm/Runtime/Launcher.lean) 和 [InitChannel](../Vnpm/Runtime/InitChannel.lean)。初始化模板新增启动、读、写、回收四项。[进程](../native/process.c)用 Unix 套接字对和 `posix_spawn` 传递描述符 3，[通道](../native/api-channel.c)收发原始字节。标准流留给用户脚本。[消息证明](../Vnpm/Proofs/CustomInit.lean)检查长度编码、截断、给定解析结果的传递、环境筛选和退出码。操作系统实际交付的字节、子进程状态、用户程序行为及其终止性不在结论内。
+- P11.11a 的内核环境中另有 117 个标为 unsafe 的构造器索引实现、102 个标为 partial 的递归实现。均为 Lean 生成的、无源码声明位置的 `ctorIdx._impl` 和 `_unsafe_rec`。遇到其他形式会报错。它们与手写的终止性证明、内核检查得到的结论和最终机器码运行的可信度分别审视。
 - [上游对照](UPSTREAM.md)、[命令表](COMMANDS.md)和[性能测量](PERFORMANCE.md)是独立的运行证据。没有证明文件系统不会在检查后变化、外部工具必定按约定运行、所有网络与平台行为一致，或全部命令在所有输入上等价。
 
 ## P11.11b 缓存与安装日志

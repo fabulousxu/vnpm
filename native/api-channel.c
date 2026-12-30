@@ -1,5 +1,5 @@
-// One private, full-duplex Unix socket supplied by the Node parent. No
-// paths, shell commands, URLs or credential fields cross the native ABI.
+// Full-duplex control channels. The API receives descriptor 3 from Node,
+// while a custom initializer receives descriptor 3 from the Lean parent.
 #define _GNU_SOURCE
 #include <lean/lean.h>
 #include <errno.h>
@@ -30,12 +30,12 @@ LEAN_EXPORT lean_obj_res vnpm_api_open(void) {
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-LEAN_EXPORT lean_obj_res vnpm_api_read(uint32_t count) {
+LEAN_EXPORT lean_obj_res vnpm_control_read(uint32_t fd, uint32_t count) {
     if (!count || count > max_chunk) return failed("Invalid API read length");
     lean_obj_res out = lean_alloc_sarray(1, 0, count);
     ssize_t n;
     do {
-        n = recv(channel, lean_sarray_cptr(out), count, 0);
+        n = recv(fd, lean_sarray_cptr(out), count, 0);
     } while (n < 0 && errno == EINTR);
     if (n < 0) {
         lean_dec(out);
@@ -45,15 +45,23 @@ LEAN_EXPORT lean_obj_res vnpm_api_read(uint32_t count) {
     return lean_io_result_mk_ok(out);
 }
 
-LEAN_EXPORT lean_obj_res vnpm_api_write(b_lean_obj_arg data) {
+LEAN_EXPORT lean_obj_res vnpm_control_write(uint32_t fd, b_lean_obj_arg data) {
     size_t remaining = lean_sarray_size(data);
     const uint8_t *p = lean_sarray_cptr(data);
     while (remaining) {
-        ssize_t n = send(channel, p, remaining, MSG_NOSIGNAL);
+        ssize_t n = send(fd, p, remaining, MSG_NOSIGNAL);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return failed("API socket write failed");
         remaining -= (size_t)n;
         p += n;
     }
     return lean_io_result_mk_ok(lean_box(0));
+}
+
+LEAN_EXPORT lean_obj_res vnpm_api_read(uint32_t count) {
+    return vnpm_control_read(channel, count);
+}
+
+LEAN_EXPORT lean_obj_res vnpm_api_write(b_lean_obj_arg data) {
+    return vnpm_control_write(channel, data);
 }

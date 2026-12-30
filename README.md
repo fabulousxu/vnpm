@@ -26,7 +26,7 @@ python3 scripts/differential.py
 
 - `lake build` 构建库、证明、`vnpm`、`vnpx`、`vnpm-prefix`、`vnpm-arborist` 和 `vnpm-api`。原生程序位于 `.lake/build/bin/`。`lake test` 检查公理依赖并执行 Lean 回归测试。`scripts/check_proofs.py` 另生成可追溯到各入口的声明清单。
 - 在项目中用 `vnpm ls --all` 或 `vnpm ll --json` 检查安装树，`vnpm explain <包名>` 追溯依赖，`vnpm query ':root > *'` 查看直接依赖，`vnpm fund` 列出本地资助信息。`vnpm sbom --sbom-format=spdx` 或 `--sbom-format=cyclonedx` 生成软件物料清单。查询和清单支持 `--package-lock-only`。
-- `vnpm init -y` 创建或更新当前目录的清单。去掉 `-y` 逐项确认。用 `vnpm init -y -w packages/example --no-workspaces-update` 创建工作区，必要时可加 `--include-workspace-root`。默认工作区初始化会同步依赖。外部初始化器可能执行代码，只在可信项目里使用。
+- `vnpm init -y` 创建或更新当前目录的清单。去掉 `-y` 逐项确认。用 `vnpm init -y -w packages/example --no-workspaces-update` 创建工作区，必要时可加 `--include-workspace-root`。默认工作区初始化会同步依赖。`--init-module`、项目配置或 `~/.npm-init.js` 可指定 JavaScript 模板。模板以当前用户权限运行，可读写标准流，`--ignore-scripts` 不会阻止它执行。仅在信任项目配置、模板和外部初始化器时使用。
 - `vnpm --version` 和 `vnpm -v` 输出兼容基线 `12.2.3`。项目自身版本见 [lakefile.toml](lakefile.toml)。`--versions` 和无参数的 `version` 列出所选工作区、根包、npm 与本机 Node 组件版本。支持写入版本、读取本地 Git 标签与提交。默认执行项目的版本钩子，请仅在可信项目中使用，可传 `--ignore-scripts` 禁用。在 Git 仓库中默认可能提交并打标签，可传 `--no-git-tag-version` 禁用。工作区写入后默认会同步依赖，可传 `--no-workspaces-update` 关闭。
 - `vnpm install --ignore-scripts --no-audit` 在项目中安装依赖，`vnpm ci --ignore-scripts --no-audit` 会清理现有安装目录。仅在隔离的测试项目中使用原型。
 - `vnpm run` 列出脚本。用 `vnpm run <名称> -- <参数>` 或 `vnpm test` 运行可信项目脚本。显式运行时 `--ignore-scripts` 仅关闭附加的 pre、post 钩子，主脚本仍会执行。

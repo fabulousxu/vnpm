@@ -2,7 +2,14 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import json
-from check_cli import Case, check_cases, worker_count
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from check_cli import Case, check_cases, fixture, snapshot, worker_count
+from check_exec_tty import terminal
+from test_ports import guard
 from check_prompt import compare_dialogue
 
 
@@ -307,7 +314,81 @@ def check_template_installs(npm, binary, isolated_env):
     print(f"Custom init: {len(cases)} workspace installs, option changes and policy checks match.")
 
 
+def stream_cases():
+    # init-package-json and promzard: raw I/O belongs to the selected
+    # module. The RPC for config.get must work even on a non-UTF8 line.
+    stdin = "const fs = require('node:fs');"
+    inputs = [
+        ("exports.data=fs.readFileSync(0,'utf8')", b"first\nlast"),
+        ("exports.data=fs.readFileSync(0).toString('hex')", b""),
+        ("exports.data=fs.readFileSync(0).toString('hex')", bytes(range(256))),
+        ("exports.data=fs.readFileSync(0).length", b"x" * 500000),
+        ("exports.data=fs.readSync(0, Buffer.alloc(12))", b"hello"),
+        ("exports.data=fs.readSync(0, Buffer.alloc(12), {})", b"hello"),
+        ("const b=Buffer.alloc(2); exports.data=[fs.readSync(0,b,0,2,null),b.toString(),"
+         "fs.readFileSync(0,'utf8')]", b"abcdef"),
+        ("exports.data=async()=>{let s=''; for await (const b of process.stdin)s+=b; return s}",
+         "你好\n".encode()),
+        ("fs.writeSync(1,Buffer.from([0,255,254,10,128])); exports.data=config.get('yes')", b""),
+        ("fs.writeSync(2,Buffer.from([0,255,254,10,128])); exports.data=config.find('yes')", b""),
+        ("process.stdout.write(Buffer.alloc(180000,255)); exports.name='ok'", b""),
+        ("process.stdout.write('a'.repeat(1048576)); exports.name='ok'", b""),
+        ("exports.name=()=>{process.stdout.write('b'.repeat(131072));return 'ok'}", b""),
+        ("process.on('exit',()=>console.log('finished')); exports.name='ok'", b""),
+        ("exports.data=[process.argv.slice(2),process.env.npm_command,process.env.npm_config_yes,"
+         "process.env.COLOR,process.env.npm_config_user_agent,process.env.npm_config_local_prefix]", b""),
+    ]
+    for code, data in inputs:
+        yield stdin + code, data, [], 0, True
+
+    for flags in ([], ["--json"], ["--silent"], ["--init-author-name", "中文 author"]):
+        yield ("exports.args=process.argv.slice(2); exports.name='app'", b"", flags, 0, True)
+        yield ("exports.tty=[!!process.stdin.isTTY, !!process.stdout.isTTY, !!process.stderr.isTTY]",
+               None, flags, 0, True)
+        for code, status, written in [
+            ("process.exit(0)", 1, False),
+            ("process.exit(7)", 7, False),
+            ("exports.name=cb=>process.exit(3)", 3, False),
+            ("exports.name=cb=>{}", 1, False),
+            ("process.exitCode=4; exports.name='ok'", 4, True),
+        ]:
+            yield code, b"", flags, status, written
+
+
+def check_streams(npm, binary, isolated_env):
+    def run(item):
+        src, data, flags, status, written = item
+        case = Case(["init", "--init-module=./input.cjs", "-y", *flags], files={INPUT: src})
+        rows = []
+        with tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            root = Path(td) / "fixture"
+            for cmd in (["node", "--no-global-search-paths", npm / "bin/npm-cli.js"], [binary]):
+                root.mkdir()
+                cwd, env = fixture(case, root, isolated_env)
+                if data is None:
+                    result = terminal(cmd, case.args, cwd, env, None)
+                else:
+                    p = subprocess.run(guard([], cmd + case.args), cwd=cwd, env=env,
+                                       capture_output=True, input=data, timeout=40)
+                    result = (p.returncode, p.stdout, p.stderr)
+                state = snapshot(root)
+                if result[0] != status or ("project/package.json" in state) != written:
+                    raise AssertionError((case, status, written, result, state))
+                if data is None and json.loads(state["project/package.json"][2])["tty"] != [True, False, False]:
+                    raise AssertionError((case, "expected terminal stdin", state))
+                rows.append((*result, state))
+                shutil.rmtree(root)
+        if rows[0] != rows[1]:
+            raise AssertionError((case, *rows))
+
+    cases = list(stream_cases())
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        list(pool.map(run, cases))
+    print(f"Custom init: {len(cases)} stream, terminal, argv and exit cases match.")
+
+
 def check_custom_init(npm, binary, isolated_env):
+    check_streams(npm, binary, isolated_env)
     check_cases("Custom init", list(module_cases()), npm, binary, isolated_env)
     check_cases("Shared init templates", list(shared_modules()), npm, binary, isolated_env)
     check_template_installs(npm, binary, isolated_env)

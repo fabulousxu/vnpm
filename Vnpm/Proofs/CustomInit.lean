@@ -1,5 +1,7 @@
 import Vnpm.Package.Init.Custom
 import Vnpm.Proofs.Object
+import Vnpm.Runtime.InitChannel
+import Vnpm.Proofs.ApiWire
 
 namespace Vnpm.Package.Init.Custom
 
@@ -198,3 +200,59 @@ theorem removal_falls_through (cfg : Layers) (edits : Edits) (key : String)
   simp [findValue, deleted]
 
 end Vnpm.Package.Init.Custom
+
+namespace Vnpm.Runtime.InitChannel
+
+theorem sized (data : ByteArray) (bound : data.size < 4294967296) :
+    frameSize (Api.Wire.word data.size) = some data.size := by
+  simp only [Api.Wire.word,frameSize,Api.Wire.recover_word _ bound]
+
+theorem complete_frame (data : ByteArray) (value : Json) (bound : data.size < 4294967296)
+    (parsed : (String.fromUTF8? data).bind (fun text => (Json.parse text).toOption) = some value) :
+    unpack (Api.Wire.word data.size) data = .payload value := by
+  have decoded : decode data.size data = some value := by
+    simp [decode]
+    exact parsed
+  have nonempty : (Api.Wire.word data.size).isEmpty = false := rfl
+  simp [unpack,nonempty,sized data bound,decoded]
+
+theorem payload_length (header : List UInt8) (data : ByteArray) (value : Json)
+    (accepted : unpack header data = .payload value) : frameSize header = some data.size := by
+  unfold unpack at accepted
+  cases h : frameSize header with
+  | none =>
+    simp [h] at accepted
+    split at accepted <;> cases accepted
+  | some size =>
+    by_cases eq : data.size = size
+    · rw [eq]
+    have absent : decode size data = none := by simp [decode,eq,guard]
+    simp [h,absent] at accepted
+    split at accepted <;> cases accepted
+
+theorem rejected_short_header (header : List UInt8) (data : ByteArray)
+    (short : header.length ≠ 4) (started : header ≠ []) : unpack header data = .invalid := by
+  have absent : frameSize header = none := by
+    unfold frameSize
+    split <;> simp_all
+  simp [unpack,started,absent]
+
+theorem host_env (env : Config.Environment) (key value : String)
+    (kept : (key,value) ∈ hostEnv env) :
+    key ≠ "NODE_OPTIONS" ∧ key ≠ "NODE_PATH" ∧ key ≠ "NODE_CHANNEL_FD" ∧
+    (key = "NODE_DISABLE_COMPILE_CACHE" → value = "1") := by
+  simp [hostEnv] at kept
+  rcases kept with ⟨rfl,rfl⟩ | ⟨_,allowed⟩
+  · decide
+  · grind
+
+theorem exit_success (early : Bool) (code : Nat) :
+    exitStatus early code = 0 ↔ early = false ∧ code = 0 := by
+  cases early <;> simp [exitStatus]
+
+theorem preserve_failure (early : Bool) (code : Nat) (failed : 0 < code) :
+    exitStatus early code = code := by
+  unfold exitStatus
+  split <;> omega
+
+end Vnpm.Runtime.InitChannel

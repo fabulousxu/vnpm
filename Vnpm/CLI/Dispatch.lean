@@ -99,7 +99,7 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
   | .link => LinkCommand.run loaded doc args
   | .patch => PatchCommand.run loaded doc args
   | .config => ConfigCommand.run loaded doc args
-  | .init => InitCommand.run loaded doc args
+  | .init => InitCommand.run loaded doc args raw
   | .explain => ExplainCommand.run loaded doc args
   | .query => QueryCommand.run loaded doc args
   | .cache => CacheCommand.run loaded doc args

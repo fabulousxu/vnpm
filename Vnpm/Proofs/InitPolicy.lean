@@ -7,11 +7,11 @@ open CLI Config Package Vnpm.Runtime Lifecycle
 
 /-- The real command rejects a conflicting grant before reading or
     writing any template, registering workspaces or installing. -/
-theorem preflight_conflict (loaded : Loaded) (doc : CommandDoc)
+theorem preflight_conflict (loaded : Loaded) (doc : CommandDoc) (raw : List String)
     (enabled : Policy.checkWorkspace loaded.config
       ((loaded.config.values "workspace").map Value.render))
     (conflict : Policy.projectConflict loaded.config) :
-    workspaces loaded doc =
+    workspaces loaded doc raw =
       pure (commandError loaded.config "EALLOWSCRIPTS" Policy.projectMessage) := by
   have plan := (Init.workspacePlan_forbidden _ loaded.paths.localPrefix _).mpr ⟨enabled, conflict⟩
   unfold workspaces

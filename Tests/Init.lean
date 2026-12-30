@@ -4,7 +4,23 @@ namespace Tests.Init
 
 open Vnpm Vnpm.Package Vnpm.Package.Init
 
+private def checkChannel : IO Unit := do
+  let body := "[\"字段\",42]".toUTF8
+  let header := Api.Wire.word body.size
+  let .payload (.arr [.str "字段",.num 42]) := Runtime.InitChannel.unpack header body |
+    throw (IO.userError "length-delimited initializer frame")
+  let .closed := Runtime.InitChannel.unpack [] .empty | throw (IO.userError "initializer EOF")
+  for (prefixBytes,data) in [(header.take 3,body), (header,body.extract 0 (body.size - 1)),
+      (header,body ++ body), ([],body), (Api.Wire.word 1,⟨#[255]⟩), (Api.Wire.word 1,"[".toUTF8)] do
+    let .invalid := Runtime.InitChannel.unpack prefixBytes data |
+      throw (IO.userError "bad initializer frame accepted")
+  unless Runtime.InitChannel.hostEnv [("NODE_OPTIONS","x"),("TERM","dumb"),("NODE_PATH","y"),
+      ("NODE_CHANNEL_FD","2"),("NODE_DISABLE_COMPILE_CACHE","0")] ==
+      [("NODE_DISABLE_COMPILE_CACHE","1"),("TERM","dumb")] do
+    throw (IO.userError "init host inherited alternate Node options")
+
 private def checkCustom : IO Unit := do
+  checkChannel
   let sources := Custom.remember [] "/one.cjs" "source"
   let next := Custom.remember sources "/two.cjs" "second"
   unless next.lookup "/one.cjs" == some "source" && next.lookup "/two.cjs" == some "second" &&

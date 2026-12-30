@@ -1,6 +1,6 @@
 import Vnpm.Package.Init.Custom
 import Vnpm.Runtime.Prompt
-import Vnpm.Runtime.Stamp
+import Vnpm.Runtime.InitChannel
 import Vnpm.Data.Utf8
 
 namespace Vnpm.Runtime.InitModule
@@ -16,23 +16,50 @@ const { compileFunction } = require('node:vm')
 const { createRequire, Module } = require('node:module')
 const path = require('node:path')
 const { promisify } = require('node:util')
-const [mark] = process.argv.splice(1)
-let pending = Buffer.alloc(0)
-function input () {
-  let split
-  while ((split = pending.indexOf(10)) < 0) {
-    const buf = Buffer.allocUnsafe(16384)
-    const n = fs.readSync(0, buf)
-    if (!n) throw new Error('initializer input closed')
-    pending = Buffer.concat([pending, buf.subarray(0, n)])
+// The npm process exposes a graceful-fs read shim. In particular Node
+// distinguishes two arguments from an explicit undefined length. Keep
+// private control traffic independent of changes to fs by the template.
+const { readSync, writeSync } = fs
+fs.readSync = function (fd, buf, offset, length, position) {
+  for (let retries = 10; ; --retries) {
+    try {
+      return readSync(fd, buf, offset, length, position)
+    } catch (err) {
+      if (err?.code !== 'EAGAIN' || !retries) throw err
+    }
   }
-  const line = pending.subarray(0, split)
-  pending = pending.subarray(split + 1)
-  return JSON.parse(line.toString())
+}
+function read (size) {
+  const bytes = Buffer.allocUnsafe(size)
+  for (let offset = 0; offset < size;) {
+    const n = readSync(3, bytes, offset, size - offset, null)
+    if (!n) throw new Error('initializer channel closed')
+    offset += n
+  }
+  return bytes
+}
+function input () {
+  return JSON.parse(read(read(4).readUInt32BE()).toString())
 }
 function send (packet) {
-  const buf = Buffer.from(mark + JSON.stringify(packet) + '\n')
-  for (let n = 0; n < buf.length;) n += fs.writeSync(1, buf, n, buf.length - n)
+  const body = Buffer.from(JSON.stringify(packet))
+  const header = Buffer.allocUnsafe(4)
+  header.writeUInt32BE(body.length)
+  for (const bytes of [header, body]) {
+    for (let n = 0; n < bytes.length;) n += writeSync(3, bytes, n, bytes.length - n)
+  }
+}
+// A write to a pipe may still be queued when the synchronous control
+// reply is ready. Drain pending bytes before Lean prints a prompt or
+// the generated manifest, including when the template did not await it.
+async function visible (packet) {
+  for (const stream of [process.stdout, process.stderr]) {
+    if (stream.writableLength && !stream.writableEnded && !stream.destroyed) {
+      await new Promise((resolve, reject) =>
+        stream.write('', error => error ? reject(error) : resolve()))
+    }
+  }
+  send(packet)
 }
 const slots = []
 const values = new Map()
@@ -99,7 +126,7 @@ async function start (init) {
         slot = { obj: value, key: arg }
         if (prompts.has(value)) {
           const fallback = ctx[arg]
-          send(['prompt', prompts.get(value), typeof fallback === 'object' ? null : fallback])
+          await visible(['prompt', prompts.get(value), typeof fallback === 'object' ? null : fallback])
         } else if (typeof value === 'function') {
           send(['function', Boolean(value.length)])
         } else if (value !== null && typeof value === 'object') {
@@ -129,19 +156,23 @@ async function start (init) {
           send(['ok'])
         } catch (e) {
           if (!e?.notValid) throw e
-          send(['retry', String(e.message)])
+          await visible(['retry', String(e.message)])
         }
         break
       }
       case 'finish':
-        return send(['result', init.package, Object.fromEntries(Object.entries(ctx.res)), !!config.get('silent')])
+        return visible(['result', init.package, Object.fromEntries(Object.entries(ctx.res)), !!config.get('silent')])
       default:
         throw new Error('unknown initializer operation')
     }
   }
 }
 async function serve () {
-  Object.assign(config, input())
+  const { fields, argv } = input()
+  Object.assign(config, fields)
+  // Hide the adapter's eval source and input type from the template.
+  process.execArgv.splice(1)
+  process.argv = [process.execPath, ...argv]
   for (;;) {
     const packet = input()
     if (packet === null) return
@@ -153,7 +184,7 @@ async function serve () {
         await start(packet)
       }
     } catch (e) {
-      send(['error', typeof e?.code === 'string' ? e.code : '', String(e?.message ?? e)])
+      await visible(['error', typeof e?.code === 'string' ? e.code : '', String(e?.message ?? e)])
     }
   }
 }
@@ -172,37 +203,29 @@ structure Session where
   workspaceConfig : IO.Ref Config.Layers
   sources : IO.Ref Sources
   edits : IO.Ref Edits
-  token : String
-  input : IO.FS.Handle
-  output : IO.FS.Handle
+  control : InitChannel.Channel
+  closed : IO.Ref Bool
 
 private def bad := Failure.error "" "Invalid init module response"
 
 private def send (s : Session) (data : Json) : Run Unit := do
-  s.input.putStrLn data.render
-  s.input.flush
+  s.control.send data
 
-/-- Module stdout and return frames may occur on the same line. The
-    framing token is private to this child and is not a trust boundary. -/
 private def exchange (s : Session) (data : Json) : Run Json := do
   send s data
   for _ in [:1000000] do
-    let line ← s.output.getLine
-    if line.isEmpty then throw (.error "" "Unexpected end of init module output")
-    match line.splitOn s.token with
-    | [_] => Script.standard line
-    | [before, raw] =>
-      Script.standard before
-      match Json.parse raw with
-      | .ok (.arr [.str "config",.str method,.str key,src,handle,.bool flag]) =>
-        let (next, reply) := query s.cfg (← s.edits.get) method key src handle.render.toNat?
-        s.edits.set next
-        s.workspaceConfig.modify (changeFlag · method key src flag)
-        send s reply
-      | .ok (.arr [.str "error",.str code,.str message]) => throw (.error code message)
-      | .ok frame => return frame
-      | .error _ => throw bad
-    | _ => throw bad
+    match ← s.control.receive with
+    | .payload (.arr [.str "config",.str method,.str key,src,handle,.bool flag]) =>
+      let (next, reply) := query s.cfg (← s.edits.get) method key src handle.render.toNat?
+      s.edits.set next
+      s.workspaceConfig.modify (changeFlag · method key src flag)
+      send s reply
+    | .payload (.arr [.str "error",.str code,.str message]) => throw (.error code message)
+    | .payload frame => return frame
+    | .invalid => throw bad
+    | .closed =>
+      s.closed.set true
+      throw .eof
   throw (.error "" "Excessive init module output")
 
 private def keys (items : List Json) : Run (List String) := do
@@ -274,31 +297,35 @@ def Session.run (s : Session) (v : Visit) (dir : String) (pkg : Json) :
 
 /-- One child owns the config object and imported JS modules of one init
     command. Control returns to Lean between every pair of directories. -/
-def withSession (node : String) (cfg : Config.Layers) (paths : Config.Paths)
+def withSession (loaded : Loaded) (raw : List String)
     (action : Option Session → IO CLI.Result) : IO (Except Failure CLI.Result) := do
+  let cfg := loaded.config
+  let paths := loaded.paths
   unless ← isFile (cfg.string "init-module") do return .ok (← action none)
-  if node == (← IO.appPath).toString then return .error (.error "" "Node executable not found")
-  let token := "vnpm-" ++ (← uuid) ++ ":"
-  let child ← IO.Process.spawn {
-    cmd := node
-    args := #["--no-global-search-paths","--input-type=commonjs","-e",adapter,token]
-    env := #[("NODE_OPTIONS",none),("NODE_PATH",none),("NODE_DISABLE_COMPILE_CACHE",some "1")]
-    stdin := .piped, stdout := .piped }
-  try
-    let s : Session := ⟨cfg,← IO.mkRef cfg,← IO.mkRef [],← IO.mkRef [],token,child.stdin,child.stdout⟩
-    let init := Json.obj [("prefix",.str (paths.base cfg.isGlobal)),
-      ("localPrefix",.str paths.localPrefix), ("globalPrefix",.str paths.globalPrefix)]
-    let .ok () ← (send s init).run | return .error bad
+  if loaded.ctx.nodeExe == (← IO.appPath).toString then return .error (.error "" "Node executable not found")
+  let env ← match ← Script.environment loaded (← Script.session "init") with
+    | .error e => return .ok e
+    | .ok env => pure env
+  let entry := (env.lookup "npm_execpath").getD (← IO.appPath).toString
+  let fields := Json.obj [("prefix",.str (paths.base cfg.isGlobal)),
+    ("localPrefix",.str paths.localPrefix), ("globalPrefix",.str paths.globalPrefix)]
+  let init := Json.obj [("fields",fields),("argv",.arr ((entry :: raw).map Json.str))]
+  let closed ← IO.mkRef false
+  let (result, status) ← InitChannel.withChild loaded.ctx env adapter fun control => do
+    let s : Session := ⟨cfg,← IO.mkRef cfg,← IO.mkRef [],← IO.mkRef [],control,closed⟩
+    control.send init
     let result ← action (some s)
-    if result.exitCode == 0 then
-      let .ok () ← (send s .null).run | return .error bad
-      Script.standard (← child.stdout.readToEnd)
-      let code ← child.wait
-      if code != 0 then return .error (.error "" s!"Init module exited with code {code}")
-    return .ok result
-  finally
-    if (← child.tryWait).isNone then
-      let _ ← child.kill.toBaseIO
-      let _ ← child.wait
+    if ← closed.get then return (result,true)
+    if result.exitCode != 0 then return (result,false)
+    control.send .null
+    return (result,true)
+  let early ← closed.get
+  if !early && result.exitCode != 0 then return .ok result
+  match status with
+  | .exited code => return .ok {result with exitCode := (InitChannel.exitStatus early code).toUInt32}
+  | .signaled n =>
+    Posix.propagate n
+    return .ok {result with exitCode := (128 + n).toUInt32}
+  | .failed n => return .error (.error "" s!"Could not wait for init module: {n}")
 
 end Vnpm.Runtime.InitModule
