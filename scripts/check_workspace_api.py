@@ -30,7 +30,7 @@ PORTS = {
                    "异步比较入口、来源与授权、安装槽、归档对、文件筛选和补丁文本。"),
     "libnpmexec": ("Runtime/Exec Runtime/ExecInstall Commands/Exec Api/ExecLookup Api/ExecPolicy Api/ExecRun "
                    "Api/ExecLock Api/ExecMatch Api/ExecSearch Api/ExecCache Api/ExecJob Runtime/ApiExecJob",
-                   "exec_command exec_sources exec_tty api_exec",
+                   "exec_command exec_sources exec_tty api_exec api_exec_git",
                    "异步执行入口、命令与来源、交互、锁与缓存安装、脚本预检和进程结果。"),
     "libnpmfund": ("Graph/Funding Commands/Fund Api/Funding Api/FundingTree Runtime/ApiFunding",
                    "fund api_values api_funding api_read", "出资信息、合法性、遍历、按名称查询及四个库函数。"),

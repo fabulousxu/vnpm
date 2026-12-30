@@ -341,6 +341,7 @@
 - [x] P9 注册表写请求、预演、来源限制和重定向。
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
 - [x] P9 dist-tag、工作区列表及标签更新。
+- [x] P8 / P9 `libnpmexec` 在确认后按已读取的提交安装直接指定的远程 Git 包。
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
 - [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
@@ -4325,3 +4326,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 原版对每次 `:missing` 调用创建新的对象。以路径去重会少报结果，嵌套筛选也可能选错包。[查询对象](Vnpm/Graph/Query/Subject.lean)区分已安装的节点、同一条边在不同调用里产生的对象和空目标。[选择器](Vnpm/Graph/Query/Evaluate.lean)按作用域构造对象，保留工作区链接上的构造错误和空目标后续读取时的错误。[结果](Vnpm/Graph/Query/Response.lean)按对象保存 `queryContext`，同名条目的公告和更新信息互不覆盖。
 
 [命令](scripts/check_query_cli.py) 649 组、Unicode 240 组、更新 190 组、[公告](scripts/check_query_vuln.py) 626 组、[选择器](scripts/check_selectors.py) 1,160 组和 SBOM 114 组对照通过。另有 60 组补全通过，24 组离线与重定向差异保留。构建和 Lean 测试通过，复核[选择关系](Vnpm/Proofs/Selector.lean)、[输出](Vnpm/Proofs/QueryResponse.lean)等 46 项定理依赖。
+
+### P8 / P9 执行库的远程 Git 包
+
+`libnpmexec` 原先能读到远程 Git 清单，确认后却在写入本地缓存前报 `ENOTSUP`。现在[选择记录](workspaces/diff-fetch.cjs)跟随实际清单对象，[安装事务](Vnpm/Api/ExecJob.lean)要求来源同时属于缓存键和本次加入的包，按提交和安装目录读取。[传输](Vnpm/Runtime/GitSource.lean)区分原请求和完整提交号的克隆参数，保留离线和来源策略。独立求解、其他仓库与未确认的来源不获得此权限。[使用说明](docs/GIT-SOURCES.md#libnpmexec-的远程-git-安装)列出适用范围。
+
+[回环差分](scripts/check_api_exec_git.py)新增 48 组完全一致的对照，覆盖 Git、HTTP、HTTPS、SSH、命令参数、锁、文件、缓存和每个请求。单列 5 组差异。四种传输都保留显式子目录，分支移动时使用首次读取的提交，原版可能在旧提交号下执行新程序。仅写 `#path:sub` 时保持安装根包。三个工作区 58 份 TAP 测试通过，适配器四项覆盖率均为 100%。构建、Lean 测试和[相关证明](docs/PROOFS.md#p8-远程-git-的缓存安装)的 89 项依赖检查通过。未覆盖真实外部服务。

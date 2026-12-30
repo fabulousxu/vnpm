@@ -17,11 +17,11 @@ class ExecArborist {
     return load(this.path, this.options)
   }
 
-  async [transaction] (cache, add, owned) {
+  async [transaction] (cache, add, owned, git) {
     if (this.path !== cache.path) {
       throw problem('EUNSAFECACHE', 'Install target differs from the leased npx directory')
     }
-    await run('exec.reify', cache, add, this.options, owned)
+    await run('exec.reify', cache, add, this.options, owned, git)
   }
 }
 

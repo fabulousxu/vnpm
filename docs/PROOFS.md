@@ -639,3 +639,9 @@
 [地址选择证明](../Vnpm/Proofs/GitRemote.lean)对 [repositoryRoute](../Vnpm/Package/GitRemote.lean) 使用的实际解析器分别证明输入地址与传给 Git 的操作数相同、传输匹配、离线不选择远程仓库。SSH 成功选择蕴含来源显式请求 SSH 且没有内置托管映射，权限段通过校验，路径分量安全且字符受限。`ssh_environment` 证明 [传输](../Vnpm/Runtime/GitRemote.lean)使用的设置保留调用者的绝对代理路径和固定的命令。普通 URL 保留排除登录名的原约束。[子模块](../Vnpm/Proofs/GitModules.lean)还须保持传输和完整主机字段。
 
 [库的传输与结果核对](../Vnpm/Proofs/ApiPackGitNetwork.lean)使用相同选择，并在返回时检查地址、提交与目录。托管回退仍仅使用 [已验证的 HTTPS 映射](../Vnpm/Proofs/ApiGitFallback.lean)。Lean 未证明操作系统的参数解析、Git、OpenSSH、代理的密钥操作或对主机的信任。[本地差分](../scripts/check_git_ssh.py)检验这些接口的组合行为。
+
+### P8 远程 Git 的缓存安装
+
+[ApiExecJob](../Vnpm/Proofs/ApiExecJob.lean) 的 `Git.selected` 证明确认记录必须对应缓存键中的请求和本次安装项，固定地址保留来源、完整提交和安装目录。`Git.authorized` 把实际查找所得与通过校验的记录联系起来，`Git.ideal_closed` 排除单独求解得到远程读取许可。`Git.checked_address` 约束清单地址和显式完整提交号。这些结论用于[执行入口](../Vnpm/Runtime/ApiExecJob.lean)为客户端选择已核对的来源。
+
+清单与记录的对象身份、确认对话、进程间通信、Git 命令和实际写入都在这些定理之外。四种本机传输的[对照](../scripts/check_api_exec_git.py)同时检查传输和可执行文件，分支移动和显式子目录对应的结果分别断言。

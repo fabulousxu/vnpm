@@ -147,6 +147,19 @@ inductive Clone
   | mirror | bare | branch (ref : String)
   deriving Repr, BEq
 
+/-- A library cache transaction can retain a previously selected object.
+    Discovery hints never replace the checked commit. Only the relevant
+    transport receives the CA path or the SSH agent. -/
+structure Inspection where
+  commit : GitSource.Id
+  hint : Clone
+  sourceHint : Clone
+  shallow : Bool
+  delays : List Nat
+  limit : Option Nat
+  agent : Option String := none
+  ca : Option String := none
+
 /-- A branch hint only affects discovery. No worktree is created, even
     when the caller has selected the default branch or a tag. -/
 def depth : Clone → Bool
@@ -196,6 +209,14 @@ def discovery (refs : List Ref) (wanted : String) (range : Bool) : Clone := _roo
     else if !validId wanted && r.name != wanted && short != wanted then continue
     if index[r.name ++ "^{}"]?.getD r.sha == sha then return .branch short
   return .mirror
+
+/-- Re-reading a manifest uses its original selector. The final archive
+    lookup uses the full commit. Abbreviations and revision expressions
+    may therefore need a mirror before the final, narrower clone. -/
+def sourceDiscovery (refs : List Ref) (g : Spec.Git) (id : GitSource.Id) : Clone :=
+  let range := g.attrs.range.isSome
+  let wanted := if range then id.text else (g.attrs.commit.filter (!·.isEmpty)).getD "HEAD"
+  discovery refs wanted range
 
 abbrev Cache := List (String × Nat × String)
 

@@ -214,7 +214,7 @@ def run(target, node, env, name, reference):
     if name in ARCHIVE:
         shared_tests += ("pack-wire", "pack-local", "pack-git", "pack-registry", "pack-trust")
         if name in ("libnpmdiff", "libnpmexec"):
-            shared_tests += ("libnpmpack",)
+            shared_tests += ("libnpmpack", "git-inspection")
     if name == "libnpmexec":
         shared_tests += ("exec-source", "exec-lease", "shared-channel", "exec-channel", "exec-cache", "arb-client")
     if name == "config":

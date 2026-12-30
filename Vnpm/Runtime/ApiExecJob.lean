@@ -13,7 +13,7 @@ open Vnpm.Api ExecJob
 private def failure (e : CLI.Result) : Api.Error :=
   {code := e.errorCode, message := Config.redact e.stderr.trimAscii.toString}
 
-def job (state : ApiChannel.State) (j : Job) : IO (Except Api.Error Reify.Context) := do
+def job (state : ApiChannel.State) (op : Operation) (j : Job) : IO (Except Api.Error Reify.Context) := do
   let opts := options j
   let .ok lock := opts.check | return .error invalid
   let some node ← ApiTrust.node | return .error invalid
@@ -27,7 +27,9 @@ def job (state : ApiChannel.State) (j : Job) : IO (Except Api.Error Reify.Contex
     | .error e => return .error (ApiFunding.graphError dir e)
     | .ok c => pure c
   let cfg := configuration j base.cfg
-  let client := {base.session.client with cfg, relay := some (ApiChannel.relay state cfg)}
+  let client := {base.session.client with
+    cfg, relay := some (ApiChannel.relay state cfg)
+    gitInspection := ExecJob.Git.lookup (ExecJob.Git.grants op j)}
   let result := {base with
     loaded.config := cfg, loaded.exportConfig := cfg, session.client := client
     config.graph.extensionHost := none, access := access j
@@ -81,7 +83,7 @@ def handle (state : ApiChannel.State) (method : String) (data : Json) : IO Resul
   let j ← match read data with
     | .error e => return .error e
     | .ok j => pure j
-  match ← job state j with
+  match ← job state op j with
   | .error e => return .error e
   | .ok ctx => solve op ctx
 

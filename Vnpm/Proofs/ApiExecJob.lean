@@ -113,4 +113,76 @@ theorem download_failure (e fallback : Error) :
 theorem other_failure (e : Error) : ({} : Causes).choose e = e := by
   rfl
 
+namespace Git
+
+open Package
+
+theorem requested_iff (op packages add raw origin) :
+    requested op packages add raw origin = true ↔
+      op = .reify ∧ raw ∈ packages ∧ origin ∈ add := by
+  simp [requested, and_assoc]
+
+theorem checked_address (g : Spec.Git) (sha : GitSource.Id) (address : String)
+    (ok : confirmed g sha address) :
+    GitSource.scopedAddress g sha (GitSource.rawFolder g.attrs) = address ∧
+      (GitSource.validId (g.attrs.commit.getD "") → g.attrs.commit.getD "" = sha.text) := by
+  simp [confirmed, GitSource.verify] at ok
+  exact ⟨ok.2,fun h => ok.1.resolve_left (by simp [h])⟩
+
+theorem looked_up (entries : List Grant) (g : Spec.Git) (checked : GitRemote.Inspection)
+    (found : lookup entries g = some checked) :
+    ∃ a ∈ entries, (g = a.source ∨ g = a.pinned) ∧ a.inspection = checked := by
+  obtain ⟨a,ha,eq⟩ := Option.map_eq_some_iff.mp found
+  exact ⟨a,List.mem_of_find?_eq_some ha,by simpa [accepts] using List.find?_some ha,eq⟩
+
+theorem selected (op packages j item a)
+    (ok : grant? op packages j item = some a) :
+    op = .reify ∧ (∃ raw ∈ packages, ∃ s git address mode params,
+      item = .arr [.str raw,.str address,mode,params] ∧ Spec.parse ⟨j.dir,"/"⟩ raw = .ok s ∧
+      Pack.origin s ∈ j.add ∧ s.source = .git git ∧ a.source = GitHosted.transport git ∧
+      confirmed a.source a.inspection.commit address) ∧
+    a.pinned.fetch = a.source.fetch ∧
+    a.pinned.attrs.commit = some a.inspection.commit.text ∧
+    GitSource.rawFolder a.pinned.attrs = GitSource.installFolder a.source.attrs := by
+  unfold grant? at ok
+  split at ok
+  · simp [Option.bind_eq_some_iff,guard,requested_iff] at ok
+    rename_i raw address mode params
+    obtain ⟨s,hs,⟨write,key,add⟩,rest⟩ := ok
+    have parsed : Spec.parse ⟨j.dir,"/"⟩ raw = .ok s := by
+      cases h : Spec.parse ⟨j.dir,"/"⟩ raw <;> simp [h,Except.toOption] at hs ⊢
+      assumption
+    split at rest <;> try contradiction
+    rename_i git source
+    split at rest <;> try contradiction
+    simp [Option.bind_eq_some_iff, -Bool.exists_bool] at rest
+    obtain ⟨_,_,_,_,ok,_,_,bound,_,_,_,_,_,_,_,_,_,rfl⟩ := rest
+    exact ⟨write,⟨raw,key,s,git,address,mode,params,rfl,parsed,add,source,rfl,ok⟩,bound⟩
+  · contradiction
+
+theorem authorized (op : Operation) (j : Job) (g : Spec.Git) (checked : GitRemote.Inspection)
+    (found : lookup (grants op j) g = some checked) :
+    op = .reify ∧ ∃ k, ExecCache.key j.key = .ok k ∧
+      ∃ item ∈ (j.input.get "gitManifests").items, ∃ a,
+        grant? op k.packages j item = some a ∧ (g = a.source ∨ g = a.pinned) ∧
+        g.fetch = a.source.fetch ∧ checked = a.inspection := by
+  obtain ⟨a,member,same,rfl⟩ := looked_up _ _ _ found
+  unfold grants at member
+  split at member
+  · contradiction
+  rename_i k parsed
+  obtain ⟨item,mem,ok⟩ := List.mem_filterMap.mp member
+  obtain ⟨write,_,origin,_⟩ := selected _ _ _ _ _ ok
+  refine ⟨write,k,parsed,item,mem,a,ok,same,?_,rfl⟩
+  rcases same with rfl | rfl
+  · rfl
+  · exact origin
+
+theorem ideal_closed (j : Job) (g : Spec.Git) : lookup (grants .ideal j) g = none := by
+  cases h : lookup (grants .ideal j) g with
+  | none => rfl
+  | some checked => cases (authorized _ _ _ _ h).1
+
+end Git
+
 end Vnpm.Api.ExecJob

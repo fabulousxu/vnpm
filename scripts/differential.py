@@ -383,6 +383,7 @@ from check_api_config import (check_config_text_api, check_config_types_api, che
                               check_config_help_api, check_config_catalog_api, check_config_projection_api,
                               check_config_selection_api, check_config_agent_api, check_config_errors_api, check_config_integrated_api)
 from check_api_exec import check_exec_pure_api
+from check_api_exec_git import check_exec_git_api
 from check_api_exec import (check_exec_lookup_api, check_exec_review_api, check_exec_run_api,
                             check_exec_live_api, check_exec_lock_api, check_exec_actual_api,
                             check_exec_discover_api, check_exec_cache_api, check_exec_manifest_api,
@@ -808,6 +809,7 @@ def main(*, jobs=1, _group=None):
         check_exec_calls_api(npm)
         check_exec_pure_api(npm)
         check_exec_entry_api(npm)
+        check_exec_git_api(npm)
 
     @groups.group
     def workspace_tap():

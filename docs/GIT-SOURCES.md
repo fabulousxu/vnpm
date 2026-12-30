@@ -113,3 +113,11 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 [打包库](../Vnpm/Api/PackGitRetry.lean)区分四个顶层 `fetchRetry*` 数值选项、`retry` 对象和有序延迟数组。显式 `retries: 0` 停止重试，顶层 `fetchRetries: 0` 则按上游的布尔回退取 2。单次查询或克隆失败后检查 `maxRetryTime`，`forever` 可复用末次延迟，仍受 Git 连接错误的三次尝试上限约束。[执行证明](../Vnpm/Proofs/ApiGitRetry.lean)将任意合法计划与共用的重试循环、错误对象给出的上限关联起来，不对外部进程、时钟精度或网络作保证。
 
 [库差分](../scripts/check_api_git_retry.py)使用私有回环 Git 后端。21 组查询比较返回值或错误对象、日志、文件与每次请求，另查两次克隆恢复及一次后续克隆耗尽。克隆错误和日志保留实际仓库参数，两端不同。重试事件在对应 Lean 调用返回后按原顺序转发。未实现随机等待扰动、任意 JS 对象的数值强制转换或计时器的 `unref` 行为。
+
+## libnpmexec 的远程 Git 安装
+
+调用方传入自建仓库的 Git、HTTP、HTTPS 或 SSH 地址后，[选包](../workspaces/diff-fetch.cjs)保留读取清单时的提交和克隆参数。只有对应的清单对象能提供这份记录。用户接受安装后，[缓存事务](../Vnpm/Api/ExecJob.lean)核对原始请求、加入缓存的来源、目标仓库和完整提交。安装时继续检查离线和 `allow-git` 设置。独立的 `exec.ideal` 调用和缓存里其他包的地址不能借用该记录。公开托管平台的归档读取仍走既有的路径。
+
+[读取对象](../Vnpm/Runtime/GitSource.lean)时，克隆可以使用先前发现的分支或标签，最终用提交号核对实际对象。调用方的 SSH 代理路径只交给指定的 SSH 读取，控制消息中的路径不会导出为安装脚本的环境变量。不把注册表请求头、密钥或回调传给 Git。这里只讨论受信的本机调用进程，不能用这种隔离运行不受信的程序。
+
+[回环用例](../scripts/check_api_exec_git.py)比较每个请求、进程输出、入口参数、安装目录和两份锁。分支在确认前移动时，原版可能把新程序装到旧提交号下。vnpm 使用选包时的提交，取不到该对象则失败。显式指定引用的子包按[安装规则](#安装-git-子包)处理。`#path:sub` 仍安装根包。请使用 `#HEAD::path:sub` 或 `#<完整提交号>::path:sub`。

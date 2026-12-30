@@ -110,4 +110,14 @@ const tarball = async (resolved, opts, first) => {
   return data
 }
 
-module.exports = { manifest, tarball }
+// Only the result of an actual inspection can attest a commit. Do not
+// read a user-supplied _resolved getter or pass the whole options object.
+const inspectedGit = pkg => {
+  const snapshot = inspections.get(pkg)
+  if (snapshot?.kind === 'git' && snapshot.info.transport) {
+    const { resolved, hint, transport } = snapshot.info
+    return [resolved, hint, transport]
+  }
+}
+
+module.exports = { manifest, tarball, inspectedGit }

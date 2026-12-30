@@ -78,8 +78,14 @@ const reader = (opts, policy) => async (url, scope, fields) => {
     headers: Array.from(res.headers).filter(([name]) => !privateHeader.test(name)) }
 }
 
-const run = (method, cache, add, opts, owned) => {
+const run = (method, cache, add, opts, owned, git = []) => {
   const config = settings(opts)
+  if (git.length) {
+    config.gitManifests = git
+    // This stays on the control socket, outside the environment used
+    // to install packages and run their scripts.
+    config.gitAgent = process.env.SSH_AUTH_SOCK
+  }
   const dir = resolve(opts.cache || resolve(homedir(), '.npm/_cacache'))
   const fetch = reader(opts, config)
   const read = owned ? async (...args) => {

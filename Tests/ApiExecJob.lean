@@ -5,7 +5,43 @@ namespace Tests.ApiExecJob
 
 open Vnpm Vnpm.Api Vnpm.Api.ExecJob
 
+private def job (raw add observed : String) (mode : Json := .null) : Job :=
+  let packages := Json.arr [.str raw]
+  let seen := Json.arr [.str raw,.str observed,mode,.obj []]
+  ({key := .arr [.str "/npx",packages,packages],dir := "/npx/1",cache := "/cache",
+    add := [add],input := .obj [("gitManifests",.arr [seen]),("gitAgent",.str "/private")]} : Job)
+
+/-- The manifest process pins the directory it inspected. Installations
+    keep it on explicit revisions, while a bare #path: keeps npm's default. -/
+def gitChecks : IO Unit := do
+  let url := "git+https://example.invalid/repo.git#"
+  let sha := "0000000000000000000000000000000000000001"
+  let address := url ++ sha
+  let pin := address ++ "::path:sub"
+  let branch := url ++ "main::path:sub"
+  let grants := Git.grants .reify (job branch branch pin (.str "main"))
+  let some src := Git.repo? "/" branch | throw (IO.userError "expected Git request")
+  let some fixed := Git.repo? "/" pin | throw (IO.userError "expected Git pin")
+  let some root := Git.repo? "/" address | throw (IO.userError "expected Git root")
+  let some inspected := Git.lookup grants src | throw (IO.userError "missing confirmed Git source")
+  unless inspected.commit.text == sha && inspected.hint == .branch "main" &&
+      inspected.agent.isNone && (Git.lookup grants fixed).isSome && (Git.lookup grants root).isNone do
+    throw (IO.userError "wrong Git installation identity")
+  let implicit := url ++ "path:sub"
+  let original := Git.grants .reify (job implicit implicit pin)
+  unless (Git.lookup original root).isSome && (Git.lookup original fixed).isNone do
+    throw (IO.userError "bare #path changed Git selection")
+  let changed := url ++ "1000000000000000000000000000000000000001"
+  let other := "git+https://other.invalid/repo.git#" ++ sha ++ "::path:sub"
+  let invalidJobs := [job branch branch address, job branch branch other, job branch pin pin,
+    job pin branch pin, job address address changed, job branch branch branch,
+    job branch branch pin (.str "--branch"), job branch branch (pin ++ "-extra")]
+  unless invalidJobs.all (Git.grants .reify · |>.isEmpty) &&
+      (Git.grants .ideal (job branch branch pin)).isEmpty do
+    throw (IO.userError "unconfirmed Git installation was accepted")
+
 def run : IO Unit := do
+  gitChecks
   unless operation "exec.ideal" == some .ideal && operation "exec.reify" == some .reify &&
       ["","reify","exec.reify ","exec.REIFY","exec.ideal.reify"].all (operation · |>.isNone) do
     throw (IO.userError "unexpected cache operation")

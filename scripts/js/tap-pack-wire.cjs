@@ -89,3 +89,31 @@ t.test('tree constructor validates registry, lockfile and install options', t =>
   t.equal(prepare({ registry: 'https://reg.test', lockfileVersion: 3 }), process.cwd())
   t.end()
 })
+
+t.test('the SSH agent belongs only to network Git readers', async t => {
+  const saved = process.env.SSH_AUTH_SOCK
+  const agent = join(t.testdir(), 'fixture-agent')
+  const environments = []
+  const stop = new Error('recorded before spawn')
+  const api = inject('binary.cjs', {
+    'node:child_process': { execFile: (_cmd, _args, opts) => {
+      environments.push(opts.env.SSH_AUTH_SOCK)
+      throw stop
+    } },
+  })
+  try {
+    process.env.SSH_AUTH_SOCK = agent
+    for (const method of ['pack.gitNetwork', 'arb.gitManifest', 'pack.gitStore', 'pack.verify']) {
+      await t.rejects(api.send(method, null), stop)
+    }
+    delete process.env.SSH_AUTH_SOCK
+    await t.rejects(api.send('pack.gitNetwork', null), stop)
+    t.strictSame(environments, [agent, agent, undefined, undefined, undefined])
+  } finally {
+    if (saved === undefined) {
+      delete process.env.SSH_AUTH_SOCK
+    } else {
+      process.env.SSH_AUTH_SOCK = saved
+    }
+  }
+})

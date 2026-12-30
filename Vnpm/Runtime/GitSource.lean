@@ -233,6 +233,10 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
     throw (RegistryError.describe cfg d.code d.summary d.detail)
   let .git g := spec.source | throw (commandError cfg "EGIT" "Expected Git source")
   let g := Package.GitHosted.transport g
+  let o := match cl.gitInspection g with
+    | none => o
+    | some checked => {o with transport := {o.transport with
+        inspection := some checked, delays := some checked.delays, limit := checked.limit}}
   let some subdir := lookupFolder g cfg.ignorePackageScripts |
     throw (commandError cfg "EGIT" "Invalid Git subdirectory")
   let pin := if o.objectsOnly then none else Vnpm.Archive.GitArchive.fixed g spec.request.name
@@ -246,6 +250,14 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
   let select := selectRef o cl g (if cl.command == "cache" then spec.request.name else none)
   let mode := Package.GitRemote.repositoryRoute (cfg.flag "offline") g
   if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
+  -- The manifest process already obtained the advertisement. A branch
+  -- can move while the user is confirming the installation. Fetch and
+  -- verify exactly the inspected commit, without selecting a second ref.
+  if let some checked := o.transport.inspection then
+    if let .ok (.fetch u) := mode then
+      return ← GitRemote.withPinned cl (.remote u) (fun dir =>
+        readStore o cl (pack || pin.isSome) g select subdir dir (some checked.commit.text))
+        (if pack then checked.hint else checked.sourceHint) checked.shallow o.transport
   if !root && pack && g.attrs.range.isNone then
     if let some hint := o.follow then
       if let some id := g.attrs.commit.bind id? then

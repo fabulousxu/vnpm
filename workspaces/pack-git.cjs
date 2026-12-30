@@ -146,6 +146,7 @@ const objects = async (job, opts, first, recovery, archive, request = send) => {
       const ca = opts.cafile ? resolve(opts.cafile) : ''
       const data = [...args, !!opts.offline, ca, job.hint ?? null]
       const shallow = opts.gitShallow === false ? false : opts.gitShallow ? true : null
+      job.transport = { ca, shallow, retry: job.input[3].gitRetry }
       const input = [data, shallow, job.hint !== undefined]
       if (recovery !== undefined) {
         const { metadata: [warnings, hint], body } = await network(send, 'pack.gitFallback', [input, recovery],
@@ -201,7 +202,10 @@ const manifest = async (job, opts) => {
   await download.begin(opts)
   if (!job.target) {
     const { metadata: pkg } = await objects(job, opts, true)
-    return { pkg, resolved: pkg.resolved, pin: null, claim: pkg.claim, hint: pkg.hint }
+    if (job.transport) {
+      job.transport.sourceHint = pkg.sourceHint
+    }
+    return { pkg, resolved: pkg.resolved, pin: null, claim: pkg.claim, hint: pkg.hint, transport: job.transport }
   }
   const claim = opts.integrity ? String(opts.integrity) : null
   const first = await archive(job, opts, claim)

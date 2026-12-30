@@ -3,6 +3,7 @@
 const { callSync } = require('./exec-pure.cjs')
 const prepare = require('./exec-cache.cjs')
 const confirm = require('./exec-consent.cjs')
+const { inspectedGit } = require('./diff-fetch.cjs')
 const { missing } = require('./exec-match.cjs')
 const withLock = require('./libnpmexec/lib/with-lock.js')
 const review = require('./libnpmexec/lib/strict-allow-scripts-preflight.js')
@@ -23,6 +24,7 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
     await owned()
     const actual = await tree.loadActual()
     const add = []
+    const git = []
     let selected = first
     await Promise.all(needed.map(async ({ spec, manifest }) => {
       const item = await missing(actual, spec, read, true)
@@ -30,6 +32,10 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
         const fields = callSync('exec.add', [spec.context])
         const source = Object.fromEntries(fields.map(key => [key, item.manifest[key]]))
         add.push(callSync('exec.add', [spec.context, source]))
+        const inspection = inspectedGit(item.manifest)
+        if (inspection) {
+          git.push([spec.raw, ...inspection])
+        }
       } else if (swap && selected === manifest) {
         selected = item.node.package
         args[0] = getBin(selected)
@@ -39,7 +45,7 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
       await confirm(add, yes)
       await owned()
       if (tree[transaction]) {
-        await tree[transaction](cache, add, owned)
+        await tree[transaction](cache, add, owned, git)
       } else {
         // An injected Arborist has separate ideal-tree and reify methods.
         await review(tree, { ...flatOptions, add })

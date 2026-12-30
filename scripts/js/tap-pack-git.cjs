@@ -241,3 +241,23 @@ t.test('hosted response failures do not retry invalid or damaged archives', asyn
     }
   }
 })
+
+t.test('keep different discovery choices for the requested and pinned object', async t => {
+  const sha = 'a'.repeat(40)
+  const url = 'git+https://example.invalid/p.git#'
+  const opts = { cache: join(t.testdir(), 'cache'), gitShallow: true, retry: { retries: 0 } }
+  const library = inject('pack-git.cjs', {
+    'binary.cjs': { send: async (method, args) => {
+      t.equal(method, 'pack.gitNetwork')
+      t.equal(args[1], true)
+      return { metadata: { resolved: url + sha, hint: 'release', sourceHint: null } }
+    } },
+  })
+  const short = await library.plan(url + sha.slice(0, 9), opts, true)
+  const read = await library.manifest(short, opts)
+  t.equal(read.resolved, url + sha)
+  t.equal(read.hint, 'release')
+  t.equal(read.transport.sourceHint, null)
+  t.equal(read.transport.shallow, true)
+  t.equal(read.transport.retry.retry.retries, 0)
+})

@@ -10,6 +10,7 @@ open CLI Config Package.GitRemote System
 /-- Library callers have their own schedule and receive diagnostics before
     the CLI combines the exit code, streams and command into text. -/
 structure Observation where
+  inspection : Option Inspection := none
   delays : Option (List Nat) := none
   limit : Option Nat := none
   retry : List String → Nat → IO Unit := fun _ _ => pure ()
@@ -44,11 +45,14 @@ private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : B
     ("HOME", some dir.toString), ("PATH", some "/usr/bin:/bin"), ("LC_ALL", some "C")]
   if u.transport.shell then
     let home := (← IO.getEnv "HOME").getD ""
-    let some options := sshEnvironment home (← IO.getEnv "SSH_AUTH_SOCK") |
+    let agent ← match o.inspection with
+      | some checked => pure checked.agent
+      | none => IO.getEnv "SSH_AUTH_SOCK"
+    let some options := sshEnvironment home agent |
       return .error (commandError cfg "EGIT" "Git SSH requires absolute HOME and SSH_AUTH_SOCK paths")
     for (key,value) in options do env := env.push (key,some value)
   if u.transport == .https then
-    let ca := cfg.string "cafile"
+    let ca := (o.inspection.bind (·.ca)).getD (cfg.string "cafile")
     if !ca.isEmpty then
       unless Registry.Http.safeValue ca && (← isFile ca) do
         return .error (commandError cfg "EGIT" "Invalid certificate authority file")
@@ -160,7 +164,7 @@ def withPinned {α : Type} (cl : HttpClient.Client) (child : Package.GitModule.O
     use dir
   | .remote u =>
     if cfg.flag "offline" then throw (commandError cfg "ENOTCACHED" "Cannot fetch Git submodule in offline mode")
-    if cl.relay.isSome then
+    if cl.relay.isSome && o.inspection.isNone then
       throw (commandError cfg "ENOTSUP" "Git submodule transport is unavailable through the package reader")
     unless admissible u do throw (commandError cfg "EGIT" "Unsupported Git submodule URL")
     ExceptT.mk <| IO.FS.withTempDir fun path => do

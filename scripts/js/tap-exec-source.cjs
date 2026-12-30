@@ -75,3 +75,45 @@ t.test('invalid backend variants do not select a different source', async t => {
   const odd = inject('diff-fetch.cjs', { 'bridge.cjs': { call: async () => ({ type: 'bad' }) } })
   await t.rejects(odd.tarball(dir, {}, await odd.manifest(dir, {})), { code: 'EAPIPROTOCOL' })
 })
+
+t.test('a Git miss transfers only the inspected record to the confirmed transaction', async t => {
+  const root = t.testdir()
+  const npxCache = join(root, 'npx')
+  const url = 'git+https://example.invalid/repo.git#'
+  const raw = url + 'main'
+  const spec = request(raw)
+  const pkg = Object.freeze({ name: 'p', _from: raw, version: '1.0.0' })
+  const selected = [url + '1'.repeat(40), 'main', { shallow: false }]
+  const install = inject('exec-install.cjs', {
+    'diff-fetch.cjs': { inspectedGit: manifest => {
+      t.equal(manifest, pkg)
+      return selected
+    } },
+  })
+  const sessions = []
+  const service = inject('exec-transport.cjs', {
+    'channel.cjs': { session: async (method, args) => sessions.push([method, ...args]) },
+  })
+  class Tree {
+    async loadActual () {
+      return { inventory: { query: () => [] } }
+    }
+
+    async [install.transaction] (cache, add, owned, git) {
+      await owned()
+      await service.run('exec.reify', cache, add, { npxCache, gitManifests: ['forged'] }, owned, git)
+      require('node:fs').writeFileSync(join(cache.path, 'package.json'), '{}')
+    }
+  }
+  await install(Tree)({ args: [], packages: [raw], needed: [{ spec, manifest: pkg }],
+    yes: true, flatOptions: { npxCache }, read: async () => pkg })
+  t.equal(sessions.length, 1)
+  const [[method, key, path, , add, config]] = sessions
+  t.equal(method, 'exec.reify')
+  t.equal(key[0], npxCache)
+  t.ok(path.startsWith(npxCache + '/'))
+  t.strictSame(add, [raw])
+  t.strictSame(config.gitManifests, [[raw, ...selected]])
+  t.equal(config.gitAgent, process.env.SSH_AUTH_SOCK)
+  t.notOk(service.settings({ gitManifests: [raw], gitAgent: 'forged' }).gitManifests)
+})
