@@ -2,6 +2,13 @@ import Vnpm.Graph.Actual
 
 namespace Vnpm.Graph.Actual
 
+theorem diff_record_iff (opts : Options) (records : Json) (key : String) (info : Json) :
+    (key, info) ∈ (diffRecords opts records).fields ↔
+      (key, info) ∈ records.fields ∧
+        ¬ ((info.text "resolved").contains '#' = true ∧ opts.gitAddress (info.text "resolved") = true) := by
+  simp only [diffRecords,Json.fields,List.mem_filter,Bool.not_eq_true',← Bool.not_eq_true,
+    Bool.and_eq_true]
+
 theorem version_mismatch (root : String) (info : Json) (n : Node)
     (h₁ : n.version.isEmpty = false) (h₂ : (info.text "version").isEmpty = false)
     (neq : n.version ≠ info.text "version") : decorate root info n = n := by

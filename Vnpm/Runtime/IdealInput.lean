@@ -133,7 +133,10 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
       pure <| do
         let t ← actual
         let rows := (transplant t.all).map fun n =>
-          if n.isRoot && !graph.global then Node.create graph.root "" pkg else n
+          if n.isRoot && !graph.global then Node.create graph.root "" pkg
+          -- A hidden lock records the commit, but cannot tell which
+          -- symbolic ref the root requested when that commit was chosen.
+          else {n with gitRef := .installed}
         let next ← Tree.build graph rows state.packages
         return {next with flags := t.flags}
   let tree ← match records with

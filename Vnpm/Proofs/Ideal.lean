@@ -49,6 +49,11 @@ theorem Candidate.strict_rejects (env : Environment) (g : Group)
     tolerates env g = false := by
   rcases required with h | h | h <;> simp [tolerates, ordinary, h]
 
+theorem Candidate.git_reference (root name : String) (q : Request) (doc : Json)
+    (g : Package.Spec.Git) (source : q.spec.source = .git g) (ordinary : q.link = false) :
+    (fromManifest root q name doc).gitRef = .fetched (g.attrs.commit.getD "") := by
+  simp [fromManifest, Package.Spec.Result.registry,source,ordinary]
+
 theorem Candidate.incomplete_registry (root name : String) (q : Request) (doc : Json)
     (registry : q.spec.registry = true) (bad : (Package.Normalize.common doc true).text "version" = "") :
     ((fromManifest root q name doc).error.map (·.code)) = some "EINCOMPLETEMANIFEST" := by

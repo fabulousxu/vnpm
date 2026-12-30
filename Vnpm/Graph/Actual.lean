@@ -1,5 +1,12 @@
 import Vnpm.Graph.Virtual
 
+namespace Vnpm.Graph
+
+def Options.gitAddress (opts : Options) (raw : String) : Bool :=
+  !raw.isEmpty && (Package.Spec.parse ⟨opts.root, opts.home⟩ raw).toOption.any (·.type == "git")
+
+end Vnpm.Graph
+
 namespace Vnpm.Graph.Actual
 
 open Config Package
@@ -33,6 +40,14 @@ def globalPackage (nodes : List Node) : Json :=
     guard (n.location == Location.dependency "" n.name)
     return (n.name, Json.str (if n.isLink then "file:" ++ n.realpath else "*"))
   .obj [("dependencies", Json.object deps)]
+
+/-- A public lock describes a target, not an observed Git checkout.
+    During a filesystem diff without a usable hidden lock, do not infer
+    the installed commit from a requested one with the same version. -/
+def diffRecords (opts : Options) (records : Json) : Json :=
+  .obj (records.fields.filter fun (_, info) =>
+    let raw := info.text "resolved"
+    !(raw.contains '#' && opts.gitAddress raw))
 
 def records (opts : Options) (nodes : List Node) (packages : Json) : List Node :=
   if opts.global then

@@ -153,6 +153,7 @@ def loadActual (opts : Graph.Options) (lockOptions : Lockfile.Options := {}) (fo
     return .error ⟨"ENOENT", s!"ENOENT: no such file or directory, lstat '{opts.root}'"⟩
   let opts := {opts with root := path.toString}
   let scan : Json → IO (Except Graph.Error Tree) := fun data => do
+    let data := if forDiff then Graph.Actual.diffRecords opts data else data
     let tree ← Actual.scanTree opts data ignoreMissing
     return if inventory then tree.map Actual.inventoryOrder
       else if forDiff then tree.map Actual.forDiff else tree

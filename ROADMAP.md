@@ -253,6 +253,7 @@
 - [x] P5 Git 读取的重试、错误退出和引用缓存淘汰。
 - [ ] P5 私有 Git、SSH 和复杂检出语义。
 - [x] P6 依赖集合、替换、去重和 CanPlaceDep 判断。
+- [x] P6 / P7 切换 Git 目录和提交时校验已有锁，保护 ci 清理与仅写锁后的再次安装。
 - [x] P6 / P7 从已安装树恢复依赖标记，区分隐藏锁、独立查询和变更后的清理。
 - [x] P6 替换别名时保留外部必需依赖，在别名下安装同名的不同版本。
 - [x] P6 替换时重新验证依赖该别名的 peer 请求，拒绝冲突并保留必需包身份。
@@ -4247,3 +4248,11 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 在 `#main::path:apps/pkg` 下，npm 12.2.3 读到子包的清单，却可能把根包写入该位置，两份锁也丢失目录。[安装查询](Vnpm/Runtime/Manifests.lean)按[引用和目录](Vnpm/Package/GitSource.lean)选用已检出提交的完整地址。[来源证明](Vnpm/Proofs/GitSource.lean)与[清单证明](Vnpm/Proofs/Manifests.lean)覆盖分支条件、固定提交、目录拼接和其他字段不变。`#path:sub` 默认保持原行为，推荐写 [`#HEAD::path:sub` 或完整提交号](docs/GIT-SOURCES.md#安装-git-子包)。
 
 [本地安装与 ci](scripts/check_git_install.py)核对 162 步。72 步显式引用按原版完整提交号另作对照，12 步省略引用保留根包，60 步根包或固定提交和 18 步失败沿用原行为。成功步骤中 72 步另记录上游临时克隆残留。Git、HTTP 和 HTTPS 回环另有 15 组显式引用修正和 3 组固定提交，核对请求阶段、实装内容和两份锁。旧锁丢失目录时的重用另行处理。
+
+### P6 / P7 已有 Git 锁与连续安装
+
+[依赖校验](Vnpm/Graph/Validity.lean)比较仓库、[子目录和完整提交](Vnpm/Package/GitIdentity.lean)。[求解](Vnpm/Resolver/Candidate.lean)记录取得候选包时的引用，[放置](Vnpm/Resolver/Mutation.lean)保留它。更换标签后，新包不会再被旧锁的标签拒绝。仅有[已安装树](Vnpm/Runtime/IdealInput.lean)时，显式分支等引用须重新解析。`#path:sub` 的默认规则不变。[ci](Vnpm/Install/Ci.lean)清理前还检查版本相同的 Git 来源。
+
+`--package-lock-only` 后再安装时，64 组中曾有 42 组两份锁都显示新提交，磁盘却保留旧包。[普通安装](Vnpm/Runtime/SaveInstall.lean)和 [linked 安装](Vnpm/Runtime/Linked.lean)遇到新 Git 来源时保留旧隐藏锁。隐藏锁不可用时，[文件扫描](Vnpm/Graph/Actual.lean)不再把项目锁里的 Git 提交当作已安装来源。[引用](Vnpm/Proofs/Validity.lean)、[目录](Vnpm/Proofs/GitSource.lean)、[隐藏锁](Vnpm/Proofs/InstallSave.lean)和 [ci](Vnpm/Proofs/CiDelivery.lean)的证明覆盖实际判断和清理前提。
+
+[连续安装差分](scripts/check_git_locked.py)核对 17 组旧锁，其中原版 `ci` 在 11 组接受过期来源。vnpm 的 34 次普通或预演拒绝都保留了原项目。68 步按完整提交号对照，另列其中 34 步上游临时克隆残留。再核对 68 步更新和安装选项、4 种布局的 16 步同版本换提交。扩展复测通过 448 组锁状态与命令组合、64 组仅写锁后安装和 72 组跨目录切换。详见[旧锁处理](docs/GIT-SOURCES.md#已有锁的处理)。

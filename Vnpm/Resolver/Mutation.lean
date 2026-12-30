@@ -146,7 +146,7 @@ def clone (t : Tree) (target : String) (dep : Node) : Node :=
   let n := Node.create t.opts.root loc pkg dst
   {n with resolved := if dep.isLink then n.resolved else dep.resolved
           error := dep.error, requiredBy := dep.requiredBy, integrity := dep.integrity,
-          extensionApplied := dep.extensionApplied,
+          gitRef := dep.gitRef, extensionApplied := dep.extensionApplied,
           moduleApplied := dep.moduleApplied}
 
 /-- Arborist's root setter registers the slot before bringing an unattached

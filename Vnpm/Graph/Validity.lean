@@ -1,8 +1,17 @@
 import Vnpm.Graph.Dependency
+import Vnpm.Package.GitIdentity
 
 namespace Vnpm.Graph
 
 open Package
+
+/-- The declaration that ties an immutable Git object to a symbolic ref.
+    A transplanted installation lacks the parent's public lock record. -/
+inductive GitReference where
+  | parent
+  | installed
+  | fetched (ref : String)
+  deriving Repr, DecidableEq
 
 /-- Only properties read by dep-valid. 'name' denotes the installation slot,
     which can differ from the package name when the request is an alias. -/
@@ -14,6 +23,7 @@ structure Candidate where
   isLink : Bool := false
   workspace : Bool := false
   saved : Option String := none
+  gitRef : GitReference := .parent
   deriving Repr, DecidableEq
 
 structure Origin where
@@ -62,14 +72,23 @@ def satisfiesLoose (version text : String) : Bool :=
 def commitValid (commit : String) (locked : Option String) : Bool :=
   locked.all (· == commit)
 
+def referenceMatches (o : Origin) (c : Candidate) (commit : String) : Bool :=
+  match c.gitRef with
+  | .parent => commitValid commit (lockedCommit o c.name)
+  | .installed => commit.isEmpty
+  | .fetched ref => ref == commit
+
 def git (o : Origin) (c : Candidate) (repo : Spec.Git) : Bool := Id.run do
   let .ok result := Spec.parse o.ctx c.resolved | return false
   let commit := repo.attrs.commit.getD ""
   let pin := pinned commit
-  if !sameRepo repo result pin then return false
+  let .git actual := result.source | return false
+  if !sameRepo repo result pin || !GitSource.matchesResolution repo.attrs actual.attrs then return false
   if let some text := repo.attrs.range.filter (!·.isEmpty) then
     return satisfiesLoose c.version text
-  return pin || commitValid commit (lockedCommit o c.name)
+  -- The parent lock describes the old installation. A newly fetched
+  -- commit instead answers the request that produced this candidate.
+  return pin || referenceMatches o c commit
 
 def directory (installLinks : Bool) (c : Candidate) (path : String) : Bool :=
   if installLinks && !c.workspace then !c.isLink

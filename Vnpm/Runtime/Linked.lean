@@ -44,8 +44,9 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
         obs.start "reify:unretire"
         pure data
     let s := {s with messages := s.messages ++ staged.notes, plan.ignored := s.plan.ignored.union staged.failed}
-    let present := (← Transaction.kind (snap.root / "node_modules")) == some .dir ||
-      todo.any (fun t => t.item.path.startsWith "node_modules/")
+    let present := ((← Transaction.kind (snap.root / "node_modules")) == some .dir ||
+      todo.any (fun t => t.item.path.startsWith "node_modules/")) &&
+      (!only || Reify.canRefreshHidden snap logical)
     snap.check
     Reify.clean tx s.cleanup
     let built ← if only then pure (Built.mk staged.failed l logical) else do

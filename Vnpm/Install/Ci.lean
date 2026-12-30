@@ -1,4 +1,5 @@
 import Vnpm.Resolver.Patches
+import Vnpm.Graph.Actual
 
 namespace Vnpm.Install.Ci
 
@@ -42,6 +43,17 @@ def compareTrees (t ideal : Tree) (p : Patches.Plan) :=
   let desired := ofTree ideal fun loc => p.byLocation[loc]?.map (·.json)
   inventory (Std.HashMap.ofList (old.map fun n => (n.location, n))) desired
 
+/-- An unchanged version need not identify the same Git tree. Different
+    versions and absent records already have inventory diagnostics. -/
+def gitIssues (locked : Tree) (n : Node) : List String :=
+  match locked.node? n.location with
+  | none => []
+  | some old =>
+    if old.version == n.version && old.resolved != n.resolved &&
+        (locked.opts.gitAddress old.resolved || locked.opts.gitAddress n.resolved) then
+      [s!"Invalid: Git source for {n.name}@{n.version} does not match the lock file"]
+    else []
+
 def provenance (rules : Extensions.Table) (n : Node) : List String := Id.run do
   if n.isRoot || n.workspace then return []
   let name := if n.packageName.isEmpty then n.name else n.packageName
@@ -81,7 +93,8 @@ def validate (state : Lockfile.State) (t ideal : Tree) (p : Patches.Plan)
     | .ok val => ([], val)
     | .error e => (["Invalid: " ++ e.message], none)
   let raw := (ideal.node? "").bind (·.pkg.get? "packageExtensions")
-  compareTrees t ideal p ++ packageExtensions state.extensions hash raw t.all ++
+  compareTrees t ideal p ++ ideal.all.flatMap (gitIssues t) ++
+    packageExtensions state.extensions hash raw t.all ++
     readErrors ++ npmExtension state.npmExtension observed applied
 
 def unsynced (errors : List String) :=

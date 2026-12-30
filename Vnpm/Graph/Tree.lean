@@ -40,6 +40,8 @@ structure Node where
   linkVersion : Option String := none
   resolved : String := ""
   integrity : String := ""
+  /-- Resolver provenance, never read from package.json. -/
+  gitRef : GitReference := .parent
   inStore : Bool := false
   dummy : Bool := false
   error : Option Error := none
@@ -78,7 +80,8 @@ def pkgid (n : Node) : String :=
 
 def candidate (n : Node) : Candidate :=
   { name := n.name, version := n.version, realpath := n.realpath, resolved := n.resolved
-    isLink := n.isLink, workspace := n.workspace, saved := ((n.pkg.get "_requested").get "saveSpec").string? }
+    isLink := n.isLink, workspace := n.workspace, gitRef := n.gitRef
+    saved := ((n.pkg.get "_requested").get "saveSpec").string? }
 
 def origin (n : Node) (opts : Options) (lock : Map Json) : Origin :=
   { ctx := ⟨n.realpath, opts.home⟩, installLinks := opts.installLinks, resolved := n.resolved

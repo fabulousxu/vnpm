@@ -158,6 +158,30 @@ private def checkValidationCache : IO Unit := do
         let (result, next) := edge.checkCached saved parent target
         unless result == edge.validate parent target && next.isSome == (parent.locked == .null) do
           throw (IO.userError "validation cache mismatch")
+  let git := "git+file:///p/repo#"
+  let sha := String.ofList (List.replicate 40 '1')
+  let other := String.ofList (List.replicate 40 '2')
+  let request := {dep with spec := git ++ "main::path:sub"}
+  let gitCandidate := {c with resolved := git ++ sha ++ "::path:sub"}
+  let changed := {o with locked := .obj [("dependencies",.obj [("x",.str (git ++ "old::path:sub"))])]}
+  let (fresh, remembered) := request.checkCached none o {gitCandidate with gitRef := .fetched "main"}
+  unless fresh.valid && remembered.isSome &&
+      !(request.checkCached remembered o {gitCandidate with gitRef := .fetched "old"}).1.valid &&
+      !(request.validate changed gitCandidate).valid &&
+      !(request.validate o {gitCandidate with gitRef := .installed}).valid &&
+      (request.validate changed {gitCandidate with gitRef := .fetched "main"}).valid do
+    throw (IO.userError "Git validation reused a stale request")
+  for (ref, path, expect) in [("main::path:sub", "", false), ("path:sub", "", true),
+      ("main", "::path:sub", false), ("main::path:sub", "::path:sub", true),
+      ("main::path:sub", "::path:other", false), ("HEAD::path:/sub/", "::path:sub", true),
+      ("semver:^1::path:sub", "::path:sub", true), ("semver:^1::path:sub", "", false),
+      (sha ++ "::path:sub", "::path:sub", true), (other ++ "::path:sub", "::path:sub", false),
+      (other, "", false), (sha, "", true)] do
+    let edge := {dep with spec := git ++ ref}
+    unless (edge.validate o {c with resolved := git ++ sha ++ path}).valid == expect do
+      throw (IO.userError s!"Git source mismatch {ref} {path}")
+  unless !(request.validate o {c with resolved := git ++ "main::path:sub"}).valid do
+    throw (IO.userError "A branch cannot stand in for a locked Git subpackage")
   let opts : Graph.Options := {root := "/p", home := "/home"}
   let make := Node.create opts.root
   let a := make "node_modules/a" (.obj [("version",.str "1.0.0")])

@@ -128,7 +128,10 @@ def fromManifest (root : String) (q : Request) (name : String)
     return Node.create root loc pkg (some target)
   let resolved := pkg.text "_resolved"
   let resolved := if resolved.startsWith "file:" && Update.truthy (pkg.get "_where") then "" else resolved
-  return {Node.create root loc pkg with resolved, integrity := pkg.text "_integrity"}
+  let gitRef := match q.spec.source with
+    | .git g => GitReference.fetched (g.attrs.commit.getD "")
+    | _ => .parent
+  return {Node.create root loc pkg with resolved, integrity := pkg.text "_integrity", gitRef}
 
 def fetched (g : Group) (edge : Edge) (q : Request)
     (answer : Except Graph.Error Json) : Node :=

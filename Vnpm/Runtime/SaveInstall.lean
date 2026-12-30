@@ -164,8 +164,17 @@ def clean (tx : Transaction.Session) (roots : List String) : IO Unit := do
         tx.retire (Location.join dir entry.fileName)
     | _ => throw (IO.userError s!"Unsafe cleanup directory: {dir}")
 
+/-- Writing a new Git resolution into the hidden lock without replacing
+    any files can make the next install skip the real checkout. -/
+def canRefreshHidden (snap : Snapshot) (tree : Tree) : Bool :=
+  let commits := tree.all.filter fun n => n.resolved.contains '#' && tree.opts.gitAddress n.resolved
+  if commits.isEmpty then true else
+    let recorded := (snap.files[hiddenFile]?.join.bind fun raw => (Json.parseFile raw).toOption)
+    let entries := (recorded.getD .null).get "packages"
+    commits.all fun n => (entries.get n.location).text "resolved" == n.resolved
+
 def lockOnly (s : Scheduled) (snap : Snapshot) (tree : Tree) : IO Outcome := do
-  let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir
+  let modules := (← Transaction.kind (snap.root / "node_modules")) == some .dir && canRefreshHidden snap tree
   let job ← match ← (publication s snap tree modules).run with
     | .error e => return .error (attach (← diagnostic s.ctx e) s.messages)
     | .ok job => pure job

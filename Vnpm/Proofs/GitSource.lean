@@ -29,6 +29,21 @@ theorem bind_directory_iff (attrs : Spec.GitAttributes) :
        (∃ r, attrs.range = some r ∧ r ≠ "")) := by
   simp [bindDirectory,Option.any_eq_true]
 
+theorem resolution_directory (req actual : Spec.GitAttributes)
+    (ok : matchesResolution req actual = true) :
+    rawFolder actual = installFolder req := by
+  simp only [matchesResolution, Bool.and_eq_true, beq_iff_eq] at ok
+  exact ok.1.symm
+
+theorem bound_resolution (req actual : Spec.GitAttributes)
+    (selected : bindDirectory req = true) (ok : matchesResolution req actual = true) :
+    rawFolder actual = rawFolder req ∧ validId (actual.commit.getD "") = true ∧
+      (validId (req.commit.getD "") = true → req.commit.getD "" = actual.commit.getD "") := by
+  have path := (bind_directory_iff req).mp selected
+  cases id : validId (actual.commit.getD "") <;>
+    simp [matchesResolution,installFolder,selected,id,String.isEmpty_iff,path.1] at ok ⊢
+  exact ⟨ok.1.symm, fun pin => by simpa [pin] using ok.2⟩
+
 theorem resolved_directory (g : Spec.Git) (sha : Id)
     (moving : g.attrs.commit ≠ some sha.text) (nested : rawFolder g.attrs ≠ "") :
     scopedAddress g sha (rawFolder g.attrs) =

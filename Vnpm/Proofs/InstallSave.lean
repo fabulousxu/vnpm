@@ -175,6 +175,22 @@ namespace Vnpm.Runtime.Reify
 
 open Install Graph Package
 
+theorem refresh_preserves_git (snap : Snapshot) (tree : Tree)
+    (permitted : canRefreshHidden snap tree = true)
+    (n : Node) (present : n ∈ tree.all) (pin : n.resolved.contains '#' = true)
+    (git : tree.opts.gitAddress n.resolved = true) :
+    let previous := (snap.files[Save.hiddenFile]?.join.bind fun raw => (Json.parseFile raw).toOption)
+    (((previous.getD .null).get "packages").get n.location).text "resolved" = n.resolved := by
+  have included : n ∈ tree.all.filter (fun k => k.resolved.contains '#' && tree.opts.gitAddress k.resolved) := by
+    simp only [List.mem_filter, Bool.and_eq_true]
+    exact ⟨present,pin,git⟩
+  simp only [canRefreshHidden] at permitted
+  split at permitted
+  · rename_i empty
+    rw [List.isEmpty_iff.mp empty] at included
+    contradiction
+  · exact beq_iff_eq.mp (List.all_eq_true.mp permitted n included)
+
 theorem manifest_write_targets {snap : Snapshot} {node : Node} {order : Option NameOrder.Table}
     {w : Transaction.Write} (h : manifestWrite snap node order = .ok (some w)) :
     w.rel = Location.join node.location "package.json" ∧

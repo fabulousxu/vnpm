@@ -2,14 +2,11 @@ import Vnpm.Registry.Pick
 import Vnpm.Archive.Tar
 import Vnpm.Package.Normalize
 import Vnpm.Package.GitHosted
+import Vnpm.Package.GitIdentity
 
 namespace Vnpm.Package.GitSource
 
 open Spec
-
-def validId (s : String) : Bool :=
-  (s.length == 40 || s.length == 64) &&
-    s.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
 
 structure Id where
   text : String
@@ -31,11 +28,6 @@ def localRepo (git : Git) : Option String := do
   let path ← Uri.decode (url.drop 7).toString
   guard (path.startsWith "/" && !path.startsWith "//" && !path.contains '\x00')
   return path
-
-/-- npm-package-arg prefixes the selector with a slash. Strip only the
-    outer separators when preserving the selector's authorization identity. -/
-def rawFolder (attrs : GitAttributes) : String :=
-  (((attrs.subdir.getD "").dropWhile (· == '/')).dropEndWhile (· == '/')).toString
 
 /-- The strict spelling used for authorization and for script-enabled jobs. -/
 def folder (attrs : GitAttributes) : Option String := do
@@ -62,13 +54,6 @@ def resolved (g : Git) (sha : Id) : String :=
   match g.hosted with
   | some h => GitHosted.pinned h sha.text fixed
   | none => if fixed then g.save else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
-
-/-- An explicit revision (including HEAD) or version range binds the
-    installation to the chosen package directory. The bare #path: form
-    retains npm's public-address behavior. Authorization stays separate. -/
-def bindDirectory (attrs : GitAttributes) : Bool :=
-  !((rawFolder attrs).isEmpty) &&
-    (attrs.commit.any (!·.isEmpty) || attrs.range.any (!·.isEmpty))
 
 /-- The identity used for script authorization must retain the directory
     selected during lookup, even if the public resolution loses it. -/

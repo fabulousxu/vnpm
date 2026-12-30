@@ -13,6 +13,9 @@ theorem root_protected (drop : Locations) (t : Tree) (hit : "" ∈ drop) :
   have notEmpty := Std.HashSet.isEmpty_eq_false_iff_exists_mem.mpr ⟨"", hit⟩
   simp [Mutation.remove, hit, notEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
+theorem Mutation.clone_git_reference (t : Tree) (target : String) (dep : Node) :
+    (clone t target dep).candidate.gitRef = dep.gitRef := by rfl
+
 theorem Mutation.mem_brokenTargets (incoming outgoing : List Edge) (node target : String) :
     target ∈ brokenTargets node incoming outgoing ↔
       (target ≠ node ∨ externallyRequired node incoming = false) ∧

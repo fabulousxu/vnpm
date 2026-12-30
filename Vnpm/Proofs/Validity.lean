@@ -20,6 +20,22 @@ theorem Validity.errors_retained (o : Origin) (c : Candidate) (text : String)
   · exact he
   · cases alt <;> simp [he]
 
+theorem Validity.git_resolution (o : Origin) (c : Candidate) (repo actual : Package.Spec.Git)
+    (result : Package.Spec.Result) (parsed : Package.Spec.parse o.ctx c.resolved = .ok result)
+    (source : result.source = .git actual) (ok : git o c repo = true) :
+    Package.GitSource.matchesResolution repo.attrs actual.attrs = true := by
+  cases bad : Package.GitSource.matchesResolution repo.attrs actual.attrs with
+  | false => simp [git,parsed,source,bad] at ok
+  | true => rfl
+
+theorem Validity.fetched_ref (o : Origin) (c : Candidate) (ref : String) (fresh : c.gitRef = .fetched ref)
+    (commit : String) : referenceMatches o c commit = true ↔ ref = commit := by
+  simp [referenceMatches,fresh]
+
+theorem Validity.installed_ref (o : Origin) (c : Candidate) (installed : c.gitRef = .installed)
+    (commit : String) : referenceMatches o c commit = true ↔ commit = "" := by
+  simp [referenceMatches,installed,String.isEmpty_iff]
+
 theorem Validity.workspace_link (install : Bool) (c : Candidate) (path : String)
     (h : c.workspace = true) :
     directory install c path = true ↔ c.isLink = true ∧ Config.Path.absolute "/" c.realpath = path := by

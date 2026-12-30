@@ -145,12 +145,26 @@ theorem npm_extension_iff (locked : Option Json) (observed : Option String) (app
   cases locked <;> cases observed <;> cases applied <;> simp [npmExtension, MatchesField]
   all_goals simp [bne]
 
+def SameGitSource (locked : Tree) (n : Node) : Prop :=
+  ∀ old, locked.node? n.location = some old → old.version = n.version →
+    (locked.opts.gitAddress old.resolved = true ∨ locked.opts.gitAddress n.resolved = true) →
+    old.resolved = n.resolved
+
+theorem git_issues_iff (locked : Tree) (n : Node) :
+    gitIssues locked n = [] ↔ SameGitSource locked n := by
+  cases h : locked.node? n.location with
+  | none => simp [gitIssues,SameGitSource,h]
+  | some old =>
+    by_cases ver : old.version = n.version <;> by_cases addr : old.resolved = n.resolved <;>
+      simp [gitIssues,SameGitSource,h,ver,addr]
+
 /-- Conditions on the actual lock and trees, independent of the error list.
     The inventory comparison is directional. Extension provenance is checked
     on *all* locked nodes, even those absent from the ideal tree. -/
 def Synchronized (state : Lockfile.State) (locked ideal : Tree) (plan : Patches.Plan)
     (hash : Option String) (file : Except Graph.Error (Option String)) : Prop :=
   (∀ n ∈ ideal.all, SlotMatches locked plan n) ∧
+  (∀ n ∈ ideal.all, SameGitSource locked n) ∧
   state.extensions = hash.map Json.str ∧
   (∃ rules, ExtensionRules.rules ideal = .ok rules ∧
     ∀ n ∈ locked.all, ValidProvenance rules n) ∧
@@ -162,7 +176,8 @@ theorem validate_iff (state : Lockfile.State) (locked ideal : Tree) (plan : Patc
     (hash : Option String) (file : Except Graph.Error (Option String)) :
     validate state locked ideal plan hash file = [] ↔
       Synchronized state locked ideal plan hash file := by
-  cases file <;> simp [validate, Synchronized, compare_trees_iff, package_extensions_iff,
+  cases file <;> simp [validate, Synchronized, compare_trees_iff, List.flatMap_eq_nil_iff,
+    git_issues_iff, package_extensions_iff,
     ExtensionRules.rules, npm_extension_iff, List.any_eq_false, Option.any_eq_false, and_assoc]
 
 /-- This is the exact call in Runtime.Reify.resolve. In particular,
@@ -362,7 +377,7 @@ theorem resolve_ci_authorized (ctx : Context) (p : Prepared) (ci : ctx.cmd = "ci
           cases pure_return ok
           have accepted := (cleanup_ok_iff sol.state t sol.result.tree sol.patches
             sol.extensionHash file ctx.dry paths).mp gate
-          obtain ⟨observed, fileOk, _⟩ := accepted.1.2.2.2
+          obtain ⟨observed, fileOk, _⟩ := accepted.1.2.2.2.2
           subst file
           exact ⟨ci, rfl, accepted.2, t, observed, read, fingerprint, accepted.1⟩
 
