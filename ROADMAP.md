@@ -327,7 +327,7 @@
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P9 归档清单、摘要、路径分量和日志格式。
-- [x] P9 `libnpmpack` 使用调用方的 Arborist 树选择文件和捆绑依赖。
+- [x] P9 `libnpmpack` 使用调用方的 Arborist 树选择文件和捆绑依赖，工作区接口表同步列出实现和验证入口。
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
 - [x] P9 打包库按调用方选项重试 Git 查询与克隆，核对错误类型、重试事件及工作区 TAP 覆盖。
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
@@ -4264,6 +4264,8 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 原来传入 `opts.tree` 一律被拒绝。[Lean 打包入口](Vnpm/Runtime/ApiPack.lean)现在接收内存中的文件选择和依赖树，归档仍使用磁盘上的实际内容。[边选择](Vnpm/Api/PackTree.lean)排除缺失、peer 和 dev 边，[适配器](workspaces/pack-tree.cjs)按对象身份处理循环，[目录检查](Vnpm/Runtime/Bundles.lean)核对安装位置及链接目标。[证明](Vnpm/Proofs/ApiPackTree.lean)覆盖短路读取、协议中的选择条件和合法目录。对象和文件系统的假设见[工作区说明](docs/WORKSPACES.md#libnpmpack)。
 
 [打包树差分](scripts/js/pack-tree.cjs)核对 60 份归档和 10 项保护。另复测来源、动态属性和入口 707、251、246 组，以及 1,174 组命令行打包、4 组目录输出和 12 项保护。`libnpmpack`、`libnpmdiff`、`libnpmexec` 三组上游 TAP 和补测合计 56 份通过，JS 适配器四项覆盖率均为 100%。
+
+包含打包树的冻结版在 `data` 组检出[工作区说明](docs/WORKSPACES.md)与生成结果不一致。[生成脚本](scripts/check_workspace_api.py)现包含同一段使用限制及两个 Lean 模块的链接。复核 12 个入口、462 项导出属性、260 项成员说明及 12 组变更检测，完整 `data` 组单独复跑通过。
 
 ### P7 仅写锁后的注册表包恢复
 
