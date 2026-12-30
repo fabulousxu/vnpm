@@ -160,6 +160,44 @@ def placement (tree : Tree) (p : Place.Placement) : Option Progress.Placement :=
     ⟨trial.decision.target, p.dep.name, p.dep.version, trial.decision.result.label,
       owner tree p.edge.src, p.edge.spec⟩
 
+namespace Shadow
+
+/-- A hoisted version can be hidden by a *newer* installed copy which does
+    not satisfy the request. Ordinary dedupe deliberately prefers the newer
+    version. Only reconsider an invalid required edge after placement. -/
+def candidate? (tree : Tree) (edge : Edge) : Option (Node × Node) := do
+  guard (edge.problem == some .invalid && (edge.kind == .prod || edge.kind == .dev))
+  let child ← edge.dest.bind tree.node?
+  guard (!child.isLink && !child.workspace && (Bundle.bundler tree child.location).isNone)
+  let parent ← child.parent.bind tree.node?
+  let grand ← parent.resolveParent
+  let replacement ← resolve? tree grand child.name
+  guard (compareVersions replacement child == some .lt && replacement.error.isNone &&
+    satisfies tree replacement edge)
+  return (child, replacement)
+
+def restored (tree : Tree) (e : Edge) (loc : String) : Bool :=
+  (edge? tree e.src e.name).any fun live =>
+    live.toDependency == e.toDependency && live.problem.isNone && live.dest == some loc
+
+/-- Check the actual rewired graph, including every remaining consumer.
+    Reject a speculative removal if a link would lose its target. -/
+def acceptable (before after : Tree) (edge : Edge) (child replacement : String) : Bool :=
+  restored after edge replacement &&
+  (before.edgesIn child).all (fun e =>
+    !after.nodes.contains e.src || restored after e replacement) &&
+  before.all.all (fun n => !after.nodes.contains n.location ||
+    n.link.all (fun loc => !before.nodes.contains loc || after.nodes.contains loc))
+
+def repair (tree : Tree) (src name : String) : Except Graph.Error Tree := do
+  let some e := edge? tree src name | return tree
+  let some (child, replacement) := candidate? tree e | return tree
+  unless ← canReplace tree child replacement do return tree
+  let next ← Mutation.remove tree (.ofList [child.location])
+  return if acceptable tree next e child.location replacement.location then next else tree
+
+end Shadow
+
 def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) :
     Except Error (Work × List Place.Placement) := do
   let some edge := edge? w.tree task.edge.src task.edge.name | return (w, [])
@@ -170,7 +208,8 @@ def Work.commit (w : Work) (s : Settings) (task : Candidate.Proposal) :
   let result ← (Place.run ctx task.dep opts).mapError fun
     | .graph e => Error.graph e
     | .peer c => Error.placement c
-  let next := {w with tree := result.tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
+  let tree ← (Shadow.repair result.tree edge.src edge.name).mapError Error.graph
+  let next := {w with tree, conflicts := result.conflicts, warnings := w.warnings ++ result.warnings}
   return (result.placements.foldl (fun acc p => acc.track s p) next, result.placements)
 
 def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider : Candidate.Provider m)

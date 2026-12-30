@@ -98,6 +98,64 @@ theorem Ideal.deferred_unrequested (t : Tree) (settings : Settings) (w : Work)
   cases h
   simp [pending,other,outside,implicit,idle]
 
+namespace Ideal.Shadow
+
+theorem restored_iff (tree : Tree) (e : Edge) (loc : String) :
+    restored tree e loc = true ↔ ∃ live, edge? tree e.src e.name = some live ∧
+      live.toDependency = e.toDependency ∧ live.problem = none ∧ live.dest = some loc := by
+  simp only [restored, Option.any_eq_true, Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq]
+  simp [and_assoc]
+
+theorem retained_consumer (before after : Tree) (edge e : Edge) (child replacement : String)
+    (ok : acceptable before after edge child replacement = true)
+    (incoming : e ∈ before.edgesIn child) (live : e.src ∈ after.nodes) :
+    restored after e replacement = true := by
+  simp only [acceptable, Bool.and_eq_true, List.all_eq_true] at ok
+  simpa [live] using ok.1.2 e incoming
+
+theorem protected_link (before after : Tree) (edge : Edge) (child replacement : String)
+    (ok : acceptable before after edge child replacement = true)
+    (n : Node) (member : n ∈ before.all) (live : n.location ∈ after.nodes)
+    (dest : String) (target : n.link = some dest) (original : dest ∈ before.nodes) :
+    dest ∈ after.nodes := by
+  simp only [acceptable, Bool.and_eq_true, List.all_eq_true] at ok
+  simpa [live,target,original] using ok.2 n member
+
+theorem repair_changed (before after : Tree) (src name : String)
+    (done : repair before src name = .ok after) (changed : after ≠ before) :
+    ∃ e child replacement, edge? before src name = some e ∧
+      candidate? before e = some (child,replacement) ∧
+      canReplace before child replacement = .ok true ∧
+      acceptable before after e child.location replacement.location = true ∧
+      restored after e replacement.location = true := by
+  unfold repair at done
+  cases he : edge? before src name with
+  | none => simp [he, pure, Except.pure, Ne.symm changed] at done
+  | some e =>
+    cases hc : candidate? before e with
+    | none => simp [he, hc, pure, Except.pure, Ne.symm changed] at done
+    | some pair =>
+      obtain ⟨child,replacement⟩ := pair
+      cases can : canReplace before child replacement with
+      | error err => simp [he,hc,can,bind,Except.bind] at done
+      | ok yes =>
+        cases yes with
+        | false => simp [he,hc,can,bind,Except.bind,pure,Except.pure,Ne.symm changed] at done
+        | true =>
+          cases hr : Mutation.remove before (.ofList [child.location]) with
+          | error err => simp at hr; simp [he,hc,can,hr,bind,Except.bind] at done
+          | ok next =>
+            simp at hr
+            simp [he,hc,can,hr,bind,Except.bind,pure,Except.pure] at done
+            split at done
+            · rename_i ok
+              subst next
+              exact ⟨e,child,replacement,rfl,hc,can,ok,
+                (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp ok).1).1⟩
+            · exact False.elim (changed done.symm)
+
+end Ideal.Shadow
+
 theorem Ideal.transfer_work (w : Work) (m : Mutation.Move) (loc : String) :
     (loc ∈ (w.transfer m).pending ↔ ∃ old ∈ w.pending, m.location old = loc) ∧
     (loc ∈ (w.transfer m).links ↔ ∃ old ∈ w.links, m.location old = loc) ∧

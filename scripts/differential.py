@@ -22,7 +22,7 @@ from check_place import check_place
 from check_requirements import check_requirements
 from check_ideal import check_ideal
 from check_replacement_alias import check_alias_tree, check_alias_install
-from check_slot_replacement import check_slot_tree
+from check_slot_replacement import check_slot_tree, check_shadow_tree, check_shadow_install
 from check_ideal_disk import check_disk
 from check_solve import check_solve
 from check_prefetch import check_prefetch
@@ -882,6 +882,7 @@ def main(*, jobs=1, _group=None):
         check_ideal(npm, env, BIN / "dataProbe")
         check_alias_tree(npm, env, BIN / "dataProbe")
         check_slot_tree(npm, env, BIN / "dataProbe")
+        check_shadow_tree(npm, env, BIN / "dataProbe")
         check_disk(npm, env, BIN / "dataProbe")
         check_extensions(npm, env, BIN / "dataProbe")
         check_transform(npm, env, BIN / "dataProbe")
@@ -1024,6 +1025,7 @@ def main(*, jobs=1, _group=None):
         check_install_orphans(npm, local_bin, isolated_env)
         check_install_aliases(npm, local_bin, isolated_env)
         check_alias_install(npm, local_bin, isolated_env)
+        check_shadow_install(npm, local_bin, isolated_env)
         check_tree_commands(npm, local_bin, isolated_env)
         check_tree_mutations(npm, local_bin, isolated_env)
         check_tree_paths(npm, local_bin, isolated_env)

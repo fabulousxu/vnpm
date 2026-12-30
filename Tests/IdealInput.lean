@@ -93,7 +93,29 @@ private def linkedTargets : IO Unit := do
       Resolver.Ideal.requestedVisit bundled {config with vulnerable := fun _ => true} parent then
     throw (IO.userError "scheduled a dependency bundled by a dependency")
 
+private def shadowedVersion : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/h"}
+  let dep := fun spec => Json.obj [("dependencies", .obj [("kid", .str spec)])]
+  let kid := fun ver => Json.obj [("name", .str "kid"), ("version", .str ver)]
+  let parent := "node_modules/bar"
+  let behind := Location.dependency parent "kid"
+  let above := "node_modules/kid"
+  let tree := fun (requested : String) (additional : List Node) =>
+    Tree.build opts ([Node.create opts.root "" (.obj []), Node.create opts.root parent (dep requested),
+      Node.create opts.root behind (kid "2.0.0"), Node.create opts.root above (kid "1.0.0")] ++ additional)
+  let linked := Node.create opts.root "node_modules/ref" (.obj []) (some behind)
+  let client := Node.create opts.root (Location.dependency parent "other") (dep "2")
+  for (spec, more, expected) in [("1", [], above), ("*", [], behind), ("3", [], behind),
+      ("1", [linked], behind), ("1", [client], behind)] do
+    let .ok t := tree spec more | throw (IO.userError "nested version fixture")
+    let .ok next := Resolver.Ideal.Shadow.repair t parent "kid" |
+      throw (IO.userError "failed to check shadowed version")
+    unless (edge? next parent "kid").bind Edge.dest == some expected &&
+        next.nodes.contains behind == (expected == behind) do
+      throw (IO.userError s!"wrong resolution of {spec} with {more.map Node.location}")
+
 def run : IO Unit := do
+  shadowedVersion
   linkedTargets
   let .error e := Runtime.Global.validate {} | throw (IO.userError "missing global request accepted")
   unless e.message == "global requires add, rm, or update option" do throw (IO.userError e.message)
