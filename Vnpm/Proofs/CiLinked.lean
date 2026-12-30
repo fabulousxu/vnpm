@@ -349,7 +349,21 @@ theorem execute_branch (p : Prepared) (snap : Option Snapshot) (out : Completed)
     cases pure_return early
     cases pure_return final
   obtain ⟨layout, _, ran⟩ := bind_return ran
-  extract_lets -underBinder only gotObservation at ran
+  extract_lets -underBinder only filter gotInventory at ran
+  obtain ⟨actual, ran⟩ : ∃ x, CanReturn (gotInventory x) returned := by
+    split at ran
+    · exact ⟨none, ran⟩
+    obtain ⟨scanned, _, ran⟩ := bind_return ran
+    cases scanned with
+    | error _ =>
+      obtain ⟨_, failed, early⟩ := bind_return ran
+      obtain ⟨_, _, failed⟩ := bind_return failed
+      cases pure_return failed
+      cases pure_return early
+      cases pure_return final
+    | ok tree => exact ⟨some tree, ran⟩
+  unfold gotInventory at ran
+  extract_lets -underBinder gotObservation at ran
   obtain ⟨obs, ran⟩ : ∃ x, CanReturn (gotObservation x) returned := by
     split at ran
     · exact ⟨{}, ran⟩

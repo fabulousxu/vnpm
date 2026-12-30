@@ -55,8 +55,35 @@ private def optionalMember : IO Unit := do
       links.any (fun e => e.path == "packages/w/node_modules/p" && e.target == some (base "p@1-store" ++ "/node_modules/p")) do
     throw (IO.userError "optional workspace displaced local links")
 
+-- diff.js: restrict the selected member's dependency closure to real
+-- links. A synthetic link in loadActual can still connect a workspace.
+private def scopedMembers : IO Unit := do
+  let .ok input := Json.parse r#"{
+    "nodes":{
+      "":{"name":"app","workspaces":["pkg/*"]},
+      "pkg/a":{"name":"a","version":"1.0.0","optionalDependencies":{"b":"*"}},
+      "pkg/b":{"name":"b","version":"1.0.0","dependencies":{"q":"*"}},
+      "node_modules/q":{"name":"q","version":"1.0.0"}
+    },
+    "ws":{"a":"/p/pkg/a","b":"/p/pkg/b"},
+    "links":{"node_modules/a":"pkg/a","node_modules/b":"pkg/b"}
+  }"# | throw (IO.userError "invalid linked selection fixture")
+  let .ok actual := InstallDiff.load input | throw (IO.userError "actual workspace graph")
+  let .ok g := project actual {} | throw (IO.userError "projected workspace graph")
+  let keys : Graph.Map String :=
+    .ofList [("pkg/a","a-local"),("pkg/b","b-local"),("node_modules/q","q@1-key")]
+  let .ok l := layout g keys | throw (IO.userError "workspace layout")
+  let f : Filter := {names := ["a"]}
+  let .ok physical := plan l f {} | throw (IO.userError "physical filter")
+  let .ok merged := plan l f {actual := some actual} | throw (IO.userError "merged filter")
+  let material := fun (p : Plan) => (p.changes.filter Item.physical).map (·.path)
+  unless (g.out "pkg/a").optional == ["pkg/b"] && (material physical).isEmpty &&
+      material merged == [base "q@1-key" ++ "/node_modules/q","pkg/b/node_modules/q"] do
+    throw (IO.userError s!"workspace filter used logical edges: {material physical}, {material merged}")
+
 def run : IO Unit := do
   optionalMember
+  scopedMembers
   let .ok input := Json.parse r#"{"nodes":{"":{"dependencies":{"p":"*"}},"node_modules/p":{"name":"p","version":"1.0.0"}}}"# |
     throw (IO.userError "invalid test tree")
   let .ok g := (InstallDiff.load input).bind (project · {}) | throw (IO.userError "project graph")

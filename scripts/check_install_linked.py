@@ -99,6 +99,45 @@ def proxy_cases():
         yield iso("i --offline" + flags + (" --legacy-peer-deps" if legacy else ""), data)
 
 
+def scoped_project(field, source, direct):
+    # Diff.calculate traverses physical edges and the existing inventory.
+    # Only an undeclared workspace gets a synthetic actual link on a
+    # clean checkout. Its dependency q makes selection visible on disk.
+    deps = {"p": "file:p.tgz", **({"b": "*"} if direct else {})}
+    root = {**APP, "workspaces": ["packages/*"], "dependencies": deps}
+    a = {**sample("a"), "dependencies": {"p": "file:../../p.tgz"}}
+    b = {**sample("b"), "dependencies": {"q": "file:../../q.tgz"}}
+    p = sample("p")
+    declare({"p": p, "a": a, "root": root}[source], "b", field)
+    return {**files({"": root, "packages/a": a, "packages/b": b}),
+            "project/p.tgz": local(p)["project/p.tgz"],
+            "project/q.tgz": local(sample("q"))["project/p.tgz"]}
+
+
+def scoped_cases():
+    both = (False, True)
+    fields = ("peerDependencies", "optionalPeer", "optionalDependencies", "dependencies", "meta")
+    selectors = ("", " --omit optional -w a", " -w a", " -w b", " -w a --include-workspace-root",
+                 " --no-workspaces")
+    for legacy, field, source, direct, selector in product(both, fields, ("a", "p", "root"), both, selectors):
+        args = "i --offline" + selector + (" --legacy-peer-deps" if legacy else "")
+        yield iso(args, scoped_project(field, source, direct))
+
+
+def scoped_sequences():
+    paths = [
+        ["i -w a", "i -w b", "i -w a --omit optional", "i -w a --include-workspace-root", "i"],
+        ["i --package-lock-only", "ci -w a", "ci -w a --omit optional", "ci -w b", "ci"],
+        ["i", "i -w b", "i -w a", "i -w a --omit optional", "i --no-workspaces"],
+    ]
+    both = (False, True)
+    fields = ("optionalDependencies", "optionalPeer", "dependencies")
+    for legacy, field, source, direct, path in product(both, fields, ("p", "a"), both, paths):
+        args = " --offline" + FLAG + (" --legacy-peer-deps" if legacy else "")
+        initial = iso("i", scoped_project(field, source, direct))
+        yield route(), initial, [(cmd + args, None) for cmd in path]
+
+
 def sweep_cases():
     stale = {NM+"a/package.json":"{}", NM+"a/sub/file":"old",NM+"@s/x/package.json":"{}",
              NM+"user-dir/keep":"not a package",NM+".hidden/package.json":"{}",
@@ -282,8 +321,8 @@ def protections(npm,binary,isolated_env):
 
 def check_install_linked(npm,binary,isolated_env):
     existing = [*cases(), *more_local()]
-    local_cases = [*existing, *proxy_cases()]
-    series = list(sequences())
+    local_cases = [*existing, *proxy_cases(), *scoped_cases()]
+    series = [*sequences(), *scoped_sequences()]
 
     def compare(item):
         i,c = item

@@ -74,6 +74,17 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     Reify.saveWrites s tx job.writes
     return job.complete report
 
+/-- Keep the existing disk inventory for scoped diffs. During ci the
+    workspace directories survive cleanup but their installed links do
+    not. Rebuild the same implicit workspace links as loadActual. -/
+def filterInventory (p : Reify.Prepared) : IO (Except Graph.Error Tree) := do
+  if !p.cleanup.isEmpty then
+    let t := p.tree
+    let nodes := t.all.filter fun n => n.isRoot || (n.workspace && !n.isLink)
+    return Tree.build t.opts (Graph.Actual.workspaces t.opts nodes)
+  if let some t := p.ctx.observed then return .ok t
+  loadActual p.ctx.config.graph p.ctx.config.lock (forDiff := true)
+
 def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outcome := do
   let ctx := p.ctx
   let fail := fun e => do return .error (Reify.attach (← Reify.diagnostic ctx e) p.messages)
@@ -87,11 +98,16 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
       | .error e => return ← fail e
       | .ok l => pure l
     let only := ctx.cfg.flag "package-lock-only"
+    let f := filterFor ctx
+    let actual ← if only || !f.active then pure none else
+      match ← filterInventory p with
+      | .error e => return ← fail e
+      | .ok t => pure (some t)
     let obs ← if only || !p.cleanup.isEmpty then pure {} else observe l
     ctx.observer.stop "reify:loadTrees"
     if !only then ctx.observer.start "reify:diffTrees"
     let planned := do
-      let changes ← if only then pure ({} : Install.Isolated.Plan) else plan l (filterFor ctx) obs
+      let changes ← if only then pure ({} : Install.Isolated.Plan) else plan l f {obs with actual}
       let sources ← fetchPlan l changes
       return (changes,sources)
     let (changes,sources) ← match planned with

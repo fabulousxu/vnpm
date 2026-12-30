@@ -105,6 +105,41 @@ theorem no_second_visit (g : View) (loc : ProxyRef) (path : String)
   simp [seen]
   rfl
 
+theorem member_connection (l : Layout) (e : Item) (dst : String)
+    (real : e.kind = .link) (localOwner : l.view.isMember e.owner = true)
+    (target : e.target = some dst) : l.connection e = some (e.owner,dst) := by
+  simp [Layout.connection,Layout.ownerPath,real,localOwner,target]
+  rfl
+
+theorem missing_connection (l : Layout) (e : Item) (absent : e.target = none) :
+    l.connection e = none := by
+  simp [Layout.connection,absent,Option.bind_eq_bind]
+
+theorem actual_target (edges : Graph.Map (List String)) (t : Tree) (src : String)
+    (provider : Node) (dep : provider.location ∈ Diff.outgoing t src)
+    (present : t.node? provider.location = some provider) :
+    provider.target ∈ destinations edges (some t) src := by
+  apply List.mem_append_right
+  simp only [Option.toList_some,List.flatMap_cons,List.flatMap_nil,List.append_nil]
+  exact List.mem_filterMap.mpr ⟨provider.location,dep,by simp [present]⟩
+
+theorem physical_destinations (edges : Graph.Map (List String)) (t : Option Tree)
+    (src dst : String) : dst ∈ destinations edges t src ↔
+      dst ∈ (edges[src]?.getD []) ∨ ∃ tree, t = some tree ∧
+        ∃ loc ∈ Diff.outgoing tree src, ∃ n, tree.node? loc = some n ∧ n.target = dst := by
+  cases t <;> simp [destinations,List.mem_filterMap,Option.map_eq_some_iff]
+
+theorem scoped_member_link (l : Layout) (members : List String) (includeRoot : Bool)
+    (seen : Locations) (e : Item) (link : e.kind = .link)
+    (nested : e.owner.isEmpty = false) (member : l.view.isMember e.owner = true) :
+    l.inScope members includeRoot seen e = true ↔ e.owner ∈ seen := by
+  simp [Layout.inScope,link,nested,Layout.ownerPath,member]
+
+theorem unfiltered (l : Layout) (actual : Option Tree) (includeRoot : Bool) :
+    selection l {includeRoot} actual = .ok none := by
+  simp [selection,Filter.active]
+  rfl
+
 theorem patched_key (g : View) (n : Node) (digest : ByteArray)
     (found : g.opts.patches.byLocation.contains n.location = true) :
     storageKey g n digest = identifier g n ++ "-" ++ token digest ++ "+patch" := by
