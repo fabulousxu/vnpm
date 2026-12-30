@@ -7,6 +7,53 @@ from check_data import check_values
 from check_install_diff import cases as diff_cases, node, tree
 
 
+def declare(pkg, name, field):
+    if field in ("meta", "optionalPeer"):
+        pkg["peerDependenciesMeta"] = {name: {"optional": True}}
+    if field not in ("none", "meta"):
+        key = "peerDependencies" if field == "optionalPeer" else field
+        pkg[key] = {name: "*"}
+
+
+def proxy_cases():
+    # isolated-reifier.js: optional references always use the external
+    # proxy, even if an ordinary edge also reaches the same local node.
+    fields = ("peerDependencies", "optionalDependencies", "dependencies", "meta", "optionalPeer")
+    both = (False, True)
+    for legacy, field, target, source, direct, omit in product(
+            both, (*fields, "none"), ("w", "x", "alias"), ("root", "w", "p"), both, ([], ["optional"])):
+        deps = {"p": "*", **({"w": "*"} if direct else {}), "x": "*", "alias": "npm:x@1"}
+        root = node("app", workspaces=["packages/*"], dependencies=deps)
+        w = node("w")
+        p = node("p", resolved="https://reg.invalid/p.tgz")
+        declare({"root": root, "w": w, "p": p}[source], target, field)
+        nodes = {"packages/w": w, "node_modules/x": node("x"), "node_modules/alias": node("x"),
+                 "node_modules/p": p}
+        yield {"ideal": tree(root, nodes, ws={"w": "/p/packages/w"}, legacy=legacy,
+                             links={"node_modules/w": "packages/w"}), "omit": omit}
+
+    roles = ("none", "peer", "optional", "other", "dependency", "cycle")
+    for legacy, field, role, direct, omit, patch in product(both, fields, roles, both, ([], ["optional"]), both):
+        deps = {"p": "*", **({"w": "*"} if direct else {})}
+        root = node("app", workspaces=["pkg/*"], dependencies=deps)
+        p = node("p", resolved="https://reg.invalid/p.tgz")
+        if patch:
+            p["patched"] = {"integrity": "sha512-test==", "path": "p.patch"}
+        declare(p, "w", field)
+        w = node("w")
+        nodes = {"pkg/w": w, "pkg/b": node("b", dependencies={"p": "*"}), "node_modules/p": p}
+        if role == "peer":
+            declare(w, "w", "peerDependencies")
+        if role in ("optional", "other"):
+            declare(w, "w" if role == "optional" else "b", "optionalDependencies")
+        if role in ("dependency", "cycle"):
+            declare(w, "p" if role == "cycle" else "x", "dependencies")
+        if role == "dependency":
+            nodes["node_modules/x"] = node("x")
+        yield {"ideal": tree(root, nodes, ws={"w": "/p/pkg/w", "b": "/p/pkg/b"}, legacy=legacy,
+                             links={"node_modules/w": "pkg/w", "node_modules/b": "pkg/b"}), "omit": omit}
+
+
 def cases():
     unique = set()
     for spec in diff_cases():
@@ -81,6 +128,10 @@ def cases():
                      "pkg/w/node_modules/x":node("x",version,dependencies={"y":"*"}),
                      "node_modules/y":node("y",dependencies={name:"*"})}
             yield {"ideal":tree(root,nodes,ws={name:"/p/pkg/w"},links={"node_modules/"+name:"pkg/w"})}
+    proxies = {}
+    for case in proxy_cases():
+        proxies[json.dumps(case)] = case
+    yield from proxies.values()
 
 
 ORACLE = """

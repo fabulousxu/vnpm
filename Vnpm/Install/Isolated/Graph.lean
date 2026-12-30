@@ -48,7 +48,13 @@ def keepEdge (owner : Node) (omitted : List String) (e : Edge) : Bool :=
 
 def peer (t : Tree) (node : Node) (name : String) : Option Node := do
   let (_,dst) ← t.toIndex.resolve node {name, spec := "*", kind := .peer}
-  t.node? dst.target
+  return dst
+
+/-- Legacy peer resolution tests the provider before dereferencing it.
+    A link back to the requesting workspace is a different provider. -/
+def legacyTarget (t : Tree) (inert : Locations) (owner provider : Node) : Option Node :=
+  if provider.location == owner.location || inert.contains provider.location then none
+  else t.node? provider.target
 
 /-- Resolve the same three edge groups used by createIsolatedTree. The
     contents of a peer can still be in the store under legacy-peer-deps. -/
@@ -68,14 +74,16 @@ def branch (t : Tree) (o : Options) (direct : Locations) (n : Node) : Branch := 
   if t.opts.legacyPeerDeps then
     for (name,_) in (n.pkg.get "peerDependencies").fields do
       if edges.any (·.name == name) then continue
-      let some dest := peer t n name | continue
-      if dest.location != n.location && !o.inert.contains dest.location then regular := regular.push dest
+      let some provider := peer t n name | continue
+      let some dest := legacyTarget t o.inert n provider | continue
+      regular := regular.push dest
   let isLocal := fun (dst : Node) =>
     dst.workspace || dst.fsParent == some n.location || localTargets.contains dst.location
+  let known := (regular ++ optional).map (·.name)
   for (name,info) in (n.pkg.get "peerDependenciesMeta").fields do
-    if !Package.Update.truthy (info.get "optional") ||
-        (regular ++ optional).any (·.name == name) then continue
-    let some dest := peer t n name | continue
+    if !Package.Update.truthy (info.get "optional") || known.contains name then continue
+    let some provider := peer t n name | continue
+    let some dest := t.node? provider.target | continue
     if dest.location != n.location && !isLocal dest && !o.inert.contains dest.location then
       optional := optional.push dest
   let required := regular.toList

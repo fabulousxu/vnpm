@@ -24,7 +24,39 @@ def probe (text : String) : IO Lean.Json := do
   return Lean.toJson (plan.all.map fun e =>
     Lean.Json.arr #[.str e.kind.label,.str e.path,.str e.name,Lean.toJson e.target,.str e.resolved,.bool e.optional])
 
+-- Arborist isolated-reifier.js, #assignCommonProperties and #processEdges.
+-- The optional proxy and the local link to the same workspace coexist
+-- in one cycle. They contribute two rows and a single physical self-link.
+private def optionalMember : IO Unit := do
+  let .ok input := Json.parse r#"{
+    "nodes": {
+      "":{"name":"app","workspaces":["packages/*"],"dependencies":{"p":"*"}},
+      "packages/w":{"name":"w","version":"2.0.0","dependencies":{"p":"*"},"peerDependencies":{"w":"*"}},
+      "node_modules/p":{"name":"p","version":"1.0.0","optionalDependencies":{"w":"*"}}
+    },
+    "ws":{"w":"/p/packages/w"},"links":{"node_modules/w":"packages/w"},"legacy":true
+  }"# | throw (IO.userError "invalid optional member fixture")
+  let .ok g := (InstallDiff.load input).bind (project · {}) | throw (IO.userError "optional member tree")
+  let p := "node_modules/p"
+  let w := "packages/w"
+  unless (g.out w).dirs == [w] && (g.out p).optional == [w] do
+    throw (IO.userError "legacy link or optional workspace missing")
+  let .ok text := keyText g p | throw (IO.userError "optional member key")
+  unless text == "p@1.0.0->w@2.0.0->w@undefined::null,p@1.0.0->w@2.0.0::null,p@1.0.0::null" do
+    throw (IO.userError ("incorrect proxy paths: " ++ text))
+  let .error short := visit g (start g p) "" {} 2 | throw (IO.userError "prematurely stopped at local proxy")
+  unless short.message == "Store traversal exceeded inventory" do throw (IO.userError short.message)
+  let .error missing := keyText g "absent" | throw (IO.userError "no error for missing proxy")
+  unless missing.message == "Missing store dependency absent" do throw (IO.userError missing.message)
+  let .ok l := layout g ((({} : Graph.Map String).insert p "p@1-store").insert w "w@undefined-local") |
+    throw (IO.userError "optional member layout")
+  let links := l.all.filter (·.kind == .link)
+  unless (links.filter (·.origin == w)).map (·.path) == ["packages/w/node_modules/w"] &&
+      links.any (fun e => e.path == "packages/w/node_modules/p" && e.target == some (base "p@1-store" ++ "/node_modules/p")) do
+    throw (IO.userError "optional workspace displaced local links")
+
 def run : IO Unit := do
+  optionalMember
   let .ok input := Json.parse r#"{"nodes":{"":{"dependencies":{"p":"*"}},"node_modules/p":{"name":"p","version":"1.0.0"}}}"# |
     throw (IO.userError "invalid test tree")
   let .ok g := (InstallDiff.load input).bind (project · {}) | throw (IO.userError "project graph")

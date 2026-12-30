@@ -45,7 +45,61 @@ theorem internal_edge (owner : Node) (omitted : List String) (e : Edge) (ordinar
     (dep : owner.workspace = false) : keepEdge owner omitted e = true := by
   simp [keepEdge,ordinary,dep]
 
-theorem no_second_visit (g : View) (loc path : String) (rows : Rows) (fuel : Nat)
+theorem legacy_link_to_owner (t : Tree) (inert : Locations) (owner provider : Node)
+    (different : provider.location ≠ owner.location) (active : inert.contains provider.location = false)
+    (back : provider.target = owner.location) (found : t.node? owner.location = some owner) :
+    legacyTarget t inert owner provider = some owner := by
+  simp [legacyTarget,different,active,back,found]
+
+theorem legacy_skip_provider (t : Tree) (inert : Locations) (owner provider : Node)
+    (blocked : provider.location = owner.location ∨ inert.contains provider.location = true) :
+    legacyTarget t inert owner provider = none := by
+  rcases blocked with h | h <;> simp [legacyTarget,h]
+
+theorem proxy_order (b : Branch) : b.references.map ProxyRef.loc = b.hashOrder := by
+  simp [Branch.references,Branch.hashOrder,hashGroups,List.map_map,Function.comp_def]
+
+theorem member_entries (g : View) (n : Node) (member : g.isMember n.location = true)
+    (present : g.tree.node? n.location = some n) :
+    entryAt g (start g n.location) =
+      some ⟨keyId (package n) "undefined",suffix g n,(g.out n.location).references⟩ ∧
+    entryAt g ⟨n.location,true⟩ =
+      some ⟨keyId (package n) n.version,suffix g n,(g.out n.location).references⟩ := by
+  simp [start,member,entryAt,present,labelFor]
+
+theorem distinct_proxy_visits (seen : Std.HashSet ProxyRef) (loc : String) (stored : Bool) :
+    (seen.insert ⟨loc,stored⟩).contains ⟨loc,!stored⟩ = seen.contains ⟨loc,!stored⟩ := by
+  cases stored <;> simp [Std.HashSet.contains_insert]
+
+/-- On any path of new visits, every successful lookup consumes one
+    of the two possible references for its inventory location. -/
+theorem proxy_depth_bound (g : View) (path : List ProxyRef) (unique : path.Nodup)
+    (valid : ∀ ref ∈ path, (entryAt g ref).isSome = true) :
+    path.length ≤ g.tree.nodes.size * 2 := by
+  let both := fun loc => [ProxyRef.mk loc false, ProxyRef.mk loc true]
+  have size (xs : List String) : (xs.flatMap both).length = xs.length * 2 := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.flatMap_cons,List.length_append,ih]
+      simp [both,Nat.add_mul,Nat.add_comm]
+  rw [← Std.HashMap.length_keys,← size]
+  apply unique.length_le_of_subset
+  rintro ⟨loc,stored⟩ mem
+  have present := valid _ mem
+  have inside : loc ∈ g.tree.nodes.keys := by
+    rw [Std.HashMap.mem_keys,Std.HashMap.mem_iff_isSome_getElem?]
+    cases h : g.tree.nodes[loc]? <;> simp [entryAt,Tree.node?,h] at present ⊢
+  exact List.mem_flatMap.mpr ⟨loc,inside,by cases stored <;> simp [both]⟩
+
+theorem optional_member_keeps_local_visit (l : Layout) (loc : String) (fuel : Nat)
+    (member : l.view.isMember loc = true) : process l loc true fuel = .ok l := by
+  rw [process.eq_def]
+  simp [member]
+  rfl
+
+theorem no_second_visit (g : View) (loc : ProxyRef) (path : String)
+    (rows : WalkRows ProxyRef) (fuel : Nat)
     (seen : rows.seen.contains loc = true) : visit g loc path rows fuel = .ok rows := by
   rw [visit,visitUsing.eq_def]
   simp [seen]

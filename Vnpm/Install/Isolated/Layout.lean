@@ -105,6 +105,9 @@ def Layout.connect (l : Layout) (parent owner loc : String) (external optional :
     A cycle closes by adding an edge to the already visited package. -/
 def process (l : Layout) (loc : String) (external : Bool) (fuel : Nat) :
     Except Graph.Error Layout := do
+  -- A member reached via an optional edge has no external store slot.
+  -- Do not consume the member's local visit on behalf of that proxy.
+  if external && l.view.isMember loc then return l
   let id := if loc.isEmpty then "" else l.keys[loc]?.getD ""
   if l.seen.contains id then return l
   match fuel with

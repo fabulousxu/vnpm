@@ -39,8 +39,8 @@ theorem render_permutation (rows : Rows) :
     ∃ sorted, sorted.Perm rows.lines.toList ∧ rows.render = String.intercalate "," sorted := by
   exact ⟨_, List.mergeSort_perm _ _, rfl⟩
 
-theorem cli_traversal (g : View) (loc : String) (output : Rows)
-    (run : visitUsing (entryAt g) loc "" {} g.tree.nodes.size = .ok output) :
+theorem cli_traversal (g : View) (loc : String) (output : WalkRows ProxyRef)
+    (run : visitUsing (entryAt g) (start g loc) "" {} (g.tree.nodes.size * 2) = .ok output) :
     keyText g loc = .ok output.render := by
   simp [keyText,visit,run]
   rfl
@@ -98,6 +98,7 @@ theorem cli_key (g : View) (n : Graph.Node) (encoded : String) (digest : ByteArr
       .bool (g.opts.patches.byLocation.contains n.location),.str encoded]) =
       .ok (.str (storageKey g n digest)) := by
   rw [wire_key _ _ _ _ _ decoded width]
-  rfl
+  cases h : n.location.isEmpty <;> cases m : g.isMember n.location <;>
+    simp [storageKey,renderKey,identifier,labelFor,start,Graph.Node.isRoot,keyId,h,m]
 
 end Vnpm.Api.ArbIsolatedKey

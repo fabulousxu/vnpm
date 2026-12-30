@@ -18,6 +18,7 @@ from check_install_cli import with_lock
 from check_install_global import local, sample, DOS
 from check_install_patch import project, MODIFY, DRIFT
 from check_install_registry import lock, package, route, multiple, integrity
+from check_isolated import declare
 from check_ls import files
 from check_patch_cycle import sequence
 from check_reify import install, pair
@@ -79,6 +80,23 @@ def workspace_cases():
         for cmd in ["i","i --dry-run","i --no-workspaces","i --workspaces","i -w a","i -w @s/b",
                     "i -w a --include-workspace-root","i ./p.tgz","i -w @s/b ./p.tgz","rm p -w a"]:
             yield iso(cmd,data)
+
+
+def proxy_cases():
+    # createIsolatedTree: a workspace may be its own legacy peer, or an
+    # external optional dependency of a tarball. Check the real symlinks
+    # and hidden lock as well as the reports for preview-only modes.
+    both = (False, True)
+    fields = ("peerDependencies", "optionalPeer", "optionalDependencies", "dependencies", "meta")
+    for legacy, field, direct, source, flags, name in product(
+            both, fields, both, ("w", "p"), ("", " --omit optional", " --dry-run", " --package-lock-only"),
+            ("w", "@s/w")):
+        deps = {"p": "file:p.tgz", **({name: "*"} if direct else {})}
+        root = {**APP, "workspaces": ["packages/*"], "dependencies": deps}
+        p, w = sample("p"), sample(name)
+        declare(w if source == "w" else p, name, field)
+        data = {**files({"": root, "packages/w": w}), "project/p.tgz": local(p)["project/p.tgz"]}
+        yield iso("i --offline" + flags + (" --legacy-peer-deps" if legacy else ""), data)
 
 
 def sweep_cases():
@@ -263,13 +281,14 @@ def protections(npm,binary,isolated_env):
 
 
 def check_install_linked(npm,binary,isolated_env):
-    local_cases = [*cases(),*more_local()]
+    existing = [*cases(), *more_local()]
+    local_cases = [*existing, *proxy_cases()]
     series = list(sequences())
 
     def compare(item):
         i,c = item
         a,b = pair(npm,binary,isolated_env,c,"linked-"+str(i))
-        if a!=b:
+        if a != b or (i >= len(existing) and a[0] != 0):
             raise AssertionError((i,c,a,b))
 
     def consecutive(item):
