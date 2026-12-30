@@ -23,6 +23,9 @@ def selectors(npm):
         ":semver([version],1.2.3,lt)", ":semver(>=2,[version],intersects)",
         ":semver(1.2.3,[version],invalid)", ":semver(foo)", ":semver([a],[b])",
         ":semver(1,[version],[bad])", ":semver(1,2)", ":attr(foo)", ":path(**/node_modules/**)",
+        ":has(:missing)", ":has(> :missing)", ":link:has(:missing)", ":root:has(> :missing)",
+        ":missing, :missing", ":missing:not(:missing)", ":missing:has(:root)", ":missing:has(:type(registry))",
+        ":missing:has(:type(directory))", ":missing:is(:scope)", ":missing ~ :missing", ":missing,#foo,#foo",
         ":missing[name=missing]", "missing", "[name", ".unknown", ":something", "#a,:bad",
         ":type(directory)", ":type(version)", "[name=BAR i]", "[name|=dash]", "[keywords=alpha]",
         "[keywords*=ta]", "[private]", "[size=12]", "[size=0]", "[scripts]", "[name!=foo]"]

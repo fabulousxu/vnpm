@@ -36,6 +36,17 @@ def run : IO Unit := do
       let reported := (row.get "queryContext").get "advisories"
       unless reported == Json.arr (if q.contains "severity" then [a] else [a,b]) do
         throw (IO.userError "lost or unfiltered advisories")
+  -- A second :missing makes new objects, even for the very same edges.
+  let .ok incomplete := Tree.build {root := "/app",home := "/home"} [app] |
+    throw (IO.userError "missing dependency")
+  let fresh := Json.obj [("missing", .bool true)]
+  let tagged := Json.obj [("advisories", .arr [a,b])]
+  for (q,notes) in [(":missing:vuln, :missing",[tagged,fresh]),
+      (":missing, :missing:vuln",[fresh,tagged]), (":missing:has(:missing:vuln)",[fresh])] do
+    let task := response (context incomplete) packages [""] q (some source)
+    let ((.ok rows,_),requests) := (task.run.run {}).run [] | throw (IO.userError q)
+    unless requests == [.obj []] && rows.map (·.get "queryContext") == notes do
+      throw (IO.userError ("shared annotation between missing edges: " ++ q))
   for q in [":vuln([unknown])",":vuln([cwe~=123])",":not(:vuln(cwe))"] do
     let .error err := parse q | throw (IO.userError "invalid vulnerability selector accepted")
     unless err.code == "EQUERYATTR" do throw (IO.userError "unexpected attribute error")

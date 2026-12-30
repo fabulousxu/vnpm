@@ -91,6 +91,28 @@ def inventory():
         yield c,answer()
 
 
+def subjects():
+    # Check that every newly constructed result keeps its own queryContext.
+    for selector in [":missing:vuln, :missing", ":missing, :missing:vuln",
+                     ":missing:vuln, :missing:vuln([severity=critical])", ":missing:has(:vuln), :missing",
+                     ":missing:not(:vuln), :missing", ":missing:vuln:missing", ":missing:has(:vuln):missing",
+                     ":missing:has(:missing:vuln)", ":missing:has(:scope:vuln)", ":missing:vuln:not(:missing)",
+                     ":missing:type(registry):outdated", ":is(:missing):outdated", ":missing:type(registry):vuln",
+                     ":is(:missing):vuln", ":missing:has(:vuln):vuln", ":missing:has(:missing:vuln):has(:missing)",
+                     ":missing:has(:vuln:missing)"]:
+        yield fixture(selector, files=root("1", None))
+    for local in ({"workspaces": ["pkg/*"]}, {"dependencies": {"p": "file:pkg/p"}}):
+        data = files({"": {"name": "app", "version": "1.0.0", **local},
+                      "pkg/p": {"name": "p", "version": "1.0.0"}})
+        for selector in [":link", ":link:vuln", ":link:outdated", ":type(directory):vuln", ":type(directory):outdated",
+                         ":vuln, :link", ":outdated, :link", "#p:vuln, :link", ":link:vuln,#p", ":link:outdated,#p",
+                         "#p:outdated, :link", ":link:has(:vuln)", ":link:has(:outdated)", ":scope > :link:vuln",
+                         ":scope > :link:outdated", ":root:has(:link:outdated)", ":link:private", ":scope > #p:vuln",
+                         ":scope > #p:outdated", ":workspace:vuln", ":workspace:outdated"]:
+            yield Case(["query", selector], files=data, env={"UV_THREADPOOL_SIZE": "1"},
+                       links={"project/node_modules/p": "../pkg/p"}), answer()
+
+
 def errors():
     for flags in [[],["--silent"],["--color=always"],["--json"]]:
         for data in [{},{"p":{}},{"p":[{}]},{"p":[None]},{"p":[{"vulnerable_versions":None}]},
@@ -108,7 +130,7 @@ def errors():
 
 
 def cases(npm):
-    return [*upstream(npm),*filters(),*inventory(),*errors()]
+    return [*upstream(npm),*filters(),*inventory(),*subjects(),*errors()]
 
 
 def policy(npm,binary,isolated_env):

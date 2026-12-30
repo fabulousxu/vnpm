@@ -22,6 +22,21 @@ theorem first_target (r : Response) (n : Node) (real : synthetic n.location = fa
     (r.add n).rows = r.rows.push n := by
   simp [Response.add, missing, real, String.isEmpty_iff, nonroot]
 
+theorem captured_missing (r : Response) (node : Node) (item : Subject)
+    (missing : synthetic node.location) :
+    (r.capture node item).rows = r.rows.push node ∧
+    (r.capture node item).subject r.rows.size node = item ∧
+    ∀ (i : Nat) (old : Node), i < r.rows.size →
+      (r.capture node item).subject i old = r.subject i old := by
+  simp [Response.capture,Response.subject,Response.add,missing]
+  intro i old h
+  simp [Std.HashMap.getElem?_insert, Nat.ne_of_gt h]
+
+theorem captured_real (r : Response) (node : Node) (item : Subject)
+    (real : synthetic node.location = false) :
+    r.capture node item = r.add node := by
+  simp [Response.capture,real]
+
 end Vnpm.Graph.Query
 
 namespace Vnpm.QueryCommand

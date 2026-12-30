@@ -203,6 +203,7 @@
 - [x] P4 `fund` 本地信息与打开网址。
 - [x] P4 `explain` / `why` 已安装依赖反查。
 - [x] P4 本地选择器解析和求值。
+- [x] P4 区分 `query` 每次生成的缺失依赖，按结果保存查询上下文。
 - [x] P4 `query` 本地查询输出与预期结果数。
 - [x] P4 `sbom` 两种格式和依赖错误。
 - [x] P5 注册表候选、平台和引擎要求。
@@ -4318,3 +4319,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [来源选择](Vnpm/Package/GitRemote.lean)区分 SSH 地址、scp 相对路径和普通远程地址。显式请求 SSH 的自建仓库经 `allow-git` 和离线检查后，[传输](Vnpm/Runtime/GitRemote.lean)使用固定的 OpenSSH 参数、调用方的代理与已有主机记录。打包和 Arborist 读取清单使用相同规则。子模块要求保持传输、登录名和主机字段。托管平台的公开 HTTPS 映射不变。[使用说明](docs/GIT-SOURCES.md#通过-ssh-读取自建仓库)列出限制。
 
 [回环差分](scripts/check_git_ssh.py)比较 13 组命令的输出、读取顺序、归档、安装文件与锁。首次全部一致，复测有一组原版 `ci` 退出时残留一个临时项，保留记录，等清理结束后逐文件一致。推进分支后 `ci` 仍按锁读取。另有 4 组拒绝检查、44 组打包库和 3 组 Arborist 清单对照通过。构建、Lean 测试和[相关证明](docs/PROOFS.md#p5-git-的-ssh-地址和传输)的 58 项公理检查通过。实际传输仅在带端口的回环地址验证，scp 相对路径仅查解析和子模块选择。
+
+### P4 缺失依赖的查询身份与结果上下文
+
+原版对每次 `:missing` 调用创建新的对象。以路径去重会少报结果，嵌套筛选也可能选错包。[查询对象](Vnpm/Graph/Query/Subject.lean)区分已安装的节点、同一条边在不同调用里产生的对象和空目标。[选择器](Vnpm/Graph/Query/Evaluate.lean)按作用域构造对象，保留工作区链接上的构造错误和空目标后续读取时的错误。[结果](Vnpm/Graph/Query/Response.lean)按对象保存 `queryContext`，同名条目的公告和更新信息互不覆盖。
+
+[命令](scripts/check_query_cli.py) 649 组、Unicode 240 组、更新 190 组、[公告](scripts/check_query_vuln.py) 626 组、[选择器](scripts/check_selectors.py) 1,160 组和 SBOM 114 组对照通过。另有 60 组补全通过，24 组离线与重定向差异保留。构建和 Lean 测试通过，复核[选择关系](Vnpm/Proofs/Selector.lean)、[输出](Vnpm/Proofs/QueryResponse.lean)等 46 项定理依赖。

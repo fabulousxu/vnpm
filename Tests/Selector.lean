@@ -53,6 +53,22 @@ def run : IO Unit := do
   unless later == a do throw (IO.userError "later group simple selector")
   let .ok [loc] := select ctx "" ":missing" | throw (IO.userError "missing selector")
   unless synthetic loc && !tree.nodes.contains loc do throw (IO.userError "missing node identity")
+  -- query-selector-all.js missingPseudo creates a new object per call,
+  -- whereas repeated inventory nodes and shared inputs keep their identity.
+  for (query, expected) in [
+      (":missing, :missing", [loc,loc]), (":missing:not(:missing)", [loc]),
+      (":missing ~ :missing", [loc]), (":missing:has(:root)", [loc]),
+      (":missing:has(:type(registry))", [loc]), (":missing:has(:type(file))", []),
+      (":missing:type(registry):root", []), (":missing,#a,#a", [a,loc])] do
+    let .ok result := select ctx "" query | throw (IO.userError ("missing query " ++ query))
+    unless result == expected do throw (IO.userError ("result identities " ++ query))
+  for (query, message) in [
+      (":is(:missing)", "Cannot destructure property 'location' of 'node.target' as it is undefined."),
+      (":missing:type(registry)", "Cannot read properties of null (reading 'target')"),
+      (":missing:type(registry), #a", "Cannot read properties of null (reading 'location')"),
+      (":missing:path(**)", "Cannot read properties of null (reading 'replace')")] do
+    let .error failure := select ctx "" query | throw (IO.userError ("expected query error " ++ query))
+    unless failure.message == message do throw (IO.userError ("query error order " ++ query))
   let .error err := select ctx "" ".no-such-kind" | throw (IO.userError "unknown dependency type")
   unless err.code == "EQUERYNODEPTYPE" do throw (IO.userError "incorrect selector error")
   -- test/lib/commands/query.js: store ranking, duplicate target and expectations.

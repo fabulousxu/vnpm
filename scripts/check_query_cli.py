@@ -7,8 +7,59 @@ from check_explain import example
 from check_ls import files, installed, more
 
 
+def missing_selectors():
+    # Results in workspaces/arborist/lib/query-selector-all.js creates an
+    # object per missing edge each time. Query.#queryTree then reads the
+    # target of each item, which can itself be missing.
+    atoms = ["*", ":scope", ":root", ":link", ":empty", ":private", ":overridden", ":invalid", ":deduped",
+             ":extraneous", ":missing", ".bundled", ".dev", ".prod", ".peer", ".optional", ".workspace",
+             "#x", "#absent", ":type()", ":type(registry)", ":type(directory)", ":type(range)",
+             ":path(**)", ":path(x)", ":semver(1)", ":semver()", ":attr(x,[a])", "[name=x]", "[name]",
+             ":is(:scope)", ":has(:scope)", ":has(:root)", ":has(> *)", ":not(:root)", ":not(:missing)",
+             ":is(:missing)"]
+    for suffix in atoms:
+        for expression in [":missing{}", ":missing:has({})", ":is(:missing){}", ":missing:type(registry){}",
+                           ":missing:is({})", ":missing:not({})", ":is(:missing{})"]:
+            yield expression.format(suffix)
+    for item in [":missing", ":is(:missing)", ":missing:type(registry)"]:
+        for other in [item, "#a", ":missing", ":root", "*"]:
+            for op in [", ", " > ", " ", " ~ ", " + "]:
+                yield item + op + other
+                yield other + op + item
+    yield from [":missing:has(:missing)", ":missing:has(:scope):has(:scope)", ":missing:has(:root):has(:type(registry))",
+                ":missing:is(:missing):not(:missing)", ":missing:has(:is(:missing))", ":is(:missing, :missing)",
+                ":has(:missing:type(registry))", ":is(:missing, :scope)", ":not(:missing):missing"]
+
+
+def missing_cases(ordered):
+    actual = files({"": {"name": "root", "version": "1.0.0", "dependencies": {"a": "*", "x": "^4"}},
+                    "node_modules/a": {"name": "a", "version": "1.0.0", "dependencies": {"z": "1.0.0"}}})
+    queries = list(dict.fromkeys(missing_selectors()))
+    if len(queries) != 385:
+        raise AssertionError("missing selector coverage")
+    for selector in queries:
+        yield Case(["query", selector], env=ordered, files=actual)
+    for selector, count in [(":missing, :missing", 4), (":missing:not(:missing)", 2), (":missing, #a, #a", 3)]:
+        for n in (count, count - 1):
+            yield Case(["query", selector, f"--expect-result-count={n}"], env=ordered, files=actual)
+
+    # In :has the target may itself be a Link. The constructor is only
+    # used if a missing edge exists somewhere in the inventory.
+    for missing in (False, True):
+        work = files({"": {"name": "app", "version": "1.0.0", "workspaces": ["pkg/*"]},
+                      "pkg/a": {"name": "a", "version": "1.2.0", "dependencies": {"b": "1"}},
+                      "pkg/b": {"name": "b", "version": "1.0.0",
+                                "dependencies": {"x": "1"} if missing else {}}})
+        links = {"project/node_modules/a": "../pkg/a", "project/node_modules/b": "../pkg/b"}
+        for opts in [[], ["-w", "a"], ["--workspaces"], ["--include-workspace-root", "--workspaces"]]:
+            for selector in [":has(> :missing)", ":has(> :missing):missing", ":link:has(:missing)",
+                             ":root:has(:missing)", ":missing:has(:root)", ":missing, :missing"]:
+                yield Case(["query", selector, *opts], files=work, links=links, env=ordered)
+
+
 def cases():
     ordered = {"UV_THREADPOOL_SIZE": "1"}
+    yield from missing_cases(ordered)
     for q in [":is", ":is()", ":has", ":has()", ":not", ":not()", ":has(:scope)",
               ":has(#none, > #foo)", "#none, ", "#none,", ",#none", "#none, > #foo",
               "#none,#foo", ":root, > *", ":root, :scope", ":not(:is())", " ", "> #foo"]:

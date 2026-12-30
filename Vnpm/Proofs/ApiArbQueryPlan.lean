@@ -50,11 +50,11 @@ theorem op_child (op : String) : action op = "child" ↔ op = ">" := by
   repeat' split
   all_goals decide
 
-theorem child_step (ctx : Context) (parents candidates result : List String) (op : String)
-    (wire : action op = "child") (ok : combine ctx op parents candidates = .ok result) (x : String) :
-    x ∈ result ↔ x ∈ candidates ∧ ∃ n, ctx.tree.node? x = some n ∧
+theorem child_step (ctx : Context) (parents candidates result : List Subject) (op : String)
+    (wire : action op = "child") (ok : combine ctx op parents candidates = .ok result) (x : Subject) :
+    x ∈ result ↔ x ∈ candidates ∧ ∃ n, ctx.tree.node? x.location = some n ∧
       ∃ parent ∈ Graph.Query.parents ctx n, ∃ prev ∈ parents,
-        ∃ p, ctx.tree.node? prev = some p ∧ p.target = parent := by
+        ∃ p, ctx.tree.node? prev.location = some p ∧ p.target = parent := by
   have h := (op_child op).mp wire
   subst op
   exact child_iff ctx parents candidates result ok x
