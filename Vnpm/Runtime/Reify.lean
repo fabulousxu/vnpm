@@ -58,6 +58,15 @@ def Context.cfg (ctx : Context) := ctx.loaded.config
 def Context.display (ctx : Context) := ctx.userConfig.getD ctx.cfg
 def Context.cmd (ctx : Context) := ctx.doc.path
 
+/-- A ci invocation has two switches. The CLI verifies the lock and uses
+    its own dry flag for cleanup. Arborist's cached flag can also suppress
+    extraction, builds and every metadata write after that point. -/
+def Context.preview (ctx : Context) :=
+  ctx.dry || (ctx.cmd == "ci" && ctx.loaded.ciPreview)
+
+def Context.noBuild (ctx : Context) :=
+  ctx.cfg.flag "package-lock-only" || (ctx.cmd == "ci" && ctx.loaded.ciPreview)
+
 structure Prepared where
   ctx : Context
   solution : Resolve.Solution
@@ -286,7 +295,7 @@ def schedule (p : Prepared) : IO (Except Result Scheduled) := do
 
 def quick (s : Scheduled) (tree : Tree) : IO Scheduled := do
   let c := s.ctx
-  if c.dry then
+  if c.preview then
     if let some state := c.prior then
       return {s with ctx.checked := some (.ok (Audit.Repair.preview state tree))}
     return s

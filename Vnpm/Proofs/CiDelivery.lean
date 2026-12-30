@@ -493,8 +493,8 @@ theorem ci_schedule_policy (ctx : Context) (p next : Prepared)
   · intro job w h
     have allowed := job.allowed w h
     simp [Install.Save.Policy.permits, Install.Save.Policy.hidden, Install.Save.Policy.manifests,
-      Install.Save.Policy.project, Install.Save.Policy.lock, policy, savedCmd, savedDry] at allowed
-    exact ⟨allowed.1.2, allowed.2⟩
+      Install.Save.Policy.project, Install.Save.Policy.lock, policy, Context.preview, savedCmd, savedDry] at allowed
+    exact ⟨allowed.1.2.1, allowed.2⟩
   · rw [origin]
     unfold Prepared.tree
     rw [sameSolution]

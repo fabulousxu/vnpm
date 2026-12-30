@@ -69,11 +69,11 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
   return HelpSearch.result terms docs (cfg.flag "long") cfg.stdoutColor
 
 private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw queued : List String)
-    (columns : Option Nat) (record : Trace.Event → IO Unit) : IO Result := do
+    (columns : Option Nat) (record : Trace.Event → IO Unit) (snapshot : Layers) : IO Result := do
   let cfg := loaded.config
   match handler with
-  | .install => InstallCommand.run loaded doc args
-  | .installTest => InstallTest.run loaded doc args
+  | .install => InstallCommand.run (Install.invocation doc.path snapshot loaded) doc args
+  | .installTest => InstallTest.run loaded doc args snapshot
   | .script => RunCommand.run loaded doc args
   | .installScripts => InstallScripts.run loaded doc args
   | .rebuild => RebuildCommand.run loaded doc args
@@ -265,6 +265,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
       pure <| Suggest.unknownCommand raw (pkg.toOption.getD .null) loaded.config
     | .command handler target rest cfg => do
       -- Timers start at load time, before command validation can coerce the switch.
+      let snapshot := loaded.config
       let timing := loaded.config.flag "timing"
       let loaded := {loaded with config := cfg}
       let review ← Runtime.DevEngines.before loaded
@@ -277,7 +278,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
-      let run := runCommand handler loaded target rest raw args.warnings columns nested
+      let run := runCommand handler loaded target rest raw args.warnings columns nested snapshot
       if ["get", "set"].contains target.name && timing then
         let start ← IO.monoMsNow
         let r ← run

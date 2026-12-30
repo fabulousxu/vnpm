@@ -159,6 +159,8 @@ structure Loaded where
   flattenEnd : Nat := 0
   /-- The foreground CLI pauses progress during terminal input. -/
   terminal : Progress.Input := {}
+  /-- Cached dry-run passed to Arborist independently of ci's direct read. -/
+  ciPreview : Bool := false
 
 /-- Public Npm getter in lib/npm.js. This metadata does not override the
     requested or on-disk lockfile format selected by the installer. -/

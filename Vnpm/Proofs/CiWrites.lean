@@ -629,7 +629,7 @@ theorem lock_only_error (s : Scheduled) (snap : Snapshot) (tree : Tree) (err : C
     Otherwise the signal wrapper must return installTree's own result. -/
 def OrdinaryRoute (ctx : Context) (s ready : Scheduled) (snapshot : Option Snapshot)
     (out : Completed) : Prop :=
-  if ctx.dry || ctx.cfg.flag "package-lock-only" then
+  if ctx.dry || ctx.noBuild then
     ∃ expanded : BundlePlan.Report,
       CanReturn (BundlePlan.complete s) (.ok expanded) ∧
       CanReturn (quick {s with plan := expanded.plan} expanded.inventory.tree) ready ∧
@@ -770,7 +770,7 @@ theorem reify_ci_writes (ctx : Context) (prior : Option Snapshot) (out : Complet
         nextSnap = none ∧ ready.cleanup = [] ∧ ∀ job : Publication (policy ready), job.writes = []
       else
         ∃ file, nextSnap = some file ∧
-          CiCommit ready file out (!ctx.cfg.flag "package-lock-only")) := by
+          CiCommit ready file out (!ctx.noBuild)) := by
   obtain ⟨p, next, snap, nextSnap, s, ready, resolved, hooked, scheduled, present, kept, route⟩ :=
     reify_ordinary_route ctx prior out project ordinary ok
   obtain ⟨targets, _, validated⟩ :=
@@ -798,7 +798,7 @@ theorem reify_ci_writes (ctx : Context) (prior : Option Snapshot) (out : Complet
     have real : ctx.dry = false := by simpa using present
     simp only [real, Bool.false_eq_true, ite_false]
     refine ⟨file, rfl, ?_⟩
-    cases only : ctx.cfg.flag "package-lock-only" with
+    cases only : ctx.noBuild with
     | true =>
       simp only [OrdinaryRoute, real, only, Bool.false_or, ite_true] at route
       obtain ⟨report, _, _, _, lock⟩ := route

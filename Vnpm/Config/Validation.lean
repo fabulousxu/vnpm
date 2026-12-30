@@ -175,11 +175,13 @@ def loadChecked (env : Environment) (cfg : Layers) (src : Source) (layer : Layer
   else exclusions previous names
   return loadLayer cfg src layer
 
-private def toBoolean (v : Value) : Bool :=
+/-- nopt checks numeric strings with unary plus before testing the two
+    false literals. Rounding to zero includes subnormals below half a unit. -/
+def toBoolean (v : Value) : Bool :=
   match v with
   | .text s =>
-    if let some n := s.toInt? then n != 0
-    else !["", "false", "null"].contains s
+    if let some (.number n) := Numeric.parse? s then n.mantissa != 0
+    else s != "false" && s != "null"
   | .flag b => b
   | .number n => n.mantissa != 0
   | .null | .undefined => false
@@ -212,13 +214,8 @@ def coerce (kind : Option Kind) (key : String) (raw : Value) : Value := Id.run d
   | some .text | some .nullableText | some .strings | some .nullableStrings => return .text v.render
   | _ => return v
 
-private def browserFlag (v : Value) : Bool := Id.run do
-  let .text s := v | return toBoolean v
-  if let some (.number n) := Numeric.parse? s then return n.mantissa != 0
-  return toBoolean v
-
 def validateBrowser (v : Value) : Value :=
-  if v == .null then .null else .flag (browserFlag v)
+  if v == .null then .null else .flag (toBoolean v)
 
 /-- nopt tests the Boolean alternative before String. Non-CLI values
     retain the original spelling until the command validates config. -/

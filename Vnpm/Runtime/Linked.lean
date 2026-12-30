@@ -20,7 +20,7 @@ def finish (s : Reify.Scheduled) (p : Plan) (tree : Tree) : Reify.Outcome := do
 def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan)
     (logical : Tree) : IO Reify.Outcome := do
   let cfg := s.ctx.cfg
-  let only := cfg.flag "package-lock-only"
+  let only := s.ctx.noBuild
   let obs := s.ctx.observer
   if !only then obs.start "reify:retireShallow"
   let todo ← match tasks l p.changes with
@@ -101,12 +101,12 @@ def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outco
     -- A preview or lock-only pass still inspects the contents of
     -- bundlers. Keep the projection and counts on the physical layout,
     -- but write the expanded logical inventory to the project lock.
-    let logical ← if ctx.dry || only then do
+    let logical ← if ctx.preview || only then do
         match ← BundlePlan.complete s with
         | .error e => return .error e
         | .ok report => pure report.inventory.tree
       else pure s.tree
-    let s ← if ctx.dry || only then do
+    let s ← if ctx.preview || only then do
         let ready ← Reify.quick s logical
         if let some err ← ctx.observer.audit.blocked ready.ctx.checked then return .error err
         pure ready

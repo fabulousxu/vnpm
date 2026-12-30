@@ -1,5 +1,6 @@
 import Vnpm.Config.Input
 import Vnpm.Config.Agent
+import Vnpm.Config.Validation
 import Vnpm.Config.Export
 
 open Vnpm.Config
@@ -37,6 +38,11 @@ private def windowsPrefix : IO Unit := do
 
 def run : IO Unit := do
   windowsPrefix
+  -- config/lib/index.js validate, nopt validateBoolean after parse-field.
+  for input in ["0.0", "+0", "0x0", "0b0", "0o0", "-0e42", "-1e-324", "2e-324", "null", "false"] do
+    check s!"numeric Boolean {input}" (Validation.coerce (some .switch) "save" (.text input)) (.flag false)
+  for input in ["0x", "0x1", "3e-324", "-3e-324", "Infinity", "1e400", "FALSE", "0x0p"] do
+    check s!"nonzero or other {input}" (Validation.coerce (some .switch) "save" (.text input)) (.flag true)
   -- definitions.js flattens the user agent one global replacement at a time.
   let original := "a{Npm-version}b{npm-version}c"
   for (value, expected) in [("$$", "a$b$c"), ("$1", "a$1b$1c"), ("$&", original),

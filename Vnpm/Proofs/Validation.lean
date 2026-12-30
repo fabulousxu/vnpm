@@ -54,6 +54,25 @@ theorem accepted_checked {ctx : Context} {src : Source} {k : String} {v : Value}
     obtain ⟨rfl, rfl⟩ := ok
     exact ⟨raw, mem, eq⟩
 
+theorem numeric_boolean (s : String) (n : Decimal)
+    (parsed : Numeric.parse? (JS.trim s) = some (.number n)) :
+    toBoolean (.text (JS.trim s)) = false ↔ n.mantissa = 0 := by
+  simp [toBoolean,parsed]
+
+theorem switch_numeric (s : String) (n : Decimal)
+    (parsed : Numeric.parse? (JS.trim s) = some (.number n)) :
+    coerce (some .switch) "save" (.text s) = .flag (n.mantissa != 0) := by
+  simp [coerce,Kind.nullable,Kind.boolean,toBoolean,parsed]
+
+theorem boolean_non_number (s : String) (invalid : Numeric.parse? s = none) :
+    toBoolean (.text s) = false ↔ s = "false" ∨ s = "null" := by
+  simp [toBoolean,invalid]
+  by_cases bad : s = "false" <;> simp [bad]
+
+theorem browser_numeric (s : String) (n : Decimal) (parsed : Numeric.parse? s = some (.number n)) :
+    validateBrowser (.text s) = .flag (n.mantissa != 0) := by
+  simp [validateBrowser,toBoolean,parsed]
+
 theorem browser_non_cli (src : Source) (h : src ≠ .cli) (v : Value) :
     browserValue src "browser" v = v := by
   cases src <;> first | contradiction | rfl

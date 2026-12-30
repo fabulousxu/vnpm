@@ -1,6 +1,91 @@
 import Vnpm.Install.Command
 import Vnpm.Runtime.ExecuteInstall
 
+namespace Vnpm.Install
+open Config
+
+def projectedValue (cmd : String) (snapshot : Layers) (src : Source) (key : String) (v : Value) : Value :=
+  match src with
+  | .global | .user | .project | .env => cachedValue cmd key (snapshot.read src key) v
+  | .cli | .builtin | .defaults => v
+
+theorem lookup_cached (cmd key : String) (snapshot : Layers) (src : Source) (items : Bindings) :
+    (items.map fun (k,v) => (k, cachedValue cmd k (snapshot.read src k) v)).lookup key =
+      (items.lookup key).map (cachedValue cmd key (snapshot.read src key)) := by
+  induction items with
+  | nil => rfl
+  | cons a rest ih =>
+    obtain ⟨k,v⟩ := a
+    by_cases same : key = k
+    · subst key
+      simp
+    · simp [List.lookup, show (key == k) = false from beq_eq_false_iff_ne.mpr same, ih]
+
+theorem read_projected (cmd key : String) (snapshot checked : Layers) (src : Source) :
+    (libraryOptions cmd snapshot checked).read src key =
+      (checked.read src key).map (projectedValue cmd snapshot src key) := by
+  have fromLayer := lookup_cached cmd key snapshot src (checked.atSource src).bindings
+  have untouched : checked.read src key = (checked.read src key).map id := by simp
+  cases src <;> first | exact fromLayer | exact untouched
+
+theorem select_projected (cmd key : String) (snapshot checked : Layers) (order : List Source) :
+    (libraryOptions cmd snapshot checked).selectFrom key order =
+      (checked.selectFrom key order).map fun (src,v) => (src, projectedValue cmd snapshot src key v) := by
+  induction order with
+  | nil => rfl
+  | cons src rest ih =>
+    cases h : checked.read src key <;> simp [Layers.selectFrom,read_projected,h,ih]
+
+theorem direct_preserved (cmd key : String) (snapshot checked : Layers)
+    (direct : cachedSwitch cmd key = false) :
+    (libraryOptions cmd snapshot checked).find key = checked.find key := by
+  rw [Layers.find, select_projected]
+  cases h : checked.find key with
+  | none => rw [Layers.find] at h; simp [h]
+  | some p =>
+    rw [Layers.find] at h
+    obtain ⟨s,v⟩ := p
+    cases s <;> simp [h,projectedValue,cachedValue,direct]
+
+theorem ci_command_switches (snapshot : Layers) (loaded : Runtime.Loaded) :
+    let request := invocation "ci" snapshot loaded
+    request.config.flag "dry-run" = loaded.config.flag "dry-run" ∧
+      request.ciPreview = snapshot.enabled "dry-run" := by
+  have dry := direct_preserved "ci" "dry-run" snapshot loaded.config (by rfl)
+  simp [invocation,Layers.flag,Layers.get,dry]
+
+theorem cli_wins (cmd key : String) (snapshot : Layers) (loaded : Runtime.Loaded) (v : Value)
+    (specified : loaded.config.read .cli key = some v) :
+    (invocation cmd snapshot loaded).config.find key = some (.cli,v) := by
+  by_cases find : cmd = "find-dupes"
+  · simp [invocation,find,Layers.find,priority,Layers.selectFrom,specified]
+  · simp [invocation,find,Layers.find,priority,Layers.selectFrom,read_projected,projectedValue,specified]
+
+theorem root_ignore_scripts (cmd : String) (snapshot checked : Layers) :
+    (libraryOptions cmd snapshot checked).flag "ignore-scripts" = checked.flag "ignore-scripts" := by
+  have direct : cachedSwitch cmd "ignore-scripts" = false := by rfl
+  simp [Layers.flag, Layers.get, direct_preserved cmd _ snapshot checked direct]
+
+theorem update_save (snapshot checked : Layers) :
+    save (libraryOptions "update" snapshot checked) "update" = save checked "update" := by
+  have direct := direct_preserved "update" "save" snapshot checked (by rfl)
+  simp [save,Layers.flag,Layers.get,direct]
+
+theorem install_save (snapshot checked : Layers) (src : Source) (before after : Value)
+    (source : src ∈ [Source.global,.user,.project,.env])
+    (selected : checked.find "save" = some (src,after))
+    (flat : snapshot.read src "save" = some before) :
+    save (libraryOptions "install" snapshot checked) "install" = (before != .flag false) := by
+  have proj := select_projected "install" "save" snapshot checked priority
+  change (libraryOptions "install" snapshot checked).find "save" =
+      (checked.find "save").map _ at proj
+  rw [selected] at proj
+  simp only [save,Layers.flag,Layers.get,proj]
+  have flag : ∀ b, (Value.flag b == .flag true) = b := by intro b; cases b <;> rfl
+  cases src <;> simp [projectedValue,cachedValue,cachedSwitch,flat,flag] at source ⊢
+
+end Vnpm.Install
+
 namespace Vnpm.Install.Command
 
 open Config CLI

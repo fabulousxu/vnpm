@@ -696,7 +696,7 @@ def CiInstallation (ctx : Context) (out : Completed) (dry : Bool) : Prop :=
     else if ctx.cfg.string "install-strategy" = "linked" then
       ∃ file plan, Linked.Committed s file plan out
     else
-      ∃ file, CiCommit s file out (!ctx.cfg.flag "package-lock-only"))
+      ∃ file, CiCommit s file out (!ctx.noBuild))
 
 theorem ci_installation (ctx : Context) (out : Completed)
     (ci : ctx.cmd = "ci") (project : ctx.cfg.isGlobal = false)

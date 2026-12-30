@@ -44,7 +44,7 @@ def capture (ctx : Context) : IO Snapshot := do
 
 def policy (s : Scheduled) : Save.Policy :=
   let ctx := s.ctx
-  { command := ctx.cmd, dry := ctx.dry, globalMode := ctx.cfg.isGlobal
+  { command := ctx.cmd, dry := ctx.preview, globalMode := ctx.cfg.isGlobal
     save := ctx.settings.save, useLock := ctx.config.useLock
     updated := ctx.change.updateAll || !ctx.change.update.isEmpty }
 

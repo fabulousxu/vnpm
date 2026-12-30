@@ -156,6 +156,7 @@ from check_log_limits import check_limits, check_log_numbers
 from check_config import date_cases, numeric_cases as numeric_config_cases, url_cases as url_config_cases
 from check_config_roundtrip import check_projection
 from check_config_names import check_config_names
+from check_config_switches import check_config_switches
 from check_config import auth_cases, editor_cases, mask_cases, read_cases, typed_writes, validation_cases, write_cases
 from check_env_views import expanded_cases, spelling_cases
 from check_config_input import interpolation_cases
@@ -1135,6 +1136,7 @@ def main(*, jobs=1, _group=None):
         check_cases("Config dates", list(date_cases()), npm, local_bin, isolated_env)
         check_cases("Config URLs", list(url_config_cases()), npm, local_bin, isolated_env)
         check_cases("Config validation", validation_cases(npm, env), npm, local_bin, isolated_env)
+        check_config_switches(npm, local_bin, isolated_env)
         check_config_sequences(npm, local_bin, isolated_env)
 
     @groups.cli

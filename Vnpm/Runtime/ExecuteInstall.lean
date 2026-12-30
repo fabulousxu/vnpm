@@ -50,7 +50,7 @@ def reifyTree (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := 
   let s ← match ← Reify.schedule p with
     | .error err => return .error err
     | .ok s => pure s
-  if ctx.dry || cfg.flag "package-lock-only" then
+  if ctx.dry || ctx.noBuild then
     let result ← match ← BundlePlan.complete s with
       | .error err => return .error err
       | .ok r => pure r

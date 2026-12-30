@@ -758,13 +758,29 @@ theorem ci_execution (ctx : Context) (prior : Option Snapshot) (out : Completed)
     rw [tree]
     exact checked
 
+theorem cached_preview (s : Scheduled) (ci : s.ctx.cmd = "ci")
+    (flat : s.ctx.loaded.ciPreview = true) :
+    s.ctx.noBuild = true ∧ ∀ job : Publication (policy s), job.writes = [] := by
+  refine ⟨by simp [Context.noBuild,ci,flat], ?_⟩
+  intro job
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro w h
+  have denied := job.allowed w h
+  simp [Install.Save.Policy.permits, Install.Save.Policy.hidden, Install.Save.Policy.manifests,
+    Install.Save.Policy.project, Install.Save.Policy.lock, policy, Context.preview, ci, flat] at denied
+
+theorem ordinary_commit_mode (ctx : Context) (ci : ctx.cmd = "ci") :
+    (!ctx.noBuild) = true ↔
+      ctx.cfg.flag "package-lock-only" = false ∧ ctx.loaded.ciPreview = false := by
+  simp [Context.noBuild,ci]
+
 theorem dry_no_publication (s : Scheduled) (dry : s.ctx.dry = true) (job : Publication (policy s)) :
     job.writes = [] := by
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro w h
   have denied := job.allowed w h
   simp [Install.Save.Policy.permits, Install.Save.Policy.hidden, Install.Save.Policy.manifests,
-    Install.Save.Policy.project, Install.Save.Policy.lock, policy, dry] at denied
+    Install.Save.Policy.project, Install.Save.Policy.lock, policy, Context.preview, dry] at denied
 
 /-- The linked ci path through reify. No successful result can bypass the
     inventory and extension checks. A preview produces a pure report with
