@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Exec
 import Vnpm.Runtime.CacheLock
+import Vnpm.Runtime.PackageOrder
 import Vnpm.Runtime.ExecuteInstall
 import Vnpm.Runtime.Write
 
@@ -21,7 +22,14 @@ def confirm (c : Context) (add : List String) (yes : Option Bool) : Run Unit := 
 
 def cacheDir (c : Context) (request : InstallRequest) : IO System.FilePath := do
   let root := System.FilePath.mk (c.cfg.string "cache")
-  let id := Binary.hex (← digest .sha512 (cacheKey request.packages).toUTF8)
+  let ranks ← if needsRanks request.packages then do
+      match ← PackageOrder.tableFor c.loaded.ctx.nodeExe request.packages with
+      | .ok t => pure t
+      | .error e => throw (IO.userError e)
+    else pure none
+  let some text := rankedKey request.packages ranks |
+    throw (IO.userError "Missing npx package collation ranks")
+  let id := Binary.hex (← digest .sha512 text.toUTF8)
   let key := (id.take 16).toString
   let _ ← DiskCache.directory root ["_npx",key] true
   return root / "_npx" / key

@@ -173,6 +173,7 @@ from check_custom_init import check_custom_init
 from check_prompt import check_prompt
 from check_npx import check_npx
 from check_exec import check_exec
+from check_exec_order import check_exec_order
 from check_exec_tty import check_ci_info, check_exec_tty
 from check_exec_sources import check_exec_sources
 from check_exec_owners import check_exec_owners
@@ -1302,6 +1303,7 @@ def main(*, jobs=1, _group=None):
         check_prepare(npm, local_bin, isolated_env)
         check_browse(npm, local_bin, isolated_env)
         check_exec(npm, local_bin, isolated_env)
+        check_exec_order(npm, local_bin, isolated_env)
         check_exec_sources(npm, local_bin, isolated_env)
         check_exec_owners(npm, local_bin, isolated_env)
         check_exec_tty(npm, local_bin, isolated_env)

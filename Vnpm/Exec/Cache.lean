@@ -1,5 +1,5 @@
 import Vnpm.Exec.Command
-import Vnpm.Data.Collate
+import Vnpm.Data.NameOrder
 import Vnpm.Config.Layers
 import Vnpm.SemVer.Version
 
@@ -55,6 +55,15 @@ def cacheText (ordered : List String) : String :=
 
 def cacheKey (packages : List String) : String :=
   cacheText (Collate.sortBy packages id)
+
+/-- Cache identity compares complete canonical package arguments in
+    English. The saved _npx.packages list retains the caller's order. -/
+def needsRanks (packages : List String) : Bool :=
+  decide (2 ≤ packages.length) && !NameOrder.printable packages
+
+def rankedKey (packages : List String) (ranks : Option NameOrder.Table) : Option String :=
+  if needsRanks packages then cacheText <$> NameOrder.sortBy? ranks packages id
+  else some (cacheKey packages)
 
 def cacheRecord (packages : List String) (pkg : Json) :=
   pkg.set "_npx" (.obj [("packages", .arr (packages.map Json.str))])

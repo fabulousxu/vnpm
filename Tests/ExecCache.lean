@@ -34,6 +34,15 @@ def run : IO Unit := do
       !CacheLock.stale 60000 1 && CacheLock.stale 60001 1 && !CacheLock.stale 60001 0 &&
       !CacheLock.owned 0 0 && !CacheLock.owned 10 11 && CacheLock.owned 10 10 do
     throw (IO.userError "exec cache entries, consent and expiry")
+  let ranks : NameOrder.Table := Std.HashMap.ofList
+    [("é",⟨0,0,0⟩),("é",⟨0,0,0⟩),("z",⟨0,0,1⟩)]
+  unless rankedKey [] none == some "" &&
+      rankedKey ["é"] none == some "é" &&
+      rankedKey ["q","a","b","a"] none == some "a\na\nb\nq" &&
+      rankedKey ["z","é"] none == none && rankedKey ["z","ä"] (some ranks) == none &&
+      rankedKey ["z","é","é","é"] (some ranks) == some "é\né\né\nz" &&
+      rankedKey ["é","z","é"] (some ranks) == some "é\né\nz" do
+    throw (IO.userError "npx cache collation, duplicates, stable ties or incomplete ranks")
   locking
   IO.println "Exec cache command selection, consent, lock replacement and error cleanup passed."
 
