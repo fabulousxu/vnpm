@@ -44,6 +44,7 @@ structure Placement where
   detached : Bool := false
   detachedSource : Bool := false
   needEvaluation : List Node := []
+  move : Option Mutation.Move := none
 
 def Placement.installed? (p : Placement) : Option Node :=
   if p.detached then none else p.placed
@@ -150,7 +151,10 @@ def placeOne (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : Pl
     return {r.record {p with placed := some loop} with tree}
   let changed ← Mutation.insert r.tree target dep opts.legacy r.conflicts
   let n := changed.installed
-  let mut r := {r with tree := changed.tree, conflicts := r.conflicts.filter (·.1 != n.location)}
+  let conflicts := match changed.move with
+    | none => r.conflicts.filter (·.1 != n.location)
+    | some m => (r.conflicts.filter (·.1 != m.before)).map (fun e => (m.location e.1, e.2))
+  let mut r := {r with tree := changed.tree, conflicts}
   for e in changed.warn do r := r.warn (p.warning ctx.tree ctx.proposed opts mine e)
   if edge.kind.isPeer && !satisfies r.tree n edge ctx.detached then r := r.warn (p.warning r.tree ctx.proposed opts mine edge)
   if let some request := edge? r.tree edge.src edge.name then
@@ -160,7 +164,8 @@ def placeOne (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : Pl
           r := {r with tree := ← Mutation.deduplicate r.tree policy loc}
   let tree ← Mutation.descendants r.tree policy target edge.name
   let detached := !tree.nodes.contains n.location
-  return {r.record {p with placed := some n, detached, needEvaluation := changed.needEvaluation} with tree}
+  return {r.record {p with placed := some n, detached, move := changed.move,
+                            needEvaluation := changed.needEvaluation} with tree}
 
 def liftGraph {α : Type} (x : Except Graph.Error α) : Except Failure α :=
   x.mapError Failure.graph

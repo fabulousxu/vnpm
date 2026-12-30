@@ -119,7 +119,17 @@ def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
     or when the current request writes or explicitly mutates the tree. -/
 def recheckSource (replace save requested : Bool) := replace || save || requested
 
+/-- Upstream queues refer to live nodes. Follow retained children to their
+    new paths and invalidate candidate groups rooted at the old paths. -/
+def Work.transfer (w : Work) (m : Mutation.Move) : Work :=
+  {w with pending := w.pending.map m.location
+          links := w.links.map m.location
+          failures := w.failures.map m.location
+          seen := .ofList (w.seen.toList.map m.location)
+          groups := w.groups.filter (fun loc _ => loc != m.before && m.location loc == loc)}
+
 def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run do
+  let w := (p.move.map w.transfer).getD w
   let some n := p.installed? | return w
   let some live := w.tree.node? n.location | return w
   let failures := if live.error.isSome then w.failures ++ [n.location] else w.failures

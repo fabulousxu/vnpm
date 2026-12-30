@@ -98,6 +98,13 @@ theorem Ideal.deferred_unrequested (t : Tree) (settings : Settings) (w : Work)
   cases h
   simp [pending,other,outside,implicit,idle]
 
+theorem Ideal.transfer_work (w : Work) (m : Mutation.Move) (loc : String) :
+    (loc ∈ (w.transfer m).pending ↔ ∃ old ∈ w.pending, m.location old = loc) ∧
+    (loc ∈ (w.transfer m).links ↔ ∃ old ∈ w.links, m.location old = loc) ∧
+    (loc ∈ (w.transfer m).failures ↔ ∃ old ∈ w.failures, m.location old = loc) ∧
+    (loc ∈ (w.transfer m).seen ↔ ∃ old ∈ w.seen, m.location old = loc) := by
+  simp [Work.transfer, Std.HashSet.mem_ofList]
+
 theorem Ideal.requeued (w : Work) (loc : String) :
     loc ∉ (w.enqueue loc true).seen ∧ loc ∈ (w.enqueue loc true).pending := by
   simp [Work.enqueue]

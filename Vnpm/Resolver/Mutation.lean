@@ -125,11 +125,19 @@ def invalidated (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.E
     if t.nodes.contains dep then roots := (← exclusive t dep).toList ++ roots
   gather t roots (fun e => e.src != loc && e.dest != some loc && e.problem.isNone)
 
+/-- Node.replace keeps installed children when two spellings of one
+    CaseInsensitiveMap key select different paths. Only the contents
+    of the old node_modules directory follow the replacement. -/
+structure Move where
+  before : String
+  after : String
+
 structure Change where
   tree : Tree
   installed : Node
   needEvaluation : List Node := []
   warn : List Edge := []
+  move : Option Move := none
 
 def clone (t : Tree) (target : String) (dep : Node) : Node :=
   let loc := Location.dependency target dep.name
@@ -151,6 +159,32 @@ def placementRows (t : Tree) (fresh : Node) (pkg : Json) : List Node :=
     if dest == fresh.location || t.nodes.contains dest then [fresh]
     else [fresh, {Node.create t.opts.root dest pkg with name := fresh.name}]
 
+def Move.location (m : Move) (loc : String) : String :=
+  match loc.dropPrefix? (m.before ++ "/node_modules/") with
+  | some suffix => m.after ++ "/node_modules/" ++ suffix.copy
+  | none => loc
+
+/-- Links inside the subtree keep pointing to outside targets, and links
+    from elsewhere follow a moved target. Rebuild physical ancestry and
+    edge destinations in reconnect, after all paths have changed. -/
+def Move.node (m : Move) (root : String) (n : Node) : Node :=
+  let loc := m.location n.location
+  let dst := n.link.map m.location
+  if loc == n.location && dst == n.link then n
+  else
+    let moved := Node.create root loc n.pkg dst
+    {n with location := loc, path := moved.path, realpath := moved.realpath, link := dst,
+            resolved := if n.isLink then moved.resolved else n.resolved}
+
+def Move.obsolete (m : Move) (out : Obsolete) : Obsolete :=
+  {out with deps := .ofList (out.deps.toList.map m.location),
+            peers := .ofList (out.peers.toList.map m.location)}
+
+def replacement? (prev fresh : Node) : Option Move :=
+  if prev.location != fresh.location && !fresh.isLink then
+    some ⟨prev.location, fresh.location⟩
+  else none
+
 def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : List EdgeId) :
     Except Graph.Error Change := do
   let fresh := clone t target dep
@@ -158,17 +192,19 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
   if old.isNone then
     if let some (tree, installed) := Graph.Append.tryInsert? t target fresh legacy then
       return {tree, installed}
+  let move := old.bind (replacement? · fresh)
   let mut records := t.all
   if let some prev := old then
-    if prev.location != fresh.location then
-      throw ⟨"EUNSUPPORTED", "case-only rename during placement"⟩
     records := records.filter fun n =>
       n.location != prev.location && !(fresh.isLink && n.search.contains prev.location)
+    if let some move := move then
+      records := records.map (move.node t.opts.root)
   let added := placementRows t fresh dep.pkg
   let next ← reconnect t (records ++ added) (added.map (·.location)) legacy
   let some installed := next.node? fresh.location | throw ⟨"", "missing installed node"⟩
   let some prev := old | return {tree := next, installed}
   let out ← obsolete t prev installed ignored
+  let out := (move.map (·.obsolete out)).getD out
   let pruned ← remove next (← invalidated next installed.location out.deps)
   let mut needs := []
   for n in pruned.all do
@@ -177,7 +213,7 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
         if let some src := pruned.node? e.src then
           if !needs.any (fun (m : Node) => m.location == src.location) then needs := src :: needs
   let tree ← remove pruned out.peers
-  return ⟨tree, installed, needs.reverse, out.warn⟩
+  return ⟨tree, installed, needs.reverse, out.warn, move⟩
 
 end Mutation
 end Vnpm.Resolver

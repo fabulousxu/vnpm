@@ -61,7 +61,37 @@ namespace Tests.Place
 
 open Vnpm Vnpm.Graph Vnpm.Resolver
 
+/-- node.js replace and _changePath. A link into a retained package must
+    follow it, while a link within it must still reach an outside target. -/
+private def moveChildren : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/home"}
+  let node := Node.create opts.root
+  let dep := fun name => Json.obj [("dependencies", .obj [(name, .str "*")])]
+  let old := "node_modules/FOO"
+  let fresh := "node_modules/foo"
+  let inner := fun base => Location.dependency base "bar"
+  let child := fun base => Location.dependency (inner base) "link"
+  let redirect := "node_modules/redirect"
+  let neighbor := "node_modules/FOO-extra/node_modules/bar"
+  let .ok t := Tree.build opts [
+      node "" (dep "foo"), node old (dep "bar"), node (inner old) (dep "link"),
+      Node.create opts.root (child old) (.obj []) (some "pkg/linked"), node "pkg/linked" (.obj []),
+      Node.create opts.root redirect (.obj []) (some (inner old)), node neighbor (.obj [])] |
+    throw (IO.userError "old slot tree")
+  let .ok change := Mutation.insert t "" (node fresh (dep "bar")) false [] |
+    throw (IO.userError "failed to change slot spelling")
+  let tree := change.tree
+  unless (tree.node? old).isNone && (tree.node? (inner old)).isNone &&
+      (tree.node? (child old)).isNone && (tree.node? neighbor).isSome &&
+      (tree.node? (inner fresh)).any (·.parent == some fresh) &&
+      (tree.node? (child fresh)).any (fun n =>
+        n.path == "/r/" ++ child fresh && n.realpath == "/r/pkg/linked") &&
+      (tree.node? redirect).any (fun n =>
+        n.link == some (inner fresh) && n.realpath == "/r/" ++ inner fresh) do
+    throw (IO.userError "incorrect links or subtree after slot replacement")
+
 def run : IO Unit := do
+  moveChildren
   let opts : Graph.Options := {root := "/r", home := "/home"}
   let node := Node.create opts.root
   let root := node "" (.obj [("dependencies", .obj [("foo", .str "1"), ("bar", .str "1")])])

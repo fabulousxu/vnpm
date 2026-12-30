@@ -39,6 +39,52 @@ theorem Mutation.optional_targets (incoming outgoing : List Edge) (node : String
   funext e
   cases e.dest <;> simp [optional]
 
+namespace Mutation.Move
+
+theorem nested (m : Move) (suffix : String) :
+    m.location (m.before ++ "/node_modules/" ++ suffix) =
+      m.after ++ "/node_modules/" ++ suffix := by
+  unfold location
+  split
+  · rename_i rest hit
+    have same := (String.append_right_inj _).mp (String.eq_append_of_dropPrefix?_string_eq_some hit)
+    rw [same]
+  · rename_i miss
+    rw [← String.dropPrefix?_toSlice, String.Slice.dropPrefix?_eq_none_iff,
+      String.startsWith_toSlice] at miss
+    simp at miss
+
+theorem unrelated (m : Move) (loc : String)
+    (outside : ∀ suffix, loc ≠ m.before ++ "/node_modules/" ++ suffix) :
+    m.location loc = loc := by
+  unfold location
+  split
+  · rename_i rest hit
+    exact False.elim (outside _ (String.eq_append_of_dropPrefix?_string_eq_some hit))
+  · rfl
+
+theorem transfer (m : Move) (root : String) (n : Node) :
+    (m.node root n).location = m.location n.location ∧
+    (m.node root n).link = n.link.map m.location ∧
+    (m.node root n).pkg = n.pkg ∧ (m.node root n).integrity = n.integrity ∧
+    (m.node root n).name = n.name := by
+  by_cases fixed : (m.location n.location == n.location && n.link.map m.location == n.link) = true
+  · have same := Bool.and_eq_true _ _ |>.mp fixed
+    simp [node, beq_iff_eq.mp same.1, beq_iff_eq.mp same.2]
+  · simp [node, fixed]
+
+theorem incoming (m : Move) (root : String) (n : Node) (suffix : String)
+    (target : n.link = some (m.before ++ "/node_modules/" ++ suffix)) :
+    (m.node root n).link = some (m.after ++ "/node_modules/" ++ suffix) := by
+  simp [(m.transfer root n).2.1, target, nested]
+
+theorem obsolete_iff (m : Move) (o : Obsolete) (loc : String) :
+    (loc ∈ (m.obsolete o).deps ↔ ∃ old ∈ o.deps, m.location old = loc) ∧
+    (loc ∈ (m.obsolete o).peers ↔ ∃ old ∈ o.peers, m.location old = loc) := by
+  simp [obsolete, Std.HashSet.mem_ofList]
+
+end Mutation.Move
+
 namespace Place
 
 theorem highest_success (trials : List Trial) (choice : Trial) (h : best trials = some choice) :
