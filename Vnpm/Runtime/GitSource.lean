@@ -17,6 +17,7 @@ abbrev Run := ExceptT Result IO
 /-- A library caller can supply the picker settings from its own options
     and receive the original failure fields before CLI formatting. -/
 structure Observer where
+  transport : GitRemote.Observation := {}
   /-- The package library fetched and selected the commit in its first
       process. The follow-up can clone the exact commit without a second
       advertisement. Always verify the actual commit in the new mirror. -/
@@ -149,7 +150,7 @@ private def checkout (cfg : Layers) (dir : String) (tree : Layout)
   let fields ← gitResult cfg (Vnpm.Archive.GitAttributes.decodeFields paths (← text cfg response) true)
   gitResult cfg (Vnpm.Archive.GitAttributes.checkout (selected.map Prod.snd) fields files left)
 
-private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
+private def walk (cl : Client) (transport : GitRemote.Observation) (subdir : String) (pack : Bool) (depth : Nat)
     (prior : Vnpm.Archive.GitModules.Bundle) (dir : String) (node : Child) :
     Run Vnpm.Archive.GitModules.Bundle := do
   let cfg := cl.cfg
@@ -176,9 +177,9 @@ private def walk (cl : Client) (subdir : String) (pack : Bool) (depth : Nat)
   | fuel + 1 =>
     for child in ← childPlan cfg dir node.origin node.mount config tree.links do
       let state := next
-      next ← GitRemote.withPinned cl child.origin fun repo => do
+      next ← GitRemote.withPinned cl child.origin (o := transport) fun repo => do
         let _ ← commit cfg repo child.commit.text
-        walk cl subdir pack fuel state repo child
+        walk cl transport subdir pack fuel state repo child
     return next
 
 private def originOf (cfg : Layers) (g : Package.Spec.Git) (dir : String) : Run Origin := do
@@ -212,7 +213,7 @@ private def readStore (o : Observer) (cl : Client) (pack : Bool) (g : Package.Sp
         commit cfg dir (Package.GitRemote.pin refs wanted) o
   if cl.command == "cache" && g.attrs.range.isSome then cl.prepareArchive
   let root : Child := ⟨← originOf cfg g dir, "", sha⟩
-  let contents ← walk cl subdir pack 12 {balance := ⟨Runtime.Archive.limit, 128⟩} dir root
+  let contents ← walk cl o.transport subdir pack 12 {balance := ⟨Runtime.Archive.limit, 128⟩} dir root
   let blobs := contents.blobs
   let files := contents.files
   let source := Graph.Location.join (Graph.Location.join dir subdir) "package.json"
@@ -250,8 +251,8 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
       if let some id := g.attrs.commit.bind id? then
         if let .ok (.fetch u) := mode then
           return ← GitRemote.withPinned cl (.remote u) (fun dir =>
-            readStore o cl pack g select subdir dir (some id.text)) hint o.shallow
-  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir) o.narrow o.shallow
+            readStore o cl pack g select subdir dir (some id.text)) hint o.shallow o.transport
+  let snapshot ← GitRemote.withStore cl g select (readStore o cl (pack || pin.isSome) g select subdir) o.narrow o.shallow o.transport
   return {snapshot with notice}
 
 def notice (cfg : Layers) (spec : Package.Spec.Result) : String :=

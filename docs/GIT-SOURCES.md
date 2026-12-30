@@ -78,3 +78,9 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 [远程引用缓存](../Vnpm/Package/GitRemote.lean)在成功读取后开始计时。单个客户端最多保留 100 个 URL，命中移到首位，[证明](../Vnpm/Proofs/GitRemote.lean)覆盖容量和移位后任意时刻的有效性。vnpm 的整数毫秒检查在 300,000 毫秒时失效，上游高精度计时使用严格大于。两者都不延长命中项的寿命。
 
 仍有边界。外层超时由 `/usr/bin/timeout` 返回 `ETIMEDOUT`。克隆最终失败时保留实际裸库参数，上游使用随机工作树。私有 Git、SSH、代理、部分归档回退和脚本授权仍有差异。
+
+## Git 打包库的重试
+
+[打包库](../Vnpm/Api/PackGitRetry.lean)区分四个顶层 `fetchRetry*` 数值选项、`retry` 对象和有序延迟数组。显式 `retries: 0` 停止重试，顶层 `fetchRetries: 0` 则按上游的布尔回退取 2。单次查询或克隆失败后检查 `maxRetryTime`，`forever` 可复用末次延迟，仍受 Git 连接错误的三次尝试上限约束。[执行证明](../Vnpm/Proofs/ApiGitRetry.lean)将任意合法计划与共用的重试循环、错误对象给出的上限关联起来，不对外部进程、时钟精度或网络作保证。
+
+[库差分](../scripts/check_api_git_retry.py)使用私有回环 Git 后端。21 组查询比较返回值或错误对象、日志、文件与每次请求，另查两次克隆恢复及一次后续克隆耗尽。克隆错误和日志保留实际仓库参数，两端不同。重试事件在对应 Lean 调用返回后按原顺序转发。未实现随机等待扰动、任意 JS 对象的数值强制转换或计时器的 `unref` 行为。

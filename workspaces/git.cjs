@@ -7,8 +7,24 @@ const { which, spawn: child } = require('./child.cjs')
 const { call } = require('./bridge.cjs')
 
 const binary = which.sync('git', { nothrow: true })
-class GitUnknownError extends Error {}
-class GitPathspecError extends Error {}
+class GitError extends Error {
+  shouldRetry () {
+    return false
+  }
+}
+class GitUnknownError extends GitError {}
+class GitPathspecError extends GitError {}
+class GitConnectionError extends GitError {
+  #limit
+  constructor (message, limit) {
+    super(message)
+    this.#limit = limit
+  }
+
+  shouldRetry (number) {
+    return number < this.#limit
+  }
+}
 
 const spawn = async (args, options) => {
   if (!binary) {
@@ -42,4 +58,4 @@ const isClean = async options => {
   return !status.stdout.trim()
 }
 
-module.exports = { is, isClean, spawn, GitPathspecError }
+module.exports = { is, isClean, spawn, GitPathspecError, GitConnectionError, GitUnknownError }

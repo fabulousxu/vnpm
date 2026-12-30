@@ -1,4 +1,5 @@
 import Vnpm.Api.PackGitFallback
+import Vnpm.Api.PackGitRetry
 import Vnpm.Api.ArbIdealFetch
 import Vnpm.Api.PackGitPrepare
 import Vnpm.Runtime.GitSource
@@ -61,7 +62,8 @@ def cliError (e : CLI.Result) : Api.Error := Id.run do
 /-- No user or project configuration is read by the library. The selector
     and its diagnostics use the caller's picker options. -/
 def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Options)
-    (net : Option PackGitNetwork.Transfer := none) (recover := false) :
+    (net : Option PackGitNetwork.Transfer := none) (recover := false)
+    (transport : GitRemote.Observation := {}) :
     IO (Except Api.Error (GitPrepare.Snapshot × List Package.GitSource.Ref)) := do
   let some exe ← ApiTrust.node | return .error invalid
   let ctx := {(← Runtime.context) with nodeExe := exe}
@@ -74,6 +76,7 @@ def objects (s : PackGit.Source) (cache : String) (picker : Registry.Pick.Option
   let issue ← IO.mkRef (none : Option Api.Error)
   let refs ← IO.mkRef []
   let o : GitSource.Observer := {
+    transport
     follow := (net.filter (·.reuse)).map (·.job.hint)
     shallow := net.any (·.shallow)
     objectsOnly := recover
@@ -106,6 +109,31 @@ def store (data : Json) (body : ByteArray) (manifestOnly := false) : IO Wire.Rep
       repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 
+/-- Keep library retry diagnostics separate from CLI rendering. Only a
+    classified transport failure may replace the generic command error. -/
+private def withRetry (s : PackGit.Source) (use : GitRemote.Observation → IO Wire.Reply) :
+    IO Wire.Reply := do
+  let plan ← match PackGitRetry.plan s.retry with
+    | .error e => return .error e
+    | .ok plan => pure plan
+  let logs ← IO.mkRef (#[] : Array Json)
+  let issue ← IO.mkRef (none : Option Api.Error)
+  let packet ← use {
+    delays := some plan.delays
+    limit := plan.limit
+    retry := fun args n => logs.modify (·.push (.str (PackGitRetry.notice args n)))
+    failed := fun args status stdout stderr connection =>
+      issue.set (some (PackGitRetry.failure args status stdout stderr connection))}
+  let events := (← logs.get).toList
+  match packet with
+  | .error e =>
+    let error := (← issue.get).getD e
+    if events.isEmpty then return .error error
+    return .error {error with details := ("gitEvents", .arr events) :: error.details}
+  | .ok result =>
+    if events.isEmpty then return .ok result
+    return .ok {result with metadata := .obj [("gitEvents", .arr events), ("value", result.metadata)]}
+
 def network (data : Json) (body : ByteArray) (manifestOnly := false) : IO Wire.Reply := do
   if !body.isEmpty then return .error invalid
   let action ← match PackGitNetwork.dispatch data with
@@ -115,15 +143,16 @@ def network (data : Json) (body : ByteArray) (manifestOnly := false) : IO Wire.R
   if manifestOnly && !job.source.root then return .error invalid
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
-    match ← objects job.source job.cache job.picker (some action) with
-    | .error e => return .error e
-    | .ok (snapshot,refs) =>
-      if manifestOnly then
-        let id := snapshot.revision
-        let addr := PackGitNetwork.confirm job id (PackGitStore.target job.source id)
-        return ArbIdealFetch.git addr snapshot.pkg snapshot.doc.raw
-      if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
-      repack job.cache job.rules job.source snapshot
+    withRetry job.source fun transport => do
+      match ← objects job.source job.cache job.picker (some action) false transport with
+      | .error e => return .error e
+      | .ok (snapshot,refs) =>
+        if manifestOnly then
+          let id := snapshot.revision
+          let addr := PackGitNetwork.confirm job id (PackGitStore.target job.source id)
+          return ArbIdealFetch.git addr snapshot.pkg snapshot.doc.raw
+        if job.source.root then return PackGitNetwork.metadata job refs snapshot.revision snapshot.pkg
+        repack job.cache job.rules job.source snapshot
   catch e => return .error {code := "EGIT",message := e.toString}
 
 def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
@@ -133,12 +162,13 @@ def fallback (data : Json) (body : ByteArray) : IO Wire.Reply := do
   let job := action.job
   try
     unless ← ApiStore.safeParents job.cache do return .error (ApiStore.failure job.cache .unsafePath)
-    match ← objects job.source job.cache job.picker (some action) true with
-    | .error e => return .error e
-    | .ok (snapshot,refs) =>
-      if let .error e := PackGitFallback.verify job.source snapshot.revision then return .error e
-      let out ← repack job.cache job.rules job.source snapshot
-      return out.map (PackGitFallback.finish refs snapshot.revision)
+    withRetry job.source fun transport => do
+      match ← objects job.source job.cache job.picker (some action) true transport with
+      | .error e => return .error e
+      | .ok (snapshot,refs) =>
+        if let .error e := PackGitFallback.verify job.source snapshot.revision then return .error e
+        let out ← repack job.cache job.rules job.source snapshot
+        return out.map (PackGitFallback.finish refs snapshot.revision)
   catch e => return .error {code := "EGIT",message := e.toString}
 
 end Vnpm.Runtime.ApiGit

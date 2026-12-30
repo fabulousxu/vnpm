@@ -299,6 +299,7 @@
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P9 归档清单、摘要、路径分量和日志格式。
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
+- [x] P9 打包库按调用方选项重试 Git 查询与克隆，保留错误字段和重试事件。
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
 - [x] P9 注册表写请求、预演、来源限制和重定向。
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
@@ -4039,3 +4040,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 当项目声明工作区 `a`、同时自动发现 `b` 时，[初始队列](Vnpm/Resolver/Ideal.lean)只沿依赖边展开，未指定的链接目标留到普通请求之后。原先 `b` 的宽范围可能先占用根位置，导致 `a` 指定的精确版本无法共享，额外安装三份包。[起始树](Vnpm/Runtime/IdealInput.lean)按 Arborist 挂接根子包和目标的次序处理合成链接，[写盘](Vnpm/Runtime/LinkedFiles.lean)按实际仓库目录的访问顺序取归档。[队列证明](Vnpm/Proofs/Ideal.lean)刻画入队条件，[挂接证明](Vnpm/Proofs/IdealInput.lean)覆盖节点保留、顺序和同序稳定性。
 
 [四种工作区依赖组合](scripts/check_linked_workspaces.py)各跑首次安装接 `ci`、重复安装接更新、只生成锁再 `ci` 和按工作区安装。40 步逐次比较退出码、输出流、请求和文件，另查首次安装的提升版本、嵌套位置、隐藏锁与 `.store` 内的实际清单。
+
+### P9 Git 打包库的重试选项
+
+[库调用](Vnpm/Runtime/ApiGit.lean)将调用方传入的重试选项交给 [Lean](Vnpm/Api/PackGitRetry.lean)，对引用查询、克隆和归档回退分别执行。显式禁用、数组顺序、失败后累计超时和上限都在传输层生效。[证明](Vnpm/Proofs/ApiGitRetry.lean)覆盖计划长度、显式零次与实际循环的上限。
+
+[21 组回环对照](scripts/check_api_git_retry.py)逐项核对返回值、错误类型与字段、事件、文件和请求。另有 3 组克隆恢复或耗尽，归档内容、文件和请求按例检查，裸仓库与临时工作树的诊断区别和计时边界见[来源说明](docs/GIT-SOURCES.md#git-打包库的重试)。

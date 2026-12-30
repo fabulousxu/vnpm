@@ -1,5 +1,6 @@
 import Vnpm.Runtime.Api
 import Vnpm.Api.Broker
+import Vnpm.Api.PackGitRetry
 
 namespace Tests.Api
 
@@ -635,6 +636,25 @@ def packGitStore : IO Unit := do
   for raw in [base ++ sha, expected ++ "/other", "git+file:///work/lib#" ++ sha ++ "::path:sub",
       base ++ String.ofList (List.replicate 40 'a') ++ "::path:sub","not-a-git-reference"] do
     let .error _ := PackGitStore.confirm j id raw | throw (IO.userError "changed Git selection")
+
+def packGitRetry : IO Unit := do
+  let check := fun (v : Json) (expected : PackGitRetry.Plan) => do
+    let .ok p := PackGitRetry.plan v | throw (IO.userError "valid Git retry options rejected")
+    unless p == expected do
+      throw (IO.userError s!"Git waits {repr p}, expected {repr expected}")
+  let retry := fun v => Json.obj [("retry", v)]
+  check (.obj []) ⟨[1000, 10000], none⟩
+  check (.obj [("fetchRetries", .num 0), ("fetchRetryMintimeout", .num 2)]) ⟨[2, 20], none⟩
+  check (retry (.obj [])) ⟨[1000, 2000], none⟩
+  check (retry (.obj [("retries", .num 0)])) ⟨[], none⟩
+  check (retry (.arr [.num 12, .num 5, .num 3])) ⟨[12, 5], none⟩
+  check (retry (.arr [.num 0, .num 2147483648])) ⟨[1, 1], none⟩
+  for count in [0, 1] do
+    check (retry (.obj [("retries", .num count), ("minTimeout", .num 3), ("forever", .bool true),
+      ("maxRetryTime", .num 15)])) ⟨[3, 3], some 15⟩
+  let invalid := retry (.obj [("minTimeout", .num 9), ("maxTimeout", .num 3)])
+  let .error e := PackGitRetry.plan invalid | throw (IO.userError "accepted invalid retry bounds")
+  unless e.message == "minTimeout is greater than maxTimeout" do throw (IO.userError e.message)
 
 def packGitNetwork : IO Unit := do
   let sha := String.ofList (List.replicate 40 'a')
@@ -3951,6 +3971,7 @@ def run : IO Unit := do
   packAttest
   packGit
   packGitStore
+  packGitRetry
   packGitNetwork
   gitFallback
   prepareGit

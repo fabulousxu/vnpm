@@ -10,11 +10,64 @@ const { sendPrepared } = require('./registry.cjs')
 const { prepare } = require('./tree-options.cjs')
 const { steps } = require('./pack-directory.cjs')
 const picker = require('./pack-pick.cjs')
-const { GitPathspecError } = require('./git.cjs')
+const { GitPathspecError, GitConnectionError, GitUnknownError } = require('./git.cjs')
 const source = require('./pack-source.cjs')
 const remote = require('./pack-remote.cjs')
 const store = require('./pack-store.cjs')
 const download = require('./pack-download.cjs')
+
+// Only forward numeric timing options. Do not serialize arbitrary
+// caller objects (including other registry or transport settings).
+const numeric = (obj, keys) => Object.fromEntries(keys
+  .map(key => [key, obj[key]])
+  .filter(([, value]) => Number.isFinite(value)))
+
+const retrySettings = opts => {
+  const { retry } = opts
+  if (retry == null) {
+    return numeric(opts, ['fetchRetries', 'fetchRetryFactor', 'fetchRetryMintimeout', 'fetchRetryMaxtimeout'])
+  }
+  if (Array.isArray(retry)) {
+    return { retry: retry.map(value => Number.isFinite(value) ? value : null) }
+  }
+  return {
+    retry: {
+      ...numeric(retry, ['retries', 'factor', 'minTimeout', 'maxTimeout', 'maxRetryTime']),
+      forever: !!retry.forever || retry.retries === Infinity,
+    },
+  }
+}
+
+const report = messages => {
+  for (const message of messages) {
+    process.emit('log', 'silly', 'git', message)
+  }
+}
+
+const network = async (request, method, data, body, dir) => {
+  let packet
+  try {
+    packet = await request(method, data, body, dir)
+  } catch (error) {
+    if (error.gitEvents) {
+      report(error.gitEvents)
+      delete error.gitEvents
+    }
+    if (error.gitFailure) {
+      const [connection, fields, limit] = error.gitFailure
+      const failure = connection
+        ? new GitConnectionError(error.message, limit)
+        : new GitUnknownError(error.message)
+      throw Object.assign(failure, fields)
+    }
+    throw error
+  }
+  if (packet.metadata?.gitEvents) {
+    report(packet.metadata.gitEvents)
+    return { metadata: packet.metadata.value, body: packet.body }
+  }
+  return packet
+}
 
 const plan = async (raw, opts, root, claim) => {
   const policy = source.policies(opts)
@@ -22,6 +75,9 @@ const plan = async (raw, opts, root, claim) => {
   const entry = await call('pack.git', input)
   for (const message of entry.warnings) {
     log.warn('npm-package-arg', message)
+  }
+  if (entry.network) {
+    policy.gitRetry = retrySettings(opts)
   }
   policy.preparation = lifecycle.settings(opts, source.cutoff(opts))
   if (claim) {
@@ -92,12 +148,12 @@ const objects = async (job, opts, first, recovery, archive, request = send) => {
       const shallow = opts.gitShallow === false ? false : opts.gitShallow ? true : null
       const input = [data, shallow, job.hint !== undefined]
       if (recovery !== undefined) {
-        const { metadata: [warnings, hint], body } = await send('pack.gitFallback', [input, recovery],
+        const { metadata: [warnings, hint], body } = await network(send, 'pack.gitFallback', [input, recovery],
           archive.prefix, archive.dir)
         job.hint = hint
         return { metadata: warnings, body }
       }
-      return await request('pack.gitNetwork', input, undefined, archive?.dir)
+      return await network(request, 'pack.gitNetwork', input, undefined, archive?.dir)
     }
     return await request('pack.gitStore', args, undefined, archive?.dir)
   } catch (error) {
