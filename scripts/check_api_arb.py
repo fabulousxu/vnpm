@@ -558,7 +558,7 @@ def check_arb_rebuild_entry_api(npm):
 
 
 def check_arb_isolated_graph_api(npm):
-    private_api_check(npm, "arb-isolated-graph", "arb-isolated-graph.jsonl", {"direct": 3072, "protection": 6})
+    private_api_check(npm, "arb-isolated-graph", "arb-isolated-graph.jsonl", {"direct": 3264, "protection": 6})
 
 
 def check_arb_isolated_key_api(npm):

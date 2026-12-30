@@ -12,8 +12,10 @@ const create = () => ({
 const owner = node => ({
   root: () => node?.isProjectRoot, workspace: () => node?.isWorkspace,
 })
-const file = node => choose(rules.file, {
-  link: () => node?.isLink, file: () => node.resolved?.startsWith('file:'),
+// An edge may expose a live getter. Resolve the object separately for
+// each question, including the target read after the filter succeeds.
+const file = read => choose(rules.file, {
+  link: () => read()?.isLink, file: () => read().resolved?.startsWith('file:'),
 })
 const peer = (node, other) => ({
   found: () => other, other: () => other !== node, active: () => !other.inert,
@@ -55,8 +57,10 @@ const external = async (arb, state, node) => {
 }
 
 const dependencies = (node, state) => {
-  let edges = [...node.edgesOut.values()].filter(edge => edge.to?.target &&
-    !(node.package.bundledDependencies || node.package.bundleDependencies)?.includes(edge.to.name))
+  let edges = [...node.edgesOut.values()].filter(edge => choose(rules.dependency, {
+    target: () => edge.to?.target,
+    unbundled: () => !(node.package.bundledDependencies || node.package.bundleDependencies)?.includes(edge.to.name),
+  }))
   const { omitted } = state
   if (choose(rules.owners, owner(node)) && omitted.size) {
     edges = edges.filter(edge => !choose(rules.omit, {
@@ -84,7 +88,7 @@ const dependencies = (node, state) => {
       }
     }
   }
-  const targets = new Set(edges.filter(edge => file(edge.to)).map(edge => edge.to.target))
+  const targets = new Set(edges.filter(edge => file(() => edge.to)).map(edge => edge.to.target))
   const local = n => choose(rules.location, {
     workspace: () => n.isWorkspace, child: () => node.fsChildren?.has(n), file: () => targets.has(n),
   })
@@ -115,10 +119,14 @@ const assign = async (arb, state, node, out) => {
   const { required, local, optional } = dependencies(node, state)
   // Await each group before allocating IDs for the next. The order used
   // for storage keys is different from the creation order.
-  const toExternal = n => external(arb, state, n)
-  out.localDependencies = await Promise.all(required.filter(local).map(n => workspace(arb, state, n)))
-  out.externalDependencies = await Promise.all(required.filter(n => !local(n) && !n.inert).map(toExternal))
-  out.externalOptionalDependencies = await Promise.all(optional.filter(n => !n.inert).map(toExternal))
+  const inputs = { required, optional }
+  const proxies = { workspace, external }
+  for (const [field, list, proxy, select] of rules.allocate) {
+    const targets = inputs[list].filter(n => choose(select, {
+      near: () => local(n), active: () => !n.inert,
+    }))
+    out[field] = await Promise.all(targets.map(n => proxies[proxy](arb, state, n)))
+  }
   out.dependencies = rules.groups.flatMap(key => out[key])
 }
 
@@ -152,7 +160,7 @@ const collect = async (arb, state) => {
       }
     })
     const target = choose(rules.discover, {
-      local: () => file(node), outside: () => !root.fsChildren.has(node),
+      local: () => file(() => node), outside: () => !root.fsChildren.has(node),
       targetOutside: () => !root.fsChildren.has(node.target), dependency: () => !node.isProjectRoot,
       ordinary: () => !node.isWorkspace, active: () => !node.inert,
     })

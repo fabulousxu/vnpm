@@ -101,9 +101,6 @@ def Layout.connect (l : Layout) (parent owner loc : String) (external optional :
   let resolved := if external then storeRef dest else n.resolved
   return l.add path {kind := .link,origin := loc,path,name := key,target := some dest,resolved,optional,owner}
 
-def edgeGroups {α : Type} (dirs deps optional : α) :=
-  [(dirs,false,false),(deps,true,false),(optional,true,true)]
-
 /-- Expand the owner before siblings and append each link on return.
     A cycle closes by adding an edge to the already visited package. -/
 def process (l : Layout) (loc : String) (external : Bool) (fuel : Nat) :

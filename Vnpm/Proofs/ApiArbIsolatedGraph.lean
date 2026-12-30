@@ -106,6 +106,54 @@ theorem local_first (read : String → Bool) (h : read "local")
       follow read (rules.get "discover") = .str "local" := by
   simp [discover,alternatives,requireAll,Tree.trace,h,outside,target,wire_discover]
 
+theorem wire_dependency (read : String → Bool) :
+    follow read (rules.get "dependency") = .bool (read "target" && read "unbundled") := by
+  change follow read (dependency.encode id Json.bool) = _
+  simp [dependency,ArbNodeFlags.wire_any]
+
+theorem wire_selection (stored optional : Bool) (read : String → Bool) :
+    follow read ((select stored optional).encode id Json.bool) =
+      .bool (acceptsTarget stored optional (read "near") (read "active")) := by
+  cases stored <;> cases optional <;>
+    simp [select, acceptsTarget, ArbNodeFlags.wire_any, Tree.encode, follow] <;>
+    cases h : read "near" <;> simp
+
+theorem observe_select (stored optional : Bool) (read : String → Bool) :
+    (select stored optional).trace read =
+      if !stored then ["near"] else if optional then ["active"]
+      else if read "near" then ["near"] else ["near","active"] := by
+  cases stored <;> cases optional <;> cases h : read "near" <;>
+    simp [select,anyOf,alternatives,requireAll,Tree.trace,h]
+
+theorem allocation_order :
+    rules.get "allocate" = .arr [
+      .arr [.str "localDependencies",.str "required",.str "workspace",
+        (select false false).encode id Json.bool],
+      .arr [.str "externalDependencies",.str "required",.str "external",
+        (select true false).encode id Json.bool],
+      .arr [.str "externalOptionalDependencies",.str "optional",.str "external",
+        (select true true).encode id Json.bool]] := by rfl
+
+def selectionFields (n : Graph.Node) (near : Graph.Node → Bool) (inert : Graph.Locations) :
+    String → Bool
+  | "near" => near n
+  | _ => !inert.contains n.location
+
+/-- For stable observations each selector has the same ordered locations
+    (including repeated targets) as the CLI projection of this group. -/
+theorem cli_targets (stored optional : Bool) (near : Graph.Node → Bool)
+    (inert : Graph.Locations) (nodes : List Graph.Node) :
+    (nodes.filterMap fun n =>
+      match follow (selectionFields n near inert) ((select stored optional).encode id Json.bool) with
+      | .bool b => if b then some n.location else none
+      | _ => none) =
+      targets stored optional near inert nodes := by
+  simp [wire_selection,selectionFields,targets]
+
+theorem observe_file (read : String → Bool) :
+    file.trace read = (if read "link" then ["link","file"] else ["link"]) := by
+  cases h : read "link" <;> simp [file,anyOf,alternatives,requireAll,Tree.trace,h]
+
 theorem cli_hash_order (b : Branch) :
     groups.flatMap (fun field => if field == "localDependencies" then b.dirs
       else if field == "externalDependencies" then b.deps else b.optional) = b.hashOrder := by

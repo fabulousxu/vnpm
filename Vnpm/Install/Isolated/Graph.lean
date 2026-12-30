@@ -16,6 +16,20 @@ structure Branch where
   optional : List String := []
   deriving Repr
 
+/-- Allocate local proxies, then required store nodes, then optional
+    store nodes. Store keys use a different order in hashGroups. -/
+def edgeGroups {α : Type} (dirs deps optional : α) :=
+  [(dirs,false,false),(deps,true,false),(optional,true,true)]
+
+/-- Optional targets always go through the external proxy, including
+    links. Inert nodes never enter a store group. -/
+def acceptsTarget (stored optional near active : Bool) : Bool :=
+  if stored then (optional || !near) && active else near
+
+def targets (stored optional : Bool) (near : Node → Bool) (inert : Locations) (nodes : List Node) :=
+  nodes.filterMap fun n =>
+    if acceptsTarget stored optional (near n) (!inert.contains n.location) then some n.location else none
+
 def hashGroups {α : Type} (dirs deps optional : List α) := deps ++ dirs ++ optional
 
 def Branch.hashOrder (b : Branch) := hashGroups b.dirs b.deps b.optional
@@ -64,10 +78,9 @@ def branch (t : Tree) (o : Options) (direct : Locations) (n : Node) : Branch := 
     let some dest := peer t n name | continue
     if dest.location != n.location && !isLocal dest && !o.inert.contains dest.location then
       optional := optional.push dest
-  let external := fun (nodes : List Node) =>
-    (nodes.filter (!o.inert.contains ·.location)).map (·.location)
-  let (dirs,rest) := regular.toList.partition isLocal
-  return ⟨dirs.map (·.location), external rest, external optional.toList⟩
+  let required := regular.toList
+  return ⟨targets false false isLocal o.inert required, targets true false isLocal o.inert required,
+    targets true true isLocal o.inert optional.toList⟩
 
 structure View where
   tree : Tree
