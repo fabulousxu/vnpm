@@ -150,3 +150,27 @@ t.test('preserve an independent parser failure and the original bytes', async t 
   t.equal(raw(), '{}\n')
   t.same(events, [])
 })
+
+t.test('an explicit save can fail after the selected field is changed but before either write', async t => {
+  const { arb, tree, add, raw, events } = make(t.testdir({ 'package.json': '{}\n' }))
+  tree.package = { dependencies: { a: '*' }, devDependencies: { a: '*' }, optionalDependencies: { a: '*' } }
+  add('a', '*')
+  const failure = new Error('type changed')
+  const reads = []
+  const result = arb[save]({
+    get saveType () {
+      reads.push(tree.package.devDependencies.a)
+      if (reads.length === 3) {
+        throw failure
+      }
+      return reads.length === 1 ? 'prod' : 'dev'
+    },
+  })
+  t.equal(await result.catch(e => e), failure)
+  t.same(reads, ['*', '*', '^1.2.3'])
+  t.same(tree.package, {
+    dependencies: { a: '*' }, devDependencies: { a: '^1.2.3' }, optionalDependencies: { a: '*' },
+  })
+  t.equal(raw(), '{}\n')
+  t.same(events, [])
+})

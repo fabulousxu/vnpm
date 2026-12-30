@@ -74,27 +74,25 @@ const replacement = (arb, tree, edge, child, name, req, local) => {
   }
 }
 
-const assign = (pkg, name, value, type, local) => {
-  if (type) {
-    pkg[saveTypeMap.get(type)][name] = value
-    if (choose(rules.drop, { prod: () => type === 'prod', optional: () => pkg.optionalDependencies })) {
-      delete pkg.optionalDependencies[name]
-    }
-    return
-  }
-  if (hasSubKey(pkg, 'dependencies', name)) {
-    pkg.dependencies[name] = value
-  }
-  const dev = hasSubKey(pkg, 'devDependencies', name)
-  if (dev) {
-    pkg.devDependencies[name] = value
-  }
-  for (const key of rules.secondary) {
-    if (choose(rules.mirror, {
-      declared: () => hasSubKey(pkg, key, name), primary: () => !dev, local: () => local,
+const assign = (pkg, name, value, options, local) => {
+  const { steps } = choose(rules.assignment, { typed: () => options.saveType })
+  let remembered = false
+  for (const action of steps) {
+    const key = action.field ?? saveTypeMap.get(options.saveType)
+    if (!choose(rules[action.condition], {
+      prod: () => options.saveType === 'prod', optional: () => pkg[key],
+      declared: () => hasSubKey(pkg, key, name), primary: () => !remembered, local: () => local,
       disjoint: () => !step('intersects', value, pkg[key][name]),
     })) {
+      continue
+    }
+    if (action.erase) {
+      delete pkg[key][name]
+    } else {
       pkg[key][name] = value
+    }
+    if (action.remember) {
+      remembered = true
     }
   }
 }
@@ -112,7 +110,7 @@ const changes = (arb, options) => {
       }
       const local = req.type === 'directory' || req.type === 'file'
       const value = replacement(arb, tree, edge, child, name, req, local)
-      assign(pkg, name, value, options.saveType, local)
+      assign(pkg, name, value, options, local)
       edited.add(tree)
     }
   }
@@ -185,8 +183,10 @@ const write = async tree => {
       throw new Error('Can not update without content.  Please `load` or `create`')
     }
   }
+  const pkg = tree.package
+  const fields = Object.fromEntries(rules.readFields.map(key => [key, pkg[key]]))
   const result = { ...original }
-  const next = orderedManifest(groups(original), groups(tree.package))
+  const next = orderedManifest(groups(original), groups(fields))
   for (const key of rules.groups) {
     if (Object.hasOwn(next, key)) {
       result[key] = next[key]
@@ -195,7 +195,7 @@ const write = async tree => {
     }
   }
   for (const key of rules.extras) {
-    result[key] = tree.package[key]
+    result[key] = fields[key]
   }
   const format = original[indent] ?? rules.indent
   const data = (JSON.stringify(result, null, format) + '\n').replace(/\n/g, original[newline] ?? '\n')

@@ -138,11 +138,82 @@ const trial = (id, options) => async (Api, trace) => {
   }
 }
 
+// A save can observe three distinct values of options.saveType. The
+// mutable package and all of its fields must also be read in npm order.
+const liveSave = (id, types, dev, secondary, local) => async (Api, trace) => {
+  const path = resolve('live-save-' + id)
+  write(path, { 'package.json': '{"name":"app"}' })
+  const watch = (key, spec) => new Proxy({ a: spec }, {
+    set (obj, field, value) {
+      trace.push(['set', key, field, value])
+      obj[field] = value
+      return true
+    },
+    deleteProperty (obj, field) {
+      trace.push(['remove', key, field])
+      return delete obj[field]
+    },
+  })
+  const source = {
+    dependencies: watch('prod', '1'),
+    devDependencies: dev ? watch('dev', '1') : {},
+    peerDependencies: watch('peer', secondary),
+    optionalDependencies: watch('optional', '2'),
+    bundleDependencies: ['a'],
+  }
+  const pkg = new Proxy(source, {
+    get (obj, key) {
+      trace.push(['field', String(key)])
+      return obj[key]
+    },
+  })
+  const edge = { type: 'prod', spec: local ? 'file:../a' : '1', to: { packageName: 'a', version: '1.2.3' } }
+  const tree = {
+    path, realpath: path, isRoot: true, isTop: true, edgesOut: new Map([['a', edge]]),
+    get package () { trace.push(['read']); return pkg },
+    set package (value) { trace.push(['refresh', value === pkg]) },
+    meta: { save: async opts => { trace.push(['lock', opts]) } },
+  }
+  const arb = new Api({ path, idealTree: tree, offline: true, savePrefix: '^' })
+  arb[added] = [{ tree, name: 'a' }]
+  trace.length = 0
+  let pos = 0
+  try {
+    return await arb[save]({
+      get saveType () {
+        const value = types[pos++]
+        trace.push(['type', value])
+        if (value === 'fail') {
+          throw Object.assign(new Error('save type changed'), { code: 'ETYPE' })
+        }
+        return value
+      },
+    })
+  } finally {
+    trace.push(['result', source, record(path)])
+    fs.rmSync(path, { recursive: true })
+  }
+}
+
 const tests = async (compare, protect) => {
   let index = 0
   const test = async (options, problem = false) => {
     const { state } = await compare(trial(index++, options))
     assert.equal(!!state.error, problem, JSON.stringify(options) + ': ' + state.error?.message)
+  }
+  for (const types of [['prod', 'dev', 'prod'], ['dev', 'peer', 'dev'], ['peer', 'optional', 'prod'],
+    ['prod', 'prod', 'dev'], ['prod', 'prod', 'prod'], ['dev', 'dev', 'dev'],
+    ['fail'], ['prod', 'fail'], ['dev', 'prod', 'fail'], [undefined]]) {
+    for (const dev of [true, false]) {
+      for (const local of [true, false]) {
+        for (const secondary of ['1', '2']) {
+          const { state, effects } = await compare(liveSave(index++, types, dev, secondary, local))
+          assert.equal(!!state.error, types.includes('fail'))
+          assert.deepEqual(effects.filter(row => row[0] === 'type').map(row => row[1]), types)
+          assert.equal(effects.some(row => row[0] === 'lock'), !state.error)
+        }
+      }
+    }
   }
   for (const spec of ['*', '1.2.x', '>=1 <1.3', '>=1 <4', '=1.2.3', '1.2.3', 'latest',
     'npm:b@1', 'npm:b@1.2.x', 'file:../folder', 'file:<here>/dep.tgz', 'github:org/lib#v1',

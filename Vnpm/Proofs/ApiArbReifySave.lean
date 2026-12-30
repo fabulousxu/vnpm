@@ -72,6 +72,75 @@ theorem wire_mirror (read : String → Bool) :
   change Json.bool (mirror.run read) = _
   cases h : read "declared" <;> simp [mirror,Tree.run,h,ArbNodeFlags.anyOf_run,Bool.or_assoc]
 
+def enabledFlag : Json → Bool
+  | .bool b => b
+  | _ => false
+
+/-- Execute the wire instructions in adapter order. The target and cleanup
+    probes refer to values observed at their own steps, including any change
+    made by the setter. A true second component denotes deletion. -/
+def writes (selected : String) (read : String → String → Bool) :
+    Bool → List Json → List (String × Bool)
+  | _, [] => []
+  | seen, step :: rest =>
+    let field := step.text "field" selected
+    let probe := fun key => if key == "primary" then !seen else read field key
+    let enabled := follow probe (rules.get (step.text "condition"))
+    let take := enabledFlag enabled
+    let next := seen || (take && enabledFlag (step.get "remember"))
+    (if take then [(field, enabledFlag (step.get "erase"))] else []) ++
+      writes selected read next rest
+
+def saveWrites (explicit : Bool) (selected : String) (read : String → String → Bool) :=
+  let plan := follow (fun _ => explicit) (rules.get "assignment")
+  writes selected read false (plan.get "steps").items
+
+theorem wire_present (read : String → Bool) :
+    follow read (rules.get "present") = .bool (read "declared") := by
+  change follow read ((anyOf [["declared"]]).encode id Json.bool) = _
+  simp [ArbNodeFlags.wire_any]
+
+theorem explicit_writes (selected : String) (read : String → String → Bool) :
+    saveWrites true selected read = (selected,false) ::
+      (if read "optionalDependencies" "prod" && read "optionalDependencies" "optional"
+        then [("optionalDependencies",true)] else []) := by
+  change (selected,false) :: writes selected read false [typed[1].encode] = _
+  have key : typed[1].encode.text "condition" = "drop" := by rfl
+  have target : typed[1].encode.text "field" selected = "optionalDependencies" := by rfl
+  simp only [writes, key, target, wire_drop, List.append_nil]
+  rfl
+
+def secondary (read : String → String → Bool) (field : String) : Bool :=
+  read field "declared" &&
+    (!read "devDependencies" "declared" || read field "local" || read field "disjoint")
+
+theorem inferred_writes (selected : String) (read : String → String → Bool) :
+    saveWrites false selected read =
+      (if read "dependencies" "declared" then [("dependencies",false)] else []) ++
+      ((if read "devDependencies" "declared" then [("devDependencies",false)] else []) ++
+      ((if secondary read "peerDependencies" then [("peerDependencies",false)] else []) ++
+       (if secondary read "optionalDependencies" then [("optionalDependencies",false)] else []))) := by
+  change writes selected read false
+    [inferred[0].encode, inferred[1].encode, inferred[2].encode, inferred[3].encode] = _
+  simp only [writes, show inferred[0].encode.text "condition" = "present" by rfl,
+    show inferred[1].encode.text "condition" = "present" by rfl,
+    show inferred[2].encode.text "condition" = "mirror" by rfl,
+    show inferred[3].encode.text "condition" = "mirror" by rfl,
+    wire_present, wire_mirror, List.append_nil]
+  simp only [show ∀ x, enabledFlag (.bool x) = x from fun _ => rfl,
+    show enabledFlag (inferred[0].encode.get "remember") = false by rfl,
+    show enabledFlag (inferred[1].encode.get "remember") = true by rfl,
+    show enabledFlag (inferred[2].encode.get "remember") = false by rfl,
+    Bool.and_false, Bool.and_true, Bool.false_or, Bool.or_false]
+  rfl
+
+theorem secondary_agrees (read : String → String → Bool) (field spec old : String)
+    (overlap : SemVer.Range.checkedIntersection spec old = .ok (!read field "disjoint")) :
+    Save.mirror (read field "declared") (read "devDependencies" "declared")
+        (read field "local") spec old = .ok (secondary read field) := by
+  cases hd : read field "declared" <;> cases hv : read "devDependencies" "declared" <;>
+    cases hl : read field "local" <;> simp [Save.mirror,secondary,hd,hv,hl,overlap,Except.map]
+
 theorem short_local (read : String → Bool) (localFile : read "local") :
     "disjoint" ∉ mirror.trace read ∧ follow read (rules.get "mirror") = .bool (read "declared") := by
   cases h : read "declared" <;> cases k : read "primary" <;>

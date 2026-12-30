@@ -223,4 +223,4 @@ require-inject 的 Git、脚本及日志键映射到适配层，同时校验覆�
 
 - [Edge.spec](../workspaces/arborist/lib/edge.js) 按 [Lean 决策树](../Vnpm/Api/ArbEdge.lean)选择覆盖值、星号、同名和 `$` 引用的分支，确定依赖组优先级及根包到当前包的回退。JS 仍负责读取活对象并传递异常。[专项对照](../scripts/js/arb-edge-spec.cjs)记录多次 getter 的先后。
 - [OverrideSet](../workspaces/arborist/lib/override-set.js) 由 [Lean](../Vnpm/Api/ArbOverrides.lean)决定规则的匹配条件、来源解释、可见性、结构比较和冲突选择。JS 依次读取 Lean 选定的字段，保留迭代器、对象身份和递归调用的原始返回值。参见[选择轨迹](../scripts/js/arb-override-select.cjs)与[对象和回调](../scripts/js/arb-overrides.cjs)。
-- [保存清单](../workspaces/arb-reify-save.cjs) 按 [Lean](../Vnpm/Api/ArbReifySave.lean)生成的分组计划依次执行请求。全量更新独占一组。其余情况先应用新增包，再读取当时的更新名称，最后合入显式请求的来源。来源选择、版本范围与写回条件也由 Lean 决定。JS 负责读取活对象、保留对象身份、遍历边、就地赋值及文件 I/O。[保存专项](../scripts/js/arb-reify-save.cjs)核对动态读序、中断和写盘结果。
+- [保存清单](../workspaces/arb-reify-save.cjs) 按 [Lean](../Vnpm/Api/ArbReifySave.lean)生成的分组计划依次执行请求。全量更新独占一组。其余情况先应用新增包，再读取当时的更新名称，最后合入显式请求的来源。Lean 依次安排来源选择、版本范围、依赖组赋值和保存时的字段读取。显式保存分别读取 `saveType` 决定分支、赋值目标和清理条件，后一次读取失败保留已发生的内存修改。JS 负责读取活对象、保留对象身份、遍历边、就地赋值及文件 I/O。[保存专项](../scripts/js/arb-reify-save.cjs)核对动态读序、中断和写盘结果。

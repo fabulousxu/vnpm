@@ -32,6 +32,38 @@ def drop := anyOf [["prod","optional"]]
 def formatting := anyOf [["enabled","indent"]]
 def extras := ["bundleDependencies", "patchedDependencies"]
 
+/-- The adapter executes this list against the live package. In the
+    explicit case the choice, lookup and subsequent production check
+    read saveType separately, with the assignment between the last two. -/
+structure Assignment where
+  field : Option Dependencies.SaveType
+  condition : String
+  erase : Bool := false
+  remember : Bool := false
+
+def Assignment.encode (a : Assignment) : Json :=
+  .obj [("field", (a.field.map (Json.str ∘ Dependencies.SaveType.field)).getD .null),
+        ("condition", .str a.condition), ("erase", .bool a.erase), ("remember", .bool a.remember)]
+
+def typed : List Assignment := [
+  {field := none, condition := "always"},
+  {field := some .optional, condition := "drop", erase := true}]
+
+def inferred : List Assignment := [
+  {field := some .prod, condition := "present"},
+  {field := some .dev, condition := "present", remember := true},
+  {field := some .peer, condition := "mirror"},
+  {field := some .optional, condition := "mirror"}]
+
+def instructions (items : List Assignment) : Json :=
+  .obj [("steps", .arr (items.map Assignment.encode))]
+
+def assignment : Tree String (List Assignment) := .ask "typed" (.leaf typed) (.leaf inferred)
+
+def readFields :=
+  [Dependencies.SaveType.prod.field, Dependencies.SaveType.dev.field,
+   Dependencies.SaveType.optional.field, Dependencies.SaveType.peer.field] ++ extras
+
 def rules : Json := .obj [
   ("requests",requestPlan),
   ("proceed",proceed.encode id Json.bool), ("direct",direct.encode id Json.bool),
@@ -39,7 +71,9 @@ def rules : Json := .obj [
   ("source",source.encode id Json.str), ("drop",drop.encode id Json.bool),
   ("formatting",formatting.encode id Json.bool),
   ("groups",.arr (Update.depTypes.map Json.str)), ("extras",.arr (extras.map Json.str)),
-  ("secondary",.arr [.str Dependencies.SaveType.peer.field,.str Dependencies.SaveType.optional.field]),
+  ("assignment", assignment.encode id instructions),
+  ("always", .bool true), ("present", (anyOf [["declared"]]).encode id Json.bool),
+  ("readFields", .arr (readFields.map Json.str)),
   ("timer",.str "reify:save"), ("indent",.str "  ")]
 
 def exact (spec ver : String) : Bool :=
