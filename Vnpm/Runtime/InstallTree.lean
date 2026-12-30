@@ -300,7 +300,7 @@ def installTree (s : Scheduled) (snap : Snapshot) : IO Outcome := do
         BundlePlan.clean tx inventory
         obs.stop "reify:trash"
         saveWrites s tx job.writes
-        return outcome
+        return job.complete outcome
       if linking then
         return ← LinkBins.withScope tx tree bins s.ctx.linkRoots publish rejected
       Runtime.GlobalLayout.withScope tx tree bins roots publish rejected

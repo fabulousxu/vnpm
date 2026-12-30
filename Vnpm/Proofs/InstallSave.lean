@@ -3,6 +3,26 @@ import Vnpm.Proofs.Update
 
 namespace Vnpm.Install.Save
 
+theorem mirror_valid (spec old : String) (left right : SemVer.Range)
+    (newRange : SemVer.Range.parse spec = some left)
+    (oldRange : SemVer.Range.parse old = some right) :
+    mirror true true false spec old = .ok (!left.intersects right) := by
+  simp [mirror, SemVer.Range.checkedIntersection, newRange, oldRange, Except.map]
+
+theorem mirror_invalid_new (spec old : String) (invalid : SemVer.Range.parse spec = none) :
+    mirror true true false spec old = .error (SemVer.Range.badComparator spec) := by
+  simp [mirror, SemVer.Range.checkedIntersection, invalid, Except.map]
+
+theorem mirror_invalid_old (spec old : String) (left : SemVer.Range)
+    (parsed : SemVer.Range.parse spec = some left) (invalid : SemVer.Range.parse old = none) :
+    mirror true true false spec old = .error (SemVer.Range.badComparator old) := by
+  simp [mirror, SemVer.Range.checkedIntersection, parsed, invalid, Except.map]
+
+theorem mirror_skip (declared dev localDep : Bool) (spec old : String)
+    (skip : declared = false ∨ dev = false ∨ localDep = true) :
+    mirror declared dev localDep spec old = .ok declared := by
+  cases declared <;> cases dev <;> cases localDep <;> simp_all [mirror]
+
 theorem ci_preserves_project (p : Policy) (ci : p.command = "ci") :
     p.manifests = false ∧ p.lock = false := by
   simp [Policy.manifests, Policy.lock, Policy.project, ci]
@@ -28,6 +48,20 @@ end Vnpm.Install.Save
 namespace Vnpm.Runtime.Reify
 
 open Vnpm.Install
+
+theorem Publication.invalid_save {p : Save.Policy} (job : Publication p)
+    (out : Completed) (bad : String) (saved : Completed)
+    (completed : job.complete (.ok out) = .ok saved)
+    (noPrior : out.saveError = none) (error : saved.saveError = some bad) :
+    p.manifests = true ∧ job.writes = [] ∧ saved.tree = out.tree ∧ saved.plan = out.plan := by
+  unfold complete at completed
+  split at completed
+  · cases completed
+    rw [noPrior] at error
+    contradiction
+  · rename_i token _
+    cases completed
+    exact ⟨token.property.1, token.property.2, rfl, rfl⟩
 
 theorem ci_write_targets (s : Scheduled) (job : Publication (policy s)) (ci : s.ctx.cmd = "ci")
     (w : Transaction.Write) (included : w ∈ job.writes) :

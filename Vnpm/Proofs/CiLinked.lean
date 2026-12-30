@@ -460,6 +460,7 @@ theorem ci_publication (s : Scheduled) (snap : Snapshot) (visible : Tree) (modul
     obtain ⟨changes, chosen, ok⟩ := except_bind ok
     cases pure_return chosen
     unfold gotChanges at ok
+    simp -zeta only [noManifest, Bool.false_eq_true, dite_false] at ok
     obtain ⟨_, _, ok⟩ := except_bind ok
     obtain ⟨files, selected, ok⟩ := except_bind ok
     cases pure_return selected
@@ -558,7 +559,9 @@ def Committed (s : Scheduled) (snap : Snapshot) (plan : Plan) (out : Completed) 
     (s.ctx.cmd = "ci" →
       job.tree = publicationTree current visible ∧ HiddenWrites current snap present cache job.writes ∧
       ∀ w ∈ job.writes, CanReturn (Transaction.read? snap.root w.rel) w.expected) ∧
-    finish {current with messages := current.messages ++ job.messages} plan job.tree = .ok out ∧
+    job.complete (finish {current with messages := current.messages ++ job.messages} plan job.tree) = .ok out ∧
+    (s.ctx.cmd = "ci" →
+      finish {current with messages := current.messages ++ job.messages} plan job.tree = .ok out) ∧
     CanReturn (saveWrites current tx job.writes) () ∧
     CanReturn (tx.write job.writes) () ∧
     CanReturn (IO.FS.removeDirAll (tx.root / tx.staging)) ()
@@ -659,7 +662,7 @@ theorem install_commit (s : Scheduled) (snap : Snapshot) (layout : Layout) (plan
     obtain ⟨_, saved, body⟩ := bind_return body
     have written := save_writes_return _ _ _ saved
     refine ⟨snapshot, tx, current, built.logical, present, cache, job, root, kept, ?_, authorized,
-      ?_, pure_return body, saved, written, removed rfl⟩
+      ?_, pure_return body, ?_, saved, written, removed rfl⟩
     · rw [← kept.2.2.1]
       exact cleaned
     · intro ci
@@ -669,6 +672,13 @@ theorem install_commit (s : Scheduled) (snap : Snapshot) (layout : Layout) (plan
       have sameRoot : tx.root = snap.root := root
       rw [← sameRoot]
       exact hidden_checked _ _ _ _ _ _ expected written
+    · intro ci
+      have noWrite : (policy current).manifests = false := by
+        have command : current.ctx.cmd = "ci" := kept.1.trans ci
+        simp [policy, Install.Save.Policy.manifests, Install.Save.Policy.project, command]
+      have done := pure_return body
+      rw [job.no_manifest _ noWrite] at done
+      exact done
 
 /-- Errors from install before the transaction can be due to task
     construction. A structured error returned after entering withSessionObserved

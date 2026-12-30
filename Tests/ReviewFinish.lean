@@ -44,7 +44,7 @@ private def report (tree : Tree) (ctx : Runtime.Reify.Context)
     (e.node.name, e.node.location, e.scripts)
   unless entries == expected.map (fun (name,loc,body) => (name,loc,[("install",.str body)])) do
     throw (IO.userError s!"unexpected post-install entries: {repr entries}")
-  let output ← Runtime.Reify.report ctx ⟨tree,{},{},"",none⟩
+  let output ← Runtime.Reify.report ctx {tree, plan := {}, summary := {}, messages := "", checked := none}
   let .ok parsed := Json.parse output.stdout | throw (IO.userError s!"missing report: {repr output}")
   let rows := expected.map fun (name,loc,body) =>
     Json.obj [("name",.str name),("version",.str "1.0.0"),("path",.str (Config.Path.absolute tree.opts.root loc)),

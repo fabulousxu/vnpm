@@ -364,6 +364,9 @@ structure Completed where
   summary : Install.Output.Summary
   messages : String
   checked : InstallAudit.Check
+  /-- A range error during saveIdealTree happens after the package
+      transaction. It must be reported before any root post-install hooks. -/
+  saveError : Option String := none
 
 abbrev Outcome := Except Result Completed
 
@@ -377,7 +380,7 @@ def finish (s : Scheduled) (tree : Tree) : Outcome := do
   let fail := fun (e : Graph.Error) => attach (commandError cfg e.code e.message) s.messages
   let tree ← (projected s tree).mapError fail
   let summary ← (Install.Output.summarize s.plan tree (cfg.flag "fund")).mapError fail
-  return ⟨tree,s.plan,summary,s.messages,s.ctx.checked⟩
+  return ⟨tree,s.plan,summary,s.messages,s.ctx.checked,none⟩
 
 def report (ctx : Context) (completed : Completed) : IO Result := do
   if !ctx.access.report then return {stderr := completed.messages}

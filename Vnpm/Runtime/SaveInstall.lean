@@ -76,6 +76,21 @@ structure Publication (p : Save.Policy) where
   writes : List Transaction.Write
   messages : String
   allowed : ∀ w ∈ writes, p.permits w.rel = true
+  /-- Invalid selectors cannot accompany any metadata writes. -/
+  invalid : Option { _token : String // p.manifests = true ∧ writes = [] }
+
+def Publication.complete {p : Save.Policy} (job : Publication p) (result : Outcome) : Outcome :=
+  match job.invalid with
+  | none => result
+  | some token => result.map fun out => {out with saveError := some token.val}
+
+theorem Publication.no_manifest {p : Save.Policy} (job : Publication p) (result : Outcome)
+    (disabled : p.manifests = false) : job.complete result = result := by
+  unfold complete
+  split
+  · rfl
+  · rename_i token _
+    exact absurd token.property.1 (by simp [disabled])
 
 def lockContents (s : Scheduled) (state : Lockfile.State) (format := Lockfile.Format.inferLayout) :
     ExceptT Graph.Error IO String := ExceptT.mk do
@@ -86,7 +101,7 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     ExceptT Graph.Error IO (Publication (policy s)) := do
   let cfg := s.ctx.cfg
   let p := policy s
-  if !p.hidden then return ⟨tree, [], "", by simp⟩
+  if !p.hidden then return ⟨tree, [], "", by simp, none⟩
   let tree := Install.Diff.materialized tree
   let sol := s.solution
   if p.missingAdd tree s.ctx.change.updateAll sol.prepared then
@@ -94,6 +109,9 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
   let changes ← if p.manifests then
       liftExcept <| Save.adjust tree s.ctx.change sol.prepared.settings.explicit sol.patches (Save.savePrefix cfg)
     else pure {tree}
+  if h : p.manifests then
+    if let some token := changes.invalidComparator then
+      return ⟨tree, [], "", by simp, some ⟨token,h,rfl⟩⟩
   let order ← nameRanks s.ctx.loaded.ctx.nodeExe changes.names
   let mut files := #[]
   let mut diagnostics := ""
@@ -128,7 +146,7 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
     if let some text ← yarnText visible s.ctx.loaded.ctx.nodeExe then
       files := files.push ⟨"yarn.lock", ← liftExcept (snap.content "yarn.lock"), text⟩
   if h : files.toList.all (fun w => p.permits w.rel) then
-    return ⟨changes.tree, files.toList, diagnostics, List.all_eq_true.mp h⟩
+    return ⟨changes.tree, files.toList, diagnostics, List.all_eq_true.mp h, none⟩
   throw ⟨"EINSTALL", "Metadata plan violates install policy"⟩
 
 def clean (tx : Transaction.Session) (roots : List String) : IO Unit := do
@@ -156,7 +174,7 @@ def lockOnly (s : Scheduled) (snap : Snapshot) (tree : Tree) : IO Outcome := do
       snap.check
       clean tx s.cleanup
       saveWrites s tx job.writes
-    return outcome
+    return job.complete outcome
   catch error => return .error (attach (commandError s.ctx.cfg "EINSTALL" error.toString) updated.messages)
 
 end Vnpm.Runtime.Reify

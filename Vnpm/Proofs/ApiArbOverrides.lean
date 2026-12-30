@@ -236,13 +236,13 @@ theorem conflict_witness (a b : String) (h : conflicts a b = true) :
 
 theorem wire_intersection (a b : String) :
     (intersection a b).toOption = (overlaps a b).toOption.map Json.bool := by
-  unfold intersection
-  cases overlaps a b <;> rfl
+  cases x : SemVer.Range.parse a <;> cases y : SemVer.Range.parse b <;>
+    simp [intersection, SemVer.Range.checkedIntersection, overlaps, parseRange, x, y,
+      bind, Except.bind, pure, Except.pure, throw, Except.toOption] <;> rfl
 
 theorem invalid_selector (a b : String) (bad : (SemVer.Range.parse b).isNone) :
     ∃ e, intersection a b = .error e ∧ e.name = "TypeError" := by
   cases left : SemVer.Range.parse a <;>
-    simp [intersection,overlaps,parseRange,left,Option.isNone_iff_eq_none.mp bad,bind,Except.bind,
-      pure,Except.pure,throw] <;> exact ⟨_,rfl,rfl⟩
+    simp [intersection, SemVer.Range.checkedIntersection, left, Option.isNone_iff_eq_none.mp bad]
 
 end Vnpm.Api.ArbOverrides

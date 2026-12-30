@@ -4,7 +4,33 @@ namespace Tests.InstallSave
 
 open Vnpm Vnpm.Install
 
+/-- arborist/reify.js saveIdealTree compares ranges only for a shared
+    dev dependency. A local directory or an explicit save type bypasses it. -/
+private def sharedRanges : IO Unit := do
+  let original := Json.obj [("devDependencies", .obj [("host", .str "1")]),
+    ("peerDependencies", .obj [("host", .str "^1")]),
+    ("optionalDependencies", .obj [("host", .str "^2")])]
+  let alias := "npm:leaf@^1.0.0"
+  let .error bad := Save.replace original "host" alias none false |
+    throw (IO.userError "saved alias as a peer range")
+  unless bad == alias do throw (IO.userError bad)
+  let old := original.set "peerDependencies" (.obj [("host", .str "1 || beta")])
+  let .error token := Save.replace old "host" "^1.2.0" none false |
+    throw (IO.userError "ignored malformed old range")
+  unless token == "beta" do throw (IO.userError token)
+  for (value, kind, localDep, peer, opt) in [
+      ("^1.2.0", none, false, "^1", "^1.2.0"),
+      (alias, some Package.Dependencies.SaveType.dev, false, "^1", "^2"),
+      ("file:pkg", none, true, "file:pkg", "file:pkg")] do
+    let .ok next := Save.replace original "host" value kind localDep |
+      throw (IO.userError s!"unexpected range error {value}")
+    unless (next.get "peerDependencies").text "host" == peer &&
+        (next.get "optionalDependencies").text "host" == opt &&
+        (next.get "devDependencies").text "host" == value do
+      throw (IO.userError s!"wrong secondary dependency update {next.render}")
+
 def run : IO Unit := do
+  sharedRanges
   let ci : Save.Policy := ⟨"ci",true,true,false,false,true⟩
   let up : Save.Policy := ⟨"update",false,true,false,false,true⟩
   let dry := {up with dry := true}

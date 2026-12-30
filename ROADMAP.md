@@ -261,6 +261,7 @@
 - [x] P7 本地安装与清理命令的无脚本预演。
 - [x] P7 从目标树重建普通锁、隐藏锁和 Yarn v1。
 - [x] P7 文件替换与失败回滚原语。
+- [x] P7 区分开发依赖与 peer 或可选依赖共用名称时的范围冲突和解析错误。
 - [x] P7 --package-lock-only 写清单、根锁、隐藏锁与已有的 Yarn 辅助锁。
 - [x] P7 本地链接、工作区、清理与重复安装。
 - [x] P7 本地归档与 --install-links 目录解包。
@@ -4046,3 +4047,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [库调用](Vnpm/Runtime/ApiGit.lean)将调用方传入的重试选项交给 [Lean](Vnpm/Api/PackGitRetry.lean)，对引用查询、克隆和归档回退分别执行。显式禁用、数组顺序、失败后累计超时和上限都在传输层生效。[证明](Vnpm/Proofs/ApiGitRetry.lean)覆盖计划长度、显式零次与实际循环的上限。
 
 [21 组回环对照](scripts/check_api_git_retry.py)逐项核对返回值、错误类型与字段、事件、文件和请求。另有 3 组克隆恢复或耗尽，归档内容、文件和请求按例检查，裸仓库与临时工作树的诊断区别和计时边界见[来源说明](docs/GIT-SOURCES.md#git-打包库的重试)。
+
+### P7 共用依赖声明的保存错误
+
+[声明保存](Vnpm/Install/Save.lean)与 [Arborist 库接口](Vnpm/Api/ArbOverrides.lean)共用[严格范围判断](Vnpm/SemVer/StrictRange.lean)。开发依赖同时声明为 peer 或可选依赖时，无法解析的别名或旧范围会报告首个无效比较项。显式指定保存类型和本地依赖沿用各自分支。[写入计划](Vnpm/Runtime/SaveInstall.lean)要求此类错误对应空写入列表，保留已成功解包的包，向调用方返回失败并阻止后续根脚本。解包、构建和元数据写入自身失败仍走原回滚路径。
+
+[128 步对照](scripts/check_save_ranges.py)覆盖新建和已有项目、三种安装布局、仅生成锁、禁用保存与预览。失败后逐字节检查原清单和两份锁，继续执行安装与 `ci`。[保存证明](Vnpm/Proofs/InstallSave.lean)和[交付证明](Vnpm/Proofs/CiDelivery.lean)覆盖范围判定、错误与写入互斥、成功返回无保存错误。已有包被替换为反向依赖同名包的别名时，仍需另查求解阶段的缺失边。

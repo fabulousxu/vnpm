@@ -75,8 +75,13 @@ theorem global_missing_preflight (ctx : Context) (prior : Option Snapshot)
       (Install.Command.initial ctx.cfg ctx.cmd))) t := by
   have inspect : (ctx.access.preflight && ctx.cfg.flag "strict-allow-scripts" || ctx.dry) = true := by
     simpa [or_comm] using check
-  simp only [reify, globalMode, inspect, change, valid, ite_true]
-  rw [after_check missing]
+  have checked : reifyTree ctx prior s = .ok (.error (attach (PackageError.statMissing ctx.cfg path)
+      (Install.Command.initial ctx.cfg ctx.cmd))) t := by
+    simp only [reifyTree, globalMode, inspect, change, valid, ite_true]
+    rw [after_check missing]
+    rfl
+  change EST.bind (reifyTree ctx prior) (fun result => pure (concludeSave ctx.cfg result)) s = _
+  simp only [EST.bind, checked]
   rfl
 
 end Vnpm.Runtime.Reify

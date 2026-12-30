@@ -151,6 +151,7 @@ theorem ci_publication_files (s : Scheduled) (snap : Snapshot) (tree : Tree) (mo
     obtain ⟨changes, chosen, ok⟩ := except_bind ok
     cases pure_return chosen
     unfold gotChanges at ok
+    simp -zeta only [noManifest, Bool.false_eq_true, dite_false] at ok
     obtain ⟨_, _, ok⟩ := except_bind ok
     obtain ⟨files, selected, ok⟩ := except_bind ok
     cases pure_return selected
@@ -376,7 +377,9 @@ theorem lock_only_commit (s : Scheduled) (snap : Snapshot) (tree : Tree) (out : 
       obtain ⟨_, run, ok⟩ := bind_return ok
       rcases catch_return run with body | ⟨_, failure⟩
       · obtain ⟨_, session, done⟩ := bind_return body
-        cases pure_return done
+        have completed := pure_return done
+        rw [job.no_manifest _ (by simp [policy, Install.Save.Policy.manifests, Install.Save.Policy.project, ci])] at completed
+        cases completed
         cases pure_return ok
         obtain ⟨tx, root, callback, _, removed⟩ := Transaction.with_session_return session
         obtain ⟨_, checked, callback⟩ := bind_return callback
@@ -511,6 +514,9 @@ theorem install_tree_commit (s : Scheduled) (snap : Snapshot) (out : Completed)
         obtain ⟨_, _, served⟩ := bind_return served
         obtain ⟨_, saved, served⟩ := bind_return served
         have done := pure_return served
+        rw [chosen.no_manifest _ (by
+          have command : action.ctx.cmd = "ci" := actionInputs.1.trans ci
+          simp [policy, Install.Save.Policy.manifests, Install.Save.Policy.project, command])] at done
         have built : Materialized s tx :=
           ⟨ready, files, expanded, scope, action, todo, queue, linkBins, _, prepared, packages,
             actionInputs, tasks, applied, ran, swept⟩
@@ -616,7 +622,8 @@ theorem lock_only_error (s : Scheduled) (snap : Snapshot) (tree : Tree) (err : C
       rcases catch_return run with body | ⟨cause, failure⟩
       · obtain ⟨_, _, done⟩ := bind_return body
         cases pure_return done
-        cases pure_return failed
+        unfold Publication.complete at failed
+        split at failed <;> cases pure_return failed
       · cases pure_return failure
         cases pure_return failed
         exact .inr ⟨accepted, verdict, cause, rfl⟩
@@ -650,7 +657,8 @@ theorem reify_ordinary_route (ctx : Context) (prior : Option Snapshot) (out : Co
       nextSnap.isSome = (!ctx.dry) ∧
       Linked.Preserves s.toPrepared ready.toPrepared ∧
       OrdinaryRoute ctx s ready nextSnap out := by
-  unfold reify at ok
+  replace ok := (reify_success ctx prior out ok).1
+  unfold reifyTree at ok
   extract_lets -underBinder cfg lockConflict preparedGlobal at ok
   have ok : CanReturn (preparedGlobal ()) (.ok out) := by
     split at ok
@@ -996,7 +1004,7 @@ private theorem installer_cleanup (ctx : Context) (prior : Option Snapshot) (out
         obtain ⟨scripts, executed⟩ := called
         obtain ⟨s, layout, plan, logical, kept, installed⟩ :=
           Linked.execute_branch {next with ctx.scripts := scripts} (some file) out executed
-        obtain ⟨checked, tx, _, _, _, _, _, root, _, cleaned, _, _, _, _, _, removed⟩ :=
+        obtain ⟨checked, tx, _, _, _, _, _, root, _, cleaned, _, _, _, _, _, _, removed⟩ :=
           Linked.install_commit s file layout plan logical out installed
         have same : s.cleanup = next.cleanup := kept.2.2.1
         rw [same] at cleaned

@@ -71,7 +71,7 @@ def install (s : Reify.Scheduled) (snap : Reify.Snapshot) (l : Layout) (p : Plan
     let report := finish {s with messages := s.messages ++ job.messages} p job.tree
     if Reify.rejected report then return report
     Reify.saveWrites s tx job.writes
-    return report
+    return job.complete report
 
 def execute (p : Reify.Prepared) (snap : Option Reify.Snapshot) : IO Reify.Outcome := do
   let ctx := p.ctx

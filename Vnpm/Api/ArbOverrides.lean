@@ -2,6 +2,7 @@ import Vnpm.Api.ArbDecision
 import Vnpm.Api.ArbGather
 import Vnpm.Api.ArbValidity
 import Vnpm.Graph.OverrideSet
+import Vnpm.SemVer.StrictRange
 
 namespace Vnpm.Api.ArbOverrides
 
@@ -56,16 +57,10 @@ def observation : Json → Option Observation
   | .arr [a,b] => do return (← ArbGather.number a, ← ArbGather.number b)
   | _ => none
 
-def comparator (text : String) : String :=
-  let terms := (text.splitOn "||").flatMap (SemVer.Range.tokens · false false)
-  (terms.find? fun s => (SemVer.Range.parse s).isNone).getD text
-
-def intersection (left right : String) : Result := do
-  match overlaps left right with
-  | .ok yes => return .bool yes
-  | .error _ =>
-    let bad := if (SemVer.Range.parse left).isNone then left else right
-    throw {name := "TypeError", message := "Invalid comparator: " ++ comparator bad}
+def intersection (left right : String) : Result :=
+  match SemVer.Range.checkedIntersection left right with
+  | .ok yes => .ok (.bool yes)
+  | .error token => .error {name := "TypeError", message := "Invalid comparator: " ++ token}
 
 def comparable (kind : String) := kind == "range" || kind == "version"
 

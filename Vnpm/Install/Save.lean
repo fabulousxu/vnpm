@@ -1,4 +1,5 @@
 import Vnpm.Install.Command
+import Vnpm.SemVer.StrictRange
 import Vnpm.Lockfile.Rebuild
 import Vnpm.Lockfile.YarnTree
 
@@ -57,13 +58,15 @@ def specification (pre : String) (parent child : Node) (e : Edge) (req : Spec.Re
     return "file:" ++ Path.relative parent.realpath file.fetch
   | _ => return req.save?.getD req.request.rawSpec
 
-def overlap (spec old : String) : Bool :=
-  match SemVer.Range.parse spec, SemVer.Range.parse old with
-  | some a, some b => a.intersects b
-  | _, _ => false
+/-- reify.js only compares a secondary range when a dev dependency
+    already owns the primary declaration and the request is non-local. -/
+def mirror (declared dev localDep : Bool) (spec old : String) : Except String Bool :=
+  if !declared then .ok false
+  else if !dev || localDep then .ok true
+  else (SemVer.Range.checkedIntersection spec old).map (!·)
 
 def replace (pkg : Json) (name spec : String) (kind : Option Dependencies.SaveType)
-    (localDep : Bool) : Json := Id.run do
+    (localDep : Bool) : Except String Json := do
   let value := Json.str spec
   if let some k := kind then
     let next := Dependencies.set pkg k name value
@@ -74,8 +77,7 @@ def replace (pkg : Json) (name spec : String) (kind : Option Dependencies.SaveTy
   if Dependencies.present pkg .prod name then next := Dependencies.set next .prod name value
   if dev then next := Dependencies.set next .dev name value
   for k in [Dependencies.SaveType.peer, .optional] do
-    if Dependencies.present pkg k name &&
-        (!dev || localDep || !overlap spec ((pkg.get k.field).text name)) then
+    if ← mirror (Dependencies.present pkg k name) dev localDep spec ((pkg.get k.field).text name) then
       next := Dependencies.set next k name value
   return next
 
@@ -98,6 +100,7 @@ def updated (t : Tree) (change : Requests.Change) : List EdgeId := Id.run do
 structure Changes where
   tree : Tree
   edited : List String := []
+  invalidComparator : Option String := none
 
 /-- Only refresh declarations on the package manifests selected for saving.
     Preserve the solver's peer, optional and development flags. -/
@@ -115,7 +118,9 @@ def adjust (t : Tree) (change : Requests.Change) (explicit : List EdgeId)
     let spec := specification pre parent child e req
     let pkg := docs[loc]?.getD parent.pkg
     let localDep := req.type == "file" || req.type == "directory"
-    docs := docs.insert loc (replace pkg name spec change.saveType localDep)
+    match replace pkg name spec change.saveType localDep with
+    | .error bad => return {tree := t, invalidComparator := some bad}
+    | .ok doc => docs := docs.insert loc doc
     edited := loc :: edited
   edited := (edited ++ explicit.map Prod.fst).eraseDups
   if edited.isEmpty then return {tree := t}
@@ -123,7 +128,7 @@ def adjust (t : Tree) (change : Requests.Change) (explicit : List EdgeId)
     let pkg := docs[n.location]?.getD n.pkg
     {n with pkg := if n.isRoot then patches.applyRoot pkg else pkg}
   let tree ← Mutation.reconnect t records edited
-  return ⟨{tree with flags := t.flags}, edited⟩
+  return {tree := {tree with flags := t.flags}, edited}
 
 def Changes.names (c : Changes) : List String :=
   c.edited.flatMap fun loc =>

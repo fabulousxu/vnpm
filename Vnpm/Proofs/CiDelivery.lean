@@ -500,6 +500,29 @@ theorem ci_schedule_policy (ctx : Context) (p next : Prepared)
     rw [sameSolution]
     exact checked
 
+theorem concludeSave_ok (cfg : Config.Layers) (result : Outcome) (out : Completed) :
+    concludeSave cfg result = .ok out ↔ result = .ok out ∧ out.saveError = none := by
+  cases result with
+  | error e => simp [concludeSave]
+  | ok done =>
+    cases h : done.saveError with
+    | none =>
+      simp [concludeSave, h]
+      rintro rfl
+      exact h
+    | some token =>
+      simp [concludeSave, h]
+      rintro rfl
+      simp [h]
+
+theorem reify_success (ctx : Context) (prior : Option Snapshot) (out : Completed)
+    (ok : CanReturn (reify ctx prior) (.ok out)) :
+    CanReturn (reifyTree ctx prior) (.ok out) ∧ out.saveError = none := by
+  unfold reify at ok
+  obtain ⟨result, actual, final⟩ := bind_return ok
+  obtain ⟨rfl, noError⟩ := (concludeSave_ok ctx.cfg result out).mp (pure_return final)
+  exact ⟨actual, noError⟩
+
 /-- Every successful reification first acquires a prepared state and
     completes the root-hook phase, including the linked strategy. -/
 theorem reify_steps (ctx : Context) (prior : Option Snapshot) (out : Completed)
@@ -511,7 +534,8 @@ theorem reify_steps (ctx : Context) (prior : Option Snapshot) (out : Completed)
       (if !ctx.cfg.isGlobal && ctx.cfg.string "install-strategy" == "linked" then
         ∃ scripts, CanReturn (Linked.execute {next with ctx.scripts := scripts} nextSnap) (.ok out)
        else ∃ s, CanReturn (schedule next) (.ok s)) := by
-  unfold reify at ok
+  replace ok := (reify_success ctx prior out ok).1
+  unfold reifyTree at ok
   extract_lets -underBinder cfg lockConflict preparedGlobal at ok
   have ok : CanReturn (preparedGlobal ()) (.ok out) := by
     split at ok

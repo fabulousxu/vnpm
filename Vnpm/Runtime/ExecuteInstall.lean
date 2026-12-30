@@ -8,7 +8,7 @@ open CLI
 
 def stale : Graph.Error := ⟨"EAUDITSTALE","Project changed during audit"⟩
 
-def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
+def reifyTree (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   let cfg := ctx.cfg
   let lockConflict := Install.Command.lockConflict cfg.isGlobal (cfg.flag "package-lock-only")
   if cfg.isGlobal then
@@ -64,6 +64,19 @@ def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
   | some snap =>
     Script.withCleanup ctx.scripts (reifying := true) fun scripts =>
       Reify.installTree {s with ctx.scripts := scripts} snap
+
+/-- A save-time semver error leaves the materialized packages in place.
+    All extraction, build and metadata I/O failures retain the normal
+    rollback path. No caller can proceed to root hooks with an invalid save. -/
+def concludeSave (cfg : Config.Layers) : Outcome → Outcome
+  | .error e => .error e
+  | .ok out =>
+    match out.saveError with
+    | some token => .error (attach (commandError cfg "" ("Invalid comparator: " ++ token)) out.messages)
+    | none => .ok out
+
+def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do
+  return concludeSave ctx.cfg (← reifyTree ctx prior)
 
 def implicitPolicy (loaded : Loaded) (enabled := true) : IO (Except Result Lifecycle.Implicit.Snapshot) := do
   if !enabled || !Lifecycle.Reify.strict loaded.config then return .ok {}

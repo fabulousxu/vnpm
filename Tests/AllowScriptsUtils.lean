@@ -93,7 +93,7 @@ private def workspaces : IO Unit := IO.FS.withTempDir fun base => do
     let t := Tree.connect {
       opts := ctx.config.graph, order := records.map (·.location)
       nodes := .ofList (records.map fun n => (n.location,n)), slots := {}}
-    let result ← Reify.report ctx ⟨t,{},{}, "",none⟩
+    let result ← Reify.report ctx {tree := t, plan := {}, summary := {}, messages := "", checked := none}
     unless result.exitCode == 0 && result.stderr == expected do
       throw (IO.userError s!"unexpected workspace warnings {repr result.stderr}")
   let warning := fun (name path : String) =>
