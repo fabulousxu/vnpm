@@ -35,7 +35,38 @@ def check (text : String) : IO Lean.Json := do
     let warnings := notes solution.notes ++ Ideal.peerWarnings result.warnings ++ engines
     return Lean.Json.arr #[.null, Lean.toJson warnings, Ideal.render result]
 
+/-- load-actual.js #transplant and build-ideal-tree.js #initTree / #resolveLinks.
+    The project declares only a. The synthesized b must not give its
+    dependencies priority over the requests from a. -/
+private def linkedTargets : IO Unit := do
+  let graph : Graph.Options := {
+    root := "/p", home := "/h", linked := true
+    workspaces := [("a", "/p/pkg/a"), ("b", "/p/pkg/b")]}
+  let node := fun loc name dep spec =>
+    Node.create graph.root loc (.obj [("name", .str name), ("version", .str "1.0.0"),
+      ("dependencies", .obj [(dep, .str spec)])])
+  let root := node "" "app" "a" "file:pkg/a"
+  let nodes := [{root with pkg := root.pkg.set "workspaces" (.arr [.str "pkg/*"])},
+                node "pkg/a" "a" "host" "^1", node "pkg/b" "b" "host" "2"]
+  let .ok actual := Actual.build graph nodes (.obj []) | throw (IO.userError "actual workspace tree")
+  let moved := Runtime.IdealInput.transplant actual.all
+  unless moved.map Node.location == ["", "node_modules/b", "pkg/b", "pkg/a"] do
+    throw (IO.userError s!"workspace attachment order {moved.map Node.location}")
+  let .ok tree := Tree.build graph moved | throw (IO.userError "transplanted workspace tree")
+  let config := Ideal.settings (.obj [])
+  let .ok work := Resolver.Ideal.initial tree config | throw (IO.userError "initial workspace queue")
+  unless Resolver.Ideal.needsVisit tree config "pkg/b" && work.pending == [""] do
+    throw (IO.userError s!"premature link resolution {work.pending}")
+  let delayed := {work with links := ["node_modules/b"], pending := []}
+  unless (delayed.resolveLinks false).pending == ["pkg/b"] do
+    throw (IO.userError "workspace target was lost")
+  let .ok selected := Resolver.Ideal.initial tree {config with targets := ["pkg/b", "pkg/b"]} |
+    throw (IO.userError "explicit workspace queue")
+  unless selected.pending == ["", "pkg/b"] do
+    throw (IO.userError s!"wrong explicit target queue {selected.pending}")
+
 def run : IO Unit := do
+  linkedTargets
   let .error e := Runtime.Global.validate {} | throw (IO.userError "missing global request accepted")
   unless e.message == "global requires add, rm, or update option" do throw (IO.userError e.message)
   let .error e := Runtime.Global.validate {add := ["a"], workspaces := ["w"]} |

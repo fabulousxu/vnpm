@@ -61,6 +61,31 @@ def virtual (opts : Graph.Options) (pkg : Json) (state : Lockfile.State) :
     let old := Lockfile.numericVersion (state.originalVersion.getD .null) < 2
     Flags.calculate (if old then Virtual.assignBundles tree else tree)
 
+/-- load-actual.js #transplant attaches root children before loose
+    filesystem children. A root link brings its target along. For a disk
+    scan the real links are already paired with their targets, but the
+    synthesized links for undeclared workspaces were added afterwards. -/
+def slotOrder (nodes : List Node) : Graph.Map Nat := Id.run do
+  let mut positions := {}
+  for (n, i) in nodes.zipIdx do
+    if n.parent != some "" then continue
+    let rank := 2 * i + 1
+    positions := positions.insert n.location rank
+    if let some loc := n.link then
+      if !positions.contains loc then positions := positions.insert loc (rank + 1)
+  return positions
+
+def familyRank (positions : Graph.Map Nat) (last : Nat) (n : Node) : Nat :=
+  if n.isRoot then 0 else
+    let family := n.search.reverse[1]?.getD n.location
+    positions[family]?.getD last
+
+def transplant (nodes : List Node) : List Node :=
+  if nodes.any (·.synthesized) then
+    let rank := familyRank (slotOrder nodes) (2 * nodes.length + 1)
+    nodes.mergeSort fun a b => rank a <= rank b
+  else nodes
+
 /-- buildIdealTree supplies an explicit root to both loaders. A root
     without package.json can still be used for explicit additions. -/
 def validate (opts : Options) (change : Requests.Change) : Except Graph.Error Unit := do
@@ -104,7 +129,7 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
       let actual ← loadActual graph opts.lock (bare := !load) (ready := notify (.stop .actual))
       pure <| do
         let t ← actual
-        let rows := t.all.map fun n =>
+        let rows := (transplant t.all).map fun n =>
           if n.isRoot && !graph.global then Node.create graph.root "" pkg else n
         Tree.build graph rows state.packages
   let tree ← match records with

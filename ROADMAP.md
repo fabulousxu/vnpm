@@ -274,6 +274,7 @@
 - [x] P7 POSIX 全局安装、更新、卸载和无脚本重建。
 - [x] P7 link 注册及引入全局包和工作区。
 - [x] P7 linked 布局投影与存储键。
+- [x] P6 / P7 修正工作区链接的求解顺序和 `linked` 安装的版本选择。
 - [x] P7 linked 差异、安装、隐藏锁和过期目录清理。
 - [x] P7 从归档接入捆绑子包、重算差异与重建 bin。
 - [x] P7 验证物理安装计划的目标状态（互不重叠的替换单元）。
@@ -4032,3 +4033,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [依赖求解](Vnpm/Resolver/Candidate.lean)按 Arborist 的 `sourceReference` 区分父包和虚拟子包查找 `$host` 的位置。原先嵌套覆盖可能让 `--strict-peer-deps` 接受冲突并写入错误的包与锁。现在在下载归档前返回 `ERESOLVE`，[冲突报告](Vnpm/Graph/PeerReport.lean)沿原依赖链显示实际引入者。[覆盖证明](Vnpm/Proofs/Overrides.lean)核对两个来源与局部回退，[报告证明](Vnpm/Proofs/PeerFailure.lean)核对来源顺序和完整报告的深度。
 
 [新增差分](scripts/check_peer_scope.py)覆盖 432 组依赖树和 24 组安装，含根级与嵌套覆盖、间接引入、强制和旧版 peer 策略。严格失败时另外检查项目目录未变、没有归档请求、完整报告包含父包和 peer 的原约束与生效值。原有 114 组警告、73 组错误和 44 组放置冲突复测通过，7 组调试日志差异仍单列。
+
+### P6 / P7 工作区链接的求解与安装顺序
+
+当项目声明工作区 `a`、同时自动发现 `b` 时，[初始队列](Vnpm/Resolver/Ideal.lean)只沿依赖边展开，未指定的链接目标留到普通请求之后。原先 `b` 的宽范围可能先占用根位置，导致 `a` 指定的精确版本无法共享，额外安装三份包。[起始树](Vnpm/Runtime/IdealInput.lean)按 Arborist 挂接根子包和目标的次序处理合成链接，[写盘](Vnpm/Runtime/LinkedFiles.lean)按实际仓库目录的访问顺序取归档。[队列证明](Vnpm/Proofs/Ideal.lean)刻画入队条件，[挂接证明](Vnpm/Proofs/IdealInput.lean)覆盖节点保留、顺序和同序稳定性。
+
+[四种工作区依赖组合](scripts/check_linked_workspaces.py)各跑首次安装接 `ci`、重复安装接更新、只生成锁再 `ci` 和按工作区安装。40 步逐次比较退出码、输出流、请求和文件，另查首次安装的提升版本、嵌套位置、隐藏锁与 `.store` 内的实际清单。

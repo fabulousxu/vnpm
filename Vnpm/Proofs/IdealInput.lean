@@ -4,6 +4,35 @@ namespace Vnpm.Runtime.IdealInput
 
 open Resolver
 
+theorem transplant_perm (nodes : List Graph.Node) : (transplant nodes).Perm nodes := by
+  unfold transplant
+  split
+  · exact List.mergeSort_perm ..
+  · exact .refl _
+
+theorem transplant_order (nodes : List Graph.Node) (synthetic : nodes.any (·.synthesized) = true) :
+    let rank := familyRank (slotOrder nodes) (2 * nodes.length + 1)
+    (transplant nodes).Pairwise (fun a b => rank a ≤ rank b) := by
+  intro rank
+  rw [transplant, ite_eq_left synthetic]
+  simpa only [decide_eq_true_eq] using List.pairwise_mergeSort
+    (le := fun a b => rank a <= rank b)
+    (fun a b c => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
+    (fun a b => by simp [Nat.le_total]) nodes
+
+theorem transplant_stable (nodes : List Graph.Node) (a b : Graph.Node)
+    (earlier : [a, b].Sublist nodes)
+    (tie : familyRank (slotOrder nodes) (2 * nodes.length + 1) a =
+           familyRank (slotOrder nodes) (2 * nodes.length + 1) b) :
+    [a, b].Sublist (transplant nodes) := by
+  unfold transplant
+  split
+  · let rank := familyRank (slotOrder nodes) (2 * nodes.length + 1)
+    exact List.pair_sublist_mergeSort (le := fun a b => rank a <= rank b)
+      (fun a b c => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
+      (fun a b => by simp [Nat.le_total]) (by simp [rank, tie]) earlier
+  · exact earlier
+
 theorem virtual_iff (o : Options) (change : Requests.Change) (loaded : Bool) :
     source o change loaded = .virtual ↔ considerLock o change = true ∧ loaded = true := by
   unfold source considerLock

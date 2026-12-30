@@ -77,6 +77,7 @@ from check_peer_reports import check_peer_reports
 from check_peer_errors import check_peer_errors
 from check_peer_scope import check_peer_scope
 from check_install_linked import check_install_linked
+from check_linked_workspaces import check_linked_workspaces
 from check_install_bundles import check_install_bundles
 from check_link import check_link
 from check_patch_apply import check_patch_apply
@@ -1050,6 +1051,7 @@ def main(*, jobs=1, _group=None):
         check_peer_errors(npm, local_bin)
         check_peer_scope(npm, env, local_bin)
         check_install_linked(npm, local_bin, isolated_env)
+        check_linked_workspaces(npm, local_bin, isolated_env)
         check_install_bundles(npm, local_bin, isolated_env)
         check_link(npm, local_bin, isolated_env)
         check_link_scripts(npm, local_bin, isolated_env)

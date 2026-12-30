@@ -79,18 +79,26 @@ def Work.next? (w : Work) (follow : Bool) : Option (Node × Work) := do
 
 def seeds (targets : List String) := ("" :: targets).eraseDups
 
+def needsVisit (t : Tree) (settings : Settings) (loc : String) : Bool :=
+  (t.edgesOut loc).any fun e =>
+    (!settings.ignoreOptionalPeer e && (e.dest.isNone || e.problem.isSome)) ||
+    settings.requestedEdge e || settings.placement.updateNames.contains e.name ||
+    (e.dest.bind t.node?).any settings.vulnerable
+
+def initialQueue (t : Tree) (settings : Settings) (reached : Locations) : List String :=
+  let base := seeds settings.targets
+  let requested := (.ofList base : Locations)
+  let retry := (t.all.map Node.location).filter fun loc =>
+    reached.contains loc && !requested.contains loc && needsVisit t settings loc
+  retry.eraseDups.reverse ++ base
+
 def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
-  let reached ← Walk.reachable t [""]
-  let mut work : Work := {
-    tree := t, pending := seeds settings.targets, conflicts := settings.placement.conflicts, changed := settings.requested }
-  for n in t.all do
-    if !reached.contains n.location then continue
-    let retry := (t.edgesOut n.location).any fun e =>
-      (!settings.ignoreOptionalPeer e && (e.dest.isNone || e.problem.isSome)) ||
-      settings.requestedEdge e || settings.placement.updateNames.contains e.name ||
-      (e.dest.bind t.node?).any settings.vulnerable
-    if retry then work := work.enqueue n.location
-  return work
+  -- #initTree follows edge.to only. A link has no dependency edges of
+  -- its own. Queue its target with the other links in #resolveLinks,
+  -- after ordinary requests, unless the target was explicitly selected.
+  let reached ← dependencySet t [""] (fun _ => true)
+  return {tree := t, pending := initialQueue t settings reached,
+          conflicts := settings.placement.conflicts, changed := settings.requested}
 
 /-- A changed destination must invalidate a prior visit when replacing a node
     or when the current request writes or explicitly mutates the tree. -/

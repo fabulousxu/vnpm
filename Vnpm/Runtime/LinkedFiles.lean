@@ -80,7 +80,10 @@ def prepare (s : Reify.Scheduled) (tx : Transaction.Session) (l : Layout) (p : P
     ExceptT Result IO (Reify.Scheduled × Reify.Staged) := do
   let obs := s.ctx.observer
   obs.start "reify:loadBundles"
-  let nodes := Install.RegistrySource.queue s.tree s.plan (s.ctx.cfg.flag "force")
+  -- Every extraction here is below a store or bundle directory. The
+  -- project node_modules precheck gives no physical slot priority, even
+  -- when its logical origin has been hoisted to the project root.
+  let nodes := s.plan.visits.filterMap (·.edit.desired?)
   let paths := p.changes.foldl (fun (m : Graph.Map String) e =>
     if e.target.isSome then m else m.insert e.origin e.path) {}
   obs.stop "reify:loadBundles"

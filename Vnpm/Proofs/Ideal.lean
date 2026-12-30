@@ -54,6 +54,24 @@ theorem Candidate.incomplete_registry (root name : String) (q : Request) (doc : 
     ((fromManifest root q name doc).error.map (·.code)) = some "EINCOMPLETEMANIFEST" := by
   simp [fromManifest, registry, bad, failureNode]
 
+theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
+    (ok : initial t settings = .ok w) :
+    ∃ reached, dependencySet t [""] (fun _ => true) = .ok reached ∧
+      ∀ loc, loc ∈ w.pending ↔ loc = "" ∨ loc ∈ settings.targets ∨
+        (loc ∈ reached ∧ needsVisit t settings loc = true ∧ loc ∈ t.all.map Node.location) := by
+  unfold initial at ok
+  cases h : dependencySet t [""] (fun _ => true) with
+  | error e =>
+    rw [h] at ok
+    cases ok
+  | ok reached =>
+    rw [h] at ok
+    cases ok
+    refine ⟨reached, rfl, ?_⟩
+    intro loc
+    simp [initialQueue, seeds]
+    grind
+
 theorem Ideal.requeued (w : Work) (loc : String) :
     loc ∉ (w.enqueue loc true).seen ∧ loc ∈ (w.enqueue loc true).pending := by
   simp [Work.enqueue]
