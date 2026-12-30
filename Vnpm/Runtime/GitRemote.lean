@@ -1,4 +1,6 @@
 import Vnpm.Package.GitModule
+import Vnpm.Package.GitRetry
+import Vnpm.Runtime.Git
 import Vnpm.Runtime.Tarball
 
 namespace Vnpm.Runtime.GitRemote
@@ -19,13 +21,26 @@ private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : B
         return .error (commandError cfg "EGIT" "Invalid certificate authority file")
       env := env.push ("GIT_SSL_CAINFO", some (← IO.FS.realPath ca).toString)
   let ms := max 1 (HttpClient.number cfg "fetch-timeout" 300000)
-  let output ← IO.Process.binOutput {
+  let some delays := Package.GitRetry.schedule (Package.GitRetry.read cfg) |
+    return .error (commandError cfg "" "minTimeout is greater than maxTimeout")
+  let operation := if inspect then listArgs u else args u hint shallow
+  let readOnce := IO.Process.binOutput {
     cmd := "/usr/bin/timeout", cwd := some dir, inheritEnv := false, env,
-    args := #["--kill-after=5", toString ((ms + 999) / 1000), "/usr/bin/git"] ++ (if inspect then listArgs u else args u hint shallow) }
+    args := #["--kill-after=5", toString ((ms + 999) / 1000), "/usr/bin/git"] ++ operation }
     (some ByteArray.empty)
+  let output ← Package.GitRetry.run readOnce (fun n => IO.sleep n.toUInt32) delays
   if output.exitCode == 124 then
     return .error (commandError cfg "ETIMEDOUT" "Git fetch timed out")
   if output.exitCode != 0 then
+    let message := (String.fromUTF8? output.stderr).getD ""
+    let connection := Package.GitRetry.connection message
+    -- Report the public ls-remote invocation. On a clone failure retain
+    -- the actual bare-store arguments and never invent an npm worktree.
+    if connection || message.contains "The requested URL returned error: 5" ||
+        message.contains "The requested URL returned error: 4" ||
+        message.contains ("repository '" ++ u.url ++ "/' not found") then
+      let shown := if inspect then ["--no-replace-objects", "ls-remote", u.url] else operation.toList
+      return .error (Git.failure cfg "git" shown ⟨output.exitCode, "", message⟩ connection)
     return .error (commandError cfg "EGIT" ("Failed to fetch Git repository " ++ u.url))
   return .ok output.stdout
 
@@ -34,12 +49,13 @@ abbrev Run := ExceptT Result IO
 private def inspect (cl : HttpClient.Client) (u : Endpoint) (dir : FilePath) :
     Run (List Package.GitSource.Ref) := do
   let now ← IO.monoMsNow
-  if let some raw := lookup (← cl.gitRefs.get) u now then
+  if let some raw ← cl.gitRefs.modifyGet (access · u now) then
     if let some rows := references raw then return rows
   let bytes ← ExceptT.mk (transfer cl.cfg u dir true)
   let some raw := String.fromUTF8? bytes | throw (commandError cl.cfg "EGIT" "Invalid Git references")
   let some rows := references raw | throw (commandError cl.cfg "EGIT" "Invalid Git references")
-  cl.gitRefs.modify (fun items => insert items u now raw)
+  let received ← IO.monoMsNow
+  cl.gitRefs.modify (fun items => insert items u received raw)
   return rows
 
 private def load {α : Type} (cl : HttpClient.Client) (u : Endpoint) (path : FilePath)

@@ -60,7 +60,7 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 
 ## 其他已有入口与未解决项
 
-以下为仓库已有检查和实现盘点，本轮未重跑这些整套夹具。
+以下各入口独立记录检查范围和已知差异。
 
 | 入口 | 可复核的内容与缺口 |
 | --- | --- |
@@ -69,4 +69,12 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 | [子模块](../scripts/check_git_modules.py)、[属性](../scripts/check_git_attributes.py)、[编码](../scripts/check_git_pages.py)、[bin](../scripts/check_git_bins.py)、[准备流程](../scripts/check_git_prepare.py) | 核对固定子提交、检出字节与打包、目录型 bin、脚本准备。未覆盖全部编码、任意外部过滤器和复杂工作树布局 |
 | [API](../scripts/check_api_git.py)、[打包](../scripts/check_api_pack_git.py)、[托管](../scripts/check_api_git_hosted.py)、[准备](../scripts/check_api_git_prepare.py) | API 有独立的来源准入和身份复核，不能从本轮 CLI 的 `view` 结果推断其兼容性 |
 
-[远程引用缓存](../Vnpm/Package/GitRemote.lean)限单个客户端、100 个 URL、每条不足 300 秒，不能替代离线对象库。远程 Git 传输使用 `fetch-timeout` 和 `/usr/bin/timeout`，超时返回 `ETIMEDOUT`。固定上游 `node_modules/@npmcli/git/lib/spawn.js` 对部分错误使用重试，当前 Git 子进程路径没有对应重试循环。后续应在独立受控夹具中分别核对缓存命中和过期、失败后重试次数及退避、缺失清单的临时路径和归档回退。私有 Git、SSH、代理及脚本授权扩展仍需另行设计与验证。
+## 远程 Git 读取失败与缓存
+
+[重试策略](../Vnpm/Package/GitRetry.lean)对应固定上游 `@npmcli/git/lib/{make-error,errors,spawn}.js` 和 `@gar/promise-retry`。CLI 的 `fetch-retries`、`fetch-retry-factor`、`fetch-retry-mintimeout`、`fetch-retry-maxtimeout` 决定等待序列。取排好序的前两个延迟，每次查询或克隆最多尝试三次。成功、未识别的错误及外层 `fetch-timeout` 超时直接结束。进程计时、浮点运算和操作系统调度属于外部边界。
+
+[执行循环证明](../Vnpm/Proofs/GitRetry.lean)在任意读取结果序列上刻画实际循环的停止位置、最后一次返回值和尝试次数上限。[回环对照](../scripts/check_git_retry.py)在发现仓库、列出引用和取对象时分别注入失败，检查 20 组 `view`、`install` 和 `pack` 的请求阶段、输出、退出码与文件。安装另查实际版本和两份锁中的固定提交。临时克隆清理按原有差集检查，另对等待清理的上游进程做完整比较。
+
+[远程引用缓存](../Vnpm/Package/GitRemote.lean)在成功读取后开始计时。单个客户端最多保留 100 个 URL，命中移到首位，[证明](../Vnpm/Proofs/GitRemote.lean)覆盖容量和移位后任意时刻的有效性。vnpm 的整数毫秒检查在 300,000 毫秒时失效，上游高精度计时使用严格大于。两者都不延长命中项的寿命。
+
+仍有边界。外层超时由 `/usr/bin/timeout` 返回 `ETIMEDOUT`。克隆最终失败时保留实际裸库参数，上游使用随机工作树。私有 Git、SSH、代理、部分归档回退和脚本授权仍有差异。

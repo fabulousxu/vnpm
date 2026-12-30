@@ -146,12 +146,22 @@ def discovery (refs : List Ref) (wanted : String) (range : Bool) : Clone := _roo
 abbrev Cache := List (String × Nat × String)
 
 /-- Scoped to a single client. A cache hit does not extend its lifetime. -/
-def lookup (cache : Cache) (u : Endpoint) (now : Nat) : Option String := do
+def fresh (cache : Cache) (u : Endpoint) (now : Nat) : Option (Nat × String) := do
   let (stamp, raw) ← cache.lookup u.url
   guard (stamp ≤ now && now - stamp < 300000)
-  return raw
+  return (stamp, raw)
+
+def lookup (cache : Cache) (u : Endpoint) (now : Nat) : Option String :=
+  (fresh cache u now).map Prod.snd
 
 def insert (cache : Cache) (u : Endpoint) (now : Nat) (raw : String) : Cache :=
   (u.url, now, raw) :: ((cache.filter (·.1 != u.url)).take 99)
+
+/-- Promote hits without renewing the TTL. Remove an expired entry before
+    a new transfer, even if the transfer never succeeds. -/
+def access (cache : Cache) (u : Endpoint) (now : Nat) : Option String × Cache :=
+  match fresh cache u now with
+  | some (stamp, raw) => (some raw, insert cache u stamp raw)
+  | none => (none, cache.filter (·.1 != u.url))
 
 end Vnpm.Package.GitRemote

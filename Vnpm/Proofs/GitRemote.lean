@@ -63,16 +63,43 @@ theorem fixed_id {ref : String} (refs : List GitSource.Ref)
 theorem cache_lifetime {cache : Cache} {u : Endpoint} {now : Nat} {raw : String}
     (hit : lookup cache u now = some raw) :
     ∃ stamp, cache.lookup u.url = some (stamp, raw) ∧ stamp ≤ now ∧ now < stamp + 300000 := by
-  simp [lookup, Option.bind_eq_some_iff, guard] at hit
+  simp [lookup, fresh, Option.bind_eq_some_iff, guard] at hit
   grind
 
 theorem cache_latest (cache : Cache) (u : Endpoint) (now : Nat) (raw : String) :
     lookup (insert cache u now raw) u now = some raw := by
-  simp [lookup, insert, guard]
+  simp [lookup, fresh, insert, guard]
 
 theorem cache_bounded (cache : Cache) (u : Endpoint) (now : Nat) (raw : String) :
     (insert cache u now raw).length ≤ 100 := by
   simp [insert]
   omega
+
+theorem access_value (cache : Cache) (u : Endpoint) (now : Nat) :
+    (access cache u now).1 = lookup cache u now := by
+  unfold access lookup
+  split <;> simp_all
+
+theorem access_bounded (cache : Cache) (u : Endpoint) (now : Nat)
+    (size : cache.length ≤ 100) : (access cache u now).2.length ≤ 100 := by
+  unfold access
+  split
+  · exact cache_bounded ..
+  · exact Nat.le_trans (List.length_filter_le ..) size
+
+theorem access_promotes {cache : Cache} {u : Endpoint} {now : Nat} {raw : String}
+    (hit : (access cache u now).1 = some raw) :
+    ∃ stamp, cache.lookup u.url = some (stamp, raw) ∧
+      (access cache u now).2 = insert cache u stamp raw ∧
+      ∀ later, lookup (access cache u now).2 u later = lookup cache u later := by
+  rw [access_value] at hit
+  obtain ⟨stamp, stored, early, late⟩ := cache_lifetime hit
+  have valid : now - stamp < 300000 := by omega
+  have found : fresh cache u now = some (stamp, raw) := by
+    simp [fresh, stored, guard, valid, early]
+  refine ⟨stamp, stored, by simp [access, found], ?_⟩
+  intro later
+  simp only [access, found]
+  simp [lookup, fresh, insert, stored]
 
 end Vnpm.Package.GitRemote

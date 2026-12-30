@@ -22,9 +22,10 @@ def missing (cfg : Layers) : Result :=
     exitCode := 1 }
 
 def failure (cfg : Layers) (cmd : String) (args : List String)
-    (output : IO.Process.Output) : Result :=
-  let summary := if output.stderr.contains "did not match any file" then
-      "The git reference could not be found" else "An unknown git error occurred"
+    (output : IO.Process.Output) (connectionError := false) : Result :=
+  let summary := if connectionError then "A git connection error occurred"
+    else if output.stderr.contains "did not match any file" then "The git reference could not be found"
+    else "An unknown git error occurred"
   let command := String.intercalate " " (cmd :: args.map redact)
   let details := [output.stdout, output.stderr].map (redact ·.trimAscii.toString) |>.filter (!·.isEmpty)
   let detail := String.intercalate "\n" (command :: details)

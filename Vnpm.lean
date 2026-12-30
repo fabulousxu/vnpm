@@ -81,6 +81,7 @@ import Vnpm.Runtime.ExtensionHash
 import Vnpm.Proofs.Control
 import Vnpm.Proofs.GitSource
 import Vnpm.Proofs.GitRemote
+import Vnpm.Proofs.GitRetry
 import Vnpm.Proofs.GitRefs
 import Vnpm.Proofs.GitAttributeRules
 import Vnpm.Proofs.GitAttributes

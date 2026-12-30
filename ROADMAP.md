@@ -241,6 +241,7 @@
 - [x] P5 Git Windows、DOS、Macintosh、KOI8、泰文与 ASCII 映射。
 - [x] P5 Git ISO‑8859 其他常见变体和名称。
 - [x] P5 Git Unicode 标签、UCS‑2 标记及 UCS‑4 历史输入。
+- [x] P5 Git 读取的重试、错误退出和引用缓存淘汰。
 - [ ] P5 私有 Git、SSH 和复杂检出语义。
 - [x] P6 依赖集合、替换、去重和 CanPlaceDep 判断。
 - [x] P6 PlaceDep 放置、替换、冲突和待重算集合。
@@ -4018,3 +4019,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [脚本审批](Vnpm/Lifecycle/Approval.lean)用同一次遍历建立分组与警告。[执行路径证明](Vnpm/Proofs/Approval.lean)覆盖任意位置插入无可信名称的节点时，分组与最终策略不变，警告仍按输入顺序生成。模块 12 条定理的传递依赖已核对。
 
 [原测回放](docs/UTILS-TAP.md#安装脚本策略写入)保留原来的跨层比较与第 45 项的警告差异。分别对照同层调用后，包级写入 90 次一致，命令层 58 次原测输入和 16 组补充输入一致。两边都会在分组时排除该节点并给出提示。[根总账](docs/ROOT-LEDGER.md)据此将该项改列差分。
+
+### P5 Git 读取的重试与引用缓存
+
+[Git 传输](Vnpm/Runtime/GitRemote.lean)为每次只读查询和克隆分别应用重试设置。临时连接失败可以恢复，永久错误和外层超时直接返回。缓存从读完引用时计时，命中时更新淘汰顺序。[循环证明](Vnpm/Proofs/GitRetry.lean)覆盖任意结果序列上的停止位置和三次尝试上限，[缓存证明](Vnpm/Proofs/GitRemote.lean)覆盖移位后容量与有效期。
+
+[20 组回环差分](scripts/check_git_retry.py)核对 `view`、`install`、`pack` 的请求阶段、输出、退出码和文件。安装恢复后核对包版本、项目锁和隐藏锁中的提交。最终克隆失败的参数、计时和传输限制见[来源说明](docs/GIT-SOURCES.md#远程-git-读取失败与缓存)。
