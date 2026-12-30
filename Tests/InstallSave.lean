@@ -31,6 +31,9 @@ private def sharedRanges : IO Unit := do
 
 def run : IO Unit := do
   sharedRanges
+  unless Runtime.Reify.SaveError.missingEdge.message == "Cannot read properties of undefined (reading 'spec')" &&
+      (Runtime.Reify.SaveError.invalidComparator "latest").message == "Invalid comparator: latest" do
+    throw (IO.userError "save failures must keep their original reason")
   let ci : Save.Policy := ⟨"ci",true,true,false,false,true⟩
   let up : Save.Policy := ⟨"update",false,true,false,false,true⟩
   let dry := {up with dry := true}

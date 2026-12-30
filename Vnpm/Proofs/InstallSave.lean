@@ -50,7 +50,7 @@ namespace Vnpm.Runtime.Reify
 open Vnpm.Install
 
 theorem Publication.invalid_save {p : Save.Policy} (job : Publication p)
-    (out : Completed) (bad : String) (saved : Completed)
+    (out : Completed) (bad : SaveError) (saved : Completed)
     (completed : job.complete (.ok out) = .ok saved)
     (noPrior : out.saveError = none) (error : saved.saveError = some bad) :
     p.manifests = true ∧ job.writes = [] ∧ saved.tree = out.tree ∧ saved.plan = out.plan := by

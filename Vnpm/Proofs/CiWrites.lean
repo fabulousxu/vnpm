@@ -130,7 +130,7 @@ theorem ci_publication_files (s : Scheduled) (snap : Snapshot) (tree : Tree) (mo
     (ok : CanReturn (publication s snap tree modules).run (.ok job)) :
     job.tree = publicationTree s tree ∧ CiFiles s snap tree modules job.writes := by
   unfold publication at ok
-  extract_lets -underBinder cfg p normalized sol gotAdd at ok
+  extract_lets -underBinder cfg p normalized sol at ok
   have noManifest : p.manifests = false := by
     simp [p, policy, Install.Save.Policy.manifests, Install.Save.Policy.project, ci]
   have noLock : p.lock = false := by
@@ -143,15 +143,12 @@ theorem ci_publication_files (s : Scheduled) (snap : Snapshot) (tree : Tree) (mo
     refine ⟨?_, [], [], rfl, ?_, ?_⟩ <;> simp [publicationTree, CachePart, YarnPart, gate]
   | true =>
     simp -zeta only [gate, Bool.not_true, Bool.false_eq_true, ite_false] at ok
-    simp only [Install.Save.Policy.missingAdd, noManifest, Bool.false_and, Bool.false_eq_true,
-      ite_false] at ok
-    unfold gotAdd at ok
+    simp -zeta only [Install.Save.Policy.missingAdd, noManifest, Bool.false_and, Bool.false_eq_true,
+      dite_false, ite_false] at ok
     extract_lets -underBinder gotChanges at ok
-    simp only [noManifest, Bool.false_eq_true, ite_false] at ok
     obtain ⟨changes, chosen, ok⟩ := except_bind ok
     cases pure_return chosen
     unfold gotChanges at ok
-    simp -zeta only [noManifest, Bool.false_eq_true, dite_false] at ok
     obtain ⟨_, _, ok⟩ := except_bind ok
     obtain ⟨files, selected, ok⟩ := except_bind ok
     cases pure_return selected
@@ -194,7 +191,7 @@ theorem ci_publication_files (s : Scheduled) (snap : Snapshot) (tree : Tree) (mo
     unfold gotHidden at ok
     extract_lets -underBinder gotYarn at ok
     have input : state.hasYarn = s.solution.state.hasYarn := layout_yarn _ _
-    simp only [gate, input, Option.isNone_none, Bool.or_true, Bool.true_and, Bool.and_true] at ok
+    simp only [input, Option.isNone_none, Bool.or_true, Bool.true_and, Bool.and_true] at ok
     change (policy s).hidden = true at gate
     obtain ⟨files, yarn, same, extra, ok⟩ :
         ∃ (files : Array Transaction.Write) (yarn : List Transaction.Write),

@@ -97,3 +97,55 @@ def check_save_ranges(npm, binary, isolated_env):
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         count = sum(pool.map(run, [*fresh, *again]))
     print(f"Save ranges: {count} steps match, including metadata preservation and recovery.")
+
+
+def check_missing_add(npm, binary, isolated_env):
+    # updateNodes in arborist/lib/arborist/reify.js reads edge.spec even for
+    # a peer that legacy-peer-deps excluded. Other packages are already on disk.
+    serve = registry()
+
+    def run(item):
+        i, (layout, prior, option, peer) = item
+        title = f"save-missing-{i}"
+        pkg = {"name": "app", "version": "1.0.0", "dependencies": {"plain": "1"}}
+        if peer:
+            pkg["peerDependencies"] = {"host": "^1"}
+        initial = install("install", files({"": pkg}))
+        fails = option == "--save-peer" or (peer and option in (
+            "", "--package-lock-only", "--save-exact", "--no-package-lock"))
+        commands = ["install"] if prior else []
+        commands.append((ALIAS + " --legacy-peer-deps " + option).strip())
+        if fails:
+            commands.extend(["install", "ci"])
+        initial_state, rows = observe_sequence(npm, binary, isolated_env, title, serve, initial,
+            [(cmd, None) for cmd in commands], [*FLAGS, "--install-strategy=" + layout])
+        pos = int(prior)
+        if [r[0] for r in rows] != [int(j == pos and fails) for j in range(len(commands))]:
+            raise AssertionError((title, commands, [r[:3] for r in rows]))
+        if not fails:
+            return len(rows), 0
+        _, stdout, stderr, state, _ = rows[pos]
+        message = "Cannot read properties of undefined (reading 'spec')"
+        if (json.loads(stdout)["error"]["summary"] != message or
+                ("npm error " + message).encode() not in stderr):
+            raise AssertionError((title, stdout, stderr))
+        before = rows[0][3] if prior else initial_state
+        if any(before.get(path) != state.get(path) for path in METADATA):
+            raise AssertionError((title, "metadata changed"))
+        if option == "--package-lock-only":
+            if any(state.get(k) != before.get(k) for k in state.keys() | before.keys() if k.startswith('project/')):
+                raise AssertionError((title, "lock-only save changed project files", state, before))
+        elif ("project/node_modules/plain" not in state or "project/node_modules/host" in state):
+            raise AssertionError((title, "unexpected rollback or retained peer", state))
+        if not all(key in rows[-1][3] for key in METADATA):
+            raise AssertionError((title, "failed to recover"))
+        return len(rows), 1
+
+    cases = product(["hoisted", "linked", "nested"], [False, True],
+                    ["", "--package-lock-only", "--dry-run", "--no-save", "--save-dev",
+                     "--save-peer", "--save-exact", "--no-package-lock"], [True, False])
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        steps, rejected = zip(*pool.map(run, enumerate(cases)), strict=True)
+    if (len(steps), sum(steps), sum(rejected)) != (96, 216, 36):
+        raise AssertionError((steps, rejected))
+    print("Save missing edges: 216 steps match including 36 refusals and recoveries.")

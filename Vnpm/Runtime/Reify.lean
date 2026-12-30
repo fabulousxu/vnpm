@@ -356,6 +356,17 @@ def auditLabels (prior : Option Tree) (source : IdealInput.Source) (changed : Bo
 def metadataTree (ctx : Context) (sol : Resolve.Solution) :=
   auditLabels ctx.audited sol.source sol.result.changed
 
+/-- Manifest validation occurs after the package transaction, before
+    publishing any metadata or running root post-install hooks. -/
+inductive SaveError where
+  | missingEdge
+  | invalidComparator (token : String)
+  deriving Repr, DecidableEq, BEq
+
+def SaveError.message : SaveError → String
+  | .missingEdge => "Cannot read properties of undefined (reading 'spec')"
+  | .invalidComparator token => "Invalid comparator: " ++ token
+
 /-- Delay observable output until after metadata publication, dependency
     events and project hooks. Keep the exact tree that was committed. -/
 structure Completed where
@@ -364,9 +375,7 @@ structure Completed where
   summary : Install.Output.Summary
   messages : String
   checked : InstallAudit.Check
-  /-- A range error during saveIdealTree happens after the package
-      transaction. It must be reported before any root post-install hooks. -/
-  saveError : Option String := none
+  saveError : Option SaveError := none
 
 abbrev Outcome := Except Result Completed
 

@@ -515,6 +515,17 @@ theorem concludeSave_ok (cfg : Config.Layers) (result : Outcome) (out : Complete
       rintro rfl
       simp [h]
 
+theorem publication_failure (cfg : Config.Layers) (p : Install.Save.Policy)
+    (job : Publication p) (out : Completed) (earlier : CLI.Result)
+    (bad : {_reason : SaveError // p.manifests = true ∧ job.writes = []})
+    (rejected : job.invalid = some bad) :
+    job.writes = [] ∧
+    concludeSave cfg (job.complete (.ok out)) =
+      .error (attach (CLI.commandError cfg "" bad.val.message) out.messages) ∧
+    concludeSave cfg (job.complete (.error earlier)) = .error earlier := by
+  refine ⟨bad.property.2, ?_⟩
+  simp [Publication.complete, rejected, concludeSave, Except.map]
+
 theorem reify_success (ctx : Context) (prior : Option Snapshot) (out : Completed)
     (ok : CanReturn (reify ctx prior) (.ok out)) :
     CanReturn (reifyTree ctx prior) (.ok out) ∧ out.saveError = none := by

@@ -76,13 +76,13 @@ structure Publication (p : Save.Policy) where
   writes : List Transaction.Write
   messages : String
   allowed : ∀ w ∈ writes, p.permits w.rel = true
-  /-- Invalid selectors cannot accompany any metadata writes. -/
-  invalid : Option { _token : String // p.manifests = true ∧ writes = [] }
+  /-- Invalid manifest requests cannot accompany any metadata writes. -/
+  invalid : Option { _failure : SaveError // p.manifests = true ∧ writes = [] }
 
 def Publication.complete {p : Save.Policy} (job : Publication p) (result : Outcome) : Outcome :=
   match job.invalid with
   | none => result
-  | some token => result.map fun out => {out with saveError := some token.val}
+  | some reason => result.map fun out => {out with saveError := some reason.val}
 
 theorem Publication.no_manifest {p : Save.Policy} (job : Publication p) (result : Outcome)
     (disabled : p.manifests = false) : job.complete result = result := by
@@ -104,14 +104,17 @@ def publication (s : Scheduled) (snap : Snapshot) (tree : Tree) (modules : Bool)
   if !p.hidden then return ⟨tree, [], "", by simp, none⟩
   let tree := Install.Diff.materialized tree
   let sol := s.solution
-  if p.missingAdd tree s.ctx.change.updateAll sol.prepared then
-    throw ⟨"", "Cannot read properties of undefined (reading 'spec')"⟩
+  if missing : p.missingAdd tree s.ctx.change.updateAll sol.prepared then
+    have enabled : p.manifests = true := by
+      simp [Save.Policy.missingAdd] at missing
+      exact missing.1
+    return ⟨tree, [], "", by simp, some ⟨.missingEdge,enabled,rfl⟩⟩
   let changes ← if p.manifests then
       liftExcept <| Save.adjust tree s.ctx.change sol.prepared.settings.explicit sol.patches (Save.savePrefix cfg)
     else pure {tree}
   if h : p.manifests then
     if let some token := changes.invalidComparator then
-      return ⟨tree, [], "", by simp, some ⟨token,h,rfl⟩⟩
+      return ⟨tree, [], "", by simp, some ⟨.invalidComparator token,h,rfl⟩⟩
   let order ← nameRanks s.ctx.loaded.ctx.nodeExe changes.names
   let mut files := #[]
   let mut diagnostics := ""

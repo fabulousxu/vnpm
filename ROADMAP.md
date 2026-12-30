@@ -270,6 +270,7 @@
 - [x] P7 Yarn v1 锁重建与 Arborist 库共用节点字段和条目匹配规则。
 - [x] P7 从目标树重建普通锁、隐藏锁和 Yarn v1。
 - [x] P7 文件替换与失败回滚原语。
+- [x] P7 依赖边缺失时在保存阶段报告错误，保留已安装内容，禁止写入清单和锁。
 - [x] P7 区分开发依赖与 peer 或可选依赖共用名称时的范围冲突和解析错误。
 - [x] P7 --package-lock-only 写清单、根锁、隐藏锁与已有的 Yarn 辅助锁。
 - [x] P7 本地链接、工作区、清理与重复安装。
@@ -4129,3 +4130,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [Lean 模型](Vnpm/Package/Init/Custom.lean)按路径记住非空源文本，将模板对 `workspaces-update`、`save`、`package-lock`、`package-lock-only`、`dry-run` 和 `bin-links` 的布尔修改带入后续安装。其余修改仍限模板内，脚本授权沿用原配置。仅支持受信任模板。未验证任意异步后台活动、配置类全部操作或所有脚本与环境变量交互。
 
 [模板证明](Vnpm/Proofs/CustomInit.lean)覆盖源文本查找、确认条件、配置分层写入与未列选项保持。[审批证明](Vnpm/Proofs/InitPolicy.lean)覆盖原计划不安装、模板开启更新且成员非空时重新检查审批的成功与失败路径。[差分](scripts/check_custom_init.py)新增 52 组多工作区模板、20 组交互和 42 组安装，核对双流、退出、文件、链接、锁和拒绝时机。4 组文本安装沿用现有耗时校验并保留原输出。另复核 139 组常规、50 组工作区、35 组交互初始化及[工作区更新](scripts/check_workspace_update.py)。
+
+### P7 忽略 peer 依赖后的保存错误
+
+显式添加的包只声明为 peer 并启用 `--legacy-peer-deps` 时，保存清单可能找不到对应的依赖边。原先在落盘前返回错误，导致其他包也没有安装。[保存计划](Vnpm/Runtime/SaveInstall.lean)现在将缺失边和无效比较项分别记录为[保存错误](Vnpm/Runtime/Reify.lean)，两者都不能携带元数据写入。[执行器](Vnpm/Runtime/ExecuteInstall.lean)在依赖事务完成后、根项目后续脚本之前报告具体原因。更早的解包或构建失败仍沿原路径处理。
+
+[保存证明](Vnpm/Proofs/InstallSave.lean)和[交付证明](Vnpm/Proofs/CiDelivery.lean)核对失败时的空写入集、已安装树、精确诊断和错误优先级。[新增对照](scripts/check_save_ranges.py)覆盖 96 组组合共 216 步，比较三种布局、新旧项目、预览、仅写锁与保存选项。36 次拒绝逐项检查清单、两份锁、保留的包及后续安装和 `ci`。另复核范围保存 128 步、清单与锁排序 259 组、可写安装 286 组。成功跳过保存后再次安装的隐藏锁行为另查。

@@ -65,14 +65,14 @@ def reifyTree (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := 
     Script.withCleanup ctx.scripts (reifying := true) fun scripts =>
       Reify.installTree {s with ctx.scripts := scripts} snap
 
-/-- A save-time semver error leaves the materialized packages in place.
+/-- A save-time manifest error leaves the materialized packages in place.
     All extraction, build and metadata I/O failures retain the normal
     rollback path. No caller can proceed to root hooks with an invalid save. -/
 def concludeSave (cfg : Config.Layers) : Outcome → Outcome
   | .error e => .error e
   | .ok out =>
     match out.saveError with
-    | some token => .error (attach (commandError cfg "" ("Invalid comparator: " ++ token)) out.messages)
+    | some reason => .error (attach (commandError cfg "" reason.message) out.messages)
     | none => .ok out
 
 def reify (ctx : Context) (prior : Option Snapshot := none) : IO Outcome := do

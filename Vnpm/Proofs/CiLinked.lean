@@ -439,7 +439,7 @@ theorem ci_publication (s : Scheduled) (snap : Snapshot) (visible : Tree) (modul
     (ok : CanReturn (publication s snap visible modules (some cache)).run (.ok job)) :
     job.tree = publicationTree s visible ∧ HiddenWrites s snap modules cache job.writes := by
   unfold publication at ok
-  extract_lets -underBinder cfg p normalized sol gotAdd at ok
+  extract_lets -underBinder cfg p normalized sol at ok
   have noManifest : p.manifests = false := by
     simp [p, policy, Install.Save.Policy.manifests, Install.Save.Policy.project, ci]
   have noLock : p.lock = false := by
@@ -452,15 +452,12 @@ theorem ci_publication (s : Scheduled) (snap : Snapshot) (visible : Tree) (modul
     simp [HiddenWrites, publicationTree, gate]
   | true =>
     simp -zeta only [gate, Bool.not_true, Bool.false_eq_true, ite_false] at ok
-    simp only [Install.Save.Policy.missingAdd, noManifest, Bool.false_and, Bool.false_eq_true,
-      ite_false] at ok
-    unfold gotAdd at ok
+    simp -zeta only [Install.Save.Policy.missingAdd, noManifest, Bool.false_and, Bool.false_eq_true,
+      dite_false, ite_false] at ok
     extract_lets -underBinder gotChanges at ok
-    simp only [noManifest, Bool.false_eq_true, ite_false] at ok
     obtain ⟨changes, chosen, ok⟩ := except_bind ok
     cases pure_return chosen
     unfold gotChanges at ok
-    simp -zeta only [noManifest, Bool.false_eq_true, dite_false] at ok
     obtain ⟨_, _, ok⟩ := except_bind ok
     obtain ⟨files, selected, ok⟩ := except_bind ok
     cases pure_return selected
