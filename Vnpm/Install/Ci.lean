@@ -1,5 +1,6 @@
 import Vnpm.Resolver.Patches
 import Vnpm.Graph.Actual
+import Vnpm.Graph.RegistryAlias
 
 namespace Vnpm.Install.Ci
 
@@ -94,6 +95,7 @@ def validate (state : Lockfile.State) (t ideal : Tree) (p : Patches.Plan)
     | .error e => (["Invalid: " ++ e.message], none)
   let raw := (ideal.node? "").bind (·.pkg.get? "packageExtensions")
   compareTrees t ideal p ++ ideal.all.flatMap (gitIssues t) ++
+    (RegistryAlias.conflicts t).map RegistryAlias.Conflict.message ++
     packageExtensions state.extensions hash raw t.all ++
     readErrors ++ npmExtension state.npmExtension observed applied
 

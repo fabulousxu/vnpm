@@ -76,8 +76,28 @@ def target? (ctx : Spec.Context) (spec : Option Spec.Result) : Option String := 
   guard (!path.archive)
   return relative ctx.base path.fetch
 
+/-- A v1 dependency's exact registry version identifies its package even
+    when the selected download URL has no package name in its basename.
+    Do not infer a pin from a range, a tag, or a local source. -/
+def pin? (ctx : Spec.Context) (slot : String) (lock info : Json) :
+    Option (Spec.Request × SemVer.Version) := do
+  let url := info.text "resolved"
+  guard (!truthy (info.get "link") && (url.isEmpty || url.startsWith "https://" || url.startsWith "http://"))
+  let spec ← (Spec.resolve ctx slot (lock.text "version")).toOption
+  let (req,.version v) ← spec.registryTarget? | none
+  return (req,v)
+
+/-- Install and ci need the archive identity when converting a purely
+    legacy lock. Keep the unmodified shrinkwrap projection for readers. -/
+def forInstall (ctx : Spec.Context) (name : Option String) (lock info : Json) : Json := Id.run do
+  let some slot := name | return info
+  let some (target,version) := pin? ctx slot lock info | return info
+  let some pkg := target.name | return info
+  return (info.set "name" (.str pkg)).set "version" (.str version.full)
+
 def expand (ctx : Spec.Context) (loc : String) (name : Option String) (lock : Json)
-    (index : Index) : Nat → Except Error Index
+    (index : Index) (fuel : Nat) (install := false) : Except Error Index :=
+  match fuel with
   | 0 => .error ⟨"", "legacy dependency depth exceeds parser limit"⟩
   | n + 1 => do
     let spec := spec? ctx name lock
@@ -92,10 +112,12 @@ def expand (ctx : Spec.Context) (loc : String) (name : Option String) (lock : Js
         let parsed := spec? ctx name targetLock
         if (target? ctx parsed).isSome then throw ⟨"", "recursive legacy directory reference"⟩
         out := out.put target (metadata ctx target name targetLock parsed)
-    | none => out := out.put loc (metadata ctx loc name lock spec)
+    | none =>
+      let info := metadata ctx loc name lock spec
+      out := out.put loc (if install then forInstall ctx name lock info else info)
     for (dep, child) in entries (lock.get "dependencies") do
       if !truthy child then continue
-      out ← expand ctx (Location.dependency parent dep) (some dep) child out n
+      out ← expand ctx (Location.dependency parent dep) (some dep) child out n install
     return out
 
 def depKey (fromPkg : Json) (target : Option Json) : String :=
@@ -116,9 +138,9 @@ def fix (index : Index) (root : Json) (loc : String) (data : Json) : Json := Id.
     out := out.set key ((out.get key).set name value)
   return out.erase "requires"
 
-def convert (ctx : Spec.Context) (pkg : Json) (state : State) : Except Error State := do
+def convert (ctx : Spec.Context) (pkg : Json) (state : State) (install := false) : Except Error State := do
   if !state.needsLegacy then return state
-  let index ← expand ctx "" none state.data {} 1025
+  let index ← expand ctx "" none state.data {} 1025 install
   let packages := Json.obj (index.locations.reverse.filterMap fun loc => do
     return (loc, fix index pkg loc (← index.lookup loc)))
   return { state with data := state.data.set "packages" packages, needsLegacy := false }

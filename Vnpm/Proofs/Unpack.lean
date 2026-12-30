@@ -208,3 +208,15 @@ theorem firstFailure_order (earlier rest : List Graph.Node) (n : Graph.Node)
     simpa [firstFailure, List.findSome?, head] using next
 
 end Vnpm.Runtime.Unpack
+
+namespace Vnpm.Runtime.InstallDownload
+
+theorem previous_iff (cfg : Config.Layers) (req : Package.Spec.Request) (journal : Manifests.Journal)
+    (key : String) (doc : Json) :
+    previous cfg req journal = some (key,doc) ↔
+      key = Manifests.documentKey cfg req (Registry.ReleasePolicy.cutoff cfg 0).isSome ∧
+        journal.documents[key]? = some doc := by
+  simp [previous, Option.bind_eq_some_iff]
+  grind
+
+end Vnpm.Runtime.InstallDownload

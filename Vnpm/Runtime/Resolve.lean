@@ -1,4 +1,5 @@
 import Vnpm.Runtime.IdealInput
+import Vnpm.Graph.RegistryAlias
 import Vnpm.Resolver.Inflate
 import Vnpm.Resolver.Ideal
 import Vnpm.Runtime.Patches
@@ -41,11 +42,13 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     (fun e => failure e)))
   let inflated ← (Inflate.run fetch tree seed.state notify).run
   let i ← ExceptT.mk (pure (inflated.mapError (fun e => failure e)))
+  let next := RegistryAlias.reconsider i.tree (seed.source == .virtual)
+  let base ← ExceptT.mk (pure (next.mapError (fun e => failure e i.warnings)))
   liftM (notify (.start .requests))
-  let (change, selectNotes) := change.select i.tree
+  let (change, selectNotes) := change.select base
   let notes := i.warnings ++ selectNotes
   for (k,v) in selectNotes do liftM (notify (.warning k v))
-  let pending ← (Requests.prepare fetch i.tree (seed.configure s) ctx change).run
+  let pending ← (Requests.prepare fetch base (seed.configure s) ctx change).run
   let p ← ExceptT.mk (pure (pending.mapError (fun e => failure e notes)))
   let p := {p with settings.explicit := p.settings.explicit ++ Global.explicit p.tree change}
   let notes := notes ++ p.warnings.map (fun note => ("idealTree", note))

@@ -13,14 +13,14 @@ theorem unresolved_prod (data : Json) : depKey data none = "dependencies" := by
   simp [depKey, Json.get, Json.get?, Json.fields, Update.truthy]
 
 theorem convert_done {ctx : Spec.Context} {pkg : Json} {before after : State}
-    (ok : convert ctx pkg before = .ok after) :
+    {install : Bool} (ok : convert ctx pkg before install = .ok after) :
     after.needsLegacy = false ∧ after.originalVersion = before.originalVersion ∧
     after.version = before.version := by
   unfold convert at ok
   split at ok
   · cases ok
     simp_all
-  · cases h : expand ctx "" none before.data {} 1025 with
+  · cases h : expand ctx "" none before.data {} 1025 install with
     | error err => simp [h, bind, Except.bind] at ok
     | ok index =>
       simp [h, bind, Except.bind, pure, Except.pure] at ok
@@ -28,7 +28,7 @@ theorem convert_done {ctx : Spec.Context} {pkg : Json} {before after : State}
       simp
 
 theorem convert_idempotent {ctx : Spec.Context} {pkg : Json} {before after : State}
-    (ok : convert ctx pkg before = .ok after) : convert ctx pkg after = .ok after := by
+    {install : Bool} (ok : convert ctx pkg before install = .ok after) : convert ctx pkg after install = .ok after := by
   have done := (convert_done ok).1
   simp only [convert, done, Bool.not_false, ↓reduceIte]
   rfl

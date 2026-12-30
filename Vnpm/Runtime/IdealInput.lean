@@ -112,7 +112,7 @@ def read (opts : Options) (change : Requests.Change) (audited : Option Tree := n
     | .error e => return .error e
     | .ok options => pure options
   let load := considerLock opts change
-  let data ← if load then loadLock graph.root graph.home opts.lock else reset graph opts.lock
+  let data ← if load then loadLock graph.root graph.home opts.lock (install := true) else reset graph opts.lock
   let state ← match data with
     | .error e => return .error e
     | .ok state => pure state

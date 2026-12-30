@@ -55,7 +55,8 @@ def satisfies (t : Tree) (n : Node) (e : Edge) (detached : Option Node := none) 
   let o := if e.selector.isSome then {o with ctx.base := t.opts.root, resolved := ""} else o
   let bundled := e.selector.isSome && t.nodes.contains n.location &&
     (Bundle.bundler t n.location).any (!·.isEmpty)
-  return (e.constrained o n.candidate e.selector bundled).valid
+  let v := e.constrained o n.candidate e.selector bundled
+  return (RegistryAlias.check t.opts src e.toDependency n v).valid
 
 def sameContent (a b : Node) : Bool :=
   if a.name != b.name then false

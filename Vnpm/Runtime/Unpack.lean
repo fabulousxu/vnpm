@@ -254,13 +254,15 @@ def Transfer.advance : (t : Transfer) → t.Reply → Transfer
   | .expand job _, reply => .ready job (some reply)
   | t@(.ready ..), _ => t
 
-def Transfer.read (client : Client) : (t : Transfer) → IO t.Reply
-  | .start _ req => client.firstManifest req
-  | .expand _ req => client.manifest req true
+def Transfer.read (session : Manifests.Session) : (t : Transfer) → IO t.Reply
+  | .start _ req => do
+    if let some response ← InstallDownload.cached session req then return some response
+    session.client.firstManifest req
+  | .expand _ req => session.client.manifest req true
   | .ready .. => pure ()
 
-def Transfer.fetch (client : Client) (work : Transfer) : IO Transfer := do
-  return work.advance (← work.read client)
+def Transfer.fetch (session : Manifests.Session) (work : Transfer) : IO Transfer := do
+  return work.advance (← work.read session)
 
 def afterProbes (jobs : List (Job × Bool)) : List Job :=
   let (early, later) := jobs.partition (fun p => !p.2)

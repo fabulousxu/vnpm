@@ -197,6 +197,11 @@ def failed (ctx : Context) (error : Ideal.Error) : IO Result := do
     return attach (← diagnostic ctx f.error) msg
   diagnostic ctx error.reason
 
+def loadCiLock (opts : Graph.Options) (lock : Lockfile.Options) : IO (Except Graph.Error Tree) := do
+  match ← loadLock opts.root opts.home lock (install := true) with
+  | .error e => return .error e
+  | .ok state => virtualFrom opts state
+
 def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let cfg := ctx.cfg
   if let some reason := ctx.invalidRemoval then return .error (commandError cfg "" reason)
@@ -205,7 +210,7 @@ def resolve (ctx : Context) : IO (Except Result Prepared) := do
   let allow := ctx.cmd != "ci" && cfg.read .cli "allow-unused-patches" == some (.flag true)
   let source := ctx.loaded.ctx
   let locked ← if ctx.cmd == "ci" then do
-      match ← loadVirtual graph ctx.config.lock with
+      match ← loadCiLock graph ctx.config.lock with
       | .error _ => return .error (usageError cfg ctx.doc (reason := Ci.missing))
       | .ok tree => pure (some tree)
     else pure none

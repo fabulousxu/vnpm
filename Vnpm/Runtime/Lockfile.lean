@@ -31,7 +31,7 @@ def lockInput (root : String) (opts : Options) : IO Input := do
       else ⟨"", e.toString⟩
     return { opened := false, loadingError := some err }
 
-def loadLock (root home : String) (opts : Options := {}) : IO (Except Error State) := do
+def loadLock (root home : String) (opts : Options := {}) (install := false) : IO (Except Error State) := do
   let state ← match Lockfile.load opts (← lockInput root opts) with
     | .error e => return .error e
     | .ok state => pure state
@@ -40,6 +40,6 @@ def loadLock (root home : String) (opts : Options := {}) : IO (Except Error Stat
   let pkg ← match ← readPackage root with
     | .ok pkg => normalizedPackage root pkg
     | .error _ => pure (.obj [])
-  return Legacy.convert ⟨root, home⟩ pkg state
+  return Legacy.convert ⟨root, home⟩ pkg state install
 
 end Vnpm.Runtime

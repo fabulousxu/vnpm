@@ -62,7 +62,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
     for task in work do
       if batch.settle then checkInterrupted s state.notes
       let .ready job selected := task | do
-        later := (← task.fetch s.ctx.session.client) :: later
+        later := (← task.fetch s.ctx.session) :: later
         continue
       let node := job.node
       let warning := deprecated s.ctx.cfg node

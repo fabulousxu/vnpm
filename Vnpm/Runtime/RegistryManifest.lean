@@ -18,7 +18,7 @@ def selectionFailure (cfg : Config.Layers) (e : Registry.Pick.Error) : Result :=
       "In most cases you or one of your dependencies are requesting a package version that doesn't exist." "notarget"
   else commandError cfg e.code e.message
 
-private def Client.selectResponse (cl : Client) (target : Package.Spec.Request)
+def Client.selectResponse (cl : Client) (target : Package.Spec.Request)
     (now : Int) (response : Except PackageError Packument) :
     IO (Except PackageError Packument) := do
   let cfg := cl.cfg

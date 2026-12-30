@@ -33,6 +33,7 @@ import Vnpm.Proofs.Ideal
 import Vnpm.Proofs.Dependencies
 import Vnpm.Proofs.Requests
 import Vnpm.Proofs.IdealInput
+import Vnpm.Proofs.Inflate
 import Vnpm.Proofs.Manifests
 import Vnpm.Proofs.DocumentCache
 import Vnpm.Proofs.Extensions

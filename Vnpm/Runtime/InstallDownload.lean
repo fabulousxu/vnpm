@@ -49,6 +49,21 @@ def remote (s : Reify.Scheduled) (n : Node) (spec : Spec.Result) (url : String)
 
 abbrev Selected := Except HttpClient.PackageError HttpClient.Packument
 
+/-- An old lock can already have required a compact packument. Reuse
+    only the document selected by the same registry and Accept mode.
+    Selection, release policy, and the independent archive check still
+    run for the exact version being downloaded. -/
+def previous (cfg : Layers) (req : Spec.Request) (journal : Manifests.Journal) : Option (String × Json) := do
+  let key := Manifests.documentKey cfg req (ReleasePolicy.cutoff cfg 0).isSome
+  return (key, ← journal.documents[key]?)
+
+def cached (session : Manifests.Session) (req : Spec.Request) : IO (Option Selected) := do
+  let client := session.client
+  let some (key,doc) := previous client.cfg req (← session.journal.get) | return none
+  if let some emit := client.report then emit (FetchLog.lookup key true)
+  session.journal.modify (·.touch key)
+  return some (← client.selectResponse req (← DiskCache.clock) (.ok ⟨doc,""⟩))
+
 /-- A lock can omit registry tarball addresses. Recover the manifest for the
     exact version while retaining any checksum provided by the lock. -/
 def byVersion (s : Reify.Scheduled) (spec : Spec.Result) (claim : Option String)
@@ -60,7 +75,9 @@ def byVersion (s : Reify.Scheduled) (spec : Spec.Result) (claim : Option String)
     fail cfg "EINVALIDTREE" "Missing exact version for registry download"
   let packet ← match selected with
     | some result => ExceptT.mk (pure result)
-    | none => ExceptT.mk (client.manifest req)
+    | none => do
+      if let some result ← cached s.ctx.session req then ExceptT.mk (pure result)
+      else ExceptT.mk (client.manifest req)
   let target ← match Download.registry cfg req packet.data with
     | .error e => fail cfg e.code e.message
     | .ok target => pure target

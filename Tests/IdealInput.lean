@@ -162,6 +162,40 @@ def run : IO Unit := do
   unless r.warnings.getLast? == some ("ancient lockfile", "Could not fetch metadata for b@2.1.0 no metadata") &&
       (r.tree.node? "node_modules/b").any (·.version == "2.1.0") do
     throw (IO.userError "legacy metadata failure not retained")
+  -- build-ideal-tree.js #inflateAncientLockfile and RegistryFetcher.manifest.
+  let ctx : Package.Spec.Context := ⟨graph.root, graph.home⟩
+  let address := "https://repo.invalid/cdn/alias-1.0.0.tgz"
+  let nested := Json.obj [("version", .str "npm:@s/leaf@2.1.0"),("resolved",.str address)]
+  let parent := Json.obj [("version", .str "1.0.0"),("dependencies", .obj [("alias",nested)])]
+  let top := Json.obj [("dependencies",.obj [("@s/pkg",parent),("alias",.obj [("version",.str "1")])])]
+  let path := "node_modules/@s/pkg/node_modules/alias"
+  let .ok index := Lockfile.Legacy.expand ctx "" none top {} 15 true |
+    throw (IO.userError "old lock expansion")
+  let some info := index.lookup path | throw (IO.userError "missing nested slot")
+  let oldNode := {Virtual.node graph path info with integrity := "sha512-YQ=="}
+  let name := Inflate.requestName oldNode
+  let ver := Inflate.wanted oldNode
+  unless name == "@s/leaf" && ver == "2.1.0" && oldNode.name == "alias" && oldNode.resolved == address &&
+      (Lockfile.Legacy.pin? ctx "alias" (nested.set "version" (.str "npm:leaf@*")) info).isNone &&
+      (Lockfile.Legacy.pin? ctx "alias" nested (info.set "link" (.bool true))).isNone &&
+      (Lockfile.Legacy.pin? ctx "alias" nested (info.set "resolved" (.str "file:pkg"))).isNone &&
+      (index.lookup "node_modules/alias").any (fun e => e.text "name" != name) do
+    throw (IO.userError "old lock alias request")
+  let .ok spec := Package.Spec.resolve ctx name ver | throw (IO.userError "old lock alias")
+  let pkg := Json.obj [("name",.str name),("version",.str ver),("_integrity",.str "sha512-Yg=="),
+    ("dependencies",.obj [("added",.str "1")])]
+  let (next,err) := Inflate.recover oldNode spec (.ok pkg)
+  unless err.map (·.code) == some "EINTEGRITY" && next.pkg == oldNode.pkg &&
+      next.packageName == "@s/leaf" && next.name == "alias" && next.version == "2.1.0" do
+    throw (IO.userError "incompatible old archive acquired dependencies")
+  for digest in ["sha512-YQ==", "sha1-Yg==", ""] do
+    let (updated,error) := Inflate.recover oldNode spec (.ok (pkg.set "_integrity" (.str digest)))
+    unless error.isNone && updated.integrity == oldNode.integrity &&
+        updated.pkg.text "_id" == "@s/leaf@2.1.0" && (updated.pkg.get "dependencies").text "added" == "1" do
+      throw (IO.userError "compatible supplemental metadata was lost")
+  let (bad,err) := Inflate.recover oldNode spec (.ok (pkg.set "name" (.str "alias")))
+  unless err.map (·.code) == some "EINVALIDPACKAGENAME" && bad.pkg == oldNode.pkg do
+    throw (IO.userError "mismatched supplemental name")
   IO.println "Initial tree sources, modern no-fetch and old metadata failure passed."
 
 end Tests.IdealInput

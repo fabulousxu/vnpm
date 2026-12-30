@@ -25,6 +25,9 @@ structure Options where
   extension : Extension.Settings := {}
   extensionHost : Option Extension.Host := none
   linked : Bool := false
+  /-- Reconsider a public lock whose project edges point to another
+      registry package. Ordinary dep-valid and peers retain npm semantics. -/
+  repairRegistrySlots : Bool := false
   deriving Repr
 
 def Options.withWorkspaceMap (opts : Options) (items : List (String × String)) : Options :=
@@ -175,6 +178,39 @@ def declareCached (n : Node) (opts : Options) (previous : Option Declaration) :
 
 end Node
 
+namespace RegistryAlias
+
+open Package
+
+structure Conflict where
+  location : String
+  slot : String
+  locked : String
+  requested : String
+  deriving Repr, BEq
+
+/-- Peer requirements constrain the provider's version. A project or
+    workspace dependency also specifies the package occupying its slot.
+    The edge spec here is the effective spec after applying overrides. -/
+def target? (ctx : Spec.Context) (e : Dependency) : Option String := do
+  guard (!e.kind.isPeer && e.kind != .workspace)
+  let spec ← (Spec.resolve ctx e.name e.spec).toOption
+  let (req, _) ← spec.registryTarget?
+  req.name
+
+def conflict? (ctx : Spec.Context) (e : Dependency) (n : Node) : Option Conflict := do
+  guard (!n.isLink && !n.workspace && !n.isRoot && !n.packageName.isEmpty)
+  guard (n.resolved.isEmpty || n.resolved.startsWith "https://" || n.resolved.startsWith "http://")
+  let requested ← target? ctx e
+  guard (requested != n.packageName)
+  return ⟨n.location,e.name,n.packageName,requested⟩
+
+def check (opts : Options) (src : Node) (d : Dependency) (n : Node) (v : Validation) : Validation :=
+  if opts.repairRegistrySlots && (src.isRoot || src.workspace) &&
+      (conflict? ⟨src.realpath,opts.home⟩ d n).isSome then {v with valid := false} else v
+
+end RegistryAlias
+
 structure Edge extends Dependency where
   src : String
   dest : Option String
@@ -287,8 +323,9 @@ def bindWith (idx : Index) (src : Node) (d : Dependency)
     let o := src.origin idx.opts idx.lock
     let o := if d.original.isSome then { o with ctx.base := idx.opts.root, resolved := "" } else o
     let checked := check o child.candidate
+    let v := RegistryAlias.check idx.opts src d child checked.1
     let localChild := child.parent == some src.location
-    ({ d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some checked.1)
+    ({ d with src := src.location, dest := some loc, problem := d.problem src.isTop localChild (some v)
               errors := checked.1.errors }, checked.2)
 
 def bind (idx : Index) (src : Node) (d : Dependency) : Edge :=

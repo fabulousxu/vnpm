@@ -97,7 +97,7 @@ def bind (tree : Tree) (t : OverrideSet.Table) (root : Json) (known : Paths)
   let o := n.origin tree.opts tree.lock
   let o := if rule.isSome then {o with ctx.base := t.ctx.base, resolved := ""} else o
   let bundled := (Bundle.bundler tree child.location).any (!·.isEmpty)
-  let v := d.constrained o child.candidate selector bundled
+  let v := RegistryAlias.check tree.opts n d child (d.constrained o child.candidate selector bundled)
   let problem := d.problem n.isTop (child.parent == some n.location) (some v)
   let conflict := !child.deps.isEmpty && known[child.location]?.any (t.conflict selected)
   return {edge with problem := problem <|> (if conflict then some .invalid else none), errors := v.errors}

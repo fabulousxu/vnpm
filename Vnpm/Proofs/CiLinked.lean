@@ -732,7 +732,7 @@ theorem ci_execution (ctx : Context) (prior : Option Snapshot) (out : Completed)
       (p.cleanup = [] ∨ (ctx.dry = false ∧
         p.cleanup = p.tree.opts.root :: p.tree.opts.workspaces.map Prod.snd)) ∧
       (∃ locked observed,
-        CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+        CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
         CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
           (.ok observed) ∧
         Install.Ci.Synchronized p.solution.state locked p.tree p.solution.patches
@@ -795,7 +795,7 @@ theorem reify_ci_linked (ctx : Context) (prior : Option Snapshot) (out : Complet
       (s.cleanup = [] ∨ (ctx.dry = false ∧
         s.cleanup = s.tree.opts.root :: s.tree.opts.workspaces.map Prod.snd)) ∧
       (∃ locked observed,
-        CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+        CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
         CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
           (.ok observed) ∧
         Install.Ci.Synchronized s.solution.state locked s.tree s.solution.patches

@@ -686,7 +686,7 @@ def CiInstallation (ctx : Context) (out : Completed) (dry : Bool) : Prop :=
     (s.cleanup = [] ∨ (dry = false ∧
       s.cleanup = s.tree.opts.root :: s.tree.opts.workspaces.map Prod.snd)) ∧
     (∃ locked observed,
-      CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+      CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
       CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
         (.ok observed) ∧
       Install.Ci.Synchronized s.solution.state locked s.tree s.solution.patches

@@ -1,4 +1,5 @@
 import Vnpm.Proofs.Ci
+import Vnpm.Proofs.RegistryAlias
 import Vnpm.Runtime.ExecuteInstall
 
 namespace Vnpm.Install.Ci
@@ -165,6 +166,7 @@ def Synchronized (state : Lockfile.State) (locked ideal : Tree) (plan : Patches.
     (hash : Option String) (file : Except Graph.Error (Option String)) : Prop :=
   (∀ n ∈ ideal.all, SlotMatches locked plan n) ∧
   (∀ n ∈ ideal.all, SameGitSource locked n) ∧
+  RegistryAlias.Consistent locked ∧
   state.extensions = hash.map Json.str ∧
   (∃ rules, ExtensionRules.rules ideal = .ok rules ∧
     ∀ n ∈ locked.all, ValidProvenance rules n) ∧
@@ -177,7 +179,7 @@ theorem validate_iff (state : Lockfile.State) (locked ideal : Tree) (plan : Patc
     validate state locked ideal plan hash file = [] ↔
       Synchronized state locked ideal plan hash file := by
   cases file <;> simp [validate, Synchronized, compare_trees_iff, List.flatMap_eq_nil_iff,
-    git_issues_iff, package_extensions_iff,
+    git_issues_iff, RegistryAlias.consistent_iff, package_extensions_iff,
     ExtensionRules.rules, npm_extension_iff, List.any_eq_false, Option.any_eq_false, and_assoc]
 
 /-- This is the exact call in Runtime.Reify.resolve. In particular,
@@ -281,7 +283,7 @@ theorem resolve_ci_authorized (ctx : Context) (p : Prepared) (ci : ctx.cmd = "ci
     p.ctx.cmd = "ci" ∧ p.ctx.dry = ctx.dry ∧
     p.cleanup = (if ctx.dry then [] else p.tree.opts.root :: p.tree.opts.workspaces.map Prod.snd) ∧
     ∃ locked observed,
-      CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+      CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
       CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
         (.ok observed) ∧
       Synchronized p.solution.state locked p.tree p.solution.patches p.solution.extensionHash
@@ -377,7 +379,7 @@ theorem resolve_ci_authorized (ctx : Context) (p : Prepared) (ci : ctx.cmd = "ci
           cases pure_return ok
           have accepted := (cleanup_ok_iff sol.state t sol.result.tree sol.patches
             sol.extensionHash file ctx.dry paths).mp gate
-          obtain ⟨observed, fileOk, _⟩ := accepted.1.2.2.2.2
+          obtain ⟨observed, fileOk, _⟩ := accepted.1.2.2.2.2.2
           subst file
           exact ⟨ci, rfl, accepted.2, t, observed, read, fingerprint, accepted.1⟩
 
@@ -487,7 +489,7 @@ theorem ci_schedule_policy (ctx : Context) (p next : Prepared)
     (∀ job : Publication (policy s), ∀ w ∈ job.writes, ctx.dry = false ∧
       (w.rel = Install.Save.hiddenFile ∨ w.rel = "yarn.lock")) ∧
     ∃ locked observed,
-      CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+      CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
       CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
         (.ok observed) ∧
       Synchronized s.solution.state locked s.tree s.solution.patches s.solution.extensionHash
@@ -664,7 +666,7 @@ theorem reify_ci_gate (ctx : Context) (prior : Option Snapshot) (out : Completed
       p.cleanup = (if ctx.dry then [] else p.tree.opts.root :: p.tree.opts.workspaces.map Prod.snd) ∧
       (next.cleanup = p.cleanup ∨ next.cleanup = []) ∧
       (∃ locked observed,
-        CanReturn (loadVirtual ctx.config.graph ctx.config.lock) (.ok locked) ∧
+        CanReturn (Reify.loadCiLock ctx.config.graph ctx.config.lock) (.ok locked) ∧
         CanReturn (Extension.fingerprint ctx.config.graph.root ctx.config.graph.extension.file)
           (.ok observed) ∧
         Synchronized next.solution.state locked next.tree next.solution.patches

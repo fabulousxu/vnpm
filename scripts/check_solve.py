@@ -108,8 +108,18 @@ def pair(npm, binary, isolated_env, i, d):
                 cwd = root / "project"
             server.requests.clear()
             start = time.time_ns() // 1_000_000
-            response = subprocess.run(guard([server.server.server_port], cmd), input=json.dumps(payload).encode(),
-                                      capture_output=True, env=env, cwd=cwd, timeout=40, check=True)
+            request = json.dumps(payload).encode()
+            try:
+                response = subprocess.run(guard([server.server.server_port], cmd), input=request,
+                                          capture_output=True, env=env, cwd=cwd, timeout=40, check=True)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+                raw = Path(tempfile.mkdtemp(prefix=f"solve-failure-{i}-{label}-", dir=binary.parent.parent))
+                (raw / "input.json").write_bytes(request)
+                (raw / "stdout").write_bytes(failure.stdout or b"")
+                (raw / "stderr").write_bytes(failure.stderr or b"")
+                (raw / "requests").write_text(repr(server.requests))
+                failure.add_note(f"Solver case {i}, {label}. Raw observations in {raw}.")
+                raise
             end = time.time_ns() // 1_000_000
             if response.stderr:
                 raise AssertionError((d, label, response.stderr))
