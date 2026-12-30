@@ -249,6 +249,7 @@
 - [x] P5 Git Windows、DOS、Macintosh、KOI8、泰文与 ASCII 映射。
 - [x] P5 Git ISO‑8859 其他常见变体和名称。
 - [x] P5 Git Unicode 标签、UCS‑2 标记及 UCS‑4 历史输入。
+- [x] P5 / P7 安装 Git 子包时保留显式引用的目录，省略引用时兼容原版。
 - [x] P5 Git 读取的重试、错误退出和引用缓存淘汰。
 - [ ] P5 私有 Git、SSH 和复杂检出语义。
 - [x] P6 依赖集合、替换、去重和 CanPlaceDep 判断。
@@ -4240,3 +4241,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 原适配器会同时访问 `_id` 与 `_from`。当注册表包的 `_from` 抛错时，原版仍可安装，vnpm 却中断。[Lean 来源选择](Vnpm/Api/ExecCache.lean)先返回所需字段，再核对来源。[安装适配](workspaces/exec-install.cjs)按顺序读取，注册表包只取 `_id`、包名和版本，其他来源只取 `_from`。仍拒绝错包和不符合请求的地址。
 
 [证明](Vnpm/Proofs/ApiExecCache.lean)覆盖字段清单与两次调用。两份清单只要在所选字段上相同，便得到相同的安装项或错误。[缓存差分](scripts/js/exec-cache.cjs)新增 17 组 getter 成功与异常路径，合计 143 组直接对照、18 组保护和 6 组保留差异。另核对 157 组清单、62 组真实入口与 125 组通道保护。`libnpmexec` 的 9 份上游 TAP 和 18 份补测通过，适配 JS 四项覆盖率均为 100%。
+
+### P5 / P7 Git 子包的安装地址
+
+在 `#main::path:apps/pkg` 下，npm 12.2.3 读到子包的清单，却可能把根包写入该位置，两份锁也丢失目录。[安装查询](Vnpm/Runtime/Manifests.lean)按[引用和目录](Vnpm/Package/GitSource.lean)选用已检出提交的完整地址。[来源证明](Vnpm/Proofs/GitSource.lean)与[清单证明](Vnpm/Proofs/Manifests.lean)覆盖分支条件、固定提交、目录拼接和其他字段不变。`#path:sub` 默认保持原行为，推荐写 [`#HEAD::path:sub` 或完整提交号](docs/GIT-SOURCES.md#安装-git-子包)。
+
+[本地安装与 ci](scripts/check_git_install.py)核对 162 步。72 步显式引用按原版完整提交号另作对照，12 步省略引用保留根包，60 步根包或固定提交和 18 步失败沿用原行为。成功步骤中 72 步另记录上游临时克隆残留。Git、HTTP 和 HTTPS 回环另有 15 组显式引用修正和 3 组固定提交，核对请求阶段、实装内容和两份锁。旧锁丢失目录时的重用另行处理。

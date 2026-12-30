@@ -7,6 +7,8 @@ vnpm 用 Lean 4 实现 npm 与 npx，兼容基线为 [npm 12.2.3](docs/UPSTREAM.
 - [证明清单](docs/PROOFS.md)记录具体命题、前提和实现调用关系。形式化结论只覆盖已证明的性质。跨平台和安装行为的剩余差异见[路线图](ROADMAP.md#当前进度)和[根原测总账](docs/ROOT-LEDGER.md)。
 - 使用[单独准备的离线快照](docs/SMOKE-INPUTS.md)，原版、开发版和打包版分别通过全部 7 份冒烟文件。仓库仅包含索引和小型夹具，缺少完整快照时大型安装仍会失败。
 
+安装 [Git 子包](docs/GIT-SOURCES.md#安装-git-子包)时，建议在地址末尾写 `#HEAD::path:sub` 或 `#<完整提交号>::path:sub`。单写 `#path:sub` 沿用 npm 12.2.3 的行为，可能把仓库根包装进子包目录。需要与原版共用时，优先指定完整提交号。
+
 ## 本地验证
 
 使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。前台进程接口在 Linux 上使用 [POSIX C 代码](native/process.c)，需要 glibc 开发头文件和随 Lean 安装的 Clang。内容摘要需要 OpenSSL 3 开发头文件，运行时使用系统 `libcrypto.so.3` 和 `/usr/bin/openssl`，HTTP 客户端需要 `/usr/bin/curl`。安装 libcurl 7.85 或更新的开发头文件和兼容的系统 `libcurl.so.4` 可启用[直接读取 HTTP 包](docs/NATIVE.md)的优化，完整差分会实际验证该路径。gzip 归档读取需要 zlib 开发头文件和运行时 `libz.so.1`，详细错误诊断使用 `/usr/bin/gzip`。在仓库根执行以下命令。

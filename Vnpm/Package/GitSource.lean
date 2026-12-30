@@ -63,6 +63,13 @@ def resolved (g : Git) (sha : Id) : String :=
   | some h => GitHosted.pinned h sha.text fixed
   | none => if fixed then g.save else ((g.save.splitOn "#").headD "") ++ "#" ++ sha.text
 
+/-- An explicit revision (including HEAD) or version range binds the
+    installation to the chosen package directory. The bare #path: form
+    retains npm's public-address behavior. Authorization stays separate. -/
+def bindDirectory (attrs : GitAttributes) : Bool :=
+  !((rawFolder attrs).isEmpty) &&
+    (attrs.commit.any (!·.isEmpty) || attrs.range.any (!·.isEmpty))
+
 /-- The identity used for script authorization must retain the directory
     selected during lookup, even if the public resolution loses it. -/
 def scopedAddress (g : Git) (id : Id) (subdir : String) : String :=

@@ -266,13 +266,14 @@ namespace Vnpm.Runtime.HttpClient
 
 open CLI Config Vnpm.Archive
 
-def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false) (asDocument := false) :
-    IO (Except PackageError Packument) := do
+def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false) (asDocument := false)
+    (bindDirectory := false) : IO (Except PackageError Packument) := do
   let notice := GitSource.notice cl.cfg spec
   match ← (GitSource.read cl spec root false).run with
   | .error e => return .error (tarError e notice)
   | .ok s =>
     let notice := notice ++ s.notice
+    let s := {s with pkg := s.manifest bindDirectory}
     if let .git g := spec.source then
       if (Vnpm.Archive.GitArchive.fixed g spec.request.name).isSome then
         if ["view", "cache", "fund"].contains cl.command then

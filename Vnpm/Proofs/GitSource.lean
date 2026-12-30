@@ -23,6 +23,23 @@ theorem strict_lookup (g : Spec.Git) (ignore : Bool)
   · simp [lookupFolder,off]
   · simp [lookupFolder,remote]
 
+theorem bind_directory_iff (attrs : Spec.GitAttributes) :
+    bindDirectory attrs = true ↔ rawFolder attrs ≠ "" ∧
+      ((∃ ref, attrs.commit = some ref ∧ ref ≠ "") ∨
+       (∃ r, attrs.range = some r ∧ r ≠ "")) := by
+  simp [bindDirectory,Option.any_eq_true]
+
+theorem resolved_directory (g : Spec.Git) (sha : Id)
+    (moving : g.attrs.commit ≠ some sha.text) (nested : rawFolder g.attrs ≠ "") :
+    scopedAddress g sha (rawFolder g.attrs) =
+      resolved g sha ++ "::path:" ++ rawFolder g.attrs := by
+  simp [scopedAddress,moving,String.isEmpty_iff,nested]
+
+theorem fixed_directory (g : Spec.Git) (sha : Id)
+    (fixed : g.attrs.commit = some sha.text) (path : String) :
+    scopedAddress g sha path = resolved g sha := by
+  simp [scopedAddress,fixed]
+
 theorem retained_scope (g : Spec.Git) (sha : Id) (dir : String)
     (ok : folder g.attrs = some dir) :
     scopedAddress g sha (rawFolder g.attrs) = scopedAddress g sha dir := by

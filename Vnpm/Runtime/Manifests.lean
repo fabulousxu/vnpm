@@ -181,7 +181,7 @@ def Session.read (s : Session) (q : Candidate.Request) (snapshot : Journal) (ini
       if !file.archive then return ← s.directory file.fetch q.link
       c.fileManifest file (expected := expected) (label := some spec.format)
     | .remote url => s.remote spec url expected
-    | .git _ => c.gitManifest spec q.root
+    | .git git => c.gitManifest spec q.root (bindDirectory := Package.GitSource.bindDirectory git.attrs)
     | _ => return .error ⟨"EINVALIDSPEC", "Not a registry or external source"⟩
   match packet with
   | .error e => s.exception e

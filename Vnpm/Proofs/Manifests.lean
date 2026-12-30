@@ -1,10 +1,22 @@
 import Vnpm.Runtime.Manifests
+import Vnpm.Proofs.Object
 import Vnpm.Proofs.ApiArbPackumentCache
 import Vnpm.Install.Options
 
 namespace Vnpm.Runtime.Manifests
 
 open Resolver Registry
+
+theorem git_install_address (s : GitPrepare.Snapshot) :
+    (s.manifest true).text "_resolved" = s.authority := by
+  simp [GitPrepare.Snapshot.manifest, Json.text, Json.get, Json.get_set, Json.string?]
+
+theorem git_install_metadata (s : GitPrepare.Snapshot) (key : String) (other : key ≠ "_resolved") :
+    (s.manifest true).get? key = s.pkg.get? key := by
+  simp [GitPrepare.Snapshot.manifest,Json.get_set_other other]
+
+theorem git_public_metadata (s : GitPrepare.Snapshot) :
+    s.manifest false = s.pkg := by rfl
 
 open Api.ArbPackumentCache in
 theorem remember_bypass_iff (docs : Graph.Map Json) (k : String) (doc : Json) :

@@ -15,10 +15,24 @@
 
 系统 Git 的执行、对象一致性、TLS 库、系统 CA 或 `cafile` 都属于外部信任边界。HTTPS Git 传输始终校验证书。明文 HTTP 和 Git 协议不提供服务器身份保证。相关选项和隔离参数可在 [GitRemote](../Vnpm/Runtime/GitRemote.lean) 直接核对。
 
+## 安装 Git 子包
+
+以仓库里的 `sub/package.json` 为例，安装时须按项目策略允许该 Git 来源。
+
+| 地址末尾 | 选择和锁定 |
+| --- | --- |
+| `#path:sub` | 默认兼容 npm 12.2.3。查到子包的名字和版本后，公开地址可能丢失目录，最终把根包写进子包的安装位置。不能据此确认已安装子包 |
+| `#HEAD::path:sub` | vnpm 首次解析仓库的 HEAD，把提交号和目录一起写进锁文件。分支、标签、相对引用、短提交号和 `#semver:^1::path:sub` 同样保留目录 |
+| `#<完整提交号>::path:sub` | 用实际的 40 或 64 位小写十六进制提交号替换占位符。需要固定版本或与 npm 12.2.3 共用时推荐这种写法 |
+
+[安装解析](../Vnpm/Runtime/Manifests.lean)对显式引用沿用检出时已选定的提交和目录。原版通过分支等引用安装时可能丢失目录，vnpm 在此有意保留它。此规则不改变 `view` 或 `pack` 的公开地址处理。使用旧锁时请核对包记录的 `resolved` 是否以预期的提交号和 `::path:sub` 结尾。
+
+[安装差分](../scripts/check_git_install.py)分别保存原请求和原版完整提交号对照。核对本地 `install`、`ci` 以及 Git、HTTP、HTTPS 回环安装的退出状态、输出、实际文件和两份锁。临时克隆残留单列，未计入完全一致的结果。
+
 ## 本地检出和授权边界
 
 - [GitSource](../Vnpm/Runtime/GitSource.lean) 以 `/usr/bin/git` 读取引用、提交、树和批量对象，禁用钩子、替换对象、懒抓取和继承的 Git 环境。支持默认引用、分支、标签、完整或短提交号、部分相对引用和 `#semver:范围`。完整 ID 只接受 40 或 64 位小写十六进制，解析提交后再核对。原工作树的未提交修改不参与打包。
-- `#path:apps/pkg` 和 `#引用::path:apps/pkg` 从提交树选择子包。前后斜杠只相对于仓库树。普通本地 CLI 在 `--ignore-scripts` 下还允许 `.` 和中间的空段，例如 `#path:./apps//pkg/.`。只移除这两类段，拒绝任意 `..` 段、大小写变体的 `.git`、反斜杠、冒号和 NUL。该检查针对解析后的路径，规格解析器仍按 npm 规则截取属性值。
+- 首次查询时，`#path:apps/pkg` 和 `#引用::path:apps/pkg` 从提交树选择子包。前后斜杠只相对于仓库树。普通本地 CLI 在 `--ignore-scripts` 下还允许 `.` 和中间的空段，例如 `#path:./apps//pkg/.`。只移除这两类段，拒绝任意 `..` 段、大小写变体的 `.git`、反斜杠、冒号和 NUL。该检查针对解析后的路径，规格解析器仍按 npm 规则截取属性值。
 - [lookupFolder](../Vnpm/Package/GitSource.lean) 与 [GitScope.grant](../Vnpm/Lifecycle/GitScope.lean) 分开。允许脚本时、远程来源和 [PackGit API](../Vnpm/Api/PackGit.lean) 均保留严格的 `folder`。授权使用原目录拼写，禁止将 `./sub`、`sub/.` 等别名变成新的脚本许可。即使公开解析结果丢失目录，授权仍保留选择的目录。[GitPrepare](../Vnpm/Lifecycle/GitPrepare.lean) 另行检查忽略脚本、许可、递归和循环。
 - [GitTree](../Vnpm/Archive/GitTree.lean) 忽略符号链接。[属性处理](../Vnpm/Archive/GitAttributes.lean) 用临时仓库里的规则查询 `text`、`crlf`、`eol`、`ident`、`working-tree-encoding`，支持[部分编码](../Vnpm/Archive/GitEncoding.lean)。不执行任意外部检出过滤器。
 - [子模块](../Vnpm/Package/GitModule.lean) 依照同一提交内的 `.gitmodules` 和 gitlink 固定 ID，禁用配置 include。本地子模块限于初始仓库父目录内且该父目录不得是文件系统根，远程模块限制同源。最多 12 层、128 个模块，单个模块配置上限 1 MiB，批量对象等共用 512 MiB 额度。额度不限制远程镜像和引用列表大小。

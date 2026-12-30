@@ -58,6 +58,13 @@ def run : IO Unit := do
         scopedAddress g b.hash (rawFolder g.attrs) ==
           resolved g b.hash ++ "::path:" ++ (path.drop 1).toString do
       throw (IO.userError ("Git selector changed authorization " ++ path))
+  for ref in ["", "HEAD::", "main::", "semver:^1::", sha ++ "::", (sha.take 10).toString ++ "::"] do
+    let url := localGit.save ++ "#" ++ ref ++ "path:apps/pkg"
+    let .ok g := Package.Spec.fromGitUrl url "git+file" | throw (IO.userError url)
+    let fixed := localGit.save ++ "#" ++ sha ++ "::path:apps/pkg"
+    unless bindDirectory g.attrs == !ref.isEmpty && scopedAddress g b.hash (rawFolder g.attrs) == fixed &&
+        resolved g b.hash == (if ref == sha ++ "::" then fixed else localGit.save ++ "#" ++ sha) do
+      throw (IO.userError s!"Git package source {url}")
   let id2 := String.ofList (List.replicate 40 '2')
   let id3 := String.ofList (List.replicate 40 '3')
   -- pacote/lib/git.js checks the advertised commit before accepting a

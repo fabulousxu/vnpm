@@ -22,6 +22,11 @@ structure Snapshot where
   revision : Package.GitSource.Id
   authority : String
 
+/-- The public pacote address can drop ::path: during ref resolution.
+    Bind explicit revision requests to the directory used by prepare. -/
+def Snapshot.manifest (s : Snapshot) (bindDirectory : Bool) : Json :=
+  if bindDirectory then s.pkg.set "_resolved" (.str s.authority) else s.pkg
+
 abbrev Run := ExceptT Result IO
 
 private def failure (cfg : Layers) (program : String) (args : List String) (code : Nat)
