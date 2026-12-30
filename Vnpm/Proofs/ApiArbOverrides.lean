@@ -47,7 +47,8 @@ theorem source_order (read : String → Bool) :
 theorem node_graph (t : Table) (path : Path) (name version : String) :
     let read := fun (r : Rule) (k : String) =>
       if k == "sameName" then r.name == name
-      else matchesVersion version (if k == "selector" then r.selector else r.value)
+      else if k == "selector" then matchesVersion version r.selector
+      else r.value.string?.any (matchesVersion version)
     (t.visible path).find? (fun r => match follow (read r) (policy.get "node") with
       | .bool hit => hit | _ => false) = t.nodeRule path name version := by
   simp only [Table.nodeRule,wire_node,(node_order _).1]
@@ -230,15 +231,19 @@ theorem conflict_witness (a b : String) (h : conflicts a b = true) :
     ∃ x y, SemVer.Range.parse a = some x ∧ SemVer.Range.parse b = some y ∧
       x.intersects y = false := by
   cases left : SemVer.Range.parse a <;> cases right : SemVer.Range.parse b <;>
-    simp [conflicts,overlaps,parseRange,left,right,bind,Except.bind,pure,Except.pure,
-      throw] at h ⊢
+    simp [conflicts,overlaps,SemVer.Range.checkedIntersection,Except.mapError,left,right] at h ⊢
   exact h
 
 theorem wire_intersection (a b : String) :
     (intersection a b).toOption = (overlaps a b).toOption.map Json.bool := by
-  cases x : SemVer.Range.parse a <;> cases y : SemVer.Range.parse b <;>
-    simp [intersection, SemVer.Range.checkedIntersection, overlaps, parseRange, x, y,
-      bind, Except.bind, pure, Except.pure, throw, Except.toOption] <;> rfl
+  unfold intersection overlaps
+  cases SemVer.Range.checkedIntersection a b <;> rfl
+
+theorem wire_error (a b : String) (e : Graph.Error) (rejected : overlaps a b = .error e) :
+    ∃ err, intersection a b = .error err ∧ err.name = "TypeError" ∧ err.message = e.message := by
+  cases h : SemVer.Range.checkedIntersection a b <;> simp [intersection, overlaps, h, Except.mapError] at *
+  subst e
+  rfl
 
 theorem invalid_selector (a b : String) (bad : (SemVer.Range.parse b).isNone) :
     ∃ e, intersection a b = .error e ∧ e.name = "TypeError" := by

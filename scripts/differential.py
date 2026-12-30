@@ -93,7 +93,7 @@ from check_patch_cycle import check_patch_cycle
 from check_patch_rollback import check_patch_rollback
 from check_patch_update import check_patch_update
 from check_dependencies import check_dependencies
-from check_override_sets import check_override_sets, cli_cases as override_cases
+from check_override_sets import check_override_sets, check_override_install, cli_cases as override_cases
 from check_pack import check_pack
 from check_pack_registry import check_pack_registry
 from check_pack_cycle import check_pack_cycle
@@ -1042,6 +1042,7 @@ def main(*, jobs=1, _group=None):
         check_retention(npm, local_bin, isolated_env)
         check_install_registry(npm, local_bin, isolated_env)
         check_install_versions(npm, local_bin, isolated_env)
+        check_override_install(npm, local_bin, isolated_env)
         check_registry_duplicates(npm, local_bin, isolated_env)
         check_document_eviction(npm, local_bin, isolated_env)
         check_peer_optional_install(npm, local_bin, isolated_env)

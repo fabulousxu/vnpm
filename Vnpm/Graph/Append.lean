@@ -362,7 +362,7 @@ def prepare (index : Index) (previous : Map Index.Prior) (out : Map (List Edge))
   let base := Tree.reconnect index previous out
   if index.opts.global || !index.opts.workspaces.isEmpty || !index.lock.isEmpty ||
       index.order.length != index.nodes.size ||
-      !index.nodes[""]?.any (fun root => (root.pkg.get "overrides").fields.isEmpty) then base
+      !index.nodes[""]?.any (fun root => !OverrideSet.hasKeys (root.pkg.get "overrides")) then base
   else if valid : listed index ∧ index.slots.all (fun _ loc => index.nodes.contains loc) ∧
       index.nodes.all (fun _ n => !n.isLink) then
     let parents := Std.HashSet.ofList (index.nodes.toList.flatMap fun kv =>

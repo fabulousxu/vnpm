@@ -24,17 +24,37 @@ theorem conflict_iff (t : Table) (a b : Path) :
   cases (ancestry a).contains b <;> cases (ancestry b).contains a <;>
     cases t.conflictingRules a b <;> simp
 
+theorem string_value (selector text : String) :
+    selectedValue selector (.str text) = .str (if text = "" then "*" else text) := by
+  by_cases empty : text = ""
+  · subst text; simp [selectedValue, Json.string?]
+  · simp [selectedValue, Json.string?, Package.Update.truthy, empty]
+
+theorem invalid_value_kept (selector : String) (pairs : Json.Fields) (raw : Json)
+    (field : (Json.obj pairs).get "." = raw) (used : Package.Update.truthy raw = true)
+    (nonString : raw.string? = none) :
+    selectedValue selector (.obj pairs) = raw := by
+  cases raw <;> simp [selectedValue, Json.string?, field, used] at nonString ⊢
+
+theorem invalid_comparator (left right token : String)
+    (bad : SemVer.Range.checkedIntersection left right = .error token) :
+    overlaps left right = .error ⟨"", "Invalid comparator: " ++ token⟩ := by
+  simp [overlaps,bad,Except.mapError]
+
+theorem ordinary_string (ctx : Package.Spec.Context) (r : Rule) (range : SemVer.Range)
+    (ok : ordinary? ctx r = some range) : ∃ raw, r.value = .str raw ∧ ¬raw.startsWith "$" := by
+  cases h : r.value <;> simp [ordinary?, h, Json.string?] at ok ⊢
+  intro ref
+  simp [ref, guard, failure] at ok
+
 theorem disjoint_witness (ctx : Package.Spec.Context) (a b : Rule) (bad : disjoint ctx a b = true) :
-    ¬a.value.startsWith "$" ∧ ¬b.value.startsWith "$" ∧
+    (∃ raw, a.value = .str raw ∧ ¬raw.startsWith "$") ∧
+    (∃ raw, b.value = .str raw ∧ ¬raw.startsWith "$") ∧
     ∃ x y, ordinary? ctx a = some x ∧ ordinary? ctx b = some y ∧ x.intersects y = false := by
   unfold disjoint at bad
   split at bad
   · rename_i x y left right
-    refine ⟨?_, ?_, x, y, left, right, by simpa using bad⟩
-    · intro h
-      simp [ordinary?, h, guard, failure] at left
-    · intro h
-      simp [ordinary?, h, guard, failure] at right
+    exact ⟨ordinary_string _ _ _ left, ordinary_string _ _ _ right, x, y, left, right, by simpa using bad⟩
   · contradiction
 
 theorem wildcard_name (r : Rule) (ctx : Package.Spec.Context) (name spec : String)

@@ -73,9 +73,15 @@ def overridden (tree : Tree) (t : OverrideSet.Table) (known : Paths) (n : Node) 
   for e in tree.edgesIn n.location do
     let some scope := known[e.src]? | continue
     let selected ← t.edgeRule scope e.toDependency
-    if selected != scope && (t.get? selected).any (fun r => r.name == n.name && r.value == n.version) then
+    if selected != scope && (t.get? selected).any (fun r => r.name == n.name && r.value == .str n.version) then
       return true
   return false
+
+def selectedSpec : Option OverrideSet.Rule → Except Error String
+  | none => .ok "*"
+  | some r => match r.value with
+    | .str value => .ok value
+    | _ => .error ⟨"", "this.overrides.value.startsWith is not a function"⟩
 
 def bind (tree : Tree) (t : OverrideSet.Table) (root : Json) (known : Paths)
     (n : Node) (e : Edge) (direct : Bool) : Except Error Edge := do
@@ -83,7 +89,7 @@ def bind (tree : Tree) (t : OverrideSet.Table) (root : Json) (known : Paths)
   let some scope := known[n.location]? | return tree.bind n raw
   let selected ← t.edgeRule scope raw
   let rule := (t.get? selected).filter (·.name == e.name)
-  let value := (rule.map (·.value)).getD "*"
+  let value ← selectedSpec rule
   let d ← protect direct raw (← effective root n.pkg raw value)
   let selector := rule.map (·.selector)
   let edge := {tree.bind n d with overridePath := some selected, selector}
@@ -121,7 +127,7 @@ def applyTable (tree : Tree) (t : OverrideSet.Table) (root : Json)
 def applyProject (tree : Tree) (forward : Bool) : Except Error Tree := do
   let some root := tree.node? "" | throw ⟨"", "missing graph root"⟩
   let rules := root.pkg.get "overrides"
-  if rules.fields.isEmpty then return tree
+  if !OverrideSet.hasKeys rules then return tree
   let t ← OverrideSet.compile ⟨tree.opts.root, tree.opts.home⟩ rules
   applyTable tree t root.pkg [] true forward
 

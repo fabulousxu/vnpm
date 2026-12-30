@@ -56,8 +56,24 @@ def rules():
                    request=dict(name="x", spec="4.1.0", **fields))
 
 
+def typed_rules():
+    # OverrideSet constructor, edge.js spec access and semver.intersects.
+    keys = ["x@1", "x@^1", "x@>=2", "x@npm:y@^1", "x@file:foo", "x@github:o/r#semver:~1",
+            "x@latest", "x@", "x", "x@1.x", "x@1 - 3"]
+    values = [None, False, True, 9, [], ["a"], "", 0, {".": ""}, {".": False}, {".": True}, {".": 0},
+              {".": 1}, {".": None}, {".": []}, {".": {}}, {".": "$dep"}, {"x": None}]
+    for key, value in product(keys, values):
+        yield dict(overrides={key: value}, name="x", spec="next", version="1.0.0")
+    for key, spec in product(keys, [
+            "github:p/q#semver:", "github:p/q#semver:foo%20bar", "github:p/q#semver:%3E%3D1%20abc",
+            "github:p/q#semver:%3E%3D1%20%7C%7C%20broken%20tag", "x/foo#semver:2", "x/y#semver:~1.1.0",
+            ">= 1", "* || latest", "../x.tgz", "a/b", "npm:@s/a@next", "1||", "2.0.0-pre.1"]):
+        yield dict(overrides={key: "2"}, name="x", spec=spec, version="1.0.0")
+
+
 def check_rules(npm, env, binary):
     check_values(npm, env, binary, "overrideSet", list(map(json.dumps, rules())), RULES)
+    check_values(npm, env, binary, "overrideSet", list(map(json.dumps, typed_rules())), RULES)
 
 
 def graph_cases():
@@ -148,3 +164,66 @@ def cli_cases():
         for cmd in ["ls --all", "ls --all --json", "query :overridden", "query :invalid",
                     "explain b", "explain q --json"]:
             yield Case(cmd, files=data)
+
+
+def install_inputs():
+    values = [None, True, False, 0, 1, {}, [], ["1"], {"x": None}, {".": True}, {".": False}, {".": 9},
+              {".": 0}, {".": {}}, {".": []}, {".": ""}, {".": "*"}, {".": "1"}, {".": "2"},
+              {".": "$bad"}, {".": None}, {".": "$host"}]
+    tables = [{"x": v} for v in values] + [
+        {"x@next": "1"}, {"x@1": "2"}, {"x@2": {".": 1}}, {"x@1.2.0 || latest": "1"}]
+    for config, (name, nested) in product(tables, [("x", False), ("host", True), ("host", False)]):
+        yield name, config, nested
+    others = [["1"], ["2"], [None], ["$bad"], [{".": 9}], {"0": [None]}, {"x": [None]}, "xx",
+              None, 0, True, {"file:foo": None}, {"x@1": {".": {"n": True}}}, {"x@next": True},
+              {"@bad": None}, {"x@1.2.0 || latest": {}}, {"x@2": {".": []}}]
+    for config, name in product(others, ["0", "host", "x"]):
+        yield name, config, name == "host"
+
+
+def check_override_install(npm, binary, isolated_env):
+    from concurrent.futures import ThreadPoolExecutor
+    from check_cli import worker_count
+    from check_install_registry import route
+    from check_ls import files
+    from check_reify import install
+    from check_registry_cli import pair
+    from mock_registry import compare_results
+
+    def run(item):
+        i, ((name, config, nested), command) = item
+        root = {"name": "app", "version": "1.0.0", "dependencies": {name: "1"}, "overrides": config}
+        data = files({"": root})
+        case = install(command + " --maxsockets=1 --no-fund --fetch-retries=0", data)
+        responses = {}
+        for package in ("x", "host", "0"):
+            manifest = {"name": package, "version": "1.0.0"}
+            if nested and package == "host":
+                manifest["dependencies"] = {"x": "1"}
+            responses[package] = route(manifest, url="{URL}" + package + "/-/" + package + "-1.0.0.tgz")
+
+        def serve(base, method, path, headers, body):
+            return responses[path.split("/")[1]](base, method, path, headers, body)
+
+        label = f"typed-override-{i}"
+        a, b = pair("install_registry", (label, (case, serve)), npm, binary, isolated_env)
+        compare_results(label, a, b)
+        if not b[0]:
+            return "ok"
+        summary = json.loads(b[1])["error"]["summary"]
+        if summary not in ("this.overrides.value.startsWith is not a function", "Invalid comparator: latest"):
+            return "other"
+        if (b[0] != 1 or [r[:2] for r in b[4]] != ([("GET", "/host")] if nested else [])
+                or "project/package-lock.json" in b[3] or "project/node_modules" in b[3]
+                or b[3]["project/package.json"][2] != data["project/package.json"].encode()):
+            raise AssertionError((label, summary, b[4]))
+        return summary
+
+    inputs = list(product(install_inputs(), ["install", "install --package-lock-only"]))
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        results = list(pool.map(run, enumerate(inputs)))
+    counts = [results.count(k) for k in ("ok", "other", "this.overrides.value.startsWith is not a function",
+                                         "Invalid comparator: latest")]
+    if counts != [172, 58, 20, 8]:
+        raise AssertionError(counts)
+    print(f"Override values: {len(inputs)} CLI pairs match including 86 rejections.")

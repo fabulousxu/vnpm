@@ -1,6 +1,7 @@
 import Vnpm.Graph.Dependency
 import Vnpm.Lockfile.Load
-import Vnpm.SemVer.Relations
+import Vnpm.SemVer.StrictRange
+import Vnpm.Data.JsonEq
 
 namespace Vnpm.Graph.OverrideSet
 
@@ -10,12 +11,14 @@ abbrev Error := Lockfile.Error
 /-- Keys are stored nearest first. [] is the root context. -/
 abbrev Path := List String
 
+local instance : DecidableEq Json := Json.decideEq
+
 structure Rule where
   parent : Path
   key : String
   name : String
   selector : String
-  value : String
+  value : Json
   deriving Repr, DecidableEq
 
 def Rule.path (r : Rule) := r.key :: r.parent
@@ -25,28 +28,55 @@ structure Table where
   rules : List Rule
   deriving Repr
 
+/-- Object.keys guards loading the table. A string table itself has
+    only the "." selector after construction. Arrays use numeric keys. -/
+def hasKeys : Json → Bool
+  | .arr xs => !xs.isEmpty
+  | .obj xs => !xs.isEmpty
+  | .str s => !s.isEmpty
+  | _ => false
+
+def entries : Json → Json.Fields
+  | .arr xs => Update.entries (.arr xs)
+  | j => j.fields
+
+theorem entry_smaller (j : Json) (key : String) (v : Json) (member : (key, v) ∈ entries j) :
+    sizeOf v < sizeOf j := by
+  cases j <;> simp [entries, Json.fields, Update.entries] at member
+  · rename_i xs
+    obtain ⟨item, i, found, _, rfl⟩ := member
+    obtain ⟨_, _, atIndex⟩ := List.mem_zipIdx found
+    have present : item ∈ xs := by rw [atIndex]; exact List.getElem_mem _
+    have lt := List.sizeOf_lt_of_mem present
+    simp only [Json.arr.sizeOf_spec]
+    omega
+  · have lt := List.sizeOf_lt_of_mem member
+    simp at lt ⊢
+    omega
+
+/-- OverrideSet coerces only the empty string to a wildcard. A truthy
+    non-string must survive until a matching edge reads its spec. -/
+def selectedValue (selector : String) (input : Json) : Json :=
+  let raw := if input.string?.isSome then input else input.get "."
+  if raw = .str "" then .str "*"
+  else if Update.truthy raw then raw else .str selector
+
 def make (ctx : Spec.Context) (parent : Path) (key : String) (value : Json) :
     Except Error Rule := do
+  if value == .null then throw ⟨"", "Cannot read properties of null (reading '.')"⟩
   let parsed ← (Spec.parse ctx key).mapError fun e => ⟨e.code, e.message⟩
   let some name := parsed.request.name | throw ⟨"", "Override without name: " ++ key⟩
   let selector := {parsed.request with name := none}.asString parsed.save? parsed.fetch?
-  if value == .null then throw ⟨"", "Cannot read properties of null (reading '.')"⟩
-  let use := (value.string? <|> (value.get ".").string?).getD selector
-  return {parent, key, name, selector, value := if use.isEmpty then "*" else use}
+  return {parent, key, name, selector, value := selectedValue selector value}
 
 def collect (ctx : Spec.Context) (parent : Path) (j : Json) : Except Error (List Rule) := do
-  let .obj pairs := j | return []
-  let groups ← pairs.attach.mapM fun ⟨(key, value), _⟩ => do
+  let groups ← (entries j).attach.mapM fun ⟨(key, value), _⟩ => do
     if key == "." then return []
     let r ← make ctx parent key value
     return r :: (← collect ctx r.path value)
   return groups.flatten
 termination_by sizeOf j
-decreasing_by
-  rename_i h _
-  have smaller := List.sizeOf_lt_of_mem h
-  simp_all
-  omega
+decreasing_by exact entry_smaller _ _ _ (by assumption)
 
 def compile (ctx : Spec.Context) (j : Json) : Except Error Table :=
   return ⟨ctx, ← collect ctx [] j⟩
@@ -78,14 +108,11 @@ def matchesVersion (version spec : String) : Bool :=
 
 def Table.nodeRule (t : Table) (path : Path) (name version : String) : Option Rule :=
   (t.visible path).find? fun r =>
-    r.name == name && (matchesVersion version r.selector || matchesVersion version r.value)
+    r.name == name && (matchesVersion version r.selector || r.value.string?.any (matchesVersion version))
 
-def parseRange (text : String) : Except Error SemVer.Range := do
-  let some r := SemVer.Range.parse text | throw ⟨"", "Invalid comparator: " ++ text⟩
-  return r
-
-def overlaps (requested selector : String) : Except Error Bool := do
-  return (← parseRange requested).intersects (← parseRange selector)
+def overlaps (requested selector : String) : Except Error Bool :=
+  (SemVer.Range.checkedIntersection requested selector).mapError fun token =>
+    ⟨"", "Invalid comparator: " ++ token⟩
 
 def Rule.accepts (r : Rule) (ctx : Spec.Context) (name spec : String) : Except Error Bool := do
   if r.name != name then return false
@@ -114,8 +141,9 @@ def Table.edgeRule (t : Table) (path : Path) (d : Dependency) : Except Error Pat
   return path
 
 def ordinary? (ctx : Spec.Context) (r : Rule) : Option SemVer.Range := do
-  guard (!r.value.startsWith "$")
-  let p ← (Spec.resolve ctx r.name r.value).toOption
+  let value ← r.value.string?
+  guard (!value.startsWith "$")
+  let p ← (Spec.resolve ctx r.name value).toOption
   let .registry c := p.source | none
   guard (c.type != "tag")
   SemVer.Range.parse (SemVer.trim p.request.rawSpec)

@@ -3,6 +3,15 @@ import Vnpm.Proofs.OverrideSet
 
 namespace Vnpm.Graph
 
+theorem Overrides.selected_spec_iff (r : OverrideSet.Rule) (value : String) :
+    selectedSpec (some r) = .ok value ↔ r.value = .str value := by
+  cases h : r.value <;> simp [selectedSpec,h]
+
+theorem Overrides.non_string_error (r : OverrideSet.Rule) :
+    selectedSpec (some r) = .error ⟨"", "this.overrides.value.startsWith is not a function"⟩ ↔
+      r.value.string? = none := by
+  cases h : r.value <;> simp [selectedSpec,h,Json.string?]
+
 private theorem resolved_reference (root pkg : Json) (d : Dependency) (value spec : String)
     (ref : value.startsWith "$" = true)
     (selected : (Overrides.reference root (value.drop 1).toString <|>

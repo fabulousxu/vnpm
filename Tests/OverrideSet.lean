@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Tests.TreeProbe
 import Vnpm.Graph.OverrideSet
+import Vnpm.Graph.Overrides
 
 namespace Tests.OverrideSet
 
@@ -16,8 +17,9 @@ def render (d : Json) : Except Graph.Error Lean.Json := do
     original := (request.get "rawSpec").string? }
   let rows ← all.mapM fun p => do
     let matchesNode := (t.nodeRule p dep.name (d.text "version")).map Rule.path
-    let visible := (t.visible p).map fun r =>
-      Lean.Json.arr #[Lean.toJson r.path, .str r.name, .str r.selector, .str r.value]
+    let visible ← (t.visible p).mapM fun r => do
+      let raw ← (Lean.Json.parse r.value.render).mapError fun msg => ⟨"ETESTJSON", msg⟩
+      return Lean.Json.arr #[Lean.toJson r.path, .str r.name, .str r.selector, raw]
     let pairs := all.map fun other =>
       Lean.Json.arr #[.bool (t.conflictingRules p other), .bool (t.conflict p other),
         Lean.toJson (t.specific p other), Lean.toJson (common p other)]
@@ -61,6 +63,24 @@ def run : IO Unit := do
   unless edge == ["x","p"] && t.conflict ["p"] ["q"] && t.specific ["p"] ["q"] == none &&
       t.specific ["p"] edge == some edge && !(OverrideSet.compile ctx (.obj [("../x", .str "1")])).isOk do
     throw (IO.userError "expected conflicting sibling scopes, descendant precedence or invalid key")
+  let key := "x@1"
+  for (input, expected) in ([(.str "", .str "*"), (.bool false, .str "1"), (.num 0, .str "1"),
+      (.null, .str "1"), (.bool true, .bool true), (.num 3, .num 3), (.arr [], .arr []), (.obj [], .obj [])] : List (Json × Json)) do
+    let .ok parsed := OverrideSet.compile ctx (.obj [(key,.obj [(".",input)])]) |
+      throw (IO.userError "typed override")
+    let some r := parsed.get? [key] | throw (IO.userError "missing override")
+    unless r.value == expected do throw (IO.userError "lost override value")
+    if input.string?.isNone && Package.Update.truthy input then
+      let .error err := Overrides.selectedSpec (some r) | throw (IO.userError "invalid selector accepted")
+      unless err.message == "this.overrides.value.startsWith is not a function" do
+        throw (IO.userError err.message)
+  let .ok indexed := OverrideSet.compile ctx (.arr [.str "2",.str "1"]) |
+    throw (IO.userError "array overrides")
+  unless indexed.rules.map OverrideSet.Rule.name == ["0", "1"] do
+    throw (IO.userError "wrong array override keys")
+  let .error invalid := OverrideSet.overlaps "1" "1.2.0 || latest" |
+    throw (IO.userError "invalid range accepted")
+  unless invalid.message == "Invalid comparator: latest" do throw (IO.userError invalid.message)
   let .ok git := OverrideSet.compile ctx (.obj [("x@1",.str "2"),("x",.str "3")]) |
     throw (IO.userError "Git override rules")
   for base in ["github:o/r", "git+https://example.invalid/o/r", "host.invalid:owner/repo"] do
