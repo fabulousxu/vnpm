@@ -41,7 +41,15 @@ const manifest = async spec => {
   const name = value.name || 'tool'
   const from = value.registry ? undefined : value.saveSpec
   events.push(['manifest', spec.raw])
-  return { ...foos(name, '1.2.3', 'advertised', from), ...current.metadata }
+  const pkg = { ...foos(name, '1.2.3', 'advertised', from), ...current.metadata }
+  if (current.field) {
+    const key = current.field
+    Object.defineProperty(pkg, key, { get () {
+      events.push(['get', key])
+      throw Object.assign(new Error('read ' + key), { code: 'EFIELD' })
+    } })
+  }
+  return pkg
 }
 const tree = nodes => ({ inventory: { query: (k, name) => {
   assert.equal(k, 'packageName')
@@ -213,6 +221,22 @@ const tests = async (compare, protect, origin, contrast) => {
     assert.equal(status(r), doc === null ? 'ENOENT' : 'EJSONPARSE')
   }
   assert.equal(status(await check({ failure: true, yes: true })), 'EFIXTURE')
+
+  // Throwing accessors must only be observed on the chosen source branch.
+  for (const spec of ['p', 'p@1.2.3', 'p@next', '@s/tool@^1', './dep',
+    'file:../dep', 'https://example.test/file.tgz']) {
+    const registry = npa(spec, project).registry
+    const selected = registry ? '_id' : '_from'
+    for (const field of registry ? ['_id', '_from'] : ['_id', '_from', 'version']) {
+      const r = await check({ packages: [spec], yes: true, field })
+      const invoked = r.effects.filter(e => e[0] === 'get')
+      const failed = field === selected
+      assert.deepEqual(invoked, failed ? [['get', field]] : [])
+      assert.equal(status(r), failed ? 'EFIELD' : undefined)
+      assert.equal(r.effects.some(e => e[0] === 'reify'), !failed)
+      assert.equal(r.effects.some(e => e[0] === 'run'), !failed)
+    }
+  }
 
   for (const yes of ['false', 1, {}]) {
     const pair = await contrast(tag, exercise({ yes }), [])

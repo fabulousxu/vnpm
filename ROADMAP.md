@@ -319,6 +319,7 @@
 - [x] P8 exec 的注册表与归档来源、终端交互、缓存竞争和跨实现复用。
 - [x] P8 `libnpmexec` 按 Lean 匹配规则逐个读取候选包，命中即停，区分本地、全局与缓存。
 - [x] P8 `exec` 与 `npx` 按英文顺序生成多包缓存键，原序保存清单，双向复用非 ASCII 路径。
+- [x] P8 `libnpmexec` 未命中缓存时按包来源选择清单字段，保留来源一致性检查。
 - [x] P3/P8 init 与 create 的本地及模拟注册表初始化器和工作区登记。
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
@@ -4233,3 +4234,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 项目或环境中的 `strict-allow-scripts=0.0` 经配置校验后为假，npm 预审与 Arborist 已在此前缓存了非空字符串。540 组安装对照中，vnpm 曾在 18 组返回成功，另有 50 组前台输出差异。[配置层](Vnpm/Config/Layers.lean)区分缓存值、命令行显式关闭和 `Config.set` 后的重新读取。[严格预审与构建](Vnpm/Runtime/BuildScripts.lean)使用同一审核开关，前台构建沿用串行调度。[目录比较](Vnpm/Runtime/Diff.lean)沿用前台选择，`pack` 仍读取校验后的显式值或打包默认值。
 
 [证明](Vnpm/Proofs/Build.lean)覆盖依赖授权不变、预审调用和前台选择。[常规安装](Vnpm/Proofs/InstallCommand.lean)与[工作区更新](Vnpm/Proofs/WorkspaceUpdate.lean)同步核对审核和报错条件。复核 540 组安装、180 组其他命令和 192 组链接与执行缓存，均匹配。[默认差分](scripts/check_script_options.py)新增 296 组安装与重建、90 组其他命令，核对 22 组 `ESTRICTALLOWSCRIPTS` 和 11 组参数错误或离线找不到包。文件中的数值和命令行中的同一拼写分别比较，布尔选项后的 `0` 或 `null` 可以成为位置参数。
+
+### P8 执行缓存缺包时的安装来源
+
+原适配器会同时访问 `_id` 与 `_from`。当注册表包的 `_from` 抛错时，原版仍可安装，vnpm 却中断。[Lean 来源选择](Vnpm/Api/ExecCache.lean)先返回所需字段，再核对来源。[安装适配](workspaces/exec-install.cjs)按顺序读取，注册表包只取 `_id`、包名和版本，其他来源只取 `_from`。仍拒绝错包和不符合请求的地址。
+
+[证明](Vnpm/Proofs/ApiExecCache.lean)覆盖字段清单与两次调用。两份清单只要在所选字段上相同，便得到相同的安装项或错误。[缓存差分](scripts/js/exec-cache.cjs)新增 17 组 getter 成功与异常路径，合计 143 组直接对照、18 组保护和 6 组保留差异。另核对 157 组清单、62 组真实入口与 125 组通道保护。`libnpmexec` 的 9 份上游 TAP 和 18 份补测通过，适配 JS 四项覆盖率均为 100%。

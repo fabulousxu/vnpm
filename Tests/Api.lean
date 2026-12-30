@@ -1243,6 +1243,17 @@ def execCache : IO Unit := do
     | throw (IO.userError "implicit yes")
   unless err.message.endsWith "[\"p\"]" do throw (IO.userError "cancel message")
   let req := Json.arr [.str "/root",.str "/home",.str ".",.str "q@^1"]
+  let registryFields := Json.arr [.str "_id",.str "name",.str "version"]
+  let directFields := Json.arr [.str "_from"]
+  for (raw,fields) in [("q@^1",registryFields), ("q@npm:r@~1",registryFields),
+      ("file:../p",directFields), ("./p.tgz",directFields),
+      ("https://example.test/p.tgz",directFields)] do
+    let ctx := Json.arr [.str "/root",.str "/home",.str ".",.str raw]
+    unless (← request "exec.add" (.arr [ctx])) == fields do
+      throw (IO.userError s!"npx source fields: {raw}")
+  let .error parseError ← Runtime.Api.dispatch "exec.add" (.arr [.str "p"])
+    | throw (IO.userError "missing exec source context")
+  unless parseError.code == "EAPIPROTOCOL" do throw (IO.userError parseError.code)
   let entry := fun id => Json.obj [("name",.str "q"),("version",.str "1.1.0"),("_id",.str id)]
   unless (← request "exec.add" (.arr [req,entry "q@1.1.0"])) == .str "q@1.1.0" do
     throw (IO.userError "added dependency")

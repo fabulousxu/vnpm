@@ -23,6 +23,33 @@ theorem no_line_breaks {k : Key} (h : valid k) {v : String} (mem : v ∈ k.order
   simp [valid,clean] at h
   simpa using (h.1.2 v inside).symm
 
+/-- Agreement on exactly the requested fields preserves both rejections
+    and additions. No other field, including the other source, is needed. -/
+theorem source_fields_suffice (s : Package.Spec.Result) (a b : Json)
+    (read : ∀ k ∈ sourceFields s, a.get k = b.get k) :
+    add ⟨s,a⟩ = add ⟨s,b⟩ := by
+  cases reg : s.registry with
+  | false =>
+    have src := read "_from" (by simp [sourceFields,reg])
+    simp [add,validSource,intended,Need.source,reg,Json.text,src]
+  | true =>
+    have src := read "_id" (by simp [sourceFields,reg])
+    have name := read "name" (by simp [sourceFields,reg])
+    have v := read "version" (by simp [sourceFields,reg])
+    simp [add,validSource,intended,Need.source,reg,Json.text,src,name,v]
+
+theorem source_fields_wire (input : Json) (s : Package.Spec.Result)
+    (ok : ExecMatch.parse input = .ok s) :
+    addition (.arr [input]) = .ok (.arr ((sourceFields s).map .str)) := by
+  simp [addition,ok]
+  rfl
+
+theorem source_fields_used (input : Json) (s : Package.Spec.Result)
+    (ok : ExecMatch.parse input = .ok s) (fields : Json.Fields) :
+    addition (.arr [input,.obj fields]) = add ⟨s,.obj fields⟩ := by
+  simp [addition,ok]
+  rfl
+
 theorem source_exact {n : Need} (ok : validSource n) :
     n.source ≠ "" ∧ n.source = intended n.spec n.pkg := by
   simp only [validSource,Bool.and_eq_true,beq_iff_eq] at ok

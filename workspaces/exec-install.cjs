@@ -27,8 +27,9 @@ const install = Arborist => async ({ args, packages, needed, first, swap, yes, f
     await Promise.all(needed.map(async ({ spec, manifest }) => {
       const item = await missing(actual, spec, read, true)
       if (item.manifest) {
-        const { name, version, _from, _id } = item.manifest
-        add.push(callSync('exec.add', [spec.context, { name, version, _from, _id }]))
+        const fields = callSync('exec.add', [spec.context])
+        const source = Object.fromEntries(fields.map(key => [key, item.manifest[key]]))
+        add.push(callSync('exec.add', [spec.context, source]))
       } else if (swap && selected === manifest) {
         selected = item.node.package
         args[0] = getBin(selected)

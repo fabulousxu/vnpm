@@ -49,12 +49,20 @@ def validSource (need : Need) : Bool :=
     (!need.spec.registry || ((need.spec.registryTarget?.bind (·.1.name)) == (need.pkg.get "name").string? &&
       (SemVer.valid (need.pkg.text "version")).isSome))
 
+/-- Only the chosen source is read from a live manifest. A registry
+    identifier also needs the name and version for the identity check. -/
+def sourceFields (s : Package.Spec.Result) : List String :=
+  if s.registry then ["_id","name","version"] else ["_from"]
+
+def add (entry : Need) : Result :=
+  if validSource entry then .ok (.str entry.source)
+  else .error {code := "EINVALIDTREE", message := "Mismatched npx installation source"}
+
 def addition : Json → Result
+  | .arr [input] => do
+    return .arr ((sourceFields (← ExecMatch.parse input)).map .str)
   | .arr [input,pkg@(.obj _)] => do
-    let entry : Need := ⟨← ExecMatch.parse input,pkg⟩
-    if !validSource entry then
-      throw {code := "EINVALIDTREE", message := "Mismatched npx installation source"}
-    return .str entry.source
+    add ⟨← ExecMatch.parse input,pkg⟩
   | _ => .error invalid
 
 def decision (add : List String) (yes : Option Bool) (tty ci : Bool) : Result :=
