@@ -175,6 +175,7 @@
 - [x] P3 `pkg fix` 常用修复步骤和告警。
 - [x] P3 非交互 `init -y` 和 `init --force`。
 - [x] P3 默认模板的逐行交互、校验和确认写入。
+- [x] P3 多工作区 `init` 共享模板状态，按修改后的安装选项更新工作区并复核审批。
 - [x] P3 `init --init-module` 与用户默认模板的字段求值、配置读取、提问、确认和保存。
 - [x] P3 关闭依赖树同步时的工作区初始化和严格策略冲突预检。
 - [x] P3/P8 `init <spec>` 的初始化器名称、参数转换与无效请求。
@@ -4081,7 +4082,7 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 
 [初始化命令](Vnpm/Commands/Init.lean)支持 `--init-module`、配置文件、环境变量和用户的 `.npm-init.js`。没有可读模板时使用默认模板。自定义模板中的提问即使带 `-y` 也会执行，最终确认取决于 `yes` 和 `force`。[Lean 处理逻辑](Vnpm/Package/Init/Custom.lean)选择下一个字段、读取配置、合并提示参数、保留就地编辑并应用非空导出，再按导出清理作者和许可证。没有 `main` 时按 `index.js` 查找类型声明，不补写入口。
 
-[Node 适配](Vnpm/Runtime/InitModule.lean)只负责运行选定的 JavaScript、保留对象和执行回调。按原版行为，项目配置也能指定模板，`--ignore-scripts` 不会阻止显式初始化时的模板执行。只应在信任项目配置和模板时使用。子进程保留当前用户权限。配置的读取和临时设置限于单次模板调用，尚未对齐跨工作区的进程状态、完整配置类、TTY 编辑或模板直接接管标准输入。
+[Node 适配](Vnpm/Runtime/InitModule.lean)只负责运行选定的 JavaScript、保留对象和执行回调。按原版行为，项目配置也能指定模板，`--ignore-scripts` 不会阻止显式初始化时的模板执行。只应在信任项目配置和模板时使用。子进程保留当前用户权限。跨工作区的模板状态见[后续实现](#p3-多工作区共享初始化模板)。尚未对齐完整配置类、TTY 编辑或模板直接接管标准输入。
 
 [证明](Vnpm/Proofs/CustomInit.lean)涉及字段合并、缺省清理、遍历结束条件、提示回答和配置遮盖与回退，不假定用户程序终止或正确。[隔离差分](scripts/check_custom_init.py)用自行编写的模板逐字比较 100 组非交互和 28 组问答的输出、退出与文件，包含取消、异步返回、回调报错、校验重试、输入中断与工作区。另复核 139 组默认模板、50 组工作区和 35 组原有交互。
 
@@ -4120,3 +4121,11 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 [Lean 决策树](Vnpm/Api/ArbOverrides.lean)安排子项检查、父级比较、引用值延迟与两种包含关系的优先级。[JS 适配](workspaces/arborist/lib/override-set.js)按需访问活对象，保留父级回调的原始返回值。比较版本时，如果调用方的名称读取或字符串转换抛出带错误码的异常，就按 npm 暂缓判断。值读取、前缀判断和解析服务自身的通信故障仍会抛出。
 
 [接口证明](Vnpm/Proofs/ApiArbOverrides.lean)核对编码、短路顺序和[图求解](Vnpm/Graph/OverrideSet.lean)的作用域选择。[对象差分](scripts/js/arb-overrides.cjs)新增 284 组读序、异常和身份检查，合计 8,791 组直接比较、9 组协议拒绝。另复核边、节点与[选择轨迹](scripts/js/arb-override-select.cjs)。[Arborist TAP](scripts/api_arb_tap.py)复核 60 份上游测试及[补充用例](scripts/js/tap-arb-overrides.cjs)，217 份适配文件共 20,595 个计数点，JS 四项覆盖率均为 100%。仍假设用户提供的祖先链和子表递归有限。
+
+### P3 多工作区共享初始化模板
+
+同一次 `init` 原先为每个目录重启进程，导致后续成员丢失配置、模块状态和错误，取消提醒也可能丢失。[命令](Vnpm/Commands/Init.lean)在首次审批通过后复用一个[模板进程](Vnpm/Runtime/InitModule.lean)，各目录独立创建导出对象、提示和回调。每次读取当前模板路径和确认选项，按目录完成输出与注册。中途报错时保留已经写入的成员。
+
+[Lean 模型](Vnpm/Package/Init/Custom.lean)按路径记住非空源文本，将模板对 `workspaces-update`、`save`、`package-lock`、`package-lock-only`、`dry-run` 和 `bin-links` 的布尔修改带入后续安装。其余修改仍限模板内，脚本授权沿用原配置。仅支持受信任模板。未验证任意异步后台活动、配置类全部操作或所有脚本与环境变量交互。
+
+[模板证明](Vnpm/Proofs/CustomInit.lean)覆盖源文本查找、确认条件、配置分层写入与未列选项保持。[审批证明](Vnpm/Proofs/InitPolicy.lean)覆盖原计划不安装、模板开启更新且成员非空时重新检查审批的成功与失败路径。[差分](scripts/check_custom_init.py)新增 52 组多工作区模板、20 组交互和 42 组安装，核对双流、退出、文件、链接、锁和拒绝时机。4 组文本安装沿用现有耗时校验并保留原输出。另复核 139 组常规、50 组工作区、35 组交互初始化及[工作区更新](scripts/check_workspace_update.py)。

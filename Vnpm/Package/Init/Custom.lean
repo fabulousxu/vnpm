@@ -5,6 +5,44 @@ namespace Vnpm.Package.Init.Custom
 
 open Update Config
 
+/-- The command decides whether to introduce the questionnaire using the
+    long names. init-package-json also checks the in-memory short names. -/
+structure Mode where
+  introduce : Bool
+  automatic : Bool
+  deriving BEq, Repr
+
+def mode (yes force y f : Bool) : Mode :=
+  ⟨!(yes || force), yes || y || force || f⟩
+
+/-- promzard remembers nonempty template source by resolved filename,
+    independently of the fresh exports and prompts for each project. -/
+abbrev Sources := List (String × String)
+
+def remember (cache : Sources) (file body : String) : Sources :=
+  if body.isEmpty then cache else (file, body) :: cache
+
+/-- Template edits to these booleans are observed when the workspace
+    installer reads its options. Do not import script grants, network
+    settings, or arbitrary JavaScript values into the installer. -/
+def workspaceFlags :=
+  ["workspaces-update", "save", "package-lock", "package-lock-only", "dry-run", "bin-links"]
+
+def changeFlag (cfg : Layers) (method key : String) (location : Json) (value : Bool) : Layers :=
+  if workspaceFlags.contains key && (method == "set" || method == "delete") then
+    match priority.find? (fun src => location.string? == some src.label) with
+    | none => cfg
+    | some src =>
+      let layer := cfg.atSource src
+      let rest := layer.bindings.filter (fun pair => pair.1 != key)
+      let bindings := if method == "set" then (key, Value.flag value) :: rest else rest
+      cfg.set src {layer with bindings}
+  else cfg
+
+/-- A newly enabled install has no earlier approval snapshot. An updated
+    workspace root may have changed the policy during initialization. -/
+def refreshPolicy (prepared includeRoot : Bool) : Bool := !prepared || includeRoot
+
 /-- The JS module may edit its input as well as return an object. Only
     non-null own values replace fields in the edited input. -/
 def put (data : Json) (pair : String × Json) : Json :=
@@ -80,7 +118,7 @@ def Question.render (q : Question) (key : String) (defaultValue : Json) :
 
 /-- A running template may use config.set and delete. Keep its JavaScript
     values in the host, including undefined, functions and mutable objects.
-    An edited source shadows only that source until the module finishes. -/
+    An edited source shadows only that source for this init command. -/
 abbrev Edits := List ((Source × String) × Option Nat)
 
 def readAt (cfg : Layers) (edits : Edits) (key : String) (src : Source) : Option Json := do

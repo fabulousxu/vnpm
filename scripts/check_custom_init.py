@@ -152,9 +152,166 @@ def module_dialogues():
             yield Case(FILE + flags, files={INPUT: program}), replies + ending
 
 
+def shared_modules():
+    # lib/commands/init.js invokes the same config instance once per path.
+    # promzard caches the body, but each invocation has a new module/exports.
+    programs = [
+        """const open = config.get('opened') || []
+        const previous = [...open]
+        if (!open.length) config.set('opened', open)
+        open.push(basename)
+        module.exports = {name:basename, previous, seen:config.get('opened') === open, open}""",
+        """const info = require('./state.cjs')
+        module.exports = {name:basename, index: ++info.n, seen:info.path}
+        info.path = basename""",
+        """const text = config.get('text')
+        exports.name=basename
+        exports.previous=text
+        exports.source=config.find('text')
+        config.set('text',basename,'project')
+        if (text) config.delete('text','project')""",
+        """const next = globalThis.vnInit = (globalThis.vnInit || 0) + 1
+        exports.name = basename
+        exports.order = next
+        if (next === 2) throw new Error('only the second')""",
+        """console.log('start',basename)
+        exports.name = basename
+        exports.done = async function () { console.log('end',this.basename); return 1 }""",
+        """const previous = config.get('silent')
+        exports.name = basename
+        config.set('silent',!previous)""",
+        """exports.name = basename
+        exports.first = process.env.VNPM_TEST_FIRST
+        process.env.VNPM_TEST_FIRST = basename""",
+        """exports.name = basename
+        exports.items = Object.keys(exports)
+        exports.fresh = !Object.hasOwn(package, 'fresh')""",
+        """exports.name = basename
+        exports.next = config.get('init-module')
+        config.set('init-module',require('node:path').resolve(__dirname,'next.cjs'))""",
+        """exports.name = basename
+        exports.stage = 'first'
+        require('node:fs').writeFileSync(__filename, "exports.stage = 'another'")""",
+        """exports.name = basename
+        exports.stage = 'cached'
+        if (require('node:fs').existsSync(__filename)) require('node:fs').unlinkSync(__filename)""",
+        """const old = config.get('memo')
+        config.set('memo',basename)
+        if (basename === 'a') throw new Error('canceled')
+        exports.name = basename
+        exports.previous = old""",
+        """const state = config.get('list') || { inc: n => n + 1, count: 0 }
+        exports.name = basename
+        exports.count = state.count = state.inc(state.count)
+        config.set('list',state)""",
+    ]
+    for arg in ["", " --include-workspace-root", " --json", " --include-workspace-root --json"]:
+        for source in programs:
+            data = {INPUT: source, "project/package.json": '{"name":"app","version":"1.0.0"}',
+                    "project/state.cjs": "module.exports = {n:0,path:null}",
+                    "project/next.cjs": "exports.name = basename; exports.stage = 'next'"}
+            yield Case(FILE + " -y --no-workspaces-update -w packages/a -w packages/b -w packages/c" + arg,
+                       files=data)
+
+
+def workspace_dialogues():
+    flags = " --no-workspaces-update -w packages/a -w packages/b"
+    data = {"project/package.json": '{"name":"app","version":"1.0.0"}'}
+    prompt = """exports.name = prompt('Package', basename, v => {
+        config.set('last',v)
+        return v
+    })
+    exports.previous = config.get('last')"""
+    for opts in ["", " --json"]:
+        for args, program, answers in [
+            (" -y", prompt, ["aa", "bb"]),
+            (" -y", prompt, ["alpha"]),
+            ("", prompt, ["aa", "yes", "bb", "yes"]),
+            ("", prompt, ["aa", "no", "", "yes"]),
+            ("", "exports.name=basename; config.set('yes',true)", ["yes"]),
+            ("", "exports.name=basename; config.set('force',true)", ["yes"]),
+            ("", "exports.name=basename; config.set('y',true)", ["yes"]),
+            ("", "exports.name=basename; config.set('f',true)", ["no"]),
+            (" -y", "exports.name=basename; config.delete('yes')", ["yes"]),
+            (" -y", "exports.name=basename; config.set('yes',false)", ["no"]),
+        ]:
+            yield Case(FILE + flags + args + opts, files={**data, INPUT: program}), answers
+
+
+def workspace_installs():
+    command = FILE + " -y --ignore-scripts --no-audit --no-fund --offline -w packages/a -w packages/b"
+    root = '{"name":"app","version":"1.0.0"}'
+    for options in ["", " --include-workspace-root", " --json", " --include-workspace-root --json"]:
+        for extra, outcome in [
+            ("", "installed"),
+            ("config.set('workspaces-update',false)", "disabled"),
+            ("config.set('save',true)", "installed"),
+            ("if (basename === 'b') throw new Error('b failed')", "partial"),
+        ]:
+            program = """const number = (config.get('number') || 0) + 1
+            config.set('number',number)
+            exports.name = basename
+            exports.version = '1.0.' + number
+            """ + extra
+            yield Case(command + options, files={INPUT: program, "project/package.json": root}), outcome
+    for include in ["", " --include-workspace-root"]:
+        for opts, program, outcome in [
+            ("--no-workspaces-update", "config.set('workspaces-update',true)", "installed"),
+            ("--no-workspaces-update", "config.delete('workspaces-update')", "installed"),
+            ("", "config.set('workspaces-update',false,'project')", "disabled"),
+            ("--workspaces-update", "config.set('workspaces-update',false,'project')", "installed"),
+            ("", "config.set('package-lock',false)", "no-lock"),
+            ("", "config.set('package-lock-only',true)", "lock-only"),
+            ("", "config.set('dry-run',true)", "preview"),
+            ("", "config.set('dry-run',true,'project')", "preview"),
+            ("--dry-run", "config.delete('dry-run')", "installed"),
+            ("--no-package-lock", "config.set('package-lock',true)", "installed"),
+            ("", "config.set('bin-links',false)", "installed"),
+            ("--no-workspaces-update --strict-allow-scripts --allow-scripts=native",
+             "config.set('workspaces-update',true)", "late refusal"),
+            ("--strict-allow-scripts --allow-scripts=native", "throw new Error('must not run')", "early refusal"),
+        ]:
+            source = "exports.name = basename; exports.version = '1.2.3'; " + program
+            args = command + " --json " + opts + include
+            if "strict-allow-scripts" in opts:
+                args = args.replace("--ignore-scripts", "")
+            yield Case(args, files={INPUT: source, "project/package.json": root}), outcome
+
+
+def check_template_installs(npm, binary, isolated_env):
+    from check_cli import compare
+    from check_reify import pair
+
+    def run(item):
+        i, (case, expected) = item
+        # A skipped plain-text install has no elapsed-time summary.
+        if expected == "disabled" and "--json" not in case.args:
+            if diff := compare(case, npm, binary, isolated_env):
+                raise AssertionError((i, diff))
+            return
+        a, b = pair(npm, binary, isolated_env, case, "template-update-" + str(i))
+        if a != b:
+            raise AssertionError((i, case, a, b))
+        rc, _, err, state = b
+        refused = expected in ("late refusal", "early refusal")
+        packages = [f"project/packages/{name}/package.json" in state for name in ("a", "b")]
+        if (rc != int(refused or expected == "partial") or (b"EALLOWSCRIPTS" in err) != refused
+                or packages != [expected != "early refusal", expected not in ("early refusal", "partial")]
+                or ("project/node_modules/a" in state) != (expected in ("installed", "no-lock"))
+                or ("project/package-lock.json" in state) != (expected in ("installed", "lock-only"))):
+            raise AssertionError((i, expected, b))
+
+    cases = list(workspace_installs())
+    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
+        list(pool.map(run, enumerate(cases)))
+    print(f"Custom init: {len(cases)} workspace installs, option changes and policy checks match.")
+
+
 def check_custom_init(npm, binary, isolated_env):
     check_cases("Custom init", list(module_cases()), npm, binary, isolated_env)
-    cases = list(module_dialogues())
+    check_cases("Shared init templates", list(shared_modules()), npm, binary, isolated_env)
+    check_template_installs(npm, binary, isolated_env)
+    cases = [*module_dialogues(), *workspace_dialogues()]
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         results = pool.map(lambda p: compare_dialogue(*p, npm, binary, isolated_env), cases)
         errors = [diff for diff in results if diff]

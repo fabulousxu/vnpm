@@ -5,6 +5,15 @@ namespace Tests.Init
 open Vnpm Vnpm.Package Vnpm.Package.Init
 
 private def checkCustom : IO Unit := do
+  let sources := Custom.remember [] "/one.cjs" "source"
+  let next := Custom.remember sources "/two.cjs" "second"
+  unless next.lookup "/one.cjs" == some "source" && next.lookup "/two.cjs" == some "second" &&
+      (Custom.remember next "/empty" "").lookup "/empty" == none do
+    throw (IO.userError "custom init lost source or retained an empty template")
+  unless Custom.mode false false false true == ⟨true,true⟩ &&
+      Custom.mode false false false false == ⟨true,false⟩ &&
+      Custom.mode false true false false == ⟨false,true⟩ do
+    throw (IO.userError "init introduction or confirmation mode")
   let data := Json.obj [("author",.str "old"),("x",.str "prior"),("license",.str "old")]
   let input : Custom.Output := {edited := data, exported := .obj [
     ("name",.str "custom"), ("x",.null), ("enabled",.bool false), ("description",.str "")]}

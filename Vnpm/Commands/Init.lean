@@ -25,11 +25,12 @@ def baseData (data : Json) : Except String Json :=
     | .arr _ => .obj (Update.entries content)
     | _ => content
 
-private def template (loaded : Loaded) (dir : String) : IO Result := do
+private def template (loaded : Loaded) (host : Option InitModule.Session)
+    (visit : InitModule.Visit) (dir : String) : IO Result := do
   let cfg := loaded.config
   let path := System.FilePath.mk dir / "package.json"
   let fail := fun msg => failure cfg (commandError cfg "" msg)
-  let interactive := !(cfg.flag "yes" || cfg.flag "force")
+  let interactive := !visit.mode.automatic
   try
     let existing ← match ← path.symlinkMetadata.toBaseIO with
       | .error (.noFileOrDirectory ..) => pure none
@@ -42,9 +43,8 @@ private def template (loaded : Loaded) (dir : String) : IO Result := do
     let pkg ← match baseData original with
       | .error msg => return fail msg
       | .ok data => pure (Init.initial (← normalizedPackage dir data))
-    let file := cfg.string "init-module"
-    let custom ← if ← isFile file then do
-        match ← InitModule.run loaded.ctx.nodeExe file dir cfg loaded.paths pkg with
+    let custom ← if let some session := host then do
+        match ← session.run visit dir pkg with
         | .error .eof => return {exitCode := 1}
         | .error (.error _ "canceled") =>
           return failure cfg {stderr := logLines cfg "warn" "init canceled"}
@@ -88,10 +88,26 @@ private def template (loaded : Loaded) (dir : String) : IO Result := do
     return { stdout := "Wrote to " ++ message }
   catch e => return fail e.toString
 
-def initOne (loaded : Loaded) (dir : String) : IO Result := do
+private def initOne (loaded : Loaded) (host : Option InitModule.Session) (dir : String) : IO Result := do
   let cfg := loaded.config
-  unless cfg.flag "yes" || cfg.flag "force" do Script.standard Init.Prompt.introduction
-  loaded.terminal.during (template loaded dir)
+  let visit ← match host with
+    | none => pure (⟨Init.Custom.mode (cfg.flag "yes") (cfg.flag "force") false false, ""⟩ : InitModule.Visit)
+    | some session =>
+      match ← session.prepare with
+      | .ok next => pure next
+      | .error .eof => return {exitCode := 1}
+      | .error (.error code msg) => return failure cfg (commandError cfg code msg)
+  if visit.mode.introduce then Script.standard Init.Prompt.introduction
+  loaded.terminal.during (template loaded host visit dir)
+
+/-- The next template can print to either stream. Finish the preceding
+    workspace's output, including cancellation, before entering it. -/
+private def member (loaded : Loaded) (host : Option InitModule.Session) (dir : String) : IO Result := do
+  let result ← initOne loaded host dir
+  if result.exitCode != 0 then return result
+  Script.standard result.stdout
+  Script.diagnostic result.stderr
+  return {}
 
 private def register (cfg : Layers) (root : String) (original : Json) (dir : String) : IO Result := do
   let members ← match ← workspaceMap root original with
@@ -107,9 +123,6 @@ private def register (cfg : Layers) (root : String) (original : Json) (dir : Str
     | .ok updated => pure updated
   if let some next := doc.write? updated then updateFile doc.path doc.raw next
   return {}
-
-private def afterOutput (output : String) (result : Result) : Result :=
-  { result with stdout := output ++ result.stdout }
 
 private def workspaceRoot (loaded : Loaded) : IO (Except Result Json) := do
   let cfg := loaded.config
@@ -132,6 +145,14 @@ def finishWorkspaces (loaded : Loaded) (doc : CommandDoc) (includeRoot : Bool)
   else
     WorkspaceUpdate.run loaded doc members prepared
 
+private def withTemplates (loaded : Loaded) (action : Option InitModule.Session → IO Result) : IO Result := do
+  let cfg := loaded.config
+  let result ← InitModule.withSession loaded.ctx.nodeExe cfg loaded.paths action
+  match result with
+  | .ok complete => return complete
+  | .error .eof => return {exitCode := 1}
+  | .error (.error code msg) => return failure cfg (commandError cfg code msg)
+
 def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   let cfg := loaded.config
   let root := loaded.paths.localPrefix
@@ -143,26 +164,27 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) : IO Result := do
   let prepared ← match ← Reify.implicitPolicy loaded reify with
     | .error err => return err
     | .ok policy => pure policy
-  let mut output := ""
-  if includeRoot then
-    let result ← initOne loaded loaded.ctx.cwd
-    if result.exitCode != 0 then return result
-    output := result.stdout
-  let pkg ← match ← workspaceRoot loaded with
-    | .error err => return afterOutput output err
-    | .ok pkg => pure pkg
-  for dir in dirs do
-    try
-      IO.FS.createDirAll dir
-      let result ← initOne loaded dir
-      if result.exitCode != 0 then return afterOutput output result
-      output := output ++ result.stdout
-      let registered ← register cfg root pkg dir
-      if registered.exitCode != 0 then return afterOutput output registered
-    catch e => return afterOutput output (commandError cfg "" e.toString)
-  if !reify then return {stdout := output}
-  Script.standard output
-  finishWorkspaces loaded doc includeRoot (← WorkspaceUpdate.names dirs) prepared
+  withTemplates loaded fun host => do
+    if includeRoot then
+      let result ← member loaded host loaded.ctx.cwd
+      if result.exitCode != 0 then return result
+    let pkg ← match ← workspaceRoot loaded with
+      | .error err => return err
+      | .ok pkg => pure pkg
+    for dir in dirs do
+      try
+        IO.FS.createDirAll dir
+        let result ← member loaded host dir
+        if result.exitCode != 0 then return result
+        let registered ← register cfg root pkg dir
+        if registered.exitCode != 0 then return registered
+      catch e => return (commandError cfg "" e.toString)
+    let current ← match host with
+      | none => pure cfg
+      | some session => session.workspaceConfig.get
+    unless current.flag "workspaces-update" do return {}
+    let refresh := Init.Custom.refreshPolicy reify includeRoot
+    finishWorkspaces {loaded with config := current} doc refresh (← WorkspaceUpdate.names dirs) prepared
 
 /-- The initializer may itself create or edit package.json, so invoke it
     before checking registration. Unlike templates, never reify the root. -/
@@ -193,6 +215,6 @@ def run (loaded : Loaded) (doc : CommandDoc) (args : List String) : IO Result :=
   let cfg := loaded.config
   if let name :: rest := args then return ← external loaded doc name rest
   if Workspaces.requested cfg then return ← workspaces loaded doc
-  initOne loaded loaded.ctx.cwd
+  withTemplates loaded fun host => initOne loaded host loaded.ctx.cwd
 
 end Vnpm.InitCommand

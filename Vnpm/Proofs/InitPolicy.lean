@@ -53,6 +53,18 @@ theorem root_policy (loaded : Loaded) (doc : CommandDoc) (first : String) (other
   | error => rfl
   | ok policy => cases policy <;> rfl
 
+/-- The first decision skipped installation. If a later template enables
+    it, the command checks the live policy even without a root template. -/
+theorem newly_enabled (loaded : Loaded) (doc : CommandDoc) (root : Bool)
+    (first : String) (others : List String)
+    (prepared : Implicit.Snapshot) (s : ST.Internal.Void IO.RealWorld) :
+    finishWorkspaces loaded doc (Init.Custom.refreshPolicy false root) (first :: others) prepared s =
+      match Runtime.Reify.implicitPolicy loaded true s with
+      | .error e t => .error e t
+      | .ok (.error err) t => .ok err t
+      | .ok (.ok policy) t => WorkspaceUpdate.run loaded doc (first :: others) policy t :=
+  root_policy loaded doc first others prepared s
+
 theorem reuse_preflight (loaded : Loaded) (doc : CommandDoc) (includeRoot : Bool)
     (members : List String) (prepared : Lifecycle.Implicit.Snapshot)
     (unchanged : includeRoot = false ∨ members = []) :

@@ -5,6 +5,93 @@ namespace Vnpm.Package.Init.Custom
 
 open Config Update
 
+theorem no_confirmation (yes force y f : Bool) :
+    (mode yes force y f).automatic = true ↔
+      yes = true ∨ y = true ∨ force = true ∨ f = true := by
+  simp [mode, or_assoc]
+
+theorem questionnaire_required (yes force y f : Bool)
+    (ask : (mode yes force y f).automatic = false) :
+    (mode yes force y f).introduce = true := by
+  simp [mode] at ask ⊢
+  exact ⟨ask.1.1.1,ask.1.2⟩
+
+theorem alias_only (yes force y f : Bool) :
+    ((mode yes force y f).introduce = true ∧ (mode yes force y f).automatic = true) ↔
+      yes = false ∧ force = false ∧ (y = true ∨ f = true) := by
+  cases yes <;> cases force <;> simp [mode]
+
+theorem remembered_source (cache : Sources) (file body name : String) :
+    (remember cache file body).lookup name =
+      if name = file ∧ body ≠ "" then some body else cache.lookup name := by
+  by_cases empty : body = ""
+  · simp [remember, empty]
+  · by_cases same : name = file
+    · subst name; simp [remember, empty]
+    · have distinct : (name == file) = false := by simp [same]
+      simp [remember, empty, same, List.lookup_cons, distinct]
+
+theorem cached_source_nonempty (cache : Sources) (file body : String)
+    (valid : ∀ entry ∈ cache, entry.2 ≠ "") :
+    ∀ entry ∈ remember cache file body, entry.2 ≠ "" := by
+  by_cases empty : body = ""
+  · subst body; exact valid
+  intro entry member
+  have kept : entry ∈ (file, body) :: cache := by simpa [remember, empty] using member
+  rcases List.mem_cons.mp kept with eq | old
+  · subst entry; exact empty
+  · exact valid entry old
+
+private theorem erase_key (rows : Bindings) (key name : String) :
+    (rows.filter (·.1 != key)).lookup name = if name = key then none else rows.lookup name := by
+  by_cases same : name = key
+  · subst name
+    rw [ite_eq_left rfl, List.lookup_eq_none_iff]
+    intro p mem
+    exact bne_iff_ne.mpr (Ne.symm (bne_iff_ne.mp (List.mem_filter.mp mem).2))
+  rw [ite_eq_right same]
+  induction rows with
+  | nil => rfl
+  | cons pair rows ih =>
+    rcases pair with ⟨k,v⟩
+    by_cases h : k = key
+    · subst k; simp [List.lookup, beq_eq_false_iff_ne.mpr same, ih]
+    · simp [List.filter, List.lookup, bne_iff_ne.mpr h, ih]
+
+theorem flag_lookup (cfg : Layers) (method key : String) (location : Json) (value : Bool)
+    (src : Source) (name : String) :
+    (changeFlag cfg method key location value).read src name =
+      if key ∈ workspaceFlags ∧ (method = "set" ∨ method = "delete") ∧
+          (priority.find? (fun s => location.string? == some s.label)) = some src ∧ name = key
+      then if method = "set" then some (.flag value) else none
+      else cfg.read src name := by
+  unfold changeFlag
+  simp only [Bool.and_eq_true, List.contains_iff_mem, Bool.or_eq_true, beq_iff_eq]
+  split
+  · rename_i allowed
+    cases h : priority.find? (fun s => location.string? == some s.label) with
+    | none => simp
+    | some changed =>
+      by_cases same : src = changed
+      · subst changed
+        rcases allowed with ⟨listed, set | del⟩
+        · subst method
+          by_cases hit : name = key
+          · subst name; simp [Layers.read, Layers.set, listed]
+          · simp [Layers.read, Layers.set, listed, List.lookup_cons, beq_eq_false_iff_ne.mpr hit, erase_key, hit]
+        · subst method; simp [Layers.read, Layers.set, listed, erase_key]
+      · simp [Layers.read, Layers.set, same, Ne.symm same]
+  · rename_i disabled
+    rw [ite_eq_right]
+    exact fun full => disabled ⟨full.1,full.2.1⟩
+
+theorem protected_option (cfg : Layers) (method key : String) (location : Json) (value : Bool)
+    (src : Source) (name : String) (outside : name ∉ workspaceFlags) :
+    (changeFlag cfg method key location value).read src name = cfg.read src name := by
+  rw [flag_lookup, ite_eq_right]
+  intro h
+  exact outside (h.2.2.2.symm ▸ h.1)
+
 private def supplied (key : String) (pair : String × Json) : Option Json :=
   if pair.1 == key then match pair.2 with
     | .null => none

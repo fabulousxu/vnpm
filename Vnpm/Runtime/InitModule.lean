@@ -1,6 +1,7 @@
 import Vnpm.Package.Init.Custom
 import Vnpm.Runtime.Prompt
 import Vnpm.Runtime.Stamp
+import Vnpm.Data.Utf8
 
 namespace Vnpm.Runtime.InitModule
 
@@ -15,7 +16,7 @@ const { compileFunction } = require('node:vm')
 const { createRequire, Module } = require('node:module')
 const path = require('node:path')
 const { promisify } = require('node:util')
-const [mark, file] = process.argv.splice(1)
+const [mark] = process.argv.splice(1)
 let pending = Buffer.alloc(0)
 function input () {
   let split
@@ -37,7 +38,7 @@ const slots = []
 const values = new Map()
 function query (op, key, src, handle) {
   const name = String(key)
-  send(['config', op, name, src == null ? null : String(src), handle])
+  send(['config', op, name, src == null ? null : String(src), handle, !!slots[handle]])
   const [kind, value, source] = input()
   if (kind === 'error') throw new Error(value)
   if (kind === 'slot') return slots[value]
@@ -55,32 +56,26 @@ const config = {
   set: (k, v, s = 'cli') => query('set', k, s, slots.push(v) - 1),
   delete: (k, s = 'cli') => query('delete', k, s),
 }
-const callbacks = []
-const prompts = new Map()
-const prefix = require('node:crypto').randomBytes(8).toString('hex')
-function prompt (...args) {
-  const id = prefix + '-' + prompts.size
-  prompts.set(id, args.map(arg => {
-    if (typeof arg === 'string') return arg
-    if (typeof arg === 'function') return [null, null, callbacks.push(arg) - 1]
-    if (!arg || typeof arg !== 'object') return null
-    const { prompt, default: value, transform } = arg
-    return [prompt, value, transform ? callbacks.push(transform) - 1 : null]
-  }))
-  return id
-}
-async function start () {
-  const init = input()
-  Object.assign(config, init.paths)
-  let body
-  try {
-    body = fs.readFileSync(file, 'utf8')
-  } catch {
-    return send(['missing'])
+async function start (init) {
+  const { file, body } = init
+  const callbacks = []
+  const prompts = new Map()
+  const prefix = require('node:crypto').randomBytes(8).toString('hex')
+  function prompt (...args) {
+    const id = prefix + '-' + prompts.size
+    prompts.set(id, args.map(arg => {
+      if (typeof arg === 'string') return arg
+      if (typeof arg === 'function') return [null, null, callbacks.push(arg) - 1]
+      if (!arg || typeof arg !== 'object') return null
+      const { prompt, default: value, transform } = arg
+      return [prompt, value, transform ? callbacks.push(transform) - 1 : null]
+    }))
+    return id
   }
   const local = createRequire(file)
   const mod = new Module(file, module)
   mod.filename = file
+  mod.paths = Module._nodeModulePaths(path.dirname(file))
   mod.loaded = true
   mod.require = local
   const ctx = {
@@ -145,7 +140,24 @@ async function start () {
     }
   }
 }
-start().catch(e => send(['error', typeof e?.code === 'string' ? e.code : '', String(e?.message ?? e)]))
+async function serve () {
+  Object.assign(config, input())
+  for (;;) {
+    const packet = input()
+    if (packet === null) return
+    try {
+      if (Array.isArray(packet)) {
+        const [file, ...flags] = packet
+        send(['options', path.resolve(config.get(file)), ...flags.map(k => !!config.get(k))])
+      } else {
+        await start(packet)
+      }
+    } catch (e) {
+      send(['error', typeof e?.code === 'string' ? e.code : '', String(e?.message ?? e)])
+    }
+  }
+}
+serve()
 "#
 
 inductive Failure where
@@ -155,9 +167,10 @@ inductive Failure where
 
 private abbrev Run := ExceptT Failure IO
 
-private structure Session where
+structure Session where
   cfg : Config.Layers
-  paths : Config.Paths
+  workspaceConfig : IO.Ref Config.Layers
+  sources : IO.Ref Sources
   edits : IO.Ref Edits
   token : String
   input : IO.FS.Handle
@@ -181,9 +194,10 @@ private def exchange (s : Session) (data : Json) : Run Json := do
     | [before, raw] =>
       Script.standard before
       match Json.parse raw with
-      | .ok (.arr [.str "config",.str method,.str key,src,handle]) =>
+      | .ok (.arr [.str "config",.str method,.str key,src,handle,.bool flag]) =>
         let (next, reply) := query s.cfg (← s.edits.get) method key src handle.render.toNat?
         s.edits.set next
+        s.workspaceConfig.modify (changeFlag · method key src flag)
         send s reply
       | .ok (.arr [.str "error",.str code,.str message]) => throw (.error code message)
       | .ok frame => return frame
@@ -209,15 +223,33 @@ private def answer (s : Session) (key : String) (args : List Json) (fallback : J
   | .arr [.str "retry",.str msg] => Script.standard (msg ++ "\n"); return false
   | _ => throw bad
 
-private def evaluate (s : Session) (dir : String) (pkg : Json) : Run (Option Output) := do
+structure Visit where
+  mode : Mode
+  file : String
+
+def Session.prepare (s : Session) : IO (Except Failure Visit) := ExceptT.run do
+  let keys := ["init-module", "yes", "force", "y", "f"]
+  let .arr [.str "options",.str file,.bool yes,.bool force,.bool y,.bool f] ←
+      exchange s (.arr (keys.map Json.str)) | throw bad
+  return ⟨mode yes force y f, file⟩
+
+private def source (s : Session) (file : String) : IO (Option String) := do
+  let cache ← s.sources.get
+  if let some body := cache.lookup file then return some body
+  unless ← isFile file do return none
+  let .ok bytes ← (IO.FS.readBinFile file).toBaseIO | return none
+  let body := Utf8.decode bytes
+  s.sources.set (remember cache file body)
+  return some body
+
+def Session.run (s : Session) (v : Visit) (dir : String) (pkg : Json) :
+    IO (Except Failure (Option Output)) := ExceptT.run do
+  let some body ← source s v.file | return none
   let path := System.FilePath.mk dir
-  let input := Json.obj [("yes",.bool (s.cfg.flag "yes" || s.cfg.flag "force")),
-    ("paths",.obj [("prefix",.str (s.paths.base s.cfg.isGlobal)),
-      ("localPrefix",.str s.paths.localPrefix), ("globalPrefix",.str s.paths.globalPrefix)]),
+  let input := Json.obj [("yes",.bool v.mode.automatic), ("file",.str v.file), ("body",.str body),
     ("dirname",.str dir), ("basename",.str (path.fileName.getD "")),
     ("filename",.str (path / "package.json").toString), ("package",pkg)]
   let mut stack ← match ← exchange s input with
-    | .arr [.str "missing"] => return none
     | .arr [.str "keys",.arr names] => pure [← keys names]
     | _ => throw bad
   for _ in [:1000000] do
@@ -240,22 +272,30 @@ private def evaluate (s : Session) (dir : String) (pkg : Json) : Run (Option Out
       return some ⟨edited,exported,quiet⟩
   throw (.error "" "Init module did not finish its fields")
 
-def run (node file dir : String) (cfg : Config.Layers) (paths : Config.Paths) (pkg : Json) :
-    IO (Except Failure (Option Output)) := do
+/-- One child owns the config object and imported JS modules of one init
+    command. Control returns to Lean between every pair of directories. -/
+def withSession (node : String) (cfg : Config.Layers) (paths : Config.Paths)
+    (action : Option Session → IO CLI.Result) : IO (Except Failure CLI.Result) := do
+  unless ← isFile (cfg.string "init-module") do return .ok (← action none)
   if node == (← IO.appPath).toString then return .error (.error "" "Node executable not found")
   let token := "vnpm-" ++ (← uuid) ++ ":"
   let child ← IO.Process.spawn {
     cmd := node
-    args := #["--no-global-search-paths","--input-type=commonjs","-e",adapter,token,file]
+    args := #["--no-global-search-paths","--input-type=commonjs","-e",adapter,token]
     env := #[("NODE_OPTIONS",none),("NODE_PATH",none),("NODE_DISABLE_COMPILE_CACHE",some "1")]
     stdin := .piped, stdout := .piped }
   try
-    let result ← (evaluate ⟨cfg,paths,← IO.mkRef [],token,child.stdin,child.stdout⟩ dir pkg).run
-    if result.isOk then
+    let s : Session := ⟨cfg,← IO.mkRef cfg,← IO.mkRef [],← IO.mkRef [],token,child.stdin,child.stdout⟩
+    let init := Json.obj [("prefix",.str (paths.base cfg.isGlobal)),
+      ("localPrefix",.str paths.localPrefix), ("globalPrefix",.str paths.globalPrefix)]
+    let .ok () ← (send s init).run | return .error bad
+    let result ← action (some s)
+    if result.exitCode == 0 then
+      let .ok () ← (send s .null).run | return .error bad
       Script.standard (← child.stdout.readToEnd)
       let code ← child.wait
       if code != 0 then return .error (.error "" s!"Init module exited with code {code}")
-    return result
+    return .ok result
   finally
     if (← child.tryWait).isNone then
       let _ ← child.kill.toBaseIO
