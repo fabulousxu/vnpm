@@ -7,7 +7,7 @@ open Package PackGit PackGitNetwork
 theorem repository_ok (s : Source) (offline : Bool) (ca cache rules : String)
     (opts : Registry.Pick.Options) (mode : GitRemote.Clone) (job : Job)
     (ok : repository s offline ca cache rules opts mode = .ok job) :
-    job.source = s ∧ GitRemote.route offline (GitHosted.transport s.git) = .ok (.fetch job.endpoint) ∧
+    job.source = s ∧ GitRemote.repositoryRoute offline (GitHosted.transport s.git) = .ok (.fetch job.endpoint) ∧
     job.endpoint.transport = .https ∧ PackGitStore.pinned s.git = true ∧
     ∃ fixed, s.pinned = some fixed := by
   unfold repository at ok
@@ -32,6 +32,9 @@ theorem origin (s : Source) (offline : Bool) (ca cache rules : String)
     GitRemote.admissible job.endpoint = true := by
   obtain ⟨src,valid,_,_,fixed,pin⟩ := repository_ok _ _ _ _ _ _ _ _ ok
   obtain ⟨h,_,host,_⟩ := Vnpm.Archive.GitArchive.fixed_origin pin
+  have ordinary : GitRemote.explicitSSH (GitHosted.transport s.git) = false := by
+    simp [GitRemote.explicitSSH, GitHosted.transport, host]
+  rw [GitRemote.repositoryRoute,ordinary] at valid
   obtain ⟨online,rest⟩ := GitHosted.selected host valid
   rw [src]
   exact ⟨h,online,host,rest⟩
@@ -40,7 +43,7 @@ theorem offline_blocked (s : Source) (ca cache rules : String) (opts : Registry.
     (mode : GitRemote.Clone) (job : Job) :
     repository s true ca cache rules opts mode ≠ .ok job := by
   intro ok
-  exact GitRemote.isolated _ _ (repository_ok _ _ _ _ _ _ _ _ ok).2.1
+  exact GitRemote.repository_isolated _ _ (repository_ok _ _ _ _ _ _ _ _ ok).2.1
 
 theorem status_range (n : Nat) (raw : Json) (t : Transfer) :
     http n raw = .ok t ↔ (400 ≤ n ∧ n < 600) ∧ recover raw = .ok t := by

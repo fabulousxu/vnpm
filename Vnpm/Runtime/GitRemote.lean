@@ -42,6 +42,11 @@ private def transfer (cfg : Layers) (u : Endpoint) (dir : FilePath) (inspect : B
     ("GIT_ALLOW_PROTOCOL", some u.transport.name), ("GIT_TERMINAL_PROMPT", some "0"),
     ("GIT_NO_LAZY_FETCH", some "1"), ("GIT_CEILING_DIRECTORIES", some dir.toString),
     ("HOME", some dir.toString), ("PATH", some "/usr/bin:/bin"), ("LC_ALL", some "C")]
+  if u.transport.shell then
+    let home := (← IO.getEnv "HOME").getD ""
+    let some options := sshEnvironment home (← IO.getEnv "SSH_AUTH_SOCK") |
+      return .error (commandError cfg "EGIT" "Git SSH requires absolute HOME and SSH_AUTH_SOCK paths")
+    for (key,value) in options do env := env.push (key,some value)
   if u.transport == .https then
     let ca := cfg.string "cafile"
     if !ca.isEmpty then
@@ -99,13 +104,14 @@ private def load {α : Type} (cl : HttpClient.Client) (u : Endpoint) (path : Fil
   use (path / "store").toString (some (pin refs ref))
 
 /-- The callback reads only the objects. Do not retain the temporary path or
-    rely on a remote worktree, local Git configuration, agents or helpers. -/
+    rely on a remote worktree or local Git configuration. Only explicit
+    SSH URLs use the caller's SSH agent, without forwarding it. -/
 def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
     (select : List Package.GitSource.Ref → Run String)
     (use : String → Option String → Run α) (narrow := false) (shallow := false)
     (o : Observation := {}) : Run α := do
   let cfg := cl.cfg
-  match route (cfg.flag "offline") g with
+  match repositoryRoute (cfg.flag "offline") g with
   | .error .offline => throw (commandError cfg "ENOTCACHED" "Cannot fetch remote Git repository in offline mode")
   | .error .unsupported => throw (commandError cfg "ENOTSUP" "Unsupported or unsafe Git repository URL")
   | .ok (.localStore dir) => use dir none

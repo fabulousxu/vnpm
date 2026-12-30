@@ -44,6 +44,8 @@ def execute(npm, binary, isolated_env, server, cert, protocol, root, key, comman
     tree = snapshot(root)
     raw = BIN.parent / "git-source-raw" / f"{key}-{label}"
     raw.mkdir(exist_ok=True, parents=True)
+    if protocol == "ssh":
+        server.wait()
     requests = [] if server is None else server.requests[offset:]
     (raw / "requests").write_text(repr(requests))
     if any("index-v5/" in k for k in tree):

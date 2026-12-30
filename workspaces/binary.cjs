@@ -15,6 +15,11 @@ const send = (method, fields, body = Buffer.alloc(0), workspace) => new Promise(
   const payload = request(method, fields)
   const prefix = header(payload.length, body.length)
   const opts = { ...options(), encoding: 'buffer', maxBuffer: capacity + maxBuffer + 8 }
+  // Only network Git jobs can use the requesting process's SSH agent.
+  // The Lean transport checks the source, policy and host before use.
+  if ((method === 'pack.gitNetwork' || method === 'arb.gitManifest') && process.env.SSH_AUTH_SOCK) {
+    opts.env.SSH_AUTH_SOCK = process.env.SSH_AUTH_SOCK
+  }
   if (workspace !== undefined) {
     opts.cwd = workspace
     opts.env.TMPDIR = workspace

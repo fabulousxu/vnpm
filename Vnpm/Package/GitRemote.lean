@@ -4,13 +4,16 @@ namespace Vnpm.Package.GitRemote
 
 /-- The spelling in the URL also selects the only transport allowed in the child. -/
 inductive Protocol
-  | git | http | https
+  | git | http | https | ssh | scp
   deriving Repr, BEq, DecidableEq
 
 def Protocol.name : Protocol → String
   | .git => "git"
   | .http => "http"
   | .https => "https"
+  | .ssh | .scp => "ssh"
+
+def Protocol.shell (p : Protocol) := p == .ssh || p == .scp
 
 structure Endpoint where
   transport : Protocol
@@ -19,7 +22,8 @@ structure Endpoint where
   deriving Repr, BEq
 
 def Endpoint.origin (u : Endpoint) := u.transport.name ++ "://" ++ u.authority
-def Endpoint.url (u : Endpoint) := u.origin ++ "/" ++ u.path
+def Endpoint.url (u : Endpoint) :=
+  if u.transport == .scp then u.authority ++ ":" ++ u.path else u.origin ++ "/" ++ u.path
 
 def port (raw : String) : Bool :=
   raw.length ≤ 5 && raw.toNat?.any (fun n => 0 < n && n ≤ 65535)
@@ -43,10 +47,27 @@ def authority (raw : String) : Bool :=
 
 /-- Avoid parsing a different authority, userinfo, query or remote helper
     in Git. In particular, no percent-decoding happens after this check. -/
-def admissible (u : Endpoint) : Bool :=
+def publicAddress (u : Endpoint) : Bool :=
   authority u.authority && Archive.safePath (u.path.splitOn "/") &&
     u.path.toList.all (fun c => c.isAlphanum || "-_+./~".contains c) &&
     u.url.toList.all (fun c => c.toNat > 32 && c.toNat < 127 && !"@%?#\\".contains c)
+
+def sshAuthority (raw : String) : Bool :=
+  match raw.splitOn "@" with
+  | [host] => authority host
+  | [user,host] => !user.isEmpty && !user.startsWith "-" &&
+      user.toList.all (fun c => c.isAlphanum || "._-".contains c) && authority host
+  | _ => false
+
+/-- SSH keeps the optional login, never a password. Scp paths are
+    relative to the remote user's directory and remain relative. -/
+def sshAddress (u : Endpoint) :=
+  sshAuthority u.authority && Archive.safePath (u.path.splitOn "/") &&
+    !u.path.startsWith "-" && u.path.toList.all (fun c => c.isAlphanum || "-_+./~".contains c) &&
+    u.url.toList.all (fun c => c.toNat > 32 && c.toNat < 127 && !"%?#\\".contains c)
+
+def admissible (u : Endpoint) :=
+  if u.transport.shell then sshAddress u else publicAddress u
 
 private def candidate (raw : String) : Option Endpoint := do
   let [scheme, rest] := raw.splitOn "://" | none
@@ -59,10 +80,21 @@ private def candidate (raw : String) : Option Endpoint := do
   let u := {transport, authority := host, path := String.intercalate "/" parts : Endpoint}
   return u
 
-def parse (raw : String) : Option Endpoint := do
-  let u ← candidate raw
-  guard (admissible u && raw == u.url)
+private def sshCandidate (raw : String) : Option Endpoint := do
+  if raw.startsWith "ssh://" then
+    let host :: parts := (raw.drop 6).toString.splitOn "/" | none
+    return ⟨.ssh,host,String.intercalate "/" parts⟩
+  let [host,path] := raw.splitOn ":" | none
+  return ⟨.scp,host,path⟩
+
+/-- Keep SSH and scp syntax out of ordinary public URL parsing.
+    Only an explicit Git-over-SSH request can select that family. -/
+def parseWith (shell : Bool) (raw : String) : Option Endpoint := do
+  let u ← if shell then sshCandidate raw else candidate raw
+  guard (u.transport.shell == shell && admissible u && raw == u.url)
   return u
+
+def parse := parseWith false
 
 inductive Route
   | localStore (dir : String)
@@ -73,13 +105,35 @@ inductive Denial
   | unsupported | offline
   deriving Repr, BEq
 
-def route (offline : Bool) (g : Spec.Git) : Except Denial Route :=
+def route (offline : Bool) (g : Spec.Git) (shell := false) : Except Denial Route :=
   match GitSource.localRepo g with
   | some dir => .ok (.localStore dir)
   | none =>
-    match g.fetch.bind parse with
+    match g.fetch.bind (parseWith shell) with
     | none => .error .unsupported
     | some u => if offline then .error .offline else .ok (.fetch u)
+
+def explicitSSH (g : Spec.Git) :=
+  g.hosted.isNone && g.save.toLower.startsWith "git+ssh://"
+
+def repositoryRoute (offline : Bool) (g : Spec.Git) :=
+  route offline g (explicitSSH g)
+
+/-- Git invokes this fixed command with its own SSH operands. The
+    known-hosts path is expanded by OpenSSH, not by a shell. Ignore
+    local Git and SSH command configuration and do not load key files. -/
+def sshCommand :=
+  "/usr/bin/ssh -F /dev/null -T -a -x -oBatchMode=yes -oStrictHostKeyChecking=yes " ++
+  "-oClearAllForwardings=yes -oUpdateHostKeys=no -oGlobalKnownHostsFile=/dev/null " ++
+  "'-oUserKnownHostsFile=${VNPM_SSH_HOME}/.ssh/known_hosts' -oIdentityFile=none " ++
+  "-oPreferredAuthentications=publickey"
+
+def sshEnvironment (home : String) (agent : Option String) : Option (List (String × String)) := do
+  guard (home.startsWith "/" && !home.contains '\x00' && !home.contains '\n' && !home.contains '\r')
+  let socket ← agent
+  guard (socket.startsWith "/" && !socket.contains '\x00')
+  return [("GIT_SSH_VARIANT","ssh"), ("GIT_SSH_COMMAND",sshCommand), ("VNPM_SSH_HOME",home),
+    ("SSH_AUTH_SOCK",socket)]
 
 /-- No checkout, no template hooks or implicit submodule fetches. Use a
     fresh working directory. The fixed target is relative to that directory. -/

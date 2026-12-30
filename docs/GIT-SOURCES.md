@@ -9,11 +9,20 @@
 | 来源 | 实现路径 | 限制与离线行为 |
 | --- | --- | --- |
 | 显式 `git+file:///绝对路径` | [localRepo](../Vnpm/Package/GitSource.lean) 解码路径，[readStore](../Vnpm/Runtime/GitSource.lean) 读取普通或裸 Git 对象库 | 可配合 `--offline`，仓库和提交须已在本地。拒绝带主机名、查询、解码后双斜杠开头或含 NUL 的路径。普通 `file:` 包规格走本地文件或目录逻辑 |
-| 显式 `git://`、`git+http://`、`git+https://` | [GitRemote.route](../Vnpm/Package/GitRemote.lean) 和 [GitRemote.withStore](../Vnpm/Runtime/GitRemote.lean) | 只接受受限的 ASCII 端点。禁用用户信息、查询、百分号编码的远程路径、客户端跳转和交互。离线直接返回 `ENOTCACHED` |
+| 显式 `git://`、`git+http://`、`git+https://` | [GitRemote.repositoryRoute](../Vnpm/Package/GitRemote.lean) 和 [GitRemote.withStore](../Vnpm/Runtime/GitRemote.lean) | 只接受受限的 ASCII 端点。禁用用户信息、查询、百分号编码的远程路径、客户端跳转和交互。离线直接返回 `ENOTCACHED` |
 | GitHub、Gist、GitLab、Bitbucket、SourceHut 的受支持托管写法 | [GitHosted](../Vnpm/Package/GitHosted.lean) 转成公开 HTTPS。固定完整提交时可先尝试[提供商归档](../Vnpm/Archive/GitArchive.lean) | 保存地址可能带 `git+ssh`，传输仍为 HTTPS。[归档请求](../Vnpm/Runtime/GitArchive.lean) 使用 HTTP 缓存策略，离线缺失时不联网。部分 HTTP 或归档错误可回退到受同一离线策略限制的 Git 对象读取 |
-| 其他 SSH / scp、私有托管、`git+ftp`、`git+rsync` | 部分写法可被解析或序列化 | 缺少受支持的传输路由时返回 `ENOTSUP`。未实现私有仓库认证、实际 SSH 传输或代理继承，未连接真实服务做验证 |
+| 自建仓库的显式 `git+ssh://` 及 scp 相对路径写法 | [地址选择](../Vnpm/Package/GitRemote.lean)、[对象传输](../Vnpm/Runtime/GitRemote.lean) | 仅使用已登记主机和本机代理，离线返回 `ENOTCACHED`。见下节 |
+| 私有托管平台、`git+ftp`、`git+rsync` | 部分写法可被解析或序列化 | 缺少受支持的传输路由时返回 `ENOTSUP`。未实现托管平台私有账户回退、密码登录或 SSH 配置文件指令 |
 
 系统 Git 的执行、对象一致性、TLS 库、系统 CA 或 `cafile` 都属于外部信任边界。HTTPS Git 传输始终校验证书。明文 HTTP 和 Git 协议不提供服务器身份保证。相关选项和隔离参数可在 [GitRemote](../Vnpm/Runtime/GitRemote.lean) 直接核对。
+
+## 通过 SSH 读取自建仓库
+
+适用于自建主机，例如 `git+ssh://git@packages.example:2222/org/project.git#main`。冒号后接非数字目录的写法 `git+ssh://git@packages.example:org/project.git` 采用 scp 相对路径。主机、端口和登录名均参与子模块同源判断，子模块不允许切换 URI 与 scp 写法。托管平台的固定映射仍按上表选择 HTTPS。
+
+- 先用可信渠道核对并登记主机密钥。系统 OpenSSH 读 `$HOME/.ssh/known_hosts`，非默认端口的主机项形如 `[packages.example]:2222`。需要绝对路径的 `HOME` 和已加载身份的 `SSH_AUTH_SOCK`。只为已信任的仓库设置适用的 `allow-git`。
+- 传输进程使用固定的 `/usr/bin/ssh` 参数，禁用交互、转发、更新主机记录和密钥文件加载。它忽略用户 Git 与 SSH 命令配置，不接受地址里的密码。缺少代理或主机密钥不匹配会返回 `EGIT`。调用者仍须信任 Git、OpenSSH、代理和主机记录。
+- [回环检查](../scripts/check_git_ssh.py)用一次性的本地代理、密钥与仓库验证 CLI、打包库和 Arborist 的清单读取。[接收端](../scripts/git_ssh_fixture.c)用 libssh 处理传入的单个本机连接，仅接受测试公钥和两个固定的只读请求。没有系统登录或公网访问。连接测试使用带端口的 URI，scp 写法仅核对解析和子模块选择。
 
 ## 安装 Git 子包
 
@@ -97,7 +106,7 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 
 [远程引用缓存](../Vnpm/Package/GitRemote.lean)在成功读取后开始计时。单个客户端最多保留 100 个 URL，命中移到首位，[证明](../Vnpm/Proofs/GitRemote.lean)覆盖容量和移位后任意时刻的有效性。vnpm 的整数毫秒检查在 300,000 毫秒时失效，上游高精度计时使用严格大于。两者都不延长命中项的寿命。
 
-仍有边界。外层超时由 `/usr/bin/timeout` 返回 `ETIMEDOUT`。克隆最终失败时保留实际裸库参数，上游使用随机工作树。私有 Git、SSH、代理、部分归档回退和脚本授权仍有差异。
+仍有边界。外层超时由 `/usr/bin/timeout` 返回 `ETIMEDOUT`。克隆最终失败时保留实际裸库参数，上游使用随机工作树。私有托管平台、SSH 配置与代理转发、部分归档回退和脚本授权仍有差异。
 
 ## Git 打包库的重试
 

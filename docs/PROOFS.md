@@ -633,3 +633,9 @@
 - `heapFlags_only` 限定[运行时元数据进程](../Vnpm/Runtime/Node.lean)额外接收的选项，只允许按自然数重新拼出的两种堆大小参数。没有转发 `NODE_OPTIONS` 原文，未建模所有 Node 选项和引号语法。
 
 本批检查了 28 个定理（含私有辅助）的传递依赖，仅使用 Lean 标准逻辑基础。证明的上界只约束元数据表的估算权重。V8 返回值、响应长度、并发调度、其他缓存、堆实际占用和操作系统内存没有这个保证。[Lean 回归](../Tests/DocumentCache.lean)核对精确边界、替换和释放日志标志。[安装差分](../scripts/check_document_eviction.py)在回环服务中禁用 HTTP 缓存，按请求顺序和锁文件观察真实命中与淘汰。
+
+### P5 Git 的 SSH 地址和传输
+
+[地址选择证明](../Vnpm/Proofs/GitRemote.lean)对 [repositoryRoute](../Vnpm/Package/GitRemote.lean) 使用的实际解析器分别证明输入地址与传给 Git 的操作数相同、传输匹配、离线不选择远程仓库。SSH 成功选择蕴含来源显式请求 SSH 且没有内置托管映射，权限段通过校验，路径分量安全且字符受限。`ssh_environment` 证明 [传输](../Vnpm/Runtime/GitRemote.lean)使用的设置保留调用者的绝对代理路径和固定的命令。普通 URL 保留排除登录名的原约束。[子模块](../Vnpm/Proofs/GitModules.lean)还须保持传输和完整主机字段。
+
+[库的传输与结果核对](../Vnpm/Proofs/ApiPackGitNetwork.lean)使用相同选择，并在返回时检查地址、提交与目录。托管回退仍仅使用 [已验证的 HTTPS 映射](../Vnpm/Proofs/ApiGitFallback.lean)。Lean 未证明操作系统的参数解析、Git、OpenSSH、代理的密钥操作或对主机的信任。[本地差分](../scripts/check_git_ssh.py)检验这些接口的组合行为。

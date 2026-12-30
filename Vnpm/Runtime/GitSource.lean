@@ -183,7 +183,7 @@ private def walk (cl : Client) (transport : GitRemote.Observation) (subdir : Str
     return next
 
 private def originOf (cfg : Layers) (g : Package.Spec.Git) (dir : String) : Run Origin := do
-  match Package.GitRemote.route (cfg.flag "offline") g with
+  match Package.GitRemote.repositoryRoute (cfg.flag "offline") g with
   | .ok (.localStore _) =>
     let real := (← IO.FS.realPath dir).toString
     return .disk (Config.Path.parent real) real
@@ -244,7 +244,7 @@ def read (cl : Client) (spec : Package.Spec.Result) (root pack : Bool) (o : Obse
     | .fallback text => notice := text
   -- cache add resolves the named spec before opening a temporary cache.
   let select := selectRef o cl g (if cl.command == "cache" then spec.request.name else none)
-  let mode := Package.GitRemote.route (cfg.flag "offline") g
+  let mode := Package.GitRemote.repositoryRoute (cfg.flag "offline") g
   if mode.isOk && (cl.command != "cache" || g.attrs.range.isNone) then cl.prepareArchive
   if !root && pack && g.attrs.range.isNone then
     if let some hint := o.follow then

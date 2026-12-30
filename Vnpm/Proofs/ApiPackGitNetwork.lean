@@ -7,14 +7,14 @@ open Package PackGit
 
 theorem selected (s : Source) (offline : Bool) (u : GitRemote.Endpoint)
     (ok : select s offline = .ok u) :
-    GitRemote.route offline (GitHosted.transport s.git) = .ok (.fetch u) := by
+    GitRemote.repositoryRoute offline (GitHosted.transport s.git) = .ok (.fetch u) := by
   unfold select at ok
   split at ok <;> simp_all
 
 theorem permitted (s : Source) (offline : Bool) (ca cache rules : String)
     (opts : Registry.Pick.Options) (mode : GitRemote.Clone) (job : Job)
     (ok : network s offline ca cache rules opts mode = .ok job) :
-    GitRemote.route offline (GitHosted.transport s.git) = .ok (.fetch job.endpoint) ∧
+    GitRemote.repositoryRoute offline (GitHosted.transport s.git) = .ok (.fetch job.endpoint) ∧
     job.source = s ∧ job.cache = cache ∧ job.ca = ca ∧ s.pinned = none ∧
     (s.root = true ∨ PackGitStore.pinned s.git = true) ∧
     (ca.isEmpty = true ∨ (Pack.absolute ca = true ∧ Registry.Http.safeValue ca = true)) ∧
@@ -34,7 +34,7 @@ theorem offline_blocked (s : Source) (ca cache rules : String) (opts : Registry.
     (mode : GitRemote.Clone) (job : Job) :
     network s true ca cache rules opts mode ≠ .ok job := by
   intro ok
-  exact GitRemote.isolated _ _ (permitted _ _ _ _ _ _ _ _ ok).1
+  exact GitRemote.repository_isolated _ _ (permitted _ _ _ _ _ _ _ _ ok).1
 
 theorem destination (s : Source) (offline : Bool) (ca cache rules : String)
     (opts : Registry.Pick.Options) (mode : GitRemote.Clone) (job : Job)
@@ -84,7 +84,7 @@ theorem clone_operands (u : GitRemote.Endpoint) (mode : GitRemote.Clone) :
 theorem confirmed (job : Job) (id : GitSource.Id) (raw output : String)
     (ok : confirm job id raw = .ok output) :
     output = raw ∧ ∃ spec g u, Spec.parse ⟨"/",job.source.home⟩ output = .ok spec ∧
-      spec.source = .git g ∧ GitRemote.route false (GitHosted.transport g) = .ok (.fetch u) ∧
+      spec.source = .git g ∧ GitRemote.repositoryRoute false (GitHosted.transport g) = .ok (.fetch u) ∧
       u.url = job.endpoint.url ∧ GitSource.folder g.attrs = some job.source.subdir ∧
       g.attrs.commit = some id.text ∧ g.attrs.range = none := by
   unfold confirm at ok

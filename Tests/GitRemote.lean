@@ -51,8 +51,38 @@ private def checkRetry : IO Unit := do
     unless result.exitCode == status && (← events.get) == trace && (← pending.get).isEmpty do
       throw (IO.userError "Git retry event order")
 
+private def checkSSH : IO Unit := do
+  -- npm-package-arg/lib/npa.js fromURL, @npmcli/git/lib/{opts,revs,clone}.js
+  for (input,fetch,protocol) in [
+      ("git+ssh://git@host.test:2222/project.git#main", "ssh://git@host.test:2222/project.git", Protocol.ssh),
+      ("git+ssh://host.test/p#semver:^1", "ssh://host.test/p", .ssh),
+      ("git+ssh://x.y_1@host.test:org/repo#v1::path:sub", "x.y_1@host.test:org/repo", .scp),
+      ("git+ssh://host.test:repo", "host.test:repo", .scp)] do
+    let .ok g := Vnpm.Package.Spec.fromGitUrl input "git+ssh" | throw (IO.userError input)
+    let .ok (.fetch u) := repositoryRoute false g | throw (IO.userError input)
+    unless g.save == input && g.fetch == some fetch && u.url == fetch &&
+        u.transport == protocol && u.transport.name == "ssh" && (parse fetch).isNone &&
+        (route false g).toOption.isNone && (repositoryRoute true g).toOption.isNone &&
+        (repositoryRoute false {g with save := "git+https://host.test/p"}).toOption.isNone do
+      throw (IO.userError ("unexpected SSH selection: " ++ input))
+  for url in ["", "file:///a", "https://host/a", "git://host/a", "ssh://", "ssh://@host/a",
+      "ssh://a:b@host/a", "ssh://a@b@host/a", "ssh://-user@host/a", "ssh://user@-host/a",
+      "ssh://user@host:0/p", "ssh://host:65536/p", "ssh://a@b/../repo", "ssh://host/a%20b",
+      "ssh://host/a?query", "ssh://host/a:2", "ssh://host/a b", "ssh://host/a#main",
+      "ssh://host/-repo", "host:-project", "git@host:../x", "user:word@host/x", "host:a//b",
+      "git@host:org/./sub", "a@b@host:r", "-u@host:p", "host:a'b", "ext::x"] do
+    if (parseWith true url).isSome then throw (IO.userError ("unexpected SSH operand: " ++ url))
+  let some env := sshEnvironment "/home/a b" (some "/tmp/sock") | throw (IO.userError "SSH environment")
+  unless env.lookup "GIT_SSH_VARIANT" == some "ssh" && env.lookup "VNPM_SSH_HOME" == some "/home/a b" &&
+      env.lookup "SSH_AUTH_SOCK" == some "/tmp/sock" && env.lookup "GIT_SSH_COMMAND" == some sshCommand &&
+      (sshEnvironment "/home" none).isNone && (sshEnvironment "/home" (some "relative")).isNone &&
+      (sshEnvironment "relative" (some "/tmp/sock")).isNone &&
+      (sshEnvironment "/a\nb" (some "/tmp/sock")).isNone do
+    throw (IO.userError "SSH environment boundary")
+
 def run : IO Unit := do
   checkRetry
+  checkSSH
   for proto in ["git", "http", "https"] do
     for host in ["a.example.test", "127.0.0.1:8080", "[::1]", "[2001:db8::1]:65535"] do
       let raw := proto ++ "://" ++ host ++ "/~user/name-1.0.git"

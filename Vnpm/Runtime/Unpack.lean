@@ -123,7 +123,7 @@ def openRequest (s : Reify.Scheduled) (n : Node) : Run Request := do
   -- after the hosted provider's canonical git+https URL is reparsed.
   let pinnedGit := match spec.source with
     | .git g => g.attrs.commit.any Package.GitSource.validId &&
-        ((Package.GitRemote.route false (GitHosted.transport g)).toOption.any fun
+        ((Package.GitRemote.repositoryRoute false (GitHosted.transport g)).toOption.any fun
           | .fetch _ => true
           | _ => false)
     | _ => false

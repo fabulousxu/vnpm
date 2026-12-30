@@ -247,6 +247,7 @@ from check_git_install import check_git_install, check_git_install_remote
 from check_git_locked import check_git_locked
 from check_git_attributes import check_git_attributes
 from check_git_remote import check_git_remote
+from check_git_ssh import check_git_ssh, check_git_ssh_api
 from check_git_retry import check_git_retry
 from check_git_modules import check_git_modules
 from check_git_prepare import check_git_prepare
@@ -557,6 +558,7 @@ def main(*, jobs=1, _group=None):
         check_hosted_api(npm)
         check_local_api(npm)
         check_git_network_api(npm)
+        check_git_ssh_api(npm, env)
         check_git_retry_api(npm)
         check_git_discovery(npm)
         check_git_recovery(npm)
@@ -1191,6 +1193,7 @@ def main(*, jobs=1, _group=None):
         check_git_locked(npm, env, local_bin, isolated_env)
         check_git_attributes(npm, env, local_bin, isolated_env)
         check_git_remote(npm, env, local_bin, isolated_env)
+        check_git_ssh(npm, env, local_bin, isolated_env)
         check_git_retry(npm, env, local_bin, isolated_env)
         check_git_modules(npm, env, local_bin, isolated_env)
         check_git_prepare(npm, env, local_bin, isolated_env)

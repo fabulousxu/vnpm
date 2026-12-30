@@ -53,12 +53,22 @@ def execute(npm, root, raw, spec, options, original, server=None, cert=None, pro
         opts["cache"] = str(work / "cache/_cacache")
     cmd = ["node", "--no-global-search-paths", ROOT / "scripts/js/git-pack.cjs",
            npm / "workspaces/libnpmpack" if original else "vnpm"]
+    if protocol == "ssh":
+        from check_git_ssh import transport
+        from test_ports import guard
+        env.update(transport(server, not original))
+        ssh = Path(env["HOME"]) / ".ssh"
+        ssh.mkdir()
+        (ssh / "known_hosts").write_text(server.known_hosts())
+        cmd = guard([server.server_port], cmd)
     data = json.dumps({"spec": spec, "opts": opts}).encode()
     (dest / "input").write_bytes(data)
     offset = len(server.requests) if server else 0
     start = time.time_ns() // 1_000_000
     proc = subprocess.run(cmd, input=data, capture_output=True, cwd=cwd, env=env, timeout=40)
     end = time.time_ns() // 1_000_000
+    if protocol == "ssh":
+        server.wait()
     traffic = server.requests[offset:] if server else []
     (dest / "http").write_text(repr(traffic))
     (dest / "stdout").write_bytes(proc.stdout)

@@ -21,7 +21,7 @@ def accept (spec : Spec.Result) (root : Bool) (policy : Json) (home : String) :
   let .git git := spec.source | throw unsupported
   Pack.authorize spec policy root false
   let some subdir := GitSource.folder git.attrs | throw unsupported
-  if (GitRemote.route false (GitHosted.transport git)).isOk then
+  if (GitRemote.repositoryRoute false (GitHosted.transport git)).isOk then
     return ⟨spec,git,subdir,home,root,policy.get "preparation",policy.get "gitRetry"⟩
   throw unsupported
 

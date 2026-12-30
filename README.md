@@ -9,6 +9,8 @@ vnpm 用 Lean 4 实现 npm 与 npx，兼容基线为 [npm 12.2.3](docs/UPSTREAM.
 
 安装 [Git 子包](docs/GIT-SOURCES.md#安装-git-子包)时，建议在地址末尾写 `#HEAD::path:sub` 或 `#<完整提交号>::path:sub`。单写 `#path:sub` 沿用 npm 12.2.3 的行为，可能把仓库根包装进子包目录。需要与原版共用时，优先指定完整提交号。
 
+自建 Git 服务可使用 [Git over SSH](docs/GIT-SOURCES.md#通过-ssh-读取自建仓库)。需要预先登记主机密钥，显式允许该 Git 来源，并通过 SSH 代理提供身份。
+
 ## 本地验证
 
 使用 [lean-toolchain](lean-toolchain) 固定的 Lean 4.37.1 和配套 Lake。Lean 工程没有第三方 Lake 包依赖。前台进程接口在 Linux 上使用 [POSIX C 代码](native/process.c)，需要 glibc 开发头文件和随 Lean 安装的 Clang。内容摘要需要 OpenSSL 3 开发头文件，运行时使用系统 `libcrypto.so.3` 和 `/usr/bin/openssl`，HTTP 客户端需要 `/usr/bin/curl`。安装 libcurl 7.85 或更新的开发头文件和兼容的系统 `libcurl.so.4` 可启用[直接读取 HTTP 包](docs/NATIVE.md)的优化，完整差分会实际验证该路径。gzip 归档读取需要 zlib 开发头文件和运行时 `libz.so.1`，详细错误诊断使用 `/usr/bin/gzip`。在仓库根执行以下命令。
@@ -30,7 +32,7 @@ python3 scripts/differential.py
 - `vnpm --version` 和 `vnpm -v` 输出兼容基线 `12.2.3`。项目自身版本见 [lakefile.toml](lakefile.toml)。`--versions` 和无参数的 `version` 列出所选工作区、根包、npm 与本机 Node 组件版本。支持写入版本、读取本地 Git 标签与提交。默认执行项目的版本钩子，请仅在可信项目中使用，可传 `--ignore-scripts` 禁用。在 Git 仓库中默认可能提交并打标签，可传 `--no-git-tag-version` 禁用。工作区写入后默认会同步依赖，可传 `--no-workspaces-update` 关闭。
 - `vnpm install --ignore-scripts --no-audit` 在项目中安装依赖，`vnpm ci --ignore-scripts --no-audit` 会清理现有安装目录。仅在隔离的测试项目中使用原型。
 - `vnpm run` 列出脚本。用 `vnpm run <名称> -- <参数>` 或 `vnpm test` 运行可信项目脚本。显式运行时 `--ignore-scripts` 仅关闭附加的 pre、post 钩子，主脚本仍会执行。
-- [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。固定 HTTPS 域名的本地测试使用 Linux Landlock ABI 4 或以上限制子进程连接端口，当前支持 x86_64、aarch64。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本从该提交导出临时目录，重建本地工作区链接，使用隔离环境、模拟注册表与受控项目比较命令、依赖树、锁文件、脚本事件、请求和实际文件。完整差分包含分发检查，需要预先准备好的上游开发依赖。生成的原始结果保存在 `.lake/build/`，请预留足够空间。
+- [差分脚本](scripts/differential.py) 需要 Git、Bash、支持 tarfile 数据过滤的 Python 3 以及符合上游要求的 Node。SSH 回环测试还需要 C 编译器、libssh 开发文件、OpenSSH 的客户端、密钥工具和代理。固定 HTTPS 域名的本地测试使用 Linux Landlock ABI 4 或以上限制子进程连接端口，当前支持 x86_64、aarch64。已在 Linux、Python 3.11.8、Node 24.21.0 验证。默认只读 `~/projects/npm-src` 中的固定提交，可设置 `NPM_SRC` 指向其他本地克隆。脚本从该提交导出临时目录，重建本地工作区链接，使用隔离环境、模拟注册表与受控项目比较命令、依赖树、锁文件、脚本事件、请求和实际文件。完整差分包含分发检查，需要预先准备好的上游开发依赖。生成的原始结果保存在 `.lake/build/`，请预留足够空间。
 
 - [Shell 补全对照](scripts/check_shell_completion.py)运行 `python3 scripts/check_shell_completion.py`。需要 Bash、带有 zpty 与 compinit 的 Zsh 及支持 `-N` 的 Fish。默认差分包含 Bash 两种回调。本专项还启动私有 Zsh 终端并在 Fish 内通过 `complete -C` 核对候选。所有 Shell 都使用临时 HOME 和固定的 npm 导出。
 

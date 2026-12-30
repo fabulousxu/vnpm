@@ -17,7 +17,7 @@ def denied : Api.Error :=
   {code := "ENOTCACHED",message := "Cannot fetch remote Git repository in offline mode"}
 
 def select (s : Source) (offline : Bool) : Except Api.Error GitRemote.Endpoint :=
-  match GitRemote.route offline (GitHosted.transport s.git) with
+  match GitRemote.repositoryRoute offline (GitHosted.transport s.git) with
   | .error .offline => .error denied
   | .ok (.fetch u) => .ok u
   | _ => .error unsupported
@@ -74,7 +74,7 @@ def dispatch : Json → Except Api.Error Transfer
 def confirm (job : Job) (id : GitSource.Id) (raw : String) : Except Api.Error String := do
   let .ok spec := Spec.parse ⟨"/",job.source.home⟩ raw | throw unsupported
   let .git g := spec.source | throw unsupported
-  let .ok (.fetch u) := GitRemote.route false (GitHosted.transport g) | throw unsupported
+  let .ok (.fetch u) := GitRemote.repositoryRoute false (GitHosted.transport g) | throw unsupported
   if u.url == job.endpoint.url && GitSource.folder g.attrs == some job.source.subdir &&
       g.attrs.commit == some id.text && g.attrs.range.isNone then return raw
   throw unsupported

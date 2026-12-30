@@ -14,7 +14,7 @@ theorem same_origin {parent child : Endpoint} {url : String}
   have eq : ∀ a b : Protocol, (a == b) = true → a = b := by
     intro a b
     cases a <;> cases b <;> decide
-  exact ⟨eq _ _ ok.2.1, ok.2.2, (parsed ok.1).1⟩
+  exact ⟨eq _ _ ok.2.1, ok.2.2, (parsedWith ok.1).2.1⟩
 
 theorem remote_only {parent : Endpoint} {child : Origin} {url : String}
     (ok : resolve (.remote parent) url = some child) :

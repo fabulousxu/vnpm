@@ -36,6 +36,10 @@ def cases(ids):
 
 def trace(protocol, data, clones):
     traffic = data[3]
+    if protocol == "ssh":
+        if traffic != ["git-upload-pack '/source'"] * (clones + 1):
+            raise AssertionError((traffic, clones))
+        return
     expected = [] if clones < 0 else plan(protocol, ["source"] * clones)
     actual = sessions(protocol, traffic)
     if actual != expected:

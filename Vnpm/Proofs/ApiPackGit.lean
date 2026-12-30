@@ -10,7 +10,7 @@ theorem accepted (spec : Spec.Result) (root : Bool) (policy : Json) (home : Stri
     (ok : accept spec root policy home = .ok s) :
     spec.source = .git s.git ∧ Pack.authorize spec policy root false = .ok () ∧
     GitSource.folder s.git.attrs = some s.subdir ∧
-    (GitRemote.route false (GitHosted.transport s.git)).isOk = true ∧
+    (GitRemote.repositoryRoute false (GitHosted.transport s.git)).isOk = true ∧
     s.spec = spec ∧ s.home = home ∧ s.root = root := by
   simp only [accept] at ok
   split at ok

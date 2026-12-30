@@ -58,7 +58,7 @@ theorem remote_git (j : PackGitNetwork.Job) (id : GitSource.Id) (addr : String)
     (pkg : Json) (raw : String) (out : Wire.Packet)
     (ok : git (PackGitNetwork.confirm j id addr) pkg raw = .ok out) :
     out = packet pkg raw (.str addr) ∧ ∃ spec g u, Spec.parse ⟨"/",j.source.home⟩ addr = .ok spec ∧
-    spec.source = .git g ∧ GitRemote.route false (GitHosted.transport g) = .ok (.fetch u) ∧
+    spec.source = .git g ∧ GitRemote.repositoryRoute false (GitHosted.transport g) = .ok (.fetch u) ∧
     u.url = j.endpoint.url ∧ GitSource.folder g.attrs = some j.source.subdir ∧
     g.attrs.commit = some id.text ∧ g.attrs.range = none := by
   obtain ⟨resolved,read,step⟩ := (bound_success ..).mp ok

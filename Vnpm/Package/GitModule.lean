@@ -33,9 +33,10 @@ private def diskPath (dir url : String) : Option String := do
     Remote gitlinks may not opt into local files or change the origin. -/
 def remote (parent : Endpoint) (url : String) : Option Endpoint := do
   let raw := if isRelative url then
-      parent.origin ++ Config.Path.absolute ("/" ++ parent.path) url
+      let path := Config.Path.absolute ("/" ++ parent.path) url
+      ({parent with path := (path.drop 1).toString} : Endpoint).url
     else url
-  let child ← parse raw
+  let child ← parseWith parent.transport.shell raw
   guard (parent.transport == child.transport && parent.authority == child.authority)
   return child
 

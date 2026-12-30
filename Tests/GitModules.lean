@@ -24,6 +24,15 @@ def run : IO Unit := do
       (link (row.replace "commit" "blob")).isNone &&
       !(layout row).isOk && !(layout ("160000 blob " ++ id ++ " -\tsub\x00")).isOk do
     throw (IO.userError "gitlink scope or object type")
+  for (base,expected) in [("ssh://git@host:1234/o/source","ssh://git@host:1234/o/lib"),
+      ("git@host:o/source","git@host:o/lib")] do
+    let some parent := Package.GitRemote.parseWith true base | throw (IO.userError base)
+    let some target := Package.GitRemote.parseWith true expected | throw (IO.userError expected)
+    unless resolve (.remote parent) "../lib" == some (.remote target) &&
+        resolve (.remote parent) expected == some (.remote target) do throw (IO.userError expected)
+    for raw in ["ssh://another@host:1234/o/lib", "ssh://git@host:1235/o/lib", "git@other:o/lib",
+        "ssh://git@other:1234/o/lib", "file:///tmp/lib", "https://host/o/lib", "other@host:o/lib"] do
+      if (resolve (.remote parent) raw).isSome then throw (IO.userError ("unexpected SSH module " ++ raw))
   let disk := Origin.disk "/tmp/group" "/tmp/group/repo"
   unless resolve disk "../lib" == some (.disk "/tmp/group" "/tmp/group/lib") &&
       resolve disk "file:///tmp/group/lib" == some (.disk "/tmp/group" "/tmp/group/lib") &&
