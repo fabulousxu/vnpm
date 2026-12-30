@@ -21,6 +21,12 @@ private def reject (words : List String) (message : String) : IO Unit := do
 
 def run : IO Unit := do
   -- Config.loadCLI, nopt negations with a second type or explicit domain.
+  expect ["--no-local-address", "null", "get"] [("local-address", .flag false)] ["null","get"]
+  expect ["--no-no-local-address=null"] [("local-address", .flag true)] ["null"]
+  let .ok (connected,_) := Argv.parseTraced ["--no-local-address","null","get"] ["127.0.0.1"] |
+    throw (IO.userError "local address arguments")
+  unless connected.options == [("local-address",.null)] && connected.positional == ["get"] do
+    throw (IO.userError "nullable address union")
   expect ["--no-depth", "-2", "ls"] [("depth", .number (-2))] ["ls"]
   expect ["--no-diff", "--diff", "--", "--global"] [("diff", .text "--diff")] ["--global"]
   expect ["--no-no-omit=dev", "--no-omit", "prod"]

@@ -68,7 +68,10 @@ def Pending.consume? (p : Pending) (word : String) (addresses : List String := [
       if !value && nullable && !p.kind.any Kind.boolean && p.key != "proxy" then
         return some .null
       return some (.flag value)
-    if nullable && word == "null" then return some .null
+    -- With no interface addresses nopt unwraps [null] to a scalar.
+    -- Only a union can consume the literal null in this branch.
+    if nullable && word == "null" && (p.key != "local-address" || !addresses.isEmpty) then
+      return some .null
     if p.kind == some .color && word == "always" then return some (.text word)
     if p.kind == some .browser && !word.isEmpty &&
         !(word.startsWith "-" && !word.startsWith "--" && word != "-") then

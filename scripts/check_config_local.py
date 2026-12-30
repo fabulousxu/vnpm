@@ -11,6 +11,10 @@ from reference import BIN, isolated_env
 
 
 def cases():
+    for flag in ("--no-local-address", "--no-no-local-address"):
+        for value in ("null", "false", "true", "127.0.0.1"):
+            yield Case(["config", "get", "local-address", flag, value, "--json"])
+            yield Case(["config", "get", "local-address", flag + "=" + value, "--json"])
     for value in ("127.0.0.1", "::1", "invalid-address", "null", "false", "0.0.0.0"):
         for args in ("get local-address", "config list", "config list --json", "prefix"):
             yield Case(args + " --local-address=" + value)

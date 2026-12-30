@@ -40,6 +40,11 @@ theorem negated_choice (key word : String) (neg eq : Bool) (addresses : List Str
     Pending.alternative?,provided,guard,normal,staticKey]
   split <;> rfl
 
+theorem negated_null_address (neg eq : Bool) (addresses : List String) :
+    (Pending.mk "local-address" (some .nullableValue) (some neg) eq).consume? "null" addresses =
+      (if addresses.isEmpty then none else some .null) := by
+  cases addresses <;> rfl
+
 theorem negated_address (word : String) (neg eq : Bool) (addresses : List String)
     (yes : word ≠ "true") (no : word ≠ "false") (nonnull : word ≠ "null")
     (provided : word.isEmpty = false) :
