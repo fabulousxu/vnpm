@@ -8,6 +8,7 @@ const { call, problem } = require('./bridge.cjs')
 const { send } = require('./binary.cjs')
 const { read } = require('./document.cjs')
 const { prepare } = require('./tree-options.cjs')
+const inventory = require('./pack-tree.cjs')
 const { log } = require('./log.cjs')
 const { verify } = require('./pack-digest.cjs')
 
@@ -79,18 +80,19 @@ const verified = async (bytes, resolved, from, claim, opts) => {
 // Permissions use the manifest read just before prepare. Read the actual
 // packlist and the manifest bytes from the filesystem after prepare.
 const entries = async (dir, before, opts, session = {}) => {
-  if (opts.tree) {
-    throw problem('ENOTSUP', 'Packing a caller-supplied inventory is unsupported')
-  }
   // A transfer retry reuses its tree constructor. Recheck actual files
   // and links on every attempt, including after a second prepare.
-  session.root ||= prepare({ path: dir })
+  session.root ||= opts.tree ? dir : prepare({ path: dir })
   const top = opts.prefix ? resolve(opts.prefix) : session.root
   const members = opts.prefix && opts.workspaces ? opts.workspaces.map(p => resolve(p)) : []
   const rules = await globalRules(opts.globalIgnoreFile)
   let data
   try {
-    data = await send('pack.tar', [dir, before, top, members, rules])
+    const fields = [dir, before, top, members, rules]
+    if (opts.tree) {
+      fields.push(await inventory(opts.tree))
+    }
+    data = await send('pack.tar', fields)
   } catch (error) {
     if (error.code === 'EJSONPARSE') {
       // Preserve JSONParseError and the original V8 SyntaxError if a

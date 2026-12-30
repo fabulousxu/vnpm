@@ -1,4 +1,4 @@
-import Vnpm.Api.Pack
+import Vnpm.Api.PackTree
 import Vnpm.Runtime.PackCommand
 import Vnpm.Runtime.ApiFunding
 
@@ -51,7 +51,8 @@ def check : Json → IO Result
   | _ => pure (.error invalid)
 
 def build (dir : String) (before : Json) (top : String) (members : List String)
-    (globalIgnore : String) : IO Wire.Reply := do
+    (globalIgnore : String) (input : Option (Json × Vnpm.Archive.Bundles.Supplied) := none) :
+    IO Wire.Reply := do
   let file := System.FilePath.mk dir / "package.json"
   let info ← match ← file.symlinkMetadata.toBaseIO with
     | .ok info => pure info
@@ -72,25 +73,36 @@ def build (dir : String) (before : Json) (top : String) (members : List String)
   | _ =>
     let detail := "Cannot use 'in' operator to search for 'patchedDependencies' in "
     return .error {name := "TypeError",message := detail ++ Inspect.asString doc.content}
-  let pkg ← match ← normalize dir doc.content with
-    | .error e => return .error e
-    | .ok pkg => pure pkg
-  let t ← match ← tree dir with
-    | .error e => return .error e
-    | .ok t => pure t
+  let (pkg, observed) ← match input with
+    | some (pkg,_) => pure (pkg,none)
+    | none => do
+      let pkg ← match ← normalize dir doc.content with
+        | .error e => return .error e
+        | .ok pkg => pure pkg
+      match ← tree dir with
+      | .error e => return .error e
+      | .ok t => pure (pkg,some t)
   let inherited ← PackCommand.inherited top dir members
   let opts : Vnpm.Archive.Packlist.Options := {globalIgnore, inherited}
-  match ← Runtime.Pack.directory dir doc pkg opts t.opts.home (some t) (some before) with
+  let home := (observed.map (·.opts.home)).getD ""
+  match ← Runtime.Pack.directory dir doc pkg opts home observed (some before) (input.map Prod.snd) with
   | .error message => return .error {code := "EINVALIDPACKLIST", message}
   | .ok data => return Api.Pack.archive data.entries data.warnings Runtime.Archive.limit
 
 def tar (data : Json) (body : ByteArray) : IO Wire.Reply := do
-  let .arr [.str dir,before,.str top,.arr workspaces,.str globalIgnore] := data |
+  let .arr (.str dir :: before :: .str top :: .arr workspaces :: .str globalIgnore :: more) := data |
     return .error invalid
   let some members := workspaces.mapM Json.string? | return .error invalid
   if !body.isEmpty || !Api.Pack.absolute dir || !Api.Pack.absolute top ||
       !members.all Api.Pack.absolute then return .error invalid
-  try build dir before top members globalIgnore
+  let input ← match more with
+    | [] => pure none
+    | [raw] =>
+      match PackTree.supplied dir raw with
+      | .ok item => pure (some item)
+      | .error e => return .error e
+    | _ => return .error invalid
+  try build dir before top members globalIgnore input
   catch e => return .error {message := e.toString}
 
 end Vnpm.Runtime.ApiPack

@@ -388,7 +388,7 @@ from check_api_exec import (check_exec_lookup_api, check_exec_review_api, check_
 from check_api_publish import check_withdraw_api, check_submission_api, check_proof_api, check_ci_api
 from check_api_diff import check_diff_format_api, check_diff_untar_api, check_diff_installed_api, \
     check_diff_fetch_api, check_diff_pair_api, check_diff_buffer_api
-from check_api_pack import (check_pack_source, check_pack_store, check_pack_directory, check_pack_digest,
+from check_api_pack import (check_pack_source, check_pack_tree, check_pack_store, check_pack_directory, check_pack_digest,
                             check_pack_file, check_pack_remote, check_pack_download, check_packument, check_pack_pick,
                             check_pack_claims, check_pack_metadata, check_api_pack_registry, check_pack_signatures,
                             check_pack_attestations, check_pack_entry)
@@ -532,6 +532,7 @@ def main(*, jobs=1, _group=None):
     @groups.group
     def pack_api():
         check_pack_source(npm)
+        check_pack_tree(npm)
         check_pack_store(npm)
         check_pack_directory(npm)
         check_pack_digest(npm)

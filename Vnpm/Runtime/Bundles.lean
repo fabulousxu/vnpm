@@ -11,9 +11,31 @@ structure Folder where
   root : System.FilePath
   selection : Packlist.Selection
 
-/-- The inventory is read from the canonical directory. Check it against
-    both the observed slot and its graph target, including hidden-lock data.
+/-- Check both kinds of inventory against the canonical path on disk.
     Callers must keep the tree stable through collection. -/
+def folder (base : System.FilePath) (n : Graph.Node) (pkg : Json)
+    (workspaces : Option Bool := none) : IO (Except String Folder) := do
+  let dir ← match Vnpm.Archive.Bundles.directory n with
+    | .error e => return .error e
+    | .ok d => pure (base / d)
+  let .ok actual ← (IO.FS.realPath (base / n.location)).toBaseIO |
+    return .error ("missing bundled package: " ++ n.location)
+  if actual != dir || !(← dir.isDir) then return .error ("bundle target changed: " ++ n.location)
+  match ← Runtime.Packlist.read dir pkg {bundled := true, linked := n.isLink} workspaces with
+  | .error e => return .error e
+  | .ok selection => return .ok ⟨n.location, dir, selection⟩
+
+def suppliedFolders (root : System.FilePath) (data : Vnpm.Archive.Bundles.Supplied) :
+    IO (Except String (Array Folder)) := do
+  let base ← IO.FS.realPath root
+  let mut out := #[]
+  for (n, ws) in data.members do
+    match ← folder base n n.pkg (some ws) with
+    | .error e => return .error e
+    | .ok f => out := out.push f
+  return .ok out
+
+/-- Inventory resolved by Arborist, including hidden-lock data. -/
 def folders (root : System.FilePath) (home : String) (observed : Option Graph.Tree := none) :
     IO (Except String (Array Folder)) := do
   let base ← IO.FS.realPath root
@@ -30,16 +52,10 @@ def folders (root : System.FilePath) (home : String) (observed : Option Graph.Tr
     | .error e => return .error e.message
   let mut out := #[]
   for n in nodes do
-    let dir ← match Vnpm.Archive.Bundles.directory n with
-      | .error e => return .error e
-      | .ok d => pure (base / d)
     let some target := tree.node? n.target | return .error ("missing bundle target: " ++ n.location)
-    let .ok actual ← (IO.FS.realPath (base / n.location)).toBaseIO |
-      return .error ("missing bundled package: " ++ n.location)
-    if actual != dir || !(← dir.isDir) then return .error ("bundle target changed: " ++ n.location)
-    match ← Runtime.Packlist.read dir target.pkg {bundled := true, linked := n.isLink} with
+    match ← folder base n target.pkg with
     | .error e => return .error e
-    | .ok selection => out := out.push ⟨n.location, dir, selection⟩
+    | .ok f => out := out.push f
   return .ok out
 
 end Vnpm.Runtime.Bundles

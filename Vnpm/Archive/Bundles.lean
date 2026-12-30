@@ -5,6 +5,13 @@ namespace Vnpm.Archive.Bundles
 
 open Graph
 
+/-- Caller-provided bundle targets carry their own packlist rules.
+    Workspaces are an observation of the caller's Map, which may differ
+    from the on-disk package's workspace patterns. -/
+structure Supplied where
+  workspaces : Bool
+  members : List (Node × Bool)
+
 /-- npm-packlist starts at the explicit bundle list. A bundled package
     contributes its production and optional dependencies, even if hoisted. -/
 def names (src : Node) : List String :=

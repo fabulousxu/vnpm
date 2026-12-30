@@ -340,6 +340,7 @@ import Vnpm.Proofs.ApiDocument
 import Vnpm.Proofs.ApiHook
 import Vnpm.Proofs.ApiWire
 import Vnpm.Proofs.ApiPack
+import Vnpm.Proofs.ApiPackTree
 import Vnpm.Proofs.ApiPackInput
 import Vnpm.Proofs.ApiDiffFormat
 import Vnpm.Proofs.ApiDiffFiles

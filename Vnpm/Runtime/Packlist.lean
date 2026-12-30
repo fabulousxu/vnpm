@@ -32,9 +32,10 @@ private def visit (root : System.FilePath) (relative : String) (initial : Invent
 def inventory (root : System.FilePath) (workspaces := false) : IO Inventory :=
   visit root "" {} workspaces 512
 
-def read (root : System.FilePath) (pkg : Json) (opts : Options := {}) : IO (Except String Selection) :=
+def read (root : System.FilePath) (pkg : Json) (opts : Options := {})
+    (workspaceMap : Option Bool := none) : IO (Except String Selection) :=
   let ws := pkg.get "workspaces"
-  let workspaces := !ws.items.isEmpty || !(ws.get "packages").items.isEmpty
+  let workspaces := workspaceMap.getD (!ws.items.isEmpty || !(ws.get "packages").items.isEmpty)
   return choose (← inventory root workspaces) pkg opts
 
 end Vnpm.Runtime.Packlist

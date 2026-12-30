@@ -137,3 +137,43 @@ t.test('success and failure at both cache boundaries', async t => {
     await t.rejects(api.finish({ registry: false }, {}, { resolved: fetch, pin }, () => data), protocol)
   }
 })
+
+t.test('pack a supplied inventory without constructing another Arborist', async t => {
+  const app = t.testdir({
+    'package.json': JSON.stringify({ ...pkg, files: ['other'] }),
+    other: 'disk default', selected: 'chosen',
+    node_modules: {
+      a: { 'package.json': JSON.stringify({ ...pkg, name: 'a' }), keep: 'a' },
+      library: t.fixture('symlink', '../target'),
+    },
+    target: { 'package.json': JSON.stringify({ ...pkg, name: 'library' }), keep: 'linked' },
+  })
+  const reads = []
+  const a = {
+    package: { files: ['keep'], dependencies: { a: '*' } },
+    path: join(app, 'node_modules/a'),
+    edgesOut: { get (name) { reads.push(name); return { to: a } } },
+  }
+  a.target = a
+  const library = {
+    path: join(app, 'node_modules/library'), isLink: true,
+    target: { path: join(app, 'target'), package: {} },
+  }
+  const edgesOut = new Map([
+    ['a', { to: a }], ['library', { to: library }], ['empty', { to: null }],
+    ['peer', { peer: true, get dev () { throw new Error('peer.dev must not run') } }],
+    ['dev', { dev: true, get to () { throw new Error('dev.to must not run') } }],
+  ])
+  const tree = { isProjectRoot: true, edgesOut, package: { files: ['selected'] } }
+  const opts = { ignoreScripts: true, tree }
+  const root = await pack(app, opts)
+  tree.package.bundleDependencies = ['a', 'library', 'absent', 'peer', 'dev', 'empty']
+  const archive = await pack(app, opts)
+  t.notSame(archive, root)
+  t.same(reads, ['a', 'a'])
+  t.equal(archive.integrity, sri(archive))
+  tree.package.bundleDependencies = ['library']
+  library.target.path = join(app, 'other')
+  await t.rejects(pack(app, opts), { code: 'EINVALIDPACKLIST' })
+  await t.rejects(pack(app, { tree: { package: true } }), { code: 'ENOTSUP' })
+})

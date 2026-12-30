@@ -130,6 +130,7 @@ def dispatch (method : String) (data : Json) : IO Result :=
   | "diff.format" => pure (DiffFormat.format data)
   | "pack.input" => pure (PackInput.plan data)
   | "pack.plan" => pure (Pack.plan data)
+  | "pack.tree" => pure (PackTree.plan data)
   | "pack.manifest" => ApiPack.manifest data
   | "hook.env" => pure (Hook.plan data)
   | "version.inspect" => pure (Version.inspect data)

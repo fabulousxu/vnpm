@@ -91,6 +91,10 @@
 
 入口 `workspaces/libnpmpack/lib/index.js`，类型 `AsyncFunction`。
 
+调用 `pack(dir, { tree })` 时，[Lean](../Vnpm/Api/PackTree.lean) 选择打包字段，指定项目根的 `bundleDependencies` 和各依赖的普通及可选边，给出短路读取的顺序。[适配器](../workspaces/pack-tree.cjs)在调用方对象上访问 Map、getter 和链接目标，以对象身份识别循环。传入的树决定文件选择，归档内容和权限仍按实际项目读取。[捆绑目录](../Vnpm/Runtime/Bundles.lean)须在打包目录内，边对应的安装位置与磁盘真实路径必须一致。此接口假定打包期间依赖树和文件系统保持稳定。任意代理、会改变树的 getter 和并发改名尚未验证。
+
+[差分](../scripts/js/pack-tree.cjs)使用两种 Arborist 加载的树，另有内存清单、工作区、循环、链接及拒绝用例。[证明](../Vnpm/Proofs/ApiPackTree.lean)涵盖边的读取与选择、协议编码和目录校验。JS 对象身份、文件读取及真实路径解析属于运行时边界。
+
 ### libnpmpublish
 
 入口 `workspaces/libnpmpublish/lib/index.js`，类型 `object`。

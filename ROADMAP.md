@@ -326,6 +326,7 @@
 - [x] P4/P8 实际树中的项目扩展变换、字段校验与依赖解释。
 - [x] P6/P8 安装解析中的项目扩展执行、锁摘要与过期处理。
 - [x] P9 归档清单、摘要、路径分量和日志格式。
+- [x] P9 `libnpmpack` 使用调用方的 Arborist 树选择文件和捆绑依赖。
 - [x] P9 本地 pack 命令、工作区、生命周期、捆绑覆盖冲突和目的目录。
 - [x] P9 打包库按调用方选项重试 Git 查询与克隆，核对错误类型、重试事件及工作区 TAP 覆盖。
 - [x] P9 pack 注册表来源、镜像、别名发布时间、只读本地 Git 与跨实现回读。远程 Git 见 P5。
@@ -4256,3 +4257,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 `--package-lock-only` 后再安装时，64 组中曾有 42 组两份锁都显示新提交，磁盘却保留旧包。[普通安装](Vnpm/Runtime/SaveInstall.lean)和 [linked 安装](Vnpm/Runtime/Linked.lean)遇到新 Git 来源时保留旧隐藏锁。隐藏锁不可用时，[文件扫描](Vnpm/Graph/Actual.lean)不再把项目锁里的 Git 提交当作已安装来源。[引用](Vnpm/Proofs/Validity.lean)、[目录](Vnpm/Proofs/GitSource.lean)、[隐藏锁](Vnpm/Proofs/InstallSave.lean)和 [ci](Vnpm/Proofs/CiDelivery.lean)的证明覆盖实际判断和清理前提。
 
 [连续安装差分](scripts/check_git_locked.py)核对 17 组旧锁，其中原版 `ci` 在 11 组接受过期来源。vnpm 的 34 次普通或预演拒绝都保留了原项目。68 步按完整提交号对照，另列其中 34 步上游临时克隆残留。再核对 68 步更新和安装选项、4 种布局的 16 步同版本换提交。扩展复测通过 448 组锁状态与命令组合、64 组仅写锁后安装和 72 组跨目录切换。详见[旧锁处理](docs/GIT-SOURCES.md#已有锁的处理)。
+
+### P9 调用方提供的打包树
+
+原来传入 `opts.tree` 一律被拒绝。[Lean 打包入口](Vnpm/Runtime/ApiPack.lean)现在接收内存中的文件选择和依赖树，归档仍使用磁盘上的实际内容。[边选择](Vnpm/Api/PackTree.lean)排除缺失、peer 和 dev 边，[适配器](workspaces/pack-tree.cjs)按对象身份处理循环，[目录检查](Vnpm/Runtime/Bundles.lean)核对安装位置及链接目标。[证明](Vnpm/Proofs/ApiPackTree.lean)覆盖短路读取、协议中的选择条件和合法目录。对象和文件系统的假设见[工作区说明](docs/WORKSPACES.md#libnpmpack)。
+
+[打包树差分](scripts/js/pack-tree.cjs)核对 60 份归档和 10 项保护。另复测来源、动态属性和入口 707、251、246 组，以及 1,174 组命令行打包、4 组目录输出和 12 项保护。`libnpmpack`、`libnpmdiff`、`libnpmexec` 三组上游 TAP 和补测合计 56 份通过，JS 适配器四项覆盖率均为 100%。

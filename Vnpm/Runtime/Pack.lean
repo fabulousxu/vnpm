@@ -67,16 +67,23 @@ def collect (root : System.FilePath) (pkg : Json) (names : List String)
 
 def directory (root : System.FilePath) (doc : Package.Document) (pkg : Json)
     (opts : Packlist.Options := {}) (home := "") (observed : Option Graph.Tree := none)
-    (permissions : Option Json := none) : IO (Except String Directory) := do
-  let selection ← match ← Runtime.Packlist.read root pkg opts with
+    (permissions : Option Json := none) (supplied : Option Vnpm.Archive.Bundles.Supplied := none) :
+    IO (Except String Directory) := do
+  let selection ← match ← Runtime.Packlist.read root pkg opts (supplied.map (·.workspaces)) with
     | .error e => return .error e
     | .ok s => pure s
   let modesPkg := permissions.getD pkg
   let files ← match ← collect root modesPkg selection.files (some doc) with
     | .error e => return .error e
     | .ok entries => pure entries
-  if (pkg.get "bundleDependencies").items.isEmpty then return .ok ⟨files, selection.warnings⟩
-  let folders ← match ← Bundles.folders root home observed with
+  let bundles := match supplied with
+    | some input => !input.members.isEmpty
+    | none => !(pkg.get "bundleDependencies").items.isEmpty
+  if !bundles then return .ok ⟨files, selection.warnings⟩
+  let read := match supplied with
+    | some input => Bundles.suppliedFolders root input
+    | none => Bundles.folders root home observed
+  let folders ← match ← read with
     | .ok list => pure list
     | .error e => return .error e
   let mut warnings := selection.warnings
