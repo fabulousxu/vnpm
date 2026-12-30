@@ -1,6 +1,7 @@
 """General npm CLI comparison against a fresh loopback registry at the same URL."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 import shutil
@@ -19,13 +20,15 @@ INSTALL_CASES = {"matrix-option", "install_registry", "install_patch", "patch_ca
                  "pack_registry", "package_url", "matrix", "deprecate", "dist_tag", "oidc", "publish_cli", "publish_sources", "publish_provenance", "unpublish", "stage", "stage_download", "whoami", "logout", "membership", "access", "owner", "trust", "mfa", "login", "web_mfa", "token", "profile", "two_factor", "query_vuln", "audit_bulk", "quick_audit", "audit_fix", "audit_cli"}
 
 
-def pair(title, item, npm, binary, isolated_env):
+def pair(title, item, npm, binary, isolated_env, *, shared_registry=None):
     i, (case, route) = item
     if not callable(route):
         reply = route
         route = lambda *_: reply
     results = []
-    with Registry(route, accept_order=title in {"module_install", "diff_cli", "quick_audit", "audit_fix", "audit_cli"}) as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
+    ordered = title in {"module_install", "diff_cli", "quick_audit", "audit_fix", "audit_cli"}
+    registry = Registry(route, accept_order=ordered) if shared_registry is None else nullcontext(shared_registry)
+    with registry as server, tempfile.TemporaryDirectory(dir=npm.parent) as tmp:
         root = Path(tmp) / "fixture"
         def expand(value):
             if not isinstance(value, str):

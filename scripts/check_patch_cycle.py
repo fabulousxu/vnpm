@@ -1,5 +1,6 @@
 """Install → add → commit → ls → repeat → ci → rm on the same project."""
 
+from contextlib import nullcontext
 from pathlib import Path
 import shlex
 import shutil
@@ -18,10 +19,11 @@ from reference import BIN
 from test_ports import guard
 
 
-def observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,flags):
+def observe_sequence(npm,binary,isolated_env,title,serve,initial,steps,flags,*,shared_registry=None):
     """Run both commands at one path. The caller checks the status of every step."""
     results = []
-    with Registry(serve) as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
+    registry = Registry(serve) if shared_registry is None else nullcontext(shared_registry)
+    with registry as server, tempfile.TemporaryDirectory(dir=npm.parent) as td:
         root = Path(td)/"fixture"
         if callable(initial):
             initial = initial(server.url)

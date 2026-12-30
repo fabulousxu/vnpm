@@ -268,7 +268,35 @@ private def checkVirtualScope : IO Unit := do
           (conflict.parent.map (·.spec)) == some "1" do
         throw (IO.userError "peer source, override or original constraint lost")
 
+/-- place-dep.js pruneForReplacement can detach its own replacement.
+    Keep required incoming edges and place the other host below the alias. -/
+private def checkAliasTarget : IO Unit := do
+  let .ok d := Json.parse r#"{
+    "root":"/project", "pkg":{"name":"app","dependencies":{"host":"1"}},
+    "nodes":{"node_modules/host":{"name":"host","version":"1.2.0"}},
+    "requests":{"add":["host@npm:leaf@1"]},
+    "registry":{
+      "leaf":{"name":"leaf","dist-tags":{"latest":"1.0.0"},"versions":{
+        "1.0.0":{"name":"leaf","version":"1.0.0","dependencies":{"host":"2"}}}},
+      "host":{"name":"host","dist-tags":{"latest":"2.0.0"},"versions":{
+        "2.0.0":{"name":"host","version":"2.0.0"}}}
+    }}"# | throw (IO.userError "alias replacement registry")
+  let s := settings d
+  let .ok tree := initial d | throw (IO.userError "previous host")
+  let .ok request := (Requests.prepare (fetch d s) tree s ⟨tree.opts.root, tree.opts.home⟩ (requests d)).run |
+    throw (IO.userError "alias request")
+  let .ok result := (Resolver.Ideal.run request.tree request.settings (fetch d s)).run |
+    throw (IO.userError "replacement lost a required dependency")
+  let loc := "node_modules/host"
+  let nested := loc ++ "/node_modules/host"
+  unless (result.tree.node? loc).any (fun n => n.packageName == "leaf" && n.version == "1.0.0") &&
+      (result.tree.node? nested).any (fun n => n.packageName == "host" && n.version == "2.0.0") &&
+      (edge? result.tree "" "host").bind Edge.dest == some loc &&
+      (edge? result.tree loc "host").bind Edge.dest == some nested do
+    throw (IO.userError "wrong nested alias target")
+
 def run : IO Unit := do
+  checkAliasTarget
   checkVirtualScope
   checkLocalEdges
   checkQueue

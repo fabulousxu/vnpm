@@ -106,8 +106,21 @@ def obsolete (t : Tree) (old fresh : Node) (ignored : List EdgeId) :
       else warn := e :: warn
   return ⟨deps, peers, warn.reverse⟩
 
+/-- A replacement can itself occupy the name requested by one of its
+    dependencies (notably a registry alias). Until that request is placed
+    below it, the invalid edge resolves back to the replacement. It is
+    not a stale descendant and must not seed removal of the new package. -/
+def externallyRequired (loc : String) (incoming : List Edge) : Bool :=
+  incoming.any fun e => e.src != loc && !e.kind.isOptional && e.problem.isNone
+
+/-- Absence remains legal for an exclusively optional slot. Preserve
+    Arborist's pruning decision in that case. -/
+def brokenTargets (loc : String) (incoming outgoing : List Edge) : List String :=
+  (outgoing.filter (·.problem.isSome)).filterMap fun edge =>
+    edge.dest.filter (fun target => target != loc || !externallyRequired loc incoming)
+
 def invalidated (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.Error Locations := do
-  let mut roots := ((t.edgesOut loc).filter (·.problem.isSome)).filterMap (·.dest)
+  let mut roots := brokenTargets loc (t.edgesIn loc) (t.edgesOut loc)
   for dep in oldDeps do
     if t.nodes.contains dep then roots := (← exclusive t dep).toList ++ roots
   gather t roots (fun e => e.src != loc && e.dest != some loc && e.problem.isNone)

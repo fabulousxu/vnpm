@@ -13,6 +13,32 @@ theorem root_protected (drop : Locations) (t : Tree) (hit : "" ∈ drop) :
   have notEmpty := Std.HashSet.isEmpty_eq_false_iff_exists_mem.mpr ⟨"", hit⟩
   simp [Mutation.remove, hit, notEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
+theorem Mutation.mem_brokenTargets (incoming outgoing : List Edge) (node target : String) :
+    target ∈ brokenTargets node incoming outgoing ↔
+      (target ≠ node ∨ externallyRequired node incoming = false) ∧
+      ∃ e ∈ outgoing, e.problem.isSome = true ∧ e.dest = some target := by
+  simp only [brokenTargets, List.mem_filterMap, List.mem_filter, Option.filter_eq_some_iff,
+    Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne]
+  grind
+
+theorem Mutation.required_not_seed (incoming outgoing : List Edge) (node : String) (e : Edge)
+    (present : e ∈ incoming) (external : e.src ≠ node)
+    (required : e.kind.isOptional = false) (satisfied : e.problem = none) :
+    node ∉ brokenTargets node incoming outgoing := by
+  have need : externallyRequired node incoming = true :=
+    List.any_eq_true.mpr ⟨e, present, by simp [external, required, satisfied]⟩
+  simp [mem_brokenTargets, need]
+
+theorem Mutation.optional_targets (incoming outgoing : List Edge) (node : String)
+    (optional : externallyRequired node incoming = false) :
+    brokenTargets node incoming outgoing =
+      (outgoing.filter (·.problem.isSome)).filterMap (·.dest) := by
+  unfold brokenTargets
+  apply congrArg (fun f : Edge → Option String =>
+    (outgoing.filter (·.problem.isSome)).filterMap f)
+  funext e
+  cases e.dest <;> simp [optional]
+
 namespace Place
 
 theorem highest_success (trials : List Trial) (choice : Trial) (h : best trials = some choice) :
