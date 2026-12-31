@@ -255,4 +255,34 @@ theorem preserve_failure (early : Bool) (code : Nat) (failed : 0 < code) :
   unfold exitStatus
   split <;> omega
 
+theorem listener_success (completed : Bool) (code : Int) :
+    listenerCode completed code = 0 ↔ completed ∧ code = 0 := by
+  cases completed <;> by_cases zero : code = 0 <;> simp [listenerCode,zero]
+
+theorem listener_failure (completed : Bool) (code : Int) (failed : code ≠ 0) :
+    listenerCode completed code = code := by
+  simp [listenerCode,failed]
+
+theorem final_status (command : UInt32) (requested : Int) (bounded : command.toNat < 256) :
+    processCode (finalCode command requested) =
+      if command = 0 then (requested % 256).toNat.toUInt32 else command := by
+  simp only [processCode, finalCode, beq_iff_eq]
+  split
+  · rfl
+  · rw [← UInt32.toNat_inj, Nat.toUInt32,
+      UInt32.toNat_ofNat_of_lt' (by change _ < 4294967296; omega)]
+    omega
+
+theorem final_success (command : UInt32) (requested : Int) (bounded : command.toNat < 256) :
+    processCode (finalCode command requested) = 0 ↔
+      command = 0 ∧ requested % 256 = 0 := by
+  rw [final_status _ _ bounded]
+  split
+  · subst command
+    rw [← UInt32.toNat_inj, Nat.toUInt32,
+      UInt32.toNat_ofNat_of_lt' (by change _ < 4294967296; omega)]
+    simp
+    omega
+  · simp_all
+
 end Vnpm.Runtime.InitChannel

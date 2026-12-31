@@ -647,3 +647,9 @@
 清单与记录的对象身份、确认对话、进程间通信、Git 命令和实际写入都在这些定理之外。四种本机传输的[对照](../scripts/check_api_exec_git.py)同时检查传输和可执行文件，分支移动和显式子目录对应的结果分别断言。
 
 [ExecGit](../Vnpm/Proofs/ExecGit.lean) 的 `pin_identity` 证明安装地址指向同一仓库、提交和按原请求选择的目录，`inspected_identity` 进一步连接命令行清单的公开地址和显式提交号。`selected_iff` 证明筛选记录与本次缺包和新增项之间的双向关系。`active_request` 将传输时的查找结果追溯到具体请求和清单，地址必须是原请求或记录中的固定地址。[安装入口](../Vnpm/Runtime/ExecInstall.lean)在用户确认后应用这两个函数。Git 返回的对象、运行时缓存内容和克隆操作仍需单独验证。
+
+### P3 初始化模板的退出状态
+
+[CustomInit](../Vnpm/Proofs/CustomInit.lean) 的 `final_status` 和 `final_success` 证明在命令状态为一个字节时，成功命令继承模板的退出码，失败命令保留自身状态。进程向系统报告低八位。`listener_success` 和 `listener_failure` 证明提前结束时，首个退出监听器只把零改为失败，保留有符号非零值。[控制通道](../Vnpm/Runtime/InitChannel.lean)和[会话](../Vnpm/Runtime/InitModule.lean)在处理退出消息、通知 Node 退出和等待子进程时使用这些函数。定理不假设其他监听器一定保留该值，最终进程状态仍取自系统。
+
+[InitPolicy](../Vnpm/Proofs/InitPolicy.lean) 的工作区预检结论适用于任意初始化会话。输出和回调顺序、信号、退出监听器内的配置查询与模板修改退出码的行为通过[进程差分](../scripts/check_custom_init.py)复核。子进程调度、通信、回收以及 JavaScript 执行本身属于运行时边界。

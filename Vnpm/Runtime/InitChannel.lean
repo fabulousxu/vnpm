@@ -31,16 +31,73 @@ def hostEnv (env : Config.Environment) : Config.Environment :=
 def arguments (adapter : String) :=
   ["--no-global-search-paths","--input-type=commonjs","-e",adapter]
 
-def withChild {α : Type} (ctx : Config.Context) (env : Config.Environment) (adapter : String)
-    (work : Channel → IO (α × Bool)) : IO (α × Lifecycle.Process.Status) := do
+private structure Pending where
+  pid : UInt32
+  fd : UInt32
+  release : IO Unit
+
+/-- A template is part of the CLI process in npm. Its exit listeners run
+    after the final diagnostics, progress display and output have flushed. -/
+structure Scope where
+  private mk ::
+  private pending : IO.Ref (Option Pending)
+
+private def reap (pid fd : UInt32) (cancel : Bool) : IO Lifecycle.Process.Status := do
+  return Lifecycle.Process.decode (← finish pid fd cancel).toNat
+
+def withScope (action : Scope → IO UInt32) : IO UInt32 := do
+  let scope : Scope := ⟨← IO.mkRef none⟩
+  try
+    let result ← action scope
+    let some child ← scope.pending.get | return result
+    (← IO.getStdout).flush
+    (← IO.getStderr).flush
+    child.release
+    scope.pending.set none
+    match ← reap child.pid child.fd false with
+    | .exited code => return code.toUInt32
+    | .signaled n =>
+      Posix.propagate n
+      return (128 + n).toUInt32
+    | .failed n => throw (IO.userError s!"Could not wait for init module: {n}")
+  finally
+    if let some child ← scope.pending.get then
+      discard <| reap child.pid child.fd true
+
+inductive Completion where
+  | closed
+  | cancel
+  | afterDisplay (release : IO Unit)
+
+def withChild {α : Type} (scope : Scope) (ctx : Config.Context) (env : Config.Environment)
+    (adapter : String) (work : Channel → IO (α × Completion)) :
+    IO (α × Option Lifecycle.Process.Status) := do
+  if (← scope.pending.get).isSome then throw (IO.userError "Init channel already in use")
   let some (_,argv,vars) := Posix.inputs ctx.cwd ctx.nodeExe (arguments adapter) (hostEnv env) |
     throw (IO.userError "Invalid init module environment")
   let (pid,fd) ← launch argv vars
-  let (result,done) ← try work ⟨fd⟩ catch e =>
-    let _ ← finish pid fd true
+  let (result,how) ← try work ⟨fd⟩ catch e =>
+    discard <| reap pid fd true
     throw e
-  let code ← finish pid fd (!done)
-  return (result, Lifecycle.Process.decode code.toNat)
+  match how with
+  | .closed => return (result,some (← reap pid fd false))
+  | .cancel => return (result,some (← reap pid fd true))
+  | .afterDisplay release =>
+    scope.pending.set (some ⟨pid,fd,release⟩)
+    return (result,none)
+
+/-- A command error supplies its own status. Only a successful command
+    inherits an exitCode set in the selected module. -/
+def finalCode (command : UInt32) (requested : Int) : Int :=
+  if command == 0 then requested else command.toNat
+
+/-- npm registers its exit listener before the template. On premature
+    exit it corrects the process status, leaving the event argument seen
+    by later listeners alone. Signed nonzero codes are not truncated yet. -/
+def listenerCode (completed : Bool) (code : Int) : Int :=
+  if completed || code != 0 then code else 1
+
+def processCode (code : Int) : UInt32 := (code % 256).toNat.toUInt32
 
 def frameSize : List UInt8 → Option Nat
   | [a,b,c,d] => some (Api.Wire.nat a b c d)
@@ -85,8 +142,9 @@ def Channel.receive (c : Channel) : IO Frame := do
     | none => pure ByteArray.empty
   return unpack header data
 
-/-- An initializer that exits before the CLI finishes must not report
-    success. After the last write, Node's exitCode is authoritative. -/
+/-- With no exit event the process may have disappeared before the CLI
+    finished. Otherwise its listeners already had the chance to apply
+    or change the final status. -/
 def exitStatus (early : Bool) (code : Nat) : Nat := if early then max 1 code else code
 
 end Vnpm.Runtime.InitChannel

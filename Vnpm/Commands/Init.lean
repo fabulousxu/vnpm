@@ -79,7 +79,9 @@ private def template (loaded : Loaded) (host : Option InitModule.Session)
       let response ← Vnpm.Runtime.Prompt.ask Init.Prompt.confirm
       match Init.Prompt.save? pkg response with
       | none =>
-        if response.isNone then return { exitCode := 1 }
+        if response.isNone then
+          if let some session := host then session.interrupt
+          return { exitCode := 1 }
         Script.standard "Aborted.\n"
       | some approved => write path existing approved
       return {}
@@ -150,16 +152,16 @@ def finishWorkspaces (loaded : Loaded) (doc : CommandDoc) (includeRoot : Bool)
   else
     WorkspaceUpdate.run loaded doc members prepared
 
-private def withTemplates (loaded : Loaded) (raw : List String)
+private def withTemplates (scope : InitChannel.Scope) (loaded : Loaded) (raw : List String)
     (action : Option InitModule.Session → IO Result) : IO Result := do
   let cfg := loaded.config
-  let result ← InitModule.withSession loaded raw action
+  let result ← InitModule.withSession scope loaded raw action
   match result with
   | .ok complete => return complete
   | .error .eof => return {exitCode := 1}
   | .error (.error code msg) => return failure cfg (commandError cfg code msg)
 
-def workspaces (loaded : Loaded) (doc : CommandDoc) (raw : List String) : IO Result := do
+def workspaces (scope : InitChannel.Scope) (loaded : Loaded) (doc : CommandDoc) (raw : List String) : IO Result := do
   let cfg := loaded.config
   let root := loaded.paths.localPrefix
   let filters := (cfg.values "workspace").map Value.render
@@ -170,7 +172,7 @@ def workspaces (loaded : Loaded) (doc : CommandDoc) (raw : List String) : IO Res
   let prepared ← match ← Reify.implicitPolicy loaded reify with
     | .error err => return err
     | .ok policy => pure policy
-  withTemplates loaded raw fun host => do
+  withTemplates scope loaded raw fun host => do
     if includeRoot then
       let result ← member loaded host loaded.ctx.cwd
       if result.exitCode != 0 then return result
@@ -217,10 +219,10 @@ def external (loaded : Loaded) (doc : CommandDoc) (name : String) (rest : List S
       catch e => return commandError cfg "" e.toString
     return {}
 
-def run (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
+def run (scope : InitChannel.Scope) (loaded : Loaded) (doc : CommandDoc) (args raw : List String) : IO Result := do
   let cfg := loaded.config
   if let name :: rest := args then return ← external loaded doc name rest
-  if Workspaces.requested cfg then return ← workspaces loaded doc raw
-  withTemplates loaded raw fun host => initOne loaded host loaded.ctx.cwd
+  if Workspaces.requested cfg then return ← workspaces scope loaded doc raw
+  withTemplates scope loaded raw fun host => initOne loaded host loaded.ctx.cwd
 
 end Vnpm.InitCommand

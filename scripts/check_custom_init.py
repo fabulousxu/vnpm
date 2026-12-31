@@ -154,6 +154,7 @@ def module_dialogues():
              "{notValid:true});return v})", ["", "two"]),
             ("exports.n=prompt({default:10,prompt:'Number'})", [""]),
             ("exports.name=prompt('Name')", []),
+            ("process.on('exit',n=>console.error('end',n));exports.name=prompt('Name')", []),
         ]:
             ending = [] if not replies or "rejected" in program else confirm
             yield Case(FILE + flags, files={INPUT: program}), replies + ending
@@ -184,6 +185,13 @@ def shared_modules():
         """console.log('start',basename)
         exports.name = basename
         exports.done = async function () { console.log('end',this.basename); return 1 }""",
+        """process.on('exit', n=>console.error('leaving',basename,n,config.get('last')))
+        config.set('last',basename)
+        exports.name=basename
+        if(basename==='b') throw new Error('stop in second')""",
+        """process.on('exit', n=>console.log('leaving',basename,n))
+        exports.name = basename
+        if (basename === 'a') throw new Error('canceled')""",
         """const previous = config.get('silent')
         exports.name = basename
         config.set('silent',!previous)""",
@@ -219,6 +227,24 @@ def shared_modules():
                     "project/next.cjs": "exports.name = basename; exports.stage = 'next'"}
             yield Case(FILE + " -y --no-workspaces-update -w packages/a -w packages/b -w packages/c" + arg,
                        files=data)
+
+
+def exit_dialogues():
+    # No final CLI status yet. npm's listener can change process.exitCode
+    # without changing the argument passed to the other exit listeners.
+    listener = ("process.on('exit', n=>{console.error('end',n,process.exitCode);"
+                "console.log('end',n,process.exitCode)});")
+    for flags in ("", " -y"):
+        for requested in ("", "process.exitCode=7;", "process.exitCode=0;"):
+            for program, replies in [
+                ("exports.name=prompt('Name')", []),
+                ("exports.name=prompt('Name')", ["demo"]),
+                ("exports.name='demo'", []),
+                ("process.exit(0)", []),
+                ("process.exit(7)", []),
+                ("exports.name=cb=>{}", []),
+            ]:
+                yield Case(FILE + flags, files={INPUT: listener + requested + program}), replies
 
 
 def workspace_dialogues():
@@ -314,6 +340,26 @@ def check_template_installs(npm, binary, isolated_env):
     print(f"Custom init: {len(cases)} workspace installs, option changes and policy checks match.")
 
 
+def exit_cases():
+    # lib/cli/exit-handler.js flushes stdout/stderr, sets a numeric code
+    # and only then calls the template's synchronous exit listeners.
+    listener = ("process.on('exit', n=>{console.log('Bye',n,process.exitCode,config.get('yes'));"
+                "console.error('Bye',n,process.exitCode)});")
+    for flags in ("", " --json", " --silent"):
+        for requested in ("", "process.exitCode=7;", "process.exitCode=-2;",
+                          "process.exitCode='9';", "process.exitCode=256;"):
+            for program in [
+                "throw new Error('init broke')",
+                "exports.name=cb=>cb(new Error('callback failed'))",
+                "exports.name=async()=>{throw new Error('promise failed')}",
+                "exports.name='ok'",
+                "exports.name='bad name'",
+                "throw new Error('canceled')",
+                "throw Object.assign(new Error('custom module failed'),{code:'ECUSTOM'})",
+            ]:
+                yield Case(FILE + " -y" + flags, files={INPUT: listener + requested + program})
+
+
 def stream_cases():
     # init-package-json and promzard: raw I/O belongs to the selected
     # module. The RPC for config.get must work even on a non-UTF8 line.
@@ -340,6 +386,15 @@ def stream_cases():
     ]
     for code, data in inputs:
         yield stdin + code, data, [], 0, True
+
+    for program, written in [("exports.name='ok'", True), ("throw new Error('oops')", False),
+                             ("process.exit(0)", False)]:
+        yield "process.on('exit',()=>{process.exitCode=17});" + program, b"", [], 17, written
+
+    for stream in ("stdout", "stderr"):
+        yield (f"process.{stream}.write(Buffer.alloc(180000,255));"
+               "process.on('exit',n=>console.error('last',n)); throw new Error('after write')",
+               b"", [], 1, False)
 
     for flags in ([], ["--json"], ["--silent"], ["--init-author-name", "中文 author"]):
         yield ("exports.args=process.argv.slice(2); exports.name='app'", b"", flags, 0, True)
@@ -373,7 +428,7 @@ def check_streams(npm, binary, isolated_env):
                     result = (p.returncode, p.stdout, p.stderr)
                 state = snapshot(root)
                 if result[0] != status or ("project/package.json" in state) != written:
-                    raise AssertionError((case, status, written, result, state))
+                    raise AssertionError((cmd, case, status, written, result, state))
                 if data is None and json.loads(state["project/package.json"][2])["tty"] != [True, False, False]:
                     raise AssertionError((case, "expected terminal stdin", state))
                 rows.append((*result, state))
@@ -389,10 +444,11 @@ def check_streams(npm, binary, isolated_env):
 
 def check_custom_init(npm, binary, isolated_env):
     check_streams(npm, binary, isolated_env)
+    check_cases("Init exit listeners", list(exit_cases()), npm, binary, isolated_env)
     check_cases("Custom init", list(module_cases()), npm, binary, isolated_env)
     check_cases("Shared init templates", list(shared_modules()), npm, binary, isolated_env)
     check_template_installs(npm, binary, isolated_env)
-    cases = [*module_dialogues(), *workspace_dialogues()]
+    cases = [*module_dialogues(), *workspace_dialogues(), *exit_dialogues()]
     with ThreadPoolExecutor(max_workers=worker_count()) as pool:
         results = pool.map(lambda p: compare_dialogue(*p, npm, binary, isolated_env), cases)
         errors = [diff for diff in results if diff]

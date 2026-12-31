@@ -69,7 +69,8 @@ private def search (loaded : Loaded) (terms : List String) : IO Result := do
   return HelpSearch.result terms docs (cfg.flag "long") cfg.stdoutColor
 
 private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) (args raw queued : List String)
-    (columns : Option Nat) (record : Trace.Event → IO Unit) (snapshot : Layers) : IO Result := do
+    (columns : Option Nat) (record : Trace.Event → IO Unit) (snapshot : Layers)
+    (scope : InitChannel.Scope) : IO Result := do
   let cfg := loaded.config
   match handler with
   | .install => InstallCommand.run (Install.invocation doc.path snapshot loaded) doc args
@@ -99,7 +100,7 @@ private def runCommand (handler : Handler) (loaded : Loaded) (doc : CommandDoc) 
   | .link => LinkCommand.run loaded doc args
   | .patch => PatchCommand.run loaded doc args
   | .config => ConfigCommand.run loaded doc args
-  | .init => InitCommand.run loaded doc args raw
+  | .init => InitCommand.run scope loaded doc args raw
   | .explain => ExplainCommand.run loaded doc args
   | .query => QueryCommand.run loaded doc args
   | .cache => CacheCommand.run loaded doc args
@@ -254,7 +255,7 @@ theorem prepare_action_cooked (loaded : Loaded) (args : Argv)
   simp only [prepare, Id.run]
   repeat' first | rfl | split
 
-def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
+def dispatch (scope : InitChannel.Scope) (loaded : Loaded) (args : Argv) (raw cooked : List String)
     (nested : Trace.Event → IO Unit := fun _ => pure ()) : IO Result := do
   let columns ← Terminal.stdoutColumns loaded.config.streams.stdoutTTY
   let decision := prepare loaded args columns cooked
@@ -278,7 +279,7 @@ def dispatch (loaded : Loaded) (args : Argv) (raw cooked : List String)
       let before := decision.messages ++ review.stderr ++ messages
       if let some e := invalid then return e.prepend before
       Script.diagnostic before
-      let run := runCommand handler loaded target rest raw args.warnings columns nested snapshot
+      let run := runCommand handler loaded target rest raw args.warnings columns nested snapshot scope
       if ["get", "set"].contains target.name && timing then
         let start ← IO.monoMsNow
         let r ← run

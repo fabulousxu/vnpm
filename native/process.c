@@ -342,16 +342,21 @@ LEAN_EXPORT lean_obj_res vnpm_control_spawn(b_lean_obj_arg args, b_lean_obj_arg 
 // Exactly one matching finish per spawn, also for a failed exchange.
 // No pid may be repurposed between checking ownership and cancellation.
 LEAN_EXPORT lean_obj_res vnpm_control_finish(uint32_t child, uint32_t fd, uint8_t cancel) {
-    int status = 0;
-    pid_t pid = (pid_t)child, waited;
+    int status = 0, error = 0;
+    pid_t pid = (pid_t)child, waited = 0;
     if (pid <= 0) return lean_io_result_mk_ok(lean_box_uint32(512 + EINVAL));
-    close(fd);
     if (cancel) {
+        // Keep the socket open until the child is gone. Otherwise a
+        // blocked read can observe EOF and print a second exception.
         do { waited = waitpid(pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
-        if (waited != 0)
-            return lean_io_result_mk_ok(lean_box_uint32(outcome(status, waited < 0 ? errno : 0)));
-        kill(pid, SIGKILL);
+        if (waited == 0 && kill(pid, SIGKILL) < 0 && errno != ESRCH) error = errno;
     }
-    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
-    return lean_io_result_mk_ok(lean_box_uint32(outcome(status, waited < 0 ? errno : 0)));
+    if (!cancel || error) close(fd);
+    if (waited == 0) {
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    }
+    int wait_error = waited < 0 ? errno : 0;
+    if (cancel && !error) close(fd);
+    if (wait_error) error = wait_error;
+    return lean_io_result_mk_ok(lean_box_uint32(outcome(status, error)));
 }

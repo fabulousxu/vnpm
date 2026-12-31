@@ -61,6 +61,15 @@ async function visible (packet) {
   }
   send(packet)
 }
+// At a command boundary a null frame asks for the template's exitCode.
+// Wait for the CLI to write its result before running the exit listeners.
+// An exit listener can still use config.get over the same channel.
+function command () {
+  const packet = input()
+  if (packet !== null) return packet
+  send(['status', process.exitCode ?? 0])
+  process.exit(input())
+}
 const slots = []
 const values = new Map()
 function query (op, key, src, handle) {
@@ -118,7 +127,7 @@ async function start (init) {
   send(['keys', Object.keys(ctx.res)])
   let slot
   for (;;) {
-    const [op, arg, index] = input()
+    const [op, arg, index] = command()
     const parent = stack.at(-1).obj
     switch (op) {
       case 'read': {
@@ -173,9 +182,12 @@ async function serve () {
   // Hide the adapter's eval source and input type from the template.
   process.execArgv.splice(1)
   process.argv = [process.execPath, ...argv]
+  process.on('exit', code => {
+    send(['exit', code])
+    process.exitCode = input()
+  })
   for (;;) {
-    const packet = input()
-    if (packet === null) return
+    const packet = command()
     try {
       if (Array.isArray(packet)) {
         const [file, ...flags] = packet
@@ -198,20 +210,29 @@ inductive Failure where
 
 private abbrev Run := ExceptT Failure IO
 
+inductive Phase where
+  | running
+  | interrupted
+  | reported
+  | closed (reported : Bool)
+
 structure Session where
   cfg : Config.Layers
   workspaceConfig : IO.Ref Config.Layers
   sources : IO.Ref Sources
   edits : IO.Ref Edits
   control : InitChannel.Channel
-  closed : IO.Ref Bool
+  phase : IO.Ref Phase
+
+def Session.interrupt (s : Session) : IO Unit :=
+  s.phase.set .interrupted
 
 private def bad := Failure.error "" "Invalid init module response"
 
 private def send (s : Session) (data : Json) : Run Unit := do
   s.control.send data
 
-private def exchange (s : Session) (data : Json) : Run Json := do
+private def exchange (s : Session) (data : Json) (completed := false) : Run Json := do
   send s data
   for _ in [:1000000] do
     match ← s.control.receive with
@@ -220,11 +241,15 @@ private def exchange (s : Session) (data : Json) : Run Json := do
       s.edits.set next
       s.workspaceConfig.modify (changeFlag · method key src flag)
       send s reply
+    | .payload (.arr [.str "exit",.num value]) =>
+      let some n := (Json.num value).render.toInt? | throw bad
+      s.phase.set .reported
+      send s (.num (.fromInt (InitChannel.listenerCode completed n)))
     | .payload (.arr [.str "error",.str code,.str message]) => throw (.error code message)
     | .payload frame => return frame
     | .invalid => throw bad
     | .closed =>
-      s.closed.set true
+      s.phase.modify fun state => .closed (state matches .reported)
       throw .eof
   throw (.error "" "Excessive init module output")
 
@@ -240,7 +265,9 @@ private def answer (s : Session) (key : String) (args : List Json) (fallback : J
   let ask ← match q.render key fallback with
     | .ok ask => pure ask
     | .error why => throw (.error "" why)
-  let some value ← Prompt.ask ask | throw .eof
+  let some value ← Prompt.ask ask |
+    s.interrupt
+    throw .eof
   match ← exchange s (.arr [.str "answer",.str value,q.transform.getD .null]) with
   | .arr [.str "ok"] => return true
   | .arr [.str "retry",.str msg] => Script.standard (msg ++ "\n"); return false
@@ -295,9 +322,14 @@ def Session.run (s : Session) (v : Visit) (dir : String) (pkg : Json) :
       return some ⟨edited,exported,quiet⟩
   throw (.error "" "Init module did not finish its fields")
 
+private def release (s : Session) (code : Int) (completed : Bool) : IO Unit := do
+  match ← (exchange s (.num (.fromInt code)) completed).run with
+  | .error .eof => pure ()
+  | _ => throw (IO.userError "Invalid init module exit response")
+
 /-- One child owns the config object and imported JS modules of one init
     command. Control returns to Lean between every pair of directories. -/
-def withSession (loaded : Loaded) (raw : List String)
+def withSession (scope : InitChannel.Scope) (loaded : Loaded) (raw : List String)
     (action : Option Session → IO CLI.Result) : IO (Except Failure CLI.Result) := do
   let cfg := loaded.config
   let paths := loaded.paths
@@ -310,19 +342,24 @@ def withSession (loaded : Loaded) (raw : List String)
   let fields := Json.obj [("prefix",.str (paths.base cfg.isGlobal)),
     ("localPrefix",.str paths.localPrefix), ("globalPrefix",.str paths.globalPrefix)]
   let init := Json.obj [("fields",fields),("argv",.arr ((entry :: raw).map Json.str))]
-  let closed ← IO.mkRef false
-  let (result, status) ← InitChannel.withChild loaded.ctx env adapter fun control => do
-    let s : Session := ⟨cfg,← IO.mkRef cfg,← IO.mkRef [],← IO.mkRef [],control,closed⟩
+  let phase ← IO.mkRef Phase.running
+  let (result, status) ← InitChannel.withChild scope loaded.ctx env adapter fun control => do
+    let s : Session := ⟨cfg,← IO.mkRef cfg,← IO.mkRef [],← IO.mkRef [],control,phase⟩
     control.send init
     let result ← action (some s)
-    if ← closed.get then return (result,true)
-    if result.exitCode != 0 then return (result,false)
-    control.send .null
-    return (result,true)
-  let early ← closed.get
-  if !early && result.exitCode != 0 then return .ok result
+    let state ← phase.get
+    if let .closed _ := state then return (result,.closed)
+    let completed := !(state matches .interrupted)
+    let .ok (.arr [.str "status",.num value]) ← (exchange s .null).run |
+      return (result,.cancel)
+    let some requested := (Json.num value).render.toInt? | return (result,.cancel)
+    let code := InitChannel.finalCode (if completed then result.exitCode else 0) requested
+    let expected := InitChannel.processCode (InitChannel.listenerCode completed code)
+    return ({result with exitCode := expected},.afterDisplay (release s code completed))
+  let some status := status | return .ok result
+  let .closed reported ← phase.get | return .error bad
   match status with
-  | .exited code => return .ok {result with exitCode := (InitChannel.exitStatus early code).toUInt32}
+  | .exited code => return .ok {result with exitCode := (InitChannel.exitStatus (!reported) code).toUInt32}
   | .signaled n =>
     Posix.propagate n
     return .ok {result with exitCode := (128 + n).toUInt32}
