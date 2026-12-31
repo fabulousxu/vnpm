@@ -1,5 +1,6 @@
 import Vnpm.Resolver.Ideal
 import Vnpm.Proofs.Verify
+import Vnpm.Proofs.ApiArbOptional
 
 namespace Vnpm.Resolver
 
@@ -248,6 +249,37 @@ theorem Ideal.deferred_prune (tree : Tree) (deferred : Locations) (node : Node) 
     pruneCandidate tree false deferred node = true ↔ node.parent.isSome = true ∧
       (tree.flagsAt node.location).extraneous = true ∧ node.location ∈ deferred := by
   simp [pruneCandidate,and_assoc]
+
+theorem Ideal.Prune.previous_iff (tree candidate : Tree) (conflicts : List EdgeId)
+    (e : Edge) (dest : String) :
+    previous? tree candidate conflicts e = some dest ↔
+    e.kind = .peerOptional ∧ e.dest ≠ none ∧ e.problem = some .invalid ∧ idOf e ∉ conflicts ∧
+    ∃ old, edge? tree e.src e.name = some old ∧ old.toDependency = e.toDependency ∧
+      old.problem = none ∧ old.dest = some dest ∧ dest ∉ candidate.nodes ∧
+      ∃ node, tree.node? dest = some node ∧ node.error = none ∧ satisfies tree node old = true := by
+  simp [previous?, exposed, guard, Option.bind_eq_some_iff, Option.isSome_iff_ne_none, and_assoc]
+  intro _ _ _ _
+  constructor
+  · rintro ⟨old, a, b, c, _, d, h, node, j, k, v, rfl⟩
+    exact ⟨old, a, b, c, d, h, node, j, k, v⟩
+  · rintro ⟨old, a, b, c, d, h, node, j, k, v⟩
+    exact ⟨old, a, b, c, dest, d, h, node, j, k, v, rfl⟩
+
+theorem Ideal.Prune.remaining_iff (restored : Locations) (unused : List String) (loc : String) :
+    loc ∈ remaining restored unused ↔ loc ∈ unused ∧ loc ∉ restored := by
+  simp [remaining]
+
+theorem Ideal.Prune.keeps_providers (tree candidate : Tree) (roots unused : List String)
+    (restored : Locations) (ok : support tree candidate roots = .ok restored)
+    (loc : String) (found : loc ∈ roots) :
+    loc ∉ remaining restored unused ∧
+      (loc ∈ unused → (remaining restored unused).length < unused.length) := by
+  unfold support at ok
+  have kept := Api.ArbOptional.keeps_visited _ _ _ _ ok loc
+    ((Api.ArbOptional.queue_batch _ _ _).mpr (.inr found))
+  refine ⟨by simp [remaining_iff, kept], fun dropped => ?_⟩
+  apply List.length_filter_lt_length_iff_exists.mpr
+  exact ⟨loc, dropped, by simpa using kept⟩
 
 theorem Ideal.finished_scope (work : Work) (s : Settings) (result : Result)
     (ok : finish work s = .ok result) :

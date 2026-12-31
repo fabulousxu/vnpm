@@ -331,6 +331,62 @@ def initialFlags (w : Work) (s : Settings) : Option (Graph.Map Flags) :=
 def pruneCandidate (t : Tree) (all : Bool) (deferred : Locations) (n : Node) :=
   n.parent.isSome && (t.flagsAt n.location).extraneous && (all || deferred.contains n.location)
 
+namespace Prune
+
+/-- An absent optional peer is allowed. Only an incompatible provider newly
+    exposed in the ancestor chain can make a removal unsafe. -/
+def exposed (conflicts : List EdgeId) (e : Edge) : Bool :=
+  e.kind == .peerOptional && e.dest.isSome && e.problem == some .invalid &&
+    !conflicts.contains (idOf e)
+
+def previous? (tree candidate : Tree) (conflicts : List EdgeId) (e : Edge) : Option String := do
+  guard (exposed conflicts e)
+  let old ← edge? tree e.src e.name
+  guard (old.toDependency == e.toDependency && old.problem.isNone)
+  let dest ← old.dest
+  guard (!candidate.nodes.contains dest)
+  let node ← tree.node? dest
+  guard (node.error.isNone && satisfies tree node old)
+  return dest
+
+/-- Follow physical parents and the dependencies of a restored provider.
+    Live nodes were already considered. An optional peer of a restored
+    package must earn its own place on a later pass. -/
+def support (tree candidate : Tree) (roots : List String) : Except Graph.Error Locations :=
+  let next := fun loc =>
+    match tree.node? loc with
+    | none => []
+    | some n =>
+      let deps := (tree.edgesOut loc).filter fun e => e.kind != .peerOptional && e.problem.isNone
+      (n.search.tail ++ n.link.toList ++ deps.filterMap (·.dest)).filter (!candidate.nodes.contains ·)
+  Walk.reachableFrom next (roots.foldl Walk.Queue.push {}) tree.nodes.size
+
+def remaining (restored : Locations) (unused : List String) :=
+  unused.filter (!restored.contains ·)
+
+/-- Reconnect before looking for fallbacks. Only affected trees make
+    another pass, with strictly fewer locations left for deletion. -/
+def apply (tree : Tree) (conflicts : List EdgeId) (kept : Locations) (unused : List String) :
+    Except Graph.Error Tree := do
+  if unused.isEmpty then return tree
+  let candidate ← Mutation.remove tree (.ofList unused)
+  let mut roots := []
+  for loc in candidate.order do
+    if (tree.flagsAt loc).extraneous && !kept.contains loc then continue
+    for e in candidate.edgesOut loc do
+      if let some dest := previous? tree candidate conflicts e then roots := dest :: roots
+  if roots.isEmpty then
+    -- Preserve the flags of the unpruned tree, as on a fresh install.
+    return {candidate with flags := tree.flags.filter fun loc _ => candidate.nodes.contains loc}
+  let restored ← support tree candidate roots
+  let rest := remaining restored unused
+  if _h : rest.length < unused.length then
+    apply tree conflicts (kept ∪ restored) rest
+  else throw ⟨"", "could not retain an optional peer provider during pruning"⟩
+termination_by unused.length
+
+end Prune
+
 def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
   let tree ← match initialFlags w s with
     | some flags => Flags.fromStart w.tree flags
@@ -341,11 +397,7 @@ def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
   let deferred ← if all then pure {} else
     dependencySet tree (w.deferred.toList.filter stale) (fun e => e.problem.isNone && e.dest.any stale)
   let unused := tree.all.filter (pruneCandidate tree all deferred)
-  if unused.isEmpty then return tree
-  let pruned ← Mutation.remove tree (.ofList (unused.map (·.location)))
-  -- Removed parented nodes were extraneous. Unattached targets keep
-  -- the flags propagated before detachment, particularly for peerOptional.
-  return {pruned with flags := tree.flags.filter fun loc _ => pruned.nodes.contains loc}
+  Prune.apply tree w.conflicts {} (unused.map (·.location))
 
 def finish (w : Work) (s : Settings) : Except Error Result := do
   let tree ← (finishTree w s).mapError Error.graph

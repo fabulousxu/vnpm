@@ -140,7 +140,51 @@ private def inheritedChild : IO Unit := do
     let .ok none := ({w with changed := false} : Resolver.Ideal.Work).nextStep s |
       throw (IO.userError "unchanged inventory was revisited")
 
+/-- The child of a retained provider can itself face an incompatible
+    optional peer. A cycle and an unrelated peer must not keep all siblings. -/
+private def optionalFallback : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/h"}
+  let pkg := fun name version => Json.obj [("name", .str name), ("version", .str version)]
+  let peer := fun (p : Json) name =>
+    (p.set "peerDependencies" (.obj [(name, .str "2")])).set "peerDependenciesMeta"
+      (.obj [(name, .obj [("optional", .bool true)])])
+  let parent := "node_modules/parent"
+  let inner := Location.dependency parent
+  let node := Node.create opts.root
+  let nested := fun name p => node (inner name) p
+  let depends := fun (p : Json) name v => p.set "dependencies" (.obj [(name, .str v)])
+  for (outer, localVersion, conflict, keep) in
+      [("", "2.0.0", false, false), ("2.0.0", "2.0.0", false, false),
+       ("1.0.0", "2.0.0", true, false), ("1.0.0", "2.0.0", false, true),
+       ("1.0.0", "3.0.0", false, false)] do
+    let root := Json.obj [("dependencies", .obj ([("parent", .str "1"), ("tool", .str "1")] ++
+      if outer.isEmpty then [] else [("host", .str "*")]))]
+    let nodes := [node "" root, node parent (depends (pkg "parent" "1.0.0") "plugin" "1"),
+      node "node_modules/tool" (pkg "tool" "1.0.0"),
+      nested "plugin" (peer (pkg "plugin" "1.0.0") "host"),
+      nested "host" (depends (pkg "host" localVersion) "helper" "1"),
+      nested "helper" (peer (depends (pkg "helper" "1.0.0") "host" "*") "tool"),
+      nested "tool" (peer (pkg "tool" "2.0.0") "spare"),
+      nested "spare" (pkg "spare" "2.0.0"), nested "unused" (pkg "unused" "1.0.0")]
+    let nodes := if outer.isEmpty then nodes else node "node_modules/host" (pkg "host" outer) :: nodes
+    let .ok tree := Tree.build opts nodes | throw (IO.userError "optional peer fixture")
+    let conflicts := if conflict then [(inner "plugin", "host")] else []
+    let w : Resolver.Ideal.Work := {tree, changed := true, conflicts}
+    let s := {Ideal.settings (.obj []) with loaded := true}
+    match Resolver.Ideal.finish w s with
+    | .error (.invalid req) =>
+      unless localVersion == "3.0.0" && req.owner.location == inner "plugin" &&
+          req.dependency.name == "host" do throw (IO.userError "wrong optional peer rejection")
+    | .error e => throw (IO.userError e.reason.message)
+    | .ok result =>
+      if localVersion == "3.0.0" then throw (IO.userError "invalid provider accepted")
+      for name in ["host", "helper", "tool", "spare", "unused"] do
+        let wanted := keep && ["host", "helper", "tool"].contains name
+        unless result.tree.nodes.contains (inner name) == wanted do
+          throw (IO.userError s!"unexpected {name} after optional peer prune ({outer}, {conflict})")
+
 def run : IO Unit := do
+  optionalFallback
   inheritedChild
   shadowedVersion
   linkedTargets
