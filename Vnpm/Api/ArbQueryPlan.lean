@@ -23,16 +23,27 @@ def conditions (items : List Condition) : Json :=
 
 def reject (code message : String) : Json := .arr [.str "reject",.str code,.str message]
 
-def kind (k : String) : Json :=
-  match k with
-  | "prod" | "workspace" | "bundled" => .arr [.str k]
+/-- The caller owns the graph. Describe the exact reads without
+    serializing a node or invoking any of its getters here. -/
+def fieldTest (test : NodeFilter) : Json :=
+  let (first, rest) := test.path
+  let (op, arg) := match test with
+    | .flag _ b => ("truth", Json.bool b)
+    | .equal _ n => ("equal", Json.num n)
+    | .above _ n => ("above", Json.num n)
+    | .invalidEdge => ("some", Json.str "invalid")
+  .arr [.str "field", .arr ((first :: rest).map Json.str), .str op, arg]
+
+def kind (k : String) : Json := Id.run do
+  if let some test := NodeFilter.kind? k then return fieldTest test
+  return match k with
   | "peer" | "dev" | "optional" => .arr [.str "inherited",.str k]
   | _ => reject "EQUERYNODEPTYPE" ("`." ++ k ++ "` is not a supported dependency type.")
 
-def pseudo (name value : String) : Json :=
-  match name with
-  | "empty" | "extraneous" | "invalid" | "link" | "overridden" | "private"
-  | "root" | "scope" | "deduped" | "missing" => .arr [.str name]
+def pseudo (name value : String) : Json := Id.run do
+  if let some test := NodeFilter.pseudo? name then return fieldTest test
+  return match name with
+  | "link" | "root" | "scope" | "missing" => .arr [.str name]
   | "path" | "type" | "outdated" => .arr [.str name,.str value]
   | _ => reject "EQUERYNOPSEUDO" ("`:" ++ name ++ "` is not a supported pseudo selector.")
 

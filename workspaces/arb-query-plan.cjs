@@ -95,33 +95,59 @@ const byType = (items, type) => {
   })
 }
 
-const filters = {
-  all: items => items,
-  id: (items, id) => items.filter(n => choose(rules.id, {
-    folder: () => id === n.name, declared: () => id === n.package.name,
-  })),
-  prod: items => items.filter(n => !n.dev),
-  bundled: items => items.filter(n => n.inBundle),
-  workspace: items => items.filter(n => n.isWorkspace),
-  inherited: (items, type) => items.filter(n => n[type] || reachesType(n, type)),
-  empty: items => items.filter(n => n.edgesOut.size === 0),
-  extraneous: items => items.filter(n => n.extraneous),
-  invalid: items => items.filter(n => {
-    for (const edge of n.edgesIn) {
-      if (edge.invalid) {
+// Read one path at a time. In particular, a failed read or a matching
+// iterator element must not evaluate another getter.
+const comparisons = {
+  truth: (value, expected) => !!value === expected,
+  equal: (value, expected) => value === expected,
+  above: (value, bound) => value > bound,
+  some (values, key) {
+    for (const item of values) {
+      if (item[key]) {
         return true
       }
     }
     return false
-  }),
+  },
+}
+const field = (items, path, op, arg) => items.filter(item => {
+  let value = item
+  for (const key of path) {
+    value = value[key]
+  }
+  return comparisons[op](value, arg)
+})
+
+const filters = {
+  field,
+  all: items => items,
+  id: (items, id) => items.filter(n => choose(rules.id, {
+    folder: () => id === n.name, declared: () => id === n.package.name,
+  })),
+  inherited: (items, type) => items.filter(n => n[type] || reachesType(n, type)),
   link: items => items.filter(n => choose(rules.link, {
     link: () => n.isLink, top: () => n.isTop, nested: () => !n.isRoot,
   })),
-  overridden: items => items.filter(n => n.overridden),
-  private: items => items.filter(n => n.package.private),
-  deduped: items => items.filter(n => n.target.edgesIn.size > 1),
   type: byType,
   reject (items, code, message) { throw Object.assign(new Error(message), { code }) },
+}
+
+// Nested selectors can be the constructor for a missing result. Keep
+// that result separate from graph Nodes and from other missing results.
+class Pseudo {
+  constructor ({ pkg } = {}) {
+    if (pkg) {
+      this.pkg = pkg
+    }
+    this.spaces = { before: '', after: '' }
+    this.nodes = []
+    this.type = 'pseudo'
+  }
+  get length () { return this.nodes.length }
+  toString () {
+    const contents = this.length ? '(' + this.nodes.join(',') + ')' : ''
+    return this.spaces.before + (this.value ?? '') + contents + this.spaces.after
+  }
 }
 
 const missing = ({ inventory, target }) => {
@@ -160,10 +186,10 @@ const evaluate = async (groups, initial, context) => {
       return result
     },
     async is (items, groups) {
-      return [...await nested(groups, items, { groups })]
+      return [...await nested(groups, items, new Pseudo())]
     },
     async not (items, groups) {
-      const excluded = await nested(groups, items, { groups })
+      const excluded = await nested(groups, items, new Pseudo())
       return items.filter(n => !excluded.has(n))
     },
   }

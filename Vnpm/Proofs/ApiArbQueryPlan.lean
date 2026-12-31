@@ -41,6 +41,22 @@ theorem parsed_type (read : String → Bool) :
   rw [ArbEdge.follow_correct _ _ _ _ (by intro; rfl)]
   cases r : read "registry" <;> simp [edgeType,Tree.run,r,ArbNodeFlags.anyOf_run]
 
+theorem flag_field (a b : NodeFlag) :
+    (a.path.1 = b.path.1 ∧ a.path.2.map Json.str = b.path.2.map Json.str) ↔ a = b := by
+  cases a <;> cases b <;> simp [NodeFlag.path]
+
+theorem degree_field (a b : Degree) :
+    (a.path.1 = b.path.1 ∧ a.path.2.map Json.str = b.path.2.map Json.str) ↔ a = b := by
+  cases a <;> cases b <;> simp [Degree.path]
+
+theorem field_unique (a b : NodeFilter) :
+    fieldTest a = fieldTest b ↔ a = b := by
+  cases a <;> cases b <;>
+    simp [fieldTest,NodeFilter.path,flag_field,degree_field]
+  all_goals
+    intro _
+    exact ⟨fun h => Int.ofNat.inj (congrArg Decimal.mantissa h),fun h => by rw [h]⟩
+
 theorem source_unique (x y : Input) : source x = source y ↔ x = y := by
   cases x <;> cases y <;> decide
 

@@ -1,6 +1,6 @@
 import Vnpm.Graph.Query.Outdated
 import Vnpm.Archive.PackageOrder
-import Vnpm.Graph.Query.Subject
+import Vnpm.Graph.Query.Filter
 import Vnpm.Graph.Explain
 import Vnpm.Graph.Flags
 
@@ -112,12 +112,8 @@ def hasFlag (kind : String) (f : Flags) : Bool :=
     incoming paths. A shared production node can simultaneously be .dev. -/
 def byKind (ctx : Context) (items : List Subject) (kind : String) : Except Error (List Subject) := do
   let t := ctx.tree
+  if let some test := NodeFilter.kind? kind then return ← test.select t items
   match kind with
-  | "prod" =>
-    Subject.require items "dev"
-    return items.filter (fun item => item.fromSelector || !(t.flagsAt item.location).dev)
-  | "workspace" => filterNodes ctx items "isWorkspace" (·.workspace)
-  | "bundled" => filterNodes ctx items "inBundle" (fun n => (Bundle.bundler t n.location).isSome)
   | "dev" | "optional" | "peer" =>
     Subject.require items kind
     let seeds := t.order.filter fun loc =>
@@ -145,14 +141,9 @@ def byType (ctx : Context) (items : List Subject) (kind : String) : Except Error
 def byPseudo (ctx : Context) (scope : Option Subject) (items : List Subject) (name value : String) :
     Except Error (List Subject) := do
   let t := ctx.tree
+  if let some test := NodeFilter.pseudo? name then return ← test.select t items
   match name with
-  | "empty" => filterNodes ctx items "edgesOut" (fun n => (t.edgesOut n.location).isEmpty) (some "size")
-  | "extraneous" => filterNodes ctx items "extraneous" (fun n => (t.flagsAt n.location).extraneous)
-  | "invalid" =>
-    Subject.require items "edgesIn"
-    return items.filter (fun item => (t.edgesIn item.location).any (fun e => e.problem == some .invalid))
   | "link" => filterNodes ctx items "isLink" (fun n => n.isLink || (n.isTop && !n.isRoot && !synthetic n.location))
-  | "overridden" => filterNodes ctx items "overridden" (Listing.overridden t)
   | "path" =>
     if value.isEmpty then return items
     let pattern := Config.Path.absolute t.opts.root value
@@ -160,14 +151,12 @@ def byPseudo (ctx : Context) (scope : Option Subject) (items : List Subject) (na
       item.access "realpath" (some "replace")
       if synthetic item.location then throw (Vulnerable.readError "null" "replace")
       return (t.node? item.location).any fun n => Glob.path pattern n.realpath
-  | "private" => filterNodes ctx items "package" (fun n => Package.Update.truthy (n.pkg.get "private")) (some "private")
   | "root" =>
     if items.isEmpty then return []
     let root ← Subject.root scope
     return items.filter (fun item => some item == root)
   | "scope" => return items.filter (fun item => some item == scope)
   | "type" => byType ctx items value
-  | "deduped" => filterNodes ctx items "target" (fun n => (t.edgesIn n.target).length > 1) (some "edgesIn")
   | _ => throw ⟨"EQUERYNOPSEUDO", "`:" ++ name ++ "` is not a supported pseudo selector."⟩
 
 /-- One registry lookup per name and per evaluation of a selector group.

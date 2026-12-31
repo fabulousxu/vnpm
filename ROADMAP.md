@@ -205,6 +205,7 @@
 - [x] P4 `explain` / `why` 已安装依赖反查。
 - [x] P4 本地选择器解析和求值。
 - [x] P4 区分 `query` 每次生成的缺失依赖，按结果保存查询上下文。
+- [x] P4 / P9 命令行与 Arborist 共享节点字段筛选，修复嵌套缺失对象。
 - [x] P4 `query` 本地查询输出与预期结果数。
 - [x] P4 `sbom` 两种格式和依赖错误。
 - [x] P5 注册表候选、平台和引擎要求。
@@ -4361,3 +4362,10 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 
 - [字段对照](scripts/check_completion_fields.py)保留原 581 对，新增远程归档 50 对、五种 Git 传输 80 对。126 对完全一致，另 4 对核对原版离线仍发请求、vnpm 不发请求的差异。
 - [托管服务](scripts/check_git_hosted.py)新增 5 对固定提交、分支和归档失败回退，比较请求和命令结果。来源配置、浅克隆选择与公开字段的证明范围见[证明说明](docs/PROOFS.md)。
+
+### P4 / P9 查询字段与嵌套缺失对象
+
+[共享筛选器](Vnpm/Graph/Query/Filter.lean)决定 `.prod`、`.workspace`、`.bundled`、`:empty`、`:extraneous`、`:invalid`、`:overridden`、`:private` 和 `:deduped` 的字段、比较及阈值。[命令行](Vnpm/Graph/Query/Evaluate.lean)在依赖图求值，[库接口](Vnpm/Api/ArbQueryPlan.lean)将读取顺序交给[对象适配器](workspaces/arb-query-plan.cjs)。`:is(:missing)` 每次生成独立的 `Pseudo` 结果，保留包、边、空白和子项。只核对查询可见的字段、长度、字符串和对象身份，未复刻第三方选择器库的全部编辑接口。
+
+- [新增 225 组对象对照](scripts/js/arb-query-fields.cjs)检查读取顺序、短路、迭代器关闭、异常和嵌套返回值，保留原有 8,832 组计划对照和 5 组协议拒绝。
+- [图筛选证明](Vnpm/Proofs/Selector.lean)核对结果成员、目标入边、无效边和缺失错误。[接口证明](Vnpm/Proofs/ApiArbQueryPlan.lean)核对字段检查的编码唯一性。

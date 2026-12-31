@@ -49,6 +49,10 @@ def run : IO Unit := do
     unless result == ["", a] do throw (IO.userError ("lost initial items for " ++ q))
   for q in [":not()",":is",":has","#none, ","#none, > #a",":has(#none, > #a)"] do
     let .ok [] := select ctx "" q | throw (IO.userError ("unexpected items for " ++ q))
+  for (q, expected) in [(":deduped", [a]), (":empty", []), (":invalid", []),
+      (".prod:deduped", [a]), (":private", []), (":overridden", []), (".bundled, .workspace", [])] do
+    let .ok found := select ctx "" q | throw (IO.userError ("filter evaluation " ++ q))
+    unless found == expected do throw (IO.userError ("filter result " ++ q))
   let .ok [later] := select ctx "" "#none, #a" | throw (IO.userError "new simple selector")
   unless later == a do throw (IO.userError "later group simple selector")
   let .ok [loc] := select ctx "" ":missing" | throw (IO.userError "missing selector")
@@ -64,6 +68,10 @@ def run : IO Unit := do
     unless result == expected do throw (IO.userError ("result identities " ++ query))
   for (query, message) in [
       (":is(:missing)", "Cannot destructure property 'location' of 'node.target' as it is undefined."),
+      (":is(:missing):empty", "Cannot read properties of undefined (reading 'size')"),
+      (":is(:missing):private", "Cannot read properties of undefined (reading 'private')"),
+      (":is(:missing):deduped", "Cannot read properties of undefined (reading 'edgesIn')"),
+      (":missing:type(registry):private", "Cannot read properties of null (reading 'package')"),
       (":missing:type(registry)", "Cannot read properties of null (reading 'target')"),
       (":missing:type(registry), #a", "Cannot read properties of null (reading 'location')"),
       (":missing:path(**)", "Cannot read properties of null (reading 'replace')")] do

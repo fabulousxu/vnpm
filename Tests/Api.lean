@@ -2298,6 +2298,12 @@ def arbQueryPlan : IO Unit := do
   unless ArbDecision.follow (· == "flag") (rules.get "inherited") == .bool true &&
       ArbDecision.follow (· == "parent") (rules.get "fromLink") == .bool false do
     throw (IO.userError "Dependency class inheritance and store links")
+  unless ArbQueryPlan.kind "prod" == .arr [.str "field",.arr [.str "dev"],.str "truth",.bool false] &&
+      ArbQueryPlan.pseudo "deduped" "" ==
+        .arr [.str "field",.arr [.str "target",.str "edgesIn",.str "size"],.str "above",.num 1] &&
+      ArbQueryPlan.pseudo "invalid" "" ==
+        .arr [.str "field",.arr [.str "edgesIn"],.str "some",.str "invalid"] do
+    throw (IO.userError "Arborist selector paths and comparison operators")
   let .error e := ArbQueryPlan.plan (.str "[name") | throw (IO.userError "Unclosed selector")
   unless e.message == "Expected a closing square bracket." do throw (IO.userError "Selector error")
 

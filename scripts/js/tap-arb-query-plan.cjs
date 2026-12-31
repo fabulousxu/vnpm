@@ -75,3 +75,26 @@ t.test('descendants through top and inbound links', async t => {
   t.ok((await select(root, '#r *')).includes(top))
   t.ok((await select(root, ':root *', {})).includes(other))
 })
+
+t.test('nested missing results retain separate selector identities', async t => {
+  const root = new Node({ path: '/p', pkg: { dependencies: { missing: '^1' } } })
+  const results = await select(root, ':is(:missing, :missing)')
+  t.equal(results.length, 2)
+  const [first, second] = results
+  t.not(first, second)
+  t.strictSame(first.pkg, { name: 'missing', version: '^1' })
+  t.equal(first.type, 'pseudo')
+  t.equal(first.constructor, second.constructor)
+  t.equal(first.length, 0)
+  t.equal(String(first), '')
+  t.ok(first.edgesIn.has(root.edgesOut.get('missing')))
+  first.value = ':is'
+  first.spaces.before = ' '
+  first.nodes.push('a', 'b')
+  t.equal(first.length, 2)
+  t.equal(String(first), ' :is(a,b)')
+  t.equal(String(second), '')
+  await t.rejects(select(root, ':is(:missing):deduped'), {
+    message: "Cannot read properties of undefined (reading 'edgesIn')",
+  })
+})

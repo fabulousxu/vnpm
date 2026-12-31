@@ -303,6 +303,7 @@ def check_arb_link_api(npm):
 
 def check_arb_query_plan_api(npm):
     private_api_check(npm, "arb-query-plan", "arb-query-plan.jsonl", {"direct": 8832, "protection": 5})
+    private_api_check(npm, "arb-query-fields", "arb-query-fields.jsonl", {"direct": 225, "protection": 0})
 
 
 def check_arb_query_match_api(npm):

@@ -663,3 +663,9 @@
 [Completion](../Vnpm/Proofs/Completion.lean) 的 `offline_lookup` 和 `source_lookup` 证明补全只接收开启离线的覆盖值，五项来源与脚本配置只传给字段查询。[GitRemote](../Vnpm/Proofs/GitRemote.lean) 的 `default_shallow_iff` 把默认浅克隆标志与传输目标和主机表联系起来。实际克隆还取决于引用选择，Git 与网络行为靠请求记录核对。
 
 [Download](../Vnpm/Proofs/Download.lean) 的 `public_integrity` 证明归档构造的版本记录保留下载地址，两个公开的摘要字段按报告标志同时给出本地测量值或同时为 `null`。缓存是否报告、测量值的计算和远程响应内容不在该证明范围内。
+
+### P4 / P9 节点字段筛选
+
+[共享筛选器](../Vnpm/Graph/Query/Filter.lean)把三个依赖类别和六个伪类编译为带类型的字段检查。[命令行求值](../Vnpm/Graph/Query/Evaluate.lean)先检查缺失对象和空值，再按谓词筛选。[Selector](../Vnpm/Proofs/Selector.lean) 中 `NodeFilter.selected` 给出成功筛选的成员充要条件。`deduped_target` 针对实际目标节点的入边数，`invalid_exists` 针对存在无效入边。`deduped_missing` 和 `prod_selector` 分别证明嵌套缺失对象读不到目标时的报错以及读取开发标志时的保留行为。
+
+[ApiArbQueryPlan](../Vnpm/Proofs/ApiArbQueryPlan.lean) 中 `field_unique` 证明两个字段检查的编码相同当且仅当检查本身相同，涵盖字段路径、运算和参数。定理止于 Lean 的 JSON 值。属性读取及其副作用、可变对象、迭代器与比较运算的 JavaScript 语义由[对象对照](../scripts/js/arb-query-fields.cjs)检查。

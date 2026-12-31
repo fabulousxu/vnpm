@@ -81,6 +81,41 @@ theorem current (s : EvalState) (item : Subject) (note : Json) :
 
 end Subject
 
+theorem NodeFilter.selected {test : NodeFilter} {t : Tree} {items result : List Subject}
+    (ok : test.select t items = .ok result) (x : Subject) :
+    x ∈ result ↔ x ∈ items ∧ test.accepts t x = true := by
+  unfold NodeFilter.select at ok
+  cases h : Subject.require items test.path.1 test.path.2.head? with
+  | error e => simp [h,bind,Except.bind] at ok
+  | ok val =>
+    simp [h,bind,Except.bind,pure,Except.pure] at ok
+    rw [← ok]
+    exact List.mem_filter
+
+theorem deduped_target {ctx : Context} {scope : Option Subject} {items result : List Subject}
+    {loc : String} {node : Node} (found : ctx.tree.node? loc = some node)
+    (ok : byPseudo ctx scope items "deduped" "" = .ok result) :
+    Subject.node loc ∈ result ↔ Subject.node loc ∈ items ∧ 1 < (ctx.tree.edgesIn node.target).length := by
+  change NodeFilter.select (.above .targetIncoming 1) ctx.tree items = .ok result at ok
+  rw [NodeFilter.selected ok]
+  simp [NodeFilter.accepts,Degree.read,Subject.location,found]
+
+theorem invalid_exists {ctx : Context} {scope : Option Subject} {items result : List Subject}
+    (ok : byPseudo ctx scope items "invalid" "" = .ok result) (x : Subject) :
+    x ∈ result ↔ x ∈ items ∧ ∃ e ∈ ctx.tree.edgesIn x.location, e.problem = some .invalid := by
+  change NodeFilter.select .invalidEdge ctx.tree items = .ok result at ok
+  rw [NodeFilter.selected ok]
+  simp [NodeFilter.accepts]
+
+theorem deduped_missing (ctx : Context) (scope : Option Subject) (loc : String) (gen : Nat) :
+    byPseudo ctx scope [.missing loc gen true] "deduped" "" =
+      .error (Vulnerable.readError "undefined" "edgesIn") := by
+  rfl
+
+theorem prod_selector (ctx : Context) (loc : String) (gen : Nat) :
+    byKind ctx [.missing loc gen true] "prod" = .ok [.missing loc gen true] := by
+  rfl
+
 theorem attr_iff (m : Matcher) (pkg : Json) :
     m.test pkg ↔ ∃ obj ∈ m.objects pkg, m.matches obj := by
   simp [Matcher.test, List.any_eq_true]
