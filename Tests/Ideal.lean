@@ -295,7 +295,42 @@ private def checkAliasTarget : IO Unit := do
       (edge? result.tree loc "host").bind Edge.dest == some nested do
     throw (IO.userError "wrong nested alias target")
 
+/-- place-dep.js pruneForReplacement and install.js #8726. A former
+    dependency becomes an optional peer user of the new version. -/
+private def checkDisplaced : IO Unit := do
+  let .ok d := Json.parse r#"{
+    "root":"/project","options":{"save":true},
+    "pkg":{"name":"app","dependencies":{"addon":"1","consumer":"1"}},
+    "registry":{
+      "addon":{"name":"addon","dist-tags":{"latest":"1.0.0"},"versions":{
+        "1.0.0":{"name":"addon","version":"1.0.0","peerDependencies":{"host":"1"},
+          "peerDependenciesMeta":{"host":{"optional":true}}}}},
+      "consumer":{"name":"consumer","dist-tags":{"latest":"1.0.0"},"versions":{
+        "1.0.0":{"name":"consumer","version":"1.0.0","dependencies":{"host":"2"}}}},
+      "host":{"name":"host","dist-tags":{"latest":"2.0.0"},"versions":{
+        "1.0.0":{"name":"host","version":"1.0.0","dependencies":{"helper":"1"}},
+        "2.0.0":{"name":"host","version":"2.0.0","dependencies":{"addon":"1"}}}},
+      "helper":{"name":"helper","dist-tags":{"latest":"1.0.0"},"versions":{
+        "1.0.0":{"name":"helper","version":"1.0.0"}}}
+    }}"# | throw (IO.userError "displaced peer registry")
+  let .ok tree := initial d | throw (IO.userError "displaced peer root")
+  let opts := settings d
+  let user := "node_modules/consumer"
+  let host := "node_modules/host"
+  let nested := user ++ "/" ++ host
+  for prune in [true,false] do
+    let s := {opts with prune}
+    let .ok result := (Resolver.Ideal.run tree s (fetch d s)).run |
+      throw (IO.userError "displaced dependency was not revisited")
+    let t := result.tree
+    unless (edge? t user "host").bind Edge.dest == some nested &&
+        (t.node? nested).any (·.version == "2.0.0") &&
+        (edge? t nested "addon").bind Edge.dest == some "node_modules/addon" &&
+        (t.node? host).isSome == !prune && (t.node? "node_modules/helper").isSome == !prune do
+      throw (IO.userError "unexpected scope of deferred pruning")
+
 def run : IO Unit := do
+  checkDisplaced
   checkAliasTarget
   checkVirtualScope
   checkLocalEdges

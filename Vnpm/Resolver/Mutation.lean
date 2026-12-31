@@ -119,11 +119,27 @@ def brokenTargets (loc : String) (incoming outgoing : List Edge) : List String :
   (outgoing.filter (·.problem.isSome)).filterMap fun edge =>
     edge.dest.filter (fun target => target != loc || !externallyRequired loc incoming)
 
-def invalidated (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.Error Locations := do
+/-- The former dependencies of a replacement can now lead back to it
+    through a valid peer. Removing the replacement would also suppress
+    re-evaluation of its displaced consumers. Keep its slot until the
+    resolver has had a chance to nest their required versions. -/
+structure Cleanup where
+  drop : Locations
+  deferred : Bool
+
+def preserveDisplaced (loc : String) (incoming : List Edge) (candidates : Locations) : Cleanup :=
+  if incoming.any (fun e => e.src != loc && !e.kind.isOptional && e.problem == some .invalid) then
+    ⟨candidates.erase loc, candidates.contains loc⟩
+  else ⟨candidates, false⟩
+
+def deletionCandidates (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.Error Locations := do
   let mut roots := brokenTargets loc (t.edgesIn loc) (t.edgesOut loc)
   for dep in oldDeps do
     if t.nodes.contains dep then roots := (← exclusive t dep).toList ++ roots
   gather t roots (fun e => e.src != loc && e.dest != some loc && e.problem.isNone)
+
+def invalidated (t : Tree) (loc : String) (oldDeps : Locations) : Except Graph.Error Cleanup :=
+  (deletionCandidates t loc oldDeps).map (preserveDisplaced loc (t.edgesIn loc))
 
 /-- Node.replace keeps installed children when two spellings of one
     CaseInsensitiveMap key select different paths. Only the contents
@@ -138,6 +154,7 @@ structure Change where
   needEvaluation : List Node := []
   warn : List Edge := []
   move : Option Move := none
+  deferred : Bool := false
 
 def clone (t : Tree) (target : String) (dep : Node) : Node :=
   let loc := Location.dependency target dep.name
@@ -205,7 +222,8 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
   let some prev := old | return {tree := next, installed}
   let out ← obsolete t prev installed ignored
   let out := (move.map (·.obsolete out)).getD out
-  let pruned ← remove next (← invalidated next installed.location out.deps)
+  let cleanup ← invalidated next installed.location out.deps
+  let pruned ← remove next cleanup.drop
   let mut needs := []
   for n in pruned.all do
     if out.peers.contains n.location then
@@ -213,7 +231,7 @@ def insert (t : Tree) (target : String) (dep : Node) (legacy : Bool) (ignored : 
         if let some src := pruned.node? e.src then
           if !needs.any (fun (m : Node) => m.location == src.location) then needs := src :: needs
   let tree ← remove pruned out.peers
-  return ⟨tree, installed, needs.reverse, out.warn, move⟩
+  return ⟨tree, installed, needs.reverse, out.warn, move, cleanup.deferred⟩
 
 end Mutation
 end Vnpm.Resolver

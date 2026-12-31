@@ -34,6 +34,9 @@ structure Work where
   groups : Map Candidate.Group := {}
   /-- Peer requests that would have lost their provider during replacement. -/
   rechecks : List (EdgeId × String) := []
+  /-- Replacements that would have removed a required user's provider.
+      Reconsider those slots once all users have been processed. -/
+  deferred : Locations := {}
   preload : List Candidate.Request := []
 
 /-- Diagnostics accumulated before an error must reach the caller even
@@ -127,6 +130,7 @@ def Work.transfer (w : Work) (m : Mutation.Move) : Work :=
   {w with pending := w.pending.map m.location
           links := w.links.map m.location
           rechecks := w.rechecks.map fun ((src, name), dest) => ((m.location src, name), m.location dest)
+          deferred := .ofList (w.deferred.toList.map m.location)
           failures := w.failures.map m.location
           seen := .ofList (w.seen.toList.map m.location)
           groups := w.groups.filter (fun loc _ => loc != m.before && m.location loc == loc)}
@@ -148,7 +152,8 @@ def Work.track (w : Work) (s : Settings) (p : Place.Placement) : Work := Id.run 
   let some n := p.installed? | return w
   let some live := w.tree.node? n.location | return w
   let failures := if live.error.isSome then w.failures ++ [n.location] else w.failures
-  let mut w := {w with changed := true, failures}
+  let deferred := if p.deferred then w.deferred.insert n.location else w.deferred.erase n.location
+  let mut w := {w with changed := true, failures, deferred}
   let replace := p.selected.any (·.decision.self == .replace)
   let checks := revisitedPeers w.tree n.location replace p.edge
   w := {w with rechecks := checks ++ w.rechecks.filter (·.2 != n.location)}
@@ -301,12 +306,21 @@ def needsPrune (w : Work) (s : Settings) :=
 def initialFlags (w : Work) (s : Settings) : Option (Graph.Map Flags) :=
   if s.loaded && !w.changed then s.transplanted else none
 
+/-- Only a provisional replacement and its unreachable dependencies
+    need cleanup on a fresh install. An ordinary prune keeps its full scope. -/
+def pruneCandidate (t : Tree) (all : Bool) (deferred : Locations) (n : Node) :=
+  n.parent.isSome && (t.flagsAt n.location).extraneous && (all || deferred.contains n.location)
+
 def finishTree (w : Work) (s : Settings) : Except Graph.Error Tree := do
   let tree ← match initialFlags w s with
     | some flags => Flags.fromStart w.tree flags
     | none => Flags.calculate w.tree
-  if !needsPrune w s then return tree
-  let unused := tree.all.filter fun n => n.parent.isSome && (tree.flagsAt n.location).extraneous
+  let all := needsPrune w s
+  if !all && (!s.prune || w.deferred.isEmpty) then return tree
+  let stale := fun loc => tree.nodes.contains loc && (tree.flagsAt loc).extraneous
+  let deferred ← if all then pure {} else
+    dependencySet tree (w.deferred.toList.filter stale) (fun e => e.problem.isNone && e.dest.any stale)
+  let unused := tree.all.filter (pruneCandidate tree all deferred)
   if unused.isEmpty then return tree
   let pruned ← Mutation.remove tree (.ofList (unused.map (·.location)))
   -- Removed parented nodes were extraneous. Unattached targets keep

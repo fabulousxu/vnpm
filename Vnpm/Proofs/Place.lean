@@ -32,6 +32,33 @@ theorem Mutation.required_not_seed (incoming outgoing : List Edge) (node : Strin
     List.any_eq_true.mpr ⟨e, present, by simp [external, required, satisfied]⟩
   simp [mem_brokenTargets, need]
 
+theorem Mutation.displaced_survives {t : Tree} {loc : String} {oldDeps : Locations} {cleanup : Cleanup}
+    (ok : invalidated t loc oldDeps = .ok cleanup) (e : Edge) (present : e ∈ t.edgesIn loc)
+    (external : e.src ≠ loc) (required : e.kind.isOptional = false) (invalid : e.problem = some .invalid) :
+    loc ∉ cleanup.drop := by
+  have needed : (t.edgesIn loc).any (fun d =>
+      d.src != loc && !d.kind.isOptional && d.problem == some .invalid) = true :=
+    List.any_eq_true.mpr ⟨e,present,by simp [external,required,invalid]⟩
+  unfold invalidated at ok
+  cases h : deletionCandidates t loc oldDeps with
+  | error err => simp [h,Except.map] at ok
+  | ok candidates =>
+    simp [h,Except.map] at ok
+    rw [← ok]
+    simp [preserveDisplaced,needed]
+
+theorem Mutation.other_candidates (loc other : String) (incoming : List Edge) (drop : Locations)
+    (different : other ≠ loc) :
+    other ∈ (preserveDisplaced loc incoming drop).drop ↔ other ∈ drop := by
+  unfold preserveDisplaced
+  split <;> simp [Ne.symm different]
+
+theorem Mutation.deferred_iff (loc : String) (incoming : List Edge) (drop : Locations) :
+    (preserveDisplaced loc incoming drop).deferred = true ↔
+      loc ∈ drop ∧ ∃ e ∈ incoming, e.src ≠ loc ∧ e.kind.isOptional = false ∧ e.problem = some .invalid := by
+  simp [preserveDisplaced, and_assoc]
+  split <;> simp_all
+
 theorem Mutation.optional_targets (incoming outgoing : List Edge) (node : String)
     (optional : externallyRequired node incoming = false) :
     brokenTargets node incoming outgoing =

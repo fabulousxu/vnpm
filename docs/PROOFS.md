@@ -669,3 +669,9 @@
 [共享筛选器](../Vnpm/Graph/Query/Filter.lean)把三个依赖类别和六个伪类编译为带类型的字段检查。[命令行求值](../Vnpm/Graph/Query/Evaluate.lean)先检查缺失对象和空值，再按谓词筛选。[Selector](../Vnpm/Proofs/Selector.lean) 中 `NodeFilter.selected` 给出成功筛选的成员充要条件。`deduped_target` 针对实际目标节点的入边数，`invalid_exists` 针对存在无效入边。`deduped_missing` 和 `prod_selector` 分别证明嵌套缺失对象读不到目标时的报错以及读取开发标志时的保留行为。
 
 [ApiArbQueryPlan](../Vnpm/Proofs/ApiArbQueryPlan.lean) 中 `field_unique` 证明两个字段检查的编码相同当且仅当检查本身相同，涵盖字段路径、运算和参数。定理止于 Lean 的 JSON 值。属性读取及其副作用、可变对象、迭代器与比较运算的 JavaScript 语义由[对象对照](../scripts/js/arb-query-fields.cjs)检查。
+
+### P6 / P7 替换后的必需依赖与延迟清理
+
+[Mutation](../Vnpm/Resolver/Mutation.lean) 在重新连接依赖图后选出删除候选。[Place](../Vnpm/Proofs/Place.lean) 中 `displaced_survives` 证明存在来自其他位置的无效必需入边时，本次删除集合不含替换位置。`deferred_iff` 证明延迟标志还要求该位置确实在原删除集合内。`other_candidates` 证明其他位置的候选资格不变。
+
+[Ideal](../Vnpm/Resolver/Ideal.lean) 让不再满足的使用方重新入队，待重新计算依赖标记再清理。[deferred_prune](../Vnpm/Proofs/Ideal.lean) 证明局部清理的直接候选必须同时有父节点、标记为多余且属于待清理范围。这个结论不涵盖文件系统、子树移动或求解完备性。最后仍须通过 [Verify.check](../Vnpm/Resolver/Verify.lean)。

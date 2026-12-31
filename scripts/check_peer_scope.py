@@ -48,6 +48,10 @@ def registry():
         "layer": {"1.1.0": {"dependencies": {"host": "2", "addon": "2"}}},
         "wrapper": {"1.0.0": {"dependencies": {"layer": "1"}}},
     }
+    return catalog_route(packages)
+
+
+def catalog_route(packages):
     docs, blobs = {}, {}
     for name, versions in packages.items():
         rows = {}

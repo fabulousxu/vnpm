@@ -219,6 +219,11 @@ theorem Ideal.mutation_resets (w : Work) (s : Settings) (changed : w.changed = t
   simp only [finishTree, initialFlags, needsPrune, changed, Bool.not_true, Bool.and_false,
     Bool.false_eq_true, ↓reduceIte]
 
+theorem Ideal.deferred_prune (tree : Tree) (deferred : Locations) (node : Node) :
+    pruneCandidate tree false deferred node = true ↔ node.parent.isSome = true ∧
+      (tree.flagsAt node.location).extraneous = true ∧ node.location ∈ deferred := by
+  simp [pruneCandidate,and_assoc]
+
 theorem Ideal.finished_scope (work : Work) (s : Settings) (result : Result)
     (ok : finish work s = .ok result) :
     result.checked.scope.settings = s ∧ result.checked.scope.conflicts = work.conflicts ∧

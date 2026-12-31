@@ -75,6 +75,7 @@ from check_install_versions import check_install_versions
 from check_registry_duplicates import check_registry_duplicates
 from check_document_eviction import check_document_eviction
 from check_peer_optional_install import check_peer_optional_install
+from check_displaced_peer import check_displaced_trees, check_displaced_install
 from check_install_patch import check_install_patch
 from check_install_global import check_install_global
 from check_builtin import check_builtin
@@ -899,6 +900,7 @@ def main(*, jobs=1, _group=None):
         check_requirements(npm, env, BIN / "dataProbe")
         check_ideal(npm, env, BIN / "dataProbe")
         check_alias_tree(npm, env, BIN / "dataProbe")
+        check_displaced_trees(npm, env, BIN / "dataProbe")
         check_alias_peers(npm, env, BIN / "dataProbe")
         check_slot_tree(npm, env, BIN / "dataProbe")
         check_shadow_tree(npm, env, BIN / "dataProbe")
@@ -1066,6 +1068,7 @@ def main(*, jobs=1, _group=None):
         check_registry_duplicates(npm, local_bin, isolated_env)
         check_document_eviction(npm, local_bin, isolated_env)
         check_peer_optional_install(npm, local_bin, isolated_env)
+        check_displaced_install(npm, local_bin, isolated_env)
         check_prefetch(npm, local_bin)
         check_install_order(npm, local_bin, isolated_env)
         check_manifest_order(npm, local_bin, isolated_env)

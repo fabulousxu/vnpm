@@ -45,6 +45,7 @@ structure Placement where
   detachedSource : Bool := false
   needEvaluation : List Node := []
   move : Option Mutation.Move := none
+  deferred : Bool := false
 
 def Placement.installed? (p : Placement) : Option Node :=
   if p.detached then none else p.placed
@@ -165,7 +166,7 @@ def placeOne (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : Pl
   let tree ← Mutation.descendants r.tree policy target edge.name
   let detached := !tree.nodes.contains n.location
   return {r.record {p with placed := some n, detached, move := changed.move,
-                            needEvaluation := changed.needEvaluation} with tree}
+                            needEvaluation := changed.needEvaluation, deferred := changed.deferred} with tree}
 
 def liftGraph {α : Type} (x : Except Graph.Error α) : Except Failure α :=
   x.mapError Failure.graph
