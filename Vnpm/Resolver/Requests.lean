@@ -21,6 +21,11 @@ structure Change where
 def Change.mutates (c : Change) :=
   !c.add.isEmpty || !c.remove.isEmpty || c.updateAll || !c.update.isEmpty
 
+/-- Keep the input graph for the initial scan only when declarations
+    are about to change. Named updates use the unmodified project. -/
+def Change.beforeEdit (c : Change) (s : Settings) (tree : Tree) : Option Tree :=
+  if c.add.isEmpty && c.remove.isEmpty && s.replacements.isEmpty then none else some tree
+
 def Change.select (c : Change) (tree : Tree) : Change × List (String × String) := Id.run do
   if c.workspaces.isEmpty then return (c, [])
   if tree.opts.workspaces.isEmpty then

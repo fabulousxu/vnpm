@@ -68,14 +68,14 @@ theorem Candidate.incomplete_registry (root name : String) (q : Request) (doc : 
     ((fromManifest root q name doc).error.map (·.code)) = some "EINCOMPLETEMANIFEST" := by
   simp [fromManifest, registry, bad, failureNode]
 
-theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
-    (ok : initial t settings = .ok w) :
-    ∃ reached, dependencySet t [""] (fun _ => true) = .ok reached ∧
+theorem Ideal.initial_pending_from (t prior : Tree) (settings : Settings) (w : Work)
+    (ok : initial t settings prior = .ok w) :
+    ∃ reached, dependencySet prior [""] (fun _ => true) = .ok reached ∧
       ∀ loc, loc ∈ w.pending ↔ loc = "" ∨ loc ∈ settings.targets ∨
         (loc ∈ t.all.map Node.location ∧
-          ((loc ∈ reached ∧ needsVisit t settings loc = true) ∨ requestedVisit t settings loc = true)) := by
+          ((loc ∈ reached ∧ needsVisit prior settings loc = true) ∨ requestedVisit t settings loc = true)) := by
   unfold initial at ok
-  cases h : dependencySet t [""] (fun _ => true) with
+  cases h : dependencySet prior [""] (fun _ => true) with
   | error e =>
     rw [h] at ok
     cases ok
@@ -86,6 +86,14 @@ theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
     intro loc
     simp [initialQueue, seeds]
     grind
+
+theorem Ideal.initial_pending (t : Tree) (settings : Settings) (w : Work)
+    (ok : initial t settings = .ok w) :
+    ∃ reached, dependencySet t [""] (fun _ => true) = .ok reached ∧
+      ∀ loc, loc ∈ w.pending ↔ loc = "" ∨ loc ∈ settings.targets ∨
+        (loc ∈ t.all.map Node.location ∧
+          ((loc ∈ reached ∧ needsVisit t settings loc = true) ∨ requestedVisit t settings loc = true)) := by
+  exact initial_pending_from t t settings w ok
 
 theorem Ideal.update_requested (t : Tree) (settings : Settings) (w : Work)
     (ok : initial t settings = .ok w) (loc : String) (e : Edge) (n : Node)

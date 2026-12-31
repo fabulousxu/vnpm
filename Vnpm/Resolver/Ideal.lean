@@ -104,20 +104,24 @@ def requestedVisit (t : Tree) (settings : Settings) (loc : String) : Bool :=
       namedTarget t settings n ||
       (settings.vulnerable n && (Bundle.bundler t n.location).isNone)
 
-def initialQueue (t : Tree) (settings : Settings) (reached : Locations) : List String :=
+def initialQueue (t : Tree) (settings : Settings) (reached : Locations) (prior : Tree := t) :
+    List String :=
   let base := seeds settings.targets
   let requested := (.ofList base : Locations)
   let retry := (t.all.map Node.location).filter fun loc =>
     !requested.contains loc &&
-      ((reached.contains loc && needsVisit t settings loc) || requestedVisit t settings loc)
+      ((reached.contains loc && needsVisit prior settings loc) || requestedVisit t settings loc)
   retry.eraseDups.reverse ++ base
 
-def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
+/-- Scan the original closure before editing the project declarations.
+    An owner can lose its last incoming edge while still being installed.
+    The current inventory and requests decide what we can actually visit. -/
+def initial (t : Tree) (settings : Settings) (prior : Tree := t) : Except Graph.Error Work := do
   -- #initTree follows edge.to only. A link has no dependency edges of
   -- its own. Queue its target with the other links in #resolveLinks,
   -- after ordinary requests, unless the target was explicitly selected.
-  let reached ← dependencySet t [""] (fun _ => true)
-  return {tree := t, pending := initialQueue t settings reached,
+  let reached ← dependencySet prior [""] (fun _ => true)
+  return {tree := t, pending := initialQueue t settings reached prior,
           conflicts := settings.placement.conflicts, changed := settings.requested}
 
 /-- A newly placed package may adopt an existing package whose own
@@ -413,13 +417,13 @@ structure Limits where
     lockfiles. Resource exhaustion is distinct from a peer conflict. -/
 def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Candidate.Fetch m)
     (limits : Limits := {}) (prefetch : List Candidate.Request → m Unit := fun _ => pure ())
-    (transform : ModuleRules.Callback m := ModuleRules.skip) (notify : Progress.Observer m := Progress.ignore) :
-    ExceptT Rejection m Result := do
+    (transform : ModuleRules.Callback m := ModuleRules.skip) (notify : Progress.Observer m := Progress.ignore)
+    (beforeEdit : Option Tree := none) : ExceptT Rejection m Result := do
   liftM (notify (.start .build))
   let reject := fun e => Rejection.mk (.graph e) []
   let t ← ExceptT.mk (pure ((Overrides.applyProject tree true).mapError reject))
   let env ← ExceptT.mk (pure ((Candidate.Environment.create t s).mapError reject))
-  let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
+  let mut work ← ExceptT.mk (pure ((initial t s (beforeEdit.getD t)).mapError reject))
   liftM (notify (.detail "idealTree buildDeps"))
   let next := fun (w : Work) => ExceptT.mk (m := m) (pure ((w.nextStep s).mapError (w.reject ∘ .graph)))
   let mut pending ← next work

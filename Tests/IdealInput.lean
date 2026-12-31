@@ -183,7 +183,30 @@ private def optionalFallback : IO Unit := do
         unless result.tree.nodes.contains (inner name) == wanted do
           throw (IO.userError s!"unexpected {name} after optional peer prune ({outer}, {conflict})")
 
+/-- build-ideal-tree.js visits broken edges before applying rm. A
+    detached declaration can still share a physical provider with a keeper. -/
+private def beforeRemoval : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/h"}
+  let node := Node.create opts.root
+  let loc := "node_modules/owner"
+  let owner := node loc (.obj [("dependencies", .obj [("host", .str "2")])])
+  let stale := node "node_modules/unused" owner.pkg
+  let root := node "" (.obj [("dependencies", .obj [("owner", .str "1")])])
+  let newRoot := node "" (.obj [])
+  let .ok prior := Tree.build opts [root, owner, stale] | throw (IO.userError "original inventory")
+  let .ok current := Tree.build opts [newRoot, owner, stale] | throw (IO.userError "edited inventory")
+  let s := {Ideal.settings (.obj []) with requested := true}
+  let .ok initial := Resolver.Ideal.initial current s prior | throw (IO.userError "before rm")
+  unless initial.pending == [loc, ""] && (initial.tree.edgesOut "").isEmpty do
+    throw (IO.userError s!"wrong queued owners after rm {initial.pending}")
+  let .ok absent := Tree.build opts [newRoot, stale] | throw (IO.userError "inventory after removal")
+  let .ok pruned := Resolver.Ideal.initial absent s prior | throw (IO.userError "after rm")
+  let .ok detached := Resolver.Ideal.initial current s | throw (IO.userError "without rm")
+  unless pruned.pending == [""] && detached.pending == [""] do
+    throw (IO.userError "visited a removed or initially unreachable owner")
+
 def run : IO Unit := do
+  beforeRemoval
   optionalFallback
   inheritedChild
   shadowedVersion

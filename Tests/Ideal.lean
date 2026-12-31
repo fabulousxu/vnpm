@@ -97,7 +97,8 @@ def check (text : String) : Lean.Json := Id.run do
     let .error e := prepared | return .null
     return failed {error := .graph e}
   let notes := p.warnings.map fun note => ["idealTree", note]
-  match (Resolver.Ideal.run p.tree p.settings (fetch d p.settings) ⟨400, 64⟩).run with
+  match (Resolver.Ideal.run p.tree p.settings (fetch d p.settings) ⟨400, 64⟩
+      (beforeEdit := (requests d).beforeEdit s t)).run with
   | .error e => return failed e notes
   | .ok result =>
     let peers := peerWarnings result.warnings
@@ -261,7 +262,8 @@ private def checkVirtualScope : IO Unit := do
     let .ok tree := initial d | throw (IO.userError "virtual peer root")
     let .ok p := (Requests.prepare (fetch d s) tree s ⟨tree.opts.root, tree.opts.home⟩ (requests d)).run |
       throw (IO.userError "virtual peer requests")
-    let outcome := (Resolver.Ideal.run p.tree p.settings (fetch d p.settings)).run
+    let outcome := (Resolver.Ideal.run p.tree p.settings (fetch d p.settings)
+      (beforeEdit := (requests d).beforeEdit s tree)).run
     if force then
       let .ok final := outcome | throw (IO.userError "forced override failed")
       unless ((final.tree.node? "node_modules/host").map (·.version)) == some "1.2.0" do
@@ -291,7 +293,8 @@ private def checkAliasTarget : IO Unit := do
   let .ok tree := initial d | throw (IO.userError "previous host")
   let .ok request := (Requests.prepare (fetch d s) tree s ⟨tree.opts.root, tree.opts.home⟩ (requests d)).run |
     throw (IO.userError "alias request")
-  let .ok result := (Resolver.Ideal.run request.tree request.settings (fetch d s)).run |
+  let .ok result := (Resolver.Ideal.run request.tree request.settings (fetch d s)
+      (beforeEdit := (requests d).beforeEdit s tree)).run |
     throw (IO.userError "replacement lost a required dependency")
   let loc := "node_modules/host"
   let nested := loc ++ "/node_modules/host"

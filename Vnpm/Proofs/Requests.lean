@@ -27,6 +27,10 @@ theorem tag_resolved (target : Node) (p : Spec.Result) (doc : Json) (name versio
   · contradiction
   · simp_all
 
+theorem beforeEdit_iff (c : Change) (s : Settings) (t : Tree) :
+    c.beforeEdit s t = none ↔ c.add = [] ∧ c.remove = [] ∧ s.replacements = [] := by
+  simp [Change.beforeEdit, and_assoc]
+
 theorem unchanged_iff (c : Change) :
     c.mutates = false ↔ c.add = [] ∧ c.remove = [] ∧ c.updateAll = false ∧ c.update = [] := by
   simp [Change.mutates, and_assoc]

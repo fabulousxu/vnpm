@@ -693,3 +693,7 @@
 [清理证明](../Vnpm/Proofs/Ideal.lean)的 `Prune.previous_iff` 刻画[实际判断](../Vnpm/Resolver/Ideal.lean)选中原副本的全部条件。删除后必须有不兼容的目标，旧边和新边的声明相同，旧目标已被移除、无读取错误且重新验证满足原声明。明确记录的 peer 冲突不参与恢复。
 
 `remaining_iff` 和 `keeps_providers` 证明依赖遍历成功后，本次恢复的起点均从待删除列表排除，起点原在列表中时长度严格减少。递归只在长度严格减少时继续。仍由 `Verify.check` 检查最终依赖图，保留与首装相同的依赖标记和豁免范围。未证明所有可选 peer 都能成功放置，也未证明保留集合最小。
+
+### P6 变更声明前的求解队列
+
+[请求](../Vnpm/Resolver/Requests.lean)在增加、移除或强制替换声明时保留原树用于初始扫描。[求解入口](../Vnpm/Runtime/Resolve.lean)将原树和编辑后的树分别交给[目标图](../Vnpm/Resolver/Ideal.lean)。[开关证明](../Vnpm/Proofs/Requests.lean)刻画省略原树的条件。[队列证明](../Vnpm/Proofs/Ideal.lean)的 `initial_pending_from` 证明初始成员的充要条件。普通重试的可达性与问题边均来自原树，节点是否还在目录中、显式请求与更新对象由当前树决定。该性质不约束后续放置策略和进程执行。

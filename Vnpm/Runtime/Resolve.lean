@@ -64,7 +64,8 @@ def solve {m : Type → Type} [Monad m] (seed : IdealInput.Seed) (s : Settings)
     | .ok request => fetch request
     | .error e => pure (.error e)
   let batch := fun requests => prefetch (List.filterMap (fun q => (pin q).toOption) requests)
-  let proposed ← (Ideal.run p.tree p.settings provider limits batch transform notify).run
+  let proposed ← (Ideal.run p.tree p.settings provider limits batch transform notify
+    (change.beforeEdit s base)).run
   let result ← ExceptT.mk (pure (proposed.mapError fun e => Failure.mk e notes []))
   return ⟨seed.state, seed.source, seed.tree, p, result, notes, seed.extensionHash,
     ExtensionRules.notes table result.tree, {}, none⟩
