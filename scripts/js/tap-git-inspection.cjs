@@ -19,3 +19,26 @@ t.test('Git selection is retained only on the inspected manifest', async t => {
   const path = t.testdir({ 'package.json': JSON.stringify({ name: 'p', _resolved: resolved }) })
   t.equal(fetch.inspectedGit(await fetch.manifest(path, {})), undefined)
 })
+
+t.test('object-store and archive inspections remain distinct', async t => {
+  const repository = 'git+https://example.invalid/repo.git#'
+  const resolved = repository + '2'.repeat(40)
+  const transport = { shallow: true, ca: '', retry: {} }
+  for (const [fields, selection] of [
+    [{ pin: null }, [resolved, null, null]],
+    [{ pin: null, hint: 'topic', transport }, [resolved, 'topic', transport]],
+    [{ pin: ['archive'] }, undefined],
+    [{ pin: ['archive'], transport }, undefined],
+    [{}, undefined],
+  ]) {
+    const fetch = inject('diff-fetch.cjs', {
+      'pack-git.cjs': {
+        manifest: async () => ({ pkg: { name: 'p', version: '1.0.0' }, resolved, ...fields }),
+      },
+    })
+    const pkg = await fetch.manifest(repository + 'topic', { allowGit: 'all' })
+    t.strictSame(fetch.inspectedGit(pkg), selection)
+    t.equal(fetch.inspectedGit(Object.create(pkg)), undefined)
+    t.equal(fetch.inspectedGit({ ...pkg, ...fields }), undefined)
+  }
+})

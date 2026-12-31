@@ -117,3 +117,19 @@ t.test('a Git miss transfers only the inspected record to the confirmed transact
   t.equal(config.gitAgent, process.env.SSH_AUTH_SOCK)
   t.notOk(service.settings({ gitManifests: [raw], gitAgent: 'forged' }).gitManifests)
 })
+
+t.test('a local Git inspection never requests network transport options', async t => {
+  const root = t.testdir()
+  const url = 'git+file://' + join(root, 'repo.git') + '#'
+  const raw = url + 'main'
+  const selection = [[raw, url + '1'.repeat(40), null, null]]
+  const service = inject('exec-transport.cjs', {
+    'channel.cjs': { session: async (method, args) => ({ method, config: args[4] }) },
+  })
+  const cache = { key: [root, 'key'], path: join(root, 'cache') }
+  const { method, config } = await service.run('exec.reify', cache, [raw],
+    { gitAgent: 'unexpected', gitManifests: ['unexpected'] }, undefined, selection)
+  t.equal(method, 'exec.reify')
+  t.strictSame(config.gitManifests, selection)
+  t.equal(Object.hasOwn(config, 'gitAgent'), false)
+})

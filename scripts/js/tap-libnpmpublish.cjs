@@ -84,6 +84,36 @@ t.test('the publication transport requires exact frame sizes and propagates chil
   }
 })
 
+t.test('publication frames stay isolated from Git jobs on the same transport', async t => {
+  const saved = process.env.SSH_AUTH_SOCK
+  const fixture = join(t.testdir(), 'unused-agent')
+  const observed = []
+  const stop = new Error('captured publication environment before spawning')
+  const stub = inject('binary.cjs', {
+    'node:child_process': { execFile: (_cmd, _args, opts) => {
+      observed.push(opts.env)
+      throw stop
+    } },
+  })
+  try {
+    process.env.SSH_AUTH_SOCK = fixture
+    const methods = ['publish.prepare', 'arb.gitManifest', 'publish.subject', 'pack.gitNetwork', 'publish.attach']
+    for (const method of methods) {
+      await t.rejects(stub.send(method, null, data), stop)
+    }
+    t.strictSame(observed.map(env => env.SSH_AUTH_SOCK), [undefined, fixture, undefined, fixture, undefined])
+    for (const i of [0, 2, 4]) {
+      t.equal(Object.hasOwn(observed[i], 'SSH_AUTH_SOCK'), false)
+    }
+  } finally {
+    if (saved === undefined) {
+      delete process.env.SSH_AUTH_SOCK
+    } else {
+      process.env.SSH_AUTH_SOCK = saved
+    }
+  }
+})
+
 t.test('unstable and non-regular sources never reach verification', async t => {
   const root = t.testdir({ file: '{}' })
   const path = join(root, 'file')

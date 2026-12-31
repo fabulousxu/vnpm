@@ -114,11 +114,14 @@ const tarball = async (resolved, opts, first) => {
 // read a user-supplied _resolved getter or pass the whole options object.
 const inspectedGit = pkg => {
   const snapshot = inspections.get(pkg)
-  if (snapshot?.kind === 'git' && snapshot.info.pin === null) {
-    const { resolved, hint, transport } = snapshot.info
-    // A local store has no clone options. Hosted archive receipts are
-    // separate from object-store commits and are not installation grants.
-    return [resolved, hint ?? null, transport ?? null]
+  if (snapshot?.kind === 'git') {
+    const { pin, resolved, hint, transport } = snapshot.info
+    // A local object store explicitly marks the absent archive receipt.
+    // A network inspection can omit the marker and carry its clone options.
+    // An actual receipt always belongs to the hosted archive path.
+    if (pin === null || (pin === undefined && transport)) {
+      return [resolved, hint ?? null, transport ?? null]
+    }
   }
 }
 
