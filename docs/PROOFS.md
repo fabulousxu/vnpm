@@ -697,3 +697,9 @@
 ### P6 变更声明前的求解队列
 
 [请求](../Vnpm/Resolver/Requests.lean)在增加、移除或强制替换声明时保留原树用于初始扫描。[求解入口](../Vnpm/Runtime/Resolve.lean)将原树和编辑后的树分别交给[目标图](../Vnpm/Resolver/Ideal.lean)。[开关证明](../Vnpm/Proofs/Requests.lean)刻画省略原树的条件。[队列证明](../Vnpm/Proofs/Ideal.lean)的 `initial_pending_from` 证明初始成员的充要条件。普通重试的可达性与问题边均来自原树，节点是否还在目录中、显式请求与更新对象由当前树决定。该性质不约束后续放置策略和进程执行。
+
+### P2 / P9 动态配置对象的读写
+
+[配置选择](../Vnpm/Api/ConfigSelection.lean)给出 17 个选项的操作次序。[检查](../Vnpm/Proofs/ApiConfigSelection.lean)证明名称不重复，按名称取得的序列等于相应规则逐项编码的结果。直接赋值、转交其他定义和显式复制的字段受 `mayWrite` 约束。只有 `save-bundle` 为假值的分支能把未转换的条件值直接写回。
+
+[适配层](../workspaces/config-selection.cjs)按表访问调用方对象，并执行 JS 的真假转换和严格比较。证明不限制外部 getter、setter、动态键名复制或回调的副作用。[动态输入差分](../scripts/js/config-selection-live.cjs)另行核对调用顺序、对象身份和异常前已经产生的效果。

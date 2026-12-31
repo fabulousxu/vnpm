@@ -70,6 +70,7 @@ def check_config_projection_api(npm):
 
 def check_config_selection_api(npm):
     private_api_check(npm, "config-selection", "config-selection.jsonl", {"direct": 877, "protection": 3})
+    private_api_check(npm, "config-selection-live", "config-selection-live.jsonl", {"direct": 528, "protection": 0})
 
 
 def check_config_agent_api(npm):

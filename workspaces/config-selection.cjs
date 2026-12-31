@@ -1,7 +1,7 @@
 'use strict'
 
 const { call: callSync } = require('./config-client.cjs')
-const { save, triggers, filters, strategy } = callSync('config.selection', null)
+const { save, filters, effects } = callSync('config.selection', null)
 
 const apply = (flat, [tests, fallback]) => {
   let edit = fallback
@@ -49,83 +49,45 @@ const select = obj => {
   return obj.omit
 }
 
-const bind = (name, defs, copy) => {
-  if (triggers.includes(name)) {
-    return { flatten (key, obj, flat) { defs.omit.flatten('omit', obj, flat) } }.flatten
+// Only the selected actions touch the host. A falsy operand can be the
+// value to assign, so preserve the observation without a second read.
+const execute = (blocks, defs, copy, key, input, flat) => {
+  const scope = { input, flat }
+  for (const [guard, yes, no] of blocks) {
+    let seen
+    let actions = yes
+    if (guard !== null) {
+      const [from, name, expected] = guard
+      seen = scope[from][name ?? key]
+      if (expected === null ? !seen : seen !== expected) {
+        actions = no
+      }
+    }
+    for (const [to, name, operand] of actions) {
+      if (to === 'copy') {
+        copy(name ?? key, input, flat)
+      } else if (to === 'delegate') {
+        defs[name].flatten(name, input, flat)
+      } else if (Array.isArray(operand)) {
+        const [from, field, negate] = operand
+        const value = scope[from][field]
+        scope[to][name] = negate ? !value : value
+      } else {
+        scope[to][name] = operand === null ? seen : operand
+      }
+    }
   }
+}
+
+const bind = (name, defs, copy) => {
   if (Object.hasOwn(save, name)) {
     return { flatten (key, obj, flat) { apply(flat, save[name][+!!obj[key]]) } }.flatten
   }
-  if (Object.hasOwn(strategy, name)) {
-    return {
-      flatten (key, obj, flat) {
-        if (obj[key]) {
-          obj['install-strategy'] = strategy[name]
-          flat.installStrategy = strategy[name]
-        }
-      },
-    }.flatten
+  if (name === 'omit') {
+    return { flatten (key, obj, flat) { flat.omit = select(obj) } }.flatten
   }
-  switch (name) {
-    case 'omit':
-      return { flatten (key, obj, flat) { flat.omit = select(obj) } }.flatten
-    case 'save-bundle':
-      return {
-        flatten (key, obj, flat) { flat.saveBundle = obj['save-bundle'] && !obj['save-peer'] },
-      }.flatten
-    case 'save-exact':
-      return {
-        flatten (key, obj, flat) { defs['save-prefix'].flatten('save-prefix', obj, flat) },
-      }.flatten
-    case 'save-prefix':
-      return {
-        flatten (key, obj, flat) {
-          flat.savePrefix = obj['save-exact'] ? '' : obj['save-prefix']
-          obj['save-prefix'] = flat.savePrefix
-        },
-      }.flatten
-    case 'ignore-scripts':
-      return {
-        flatten (key, obj, flat) {
-          flat.ignoreScripts = obj['ignore-scripts']
-          if (obj['ignore-scripts']) {
-            flat.ignoreExtension = true
-          }
-        },
-      }.flatten
-    case 'otp':
-      return {
-        flatten (key, obj, flat) {
-          copy(key, obj, flat)
-          if (obj.otp) {
-            obj['auth-type'] = 'legacy'
-            copy('auth-type', obj, flat)
-          }
-        },
-      }.flatten
-    case 'global':
-    case 'location': {
-      const flatten = (key, obj, flat) => {
-        copy(key, obj, flat)
-        if (flat.global) {
-          flat.location = 'global'
-        }
-        if (name === 'location' && obj.location === 'global') {
-          flat.global = true
-        }
-      }
-      return flatten
-    }
-    case 'package-lock':
-    case 'package-lock-only': {
-      const flatten = (key, obj, flat) => {
-        copy(key, obj, flat)
-        if (flat.packageLockOnly) {
-          flat.packageLock = true
-        }
-      }
-      return flatten
-    }
+  if (Object.hasOwn(effects, name)) {
+    return { flatten (key, obj, flat) { execute(effects[name], defs, copy, key, obj, flat) } }.flatten
   }
 }
 

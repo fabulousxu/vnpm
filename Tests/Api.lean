@@ -1480,6 +1480,18 @@ def configSelection : IO Unit := do
       (switches.get "filters").items.length == 4 &&
       !(ConfigSelection.plan (.arr [])).isOk do
     throw (IO.userError "save type toggle table")
+  let effects := switches.get "effects"
+  let globalPlan := (effects.get "global").items
+  let locks := (effects.get "package-lock").items
+  unless effects.fields.length == 17 && globalPlan.length == 2 &&
+      (effects.get "location").items == globalPlan ++ [
+        .arr [.arr [.str "input",.str "location",.str "global"],
+              .arr [.arr [.str "flat", .str "global", .bool true]], .arr []]] &&
+      locks.length == 2 && (effects.get "package-lock-only").items == locks &&
+      effects.get "save-exact" == .arr [
+        .arr [.null,.arr [.arr [.str "delegate",.str "save-prefix"]],.arr []]] &&
+      (effects.get? "save-dev").isNone do
+    throw (IO.userError "config selection handler order")
 
 def configAgent : IO Unit := do
   let host : List Json := [.str "v1",.str "linux",.str "x64",.str "github actions",.bool true,

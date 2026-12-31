@@ -74,12 +74,104 @@ def condition (c : Condition) : Json :=
     | .no => "no"
   .arr [.str c.key,.str kind,.bool (c.side == .includeType)]
 
+/-- The host keeps the original objects. Each guard reads its property
+    once and the chosen actions execute in order, including getter calls
+    made after a setter or after delegating to another definition. -/
+inductive Object where
+  | input | flat
+  deriving DecidableEq, Repr
+
+def Object.key : Object → String
+  | .input => "input"
+  | .flat => "flat"
+
+inductive Guard where
+  | always
+  | truthy (side : Object) (key : Option String)
+  | equal (side : Object) (key text : String)
+  deriving DecidableEq, Repr
+
+def Guard.encode : Guard → Json
+  | .always => .null
+  | .truthy side key => .arr [.str side.key, (key.map Json.str).getD .null, .null]
+  | .equal side key value => .arr [.str side.key, .str key, .str value]
+
+inductive Operand where
+  | read (side : Object) (key : String) (negate : Bool := false)
+  | observed
+  | yes
+  | text (value : String)
+  deriving DecidableEq, Repr
+
+def Operand.encode : Operand → Json
+  | .read side key negate => .arr [.str side.key, .str key, .bool negate]
+  | .observed => .null
+  | .yes => .bool true
+  | .text value => .str value
+
+inductive Action where
+  | set (side : Object) (key : String) (value : Operand)
+  | copy (key : Option String)
+  | delegate (key : String)
+  deriving DecidableEq, Repr
+
+def Action.encode : Action → Json
+  | .set side key value => .arr [.str side.key, .str key, value.encode]
+  | .copy key => .arr [.str "copy", (key.map Json.str).getD .null]
+  | .delegate key => .arr [.str "delegate", .str key]
+
+structure Rule where
+  check : Guard
+  yes : List Action
+  no : List Action := []
+  deriving DecidableEq, Repr
+
+def Rule.encode (r : Rule) : Json :=
+  .arr [r.check.encode, .arr (r.yes.map Action.encode), .arr (r.no.map Action.encode)]
+
+def always (a : Action) : Rule := ⟨.always, [a], []⟩
+
+def strategy := [("global-style", "shallow"), ("legacy-bundling", "nested")]
+
+def strategyRules (mode : String) : List Rule :=
+  [⟨.truthy .input none,
+    [.set .input "install-strategy" (.text mode), .set .flat "installStrategy" (.text mode)], []⟩]
+
+def lockRules : List Rule :=
+  [always (.copy none),
+   ⟨.truthy .flat (some "packageLockOnly"), [.set .flat "packageLock" .yes], []⟩]
+
+def globalRules : List Rule :=
+  [always (.copy none),
+   ⟨.truthy .flat (some "global"), [.set .flat "location" (.text "global")], []⟩]
+
+def rules : List (String × List Rule) :=
+  (triggers.map fun name => (name, [always (.delegate "omit")])) ++
+  (strategy.map fun (name, mode) => (name, strategyRules mode)) ++
+  [("save-bundle", [⟨.truthy .input (some "save-bundle"),
+     [.set .flat "saveBundle" (.read .input "save-peer" true)],
+     [.set .flat "saveBundle" .observed]⟩]),
+   ("save-exact", [always (.delegate "save-prefix")]),
+   ("save-prefix", [⟨.truthy .input (some "save-exact"),
+     [.set .flat "savePrefix" (.text "")],
+     [.set .flat "savePrefix" (.read .input "save-prefix")]⟩,
+     always (.set .input "save-prefix" (.read .flat "savePrefix"))]),
+   ("ignore-scripts", [always (.set .flat "ignoreScripts" (.read .input "ignore-scripts")),
+     ⟨.truthy .input (some "ignore-scripts"), [.set .flat "ignoreExtension" .yes], []⟩]),
+   ("otp", [always (.copy none), ⟨.truthy .input (some "otp"),
+     [.set .input "auth-type" (.text "legacy"), .copy (some "auth-type")], []⟩]),
+   ("global", globalRules),
+   ("location", globalRules ++ [⟨.equal .input "location" "global", [.set .flat "global" .yes], []⟩]),
+   ("package-lock", lockRules), ("package-lock-only", lockRules)]
+
+def effects : Json := .obj (rules.map fun (name, blocks) => (name, .arr (blocks.map Rule.encode)))
+
 def options : Json :=
   let save := ([Toggle.dev,.optional,.peer,.prod]).map fun op =>
     ("save-" ++ tag (target op),Json.arr [program op false,program op true])
   let filters := groups.map fun (name,cs) => Json.arr [.str name,.arr (cs.map condition)]
   .obj [("save",.obj save),("filters",.arr filters),("triggers",.arr (triggers.map Json.str)),
-    ("strategy",.obj [("global-style",.str "shallow"),("legacy-bundling",.str "nested")])]
+    ("strategy",.obj (strategy.map fun (k,v) => (k,.str v))), ("effects",effects)]
 
 def plan : Json → Result
   | .null => .ok options
