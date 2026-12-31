@@ -34,7 +34,8 @@ def cacheDir (c : Context) (request : InstallRequest) : IO System.FilePath := do
   let _ ← DiskCache.directory root ["_npx",key] true
   return root / "_npx" / key
 
-private def install (c : Context) (doc : CommandDoc) (target : Loaded) (add : List String) :
+private def install (c : Context) (doc : CommandDoc) (target : Loaded) (add : List String)
+    (inspected : List Exec.Git.Grant) :
     Run Unit := do
   -- Inherit the caller's command environment, not the private cache
   -- prefix or the overrides used only by the installer.
@@ -46,6 +47,7 @@ private def install (c : Context) (doc : CommandDoc) (target : Loaded) (add : Li
   let base ← ExceptT.mk (Reify.context target doc change opts start none true)
   let ctx := {base with
     scripts := c.session, userConfig := some c.cfg
+    session.client.gitInspection := Exec.Git.lookup inspected
     linkRoots := Install.GlobalLayout.directories c.ctx add
     access := Lifecycle.Reify.cacheAccess c.policy}
   let done ← ExceptT.mk (Reify.reify ctx)
@@ -73,7 +75,7 @@ private def prepare (c : Context) (doc : CommandDoc) (dir : System.FilePath) (re
   let p ← checked c.cfg (plan tree req)
   unless p.add.isEmpty do
     confirm c p.add req.yes
-    install c doc loaded p.add
+    install c doc loaded p.add (Exec.Git.selected (← c.manifests.get) req.missing p.add)
   save c.cfg dir req.packages
   return p.args
 

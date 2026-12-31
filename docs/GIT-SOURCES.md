@@ -121,3 +121,9 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 [读取对象](../Vnpm/Runtime/GitSource.lean)时，克隆可以使用先前发现的分支或标签，最终用提交号核对实际对象。调用方的 SSH 代理路径只交给指定的 SSH 读取，控制消息中的路径不会导出为安装脚本的环境变量。不把注册表请求头、密钥或回调传给 Git。这里只讨论受信的本机调用进程，不能用这种隔离运行不受信的程序。
 
 [回环用例](../scripts/check_api_exec_git.py)比较每个请求、进程输出、入口参数、安装目录和两份锁。分支在确认前移动时，原版可能把新程序装到旧提交号下。vnpm 使用选包时的提交，取不到该对象则失败。显式指定引用的子包按[安装规则](#安装-git-子包)处理。`#path:sub` 仍安装根包。请使用 `#HEAD::path:sub` 或 `#<完整提交号>::path:sub`。
+
+## npm exec 和 npx 的 Git 命令
+
+[命令行](../Vnpm/Runtime/Exec.lean)也会保留读取清单时的提交，涵盖 `git+file` 和上面的四种网络传输。命令行收到的公开地址和执行库内部的清单地址可能不同。[来源核对](../Vnpm/Exec/Git.lean)按各自的规则验证地址，再根据原请求恢复安装目录。缓存键和 `_npx` 包列表仍使用原请求。仅对当前缺失且要安装的命令使用该提交，其他工作区读过的清单不影响本次安装。
+
+[命令行对照](../scripts/check_exec_git.py)检查 npm 和 npx 两个入口的参数、进程、请求、安装文件和锁。显式 `#HEAD::path:sub` 采用子包，仅写 `#path:sub` 与原版一样可能执行根包。需要跨实现固定子包时请使用完整提交号和 `::path:sub`。

@@ -1,4 +1,5 @@
 import Vnpm.Api.ExecCache
+import Vnpm.Exec.Git
 import Vnpm.Api.PackGitNetwork
 import Vnpm.Api.PackGitRetry
 import Vnpm.Arborist.Plan
@@ -127,21 +128,7 @@ open Package GitSource
 def requested (op : Operation) (packages add : List String) (raw origin : String) : Bool :=
   decide (op = .reify) && packages.contains raw && add.contains origin
 
-def repo? (dir raw : String) : Option Spec.Git := do
-  let spec ← (Spec.parse ⟨dir,"/"⟩ raw).toOption
-  let .git git := spec.source | none
-  return GitHosted.transport git
-
-structure Grant where
-  source : Spec.Git
-  pinned : Spec.Git
-  inspection : GitRemote.Inspection
-
-def accepts (a : Grant) (g : Spec.Git) : Bool :=
-  decide (g = a.source ∨ g = a.pinned)
-
-def confirmed (g : Spec.Git) (sha : GitSource.Id) (address : String) : Bool :=
-  verify (g.attrs.commit.getD "") sha && scopedAddress g sha (rawFolder g.attrs) == address
+export Vnpm.Exec.Git (repo? Grant accepts confirmed lookup)
 
 def grant? (op : Operation) (packages : List String) (j : Job) (item : Json) : Option Grant := do
   let .arr [.str raw,.str address,mode,params] := item | none
@@ -153,11 +140,7 @@ def grant? (op : Operation) (packages : List String) (j : Job) (item : Json) : O
   let observed ← repo? j.dir address
   let sha ← observed.attrs.commit.bind id?
   guard (confirmed g sha address)
-  -- Derive the install address separately: npm keeps the directory on
-  -- the inspected manifest but drops it for an implicit #path: selector.
-  let pinned ← repo? j.dir (scopedAddress g sha (installFolder g.attrs))
-  guard (pinned.fetch == g.fetch && pinned.attrs.commit == some sha.text &&
-    rawFolder pinned.attrs == installFolder g.attrs)
+  let pinned ← Vnpm.Exec.Git.pin? j.dir g sha
   let hint ← (PackGitNetwork.hint mode).toOption
   let sourceHint ← (PackGitNetwork.hint (params.get "sourceHint")).toOption
   let shallow ← (PackGitNetwork.shallow endpoint (params.get "shallow")).toOption
@@ -171,9 +154,6 @@ def grants (op : Operation) (j : Job) : List Grant :=
   match ExecCache.key j.key with
   | .error _ => []
   | .ok k => (j.input.get "gitManifests").items.filterMap (grant? op k.packages j)
-
-def lookup (entries : List Grant) (git : Spec.Git) : Option GitRemote.Inspection :=
-  (entries.find? (accepts · git)).map (·.inspection)
 
 end Git
 

@@ -279,9 +279,9 @@ namespace Vnpm.Runtime.HttpClient
 open CLI Config Vnpm.Archive
 
 def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false) (asDocument := false)
-    (bindDirectory := false) : IO (Except PackageError Packument) := do
+    (bindDirectory := false) (observer : GitSource.Observer := {}) : IO (Except PackageError Packument) := do
   let notice := GitSource.notice cl.cfg spec
-  match ← (GitSource.read cl spec root false).run with
+  match ← (GitSource.read cl spec root false observer).run with
   | .error e => return .error (tarError e notice)
   | .ok s =>
     let notice := notice ++ s.notice

@@ -1,4 +1,4 @@
-import Vnpm.Exec.Cache
+import Vnpm.Exec.Git
 import Vnpm.Exec.Interaction
 import Vnpm.Runtime.Diff
 
@@ -22,7 +22,7 @@ structure Context where
   session : Script.Session
   location : RunAt
   policy : Lifecycle.AllowScripts.Resolution
-  manifests : IO.Ref (Graph.Map Json)
+  manifests : IO.Ref (Graph.Map Exec.Git.Manifest)
   call : String := ""
 
 def Context.cfg (s : Context) := s.loaded.config
@@ -87,17 +87,27 @@ def checked (cfg : Layers) (input : Except Package.Spec.Error α) : Run α :=
 
 def manifest (c : Context) (spec : Package.Spec.Result) : Run Json := do
   let raw := spec.request.raw
-  if let some cached := (← c.manifests.get)[raw]? then return cached
+  if let some cached := (← c.manifests.get)[raw]? then return cached.pkg
   let cl ← match ← HttpClient.client c.loaded c.session.command with
     | .error e => throw (commandError c.cfg e.code e.message)
     | .ok cl => pure cl.preferOnline
-  let (answer,notes) ← (DiffSource.manifest cl spec).run.run ""
+  let refs ← IO.mkRef []
+  let (answer,notes) ← (DiffSource.manifest cl spec (git := {narrow := true, advertise := refs.set})).run.run ""
   Script.diagnostic notes
   let m ← match answer with
     | .error e => throw e
     | .ok m => pure m
   let pkg := if m.file.isSome then m.pkg.set "_from" (.str ("file:" ++ m.pkg.text "_resolved")) else m.pkg
-  c.manifests.modify (·.insert raw pkg)
+  let grant ← match spec.source with
+    | .git source => do
+      let g := Package.GitHosted.transport source
+      let agent ← if Package.GitRemote.explicitSSH g then IO.getEnv "SSH_AUTH_SOCK" else pure none
+      let delays := Package.GitRetry.schedule (Package.GitRetry.read c.cfg)
+      let some inspection := Exec.Git.inspected c.ctx.base g (pkg.text "_resolved") (← refs.get)
+          agent (delays.getD []) | throw (commandError c.cfg "EGIT" "Invalid Git command resolution")
+      pure (some inspection)
+    | _ => pure none
+  c.manifests.modify (·.insert raw {pkg,grant})
   return pkg
 
 def direct (location : RunAt) (name : String) : IO (Option String) := do

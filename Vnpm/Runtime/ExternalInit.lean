@@ -9,7 +9,7 @@ structure Session where
   loaded : Loaded
   doc : CommandDoc
   scripts : Script.Session
-  manifests : IO.Ref (Graph.Map Json)
+  manifests : IO.Ref (Graph.Map Exec.Git.Manifest)
   name : String
   rest : List String
 

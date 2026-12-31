@@ -645,3 +645,5 @@
 [ApiExecJob](../Vnpm/Proofs/ApiExecJob.lean) 的 `Git.selected` 证明确认记录必须对应缓存键中的请求和本次安装项，固定地址保留来源、完整提交和安装目录。`Git.authorized` 把实际查找所得与通过校验的记录联系起来，`Git.ideal_closed` 排除单独求解得到远程读取许可。`Git.checked_address` 约束清单地址和显式完整提交号。这些结论用于[执行入口](../Vnpm/Runtime/ApiExecJob.lean)为客户端选择已核对的来源。
 
 清单与记录的对象身份、确认对话、进程间通信、Git 命令和实际写入都在这些定理之外。四种本机传输的[对照](../scripts/check_api_exec_git.py)同时检查传输和可执行文件，分支移动和显式子目录对应的结果分别断言。
+
+[ExecGit](../Vnpm/Proofs/ExecGit.lean) 的 `pin_identity` 证明安装地址指向同一仓库、提交和按原请求选择的目录，`inspected_identity` 进一步连接命令行清单的公开地址和显式提交号。`selected_iff` 证明筛选记录与本次缺包和新增项之间的双向关系。`active_request` 将传输时的查找结果追溯到具体请求和清单，地址必须是原请求或记录中的固定地址。[安装入口](../Vnpm/Runtime/ExecInstall.lean)在用户确认后应用这两个函数。Git 返回的对象、运行时缓存内容和克隆操作仍需单独验证。

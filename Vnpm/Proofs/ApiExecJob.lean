@@ -1,4 +1,5 @@
 import Vnpm.Api.ExecJob
+import Vnpm.Proofs.ExecGit
 import Vnpm.Proofs.ApiMembership
 
 namespace Vnpm.Api.ExecJob
@@ -156,8 +157,9 @@ theorem selected (op packages j item a)
     rename_i git source
     split at rest <;> try contradiction
     simp [Option.bind_eq_some_iff, -Bool.exists_bool] at rest
-    obtain ⟨_,_,_,_,ok,_,_,bound,_,_,_,_,_,_,_,_,_,rfl⟩ := rest
-    exact ⟨write,⟨raw,key,s,git,address,mode,params,rfl,parsed,add,source,rfl,ok⟩,bound⟩
+    obtain ⟨_,_,_,_,ok,_,bound,_,_,_,_,_,_,_,_,_,rfl⟩ := rest
+    exact ⟨write,⟨raw,key,s,git,address,mode,params,rfl,parsed,add,source,rfl,ok⟩,
+      Vnpm.Exec.Git.pin_identity _ _ _ _ bound⟩
   · contradiction
 
 theorem authorized (op : Operation) (j : Job) (g : Spec.Git) (checked : GitRemote.Inspection)

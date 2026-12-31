@@ -35,7 +35,8 @@ structure Manifest where
   pkg : Json
   file : Option Package.Document := none
 
-def manifest (cl : Client) (spec : Package.Spec.Result) (full := false) : Run Manifest := do
+def manifest (cl : Client) (spec : Package.Spec.Result) (full := false)
+    (git : GitSource.Observer := {}) : Run Manifest := do
   allow cl.cfg spec true
   let packet ← match spec.source with
     | .path path =>
@@ -51,7 +52,7 @@ def manifest (cl : Client) (spec : Package.Spec.Result) (full := false) : Run Ma
     | .remote url => checked (← cl.remoteManifest spec url)
     | .registry _ => checked (← cl.manifest spec.request full)
     | .alias target _ => checked (← cl.manifest target full)
-    | .git _ => checked (← cl.gitManifest spec true)
+    | .git _ => checked (← cl.gitManifest spec true (observer := git))
   note packet.notice
   return ⟨spec, packet.data, none⟩
 

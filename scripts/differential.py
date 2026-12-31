@@ -178,6 +178,7 @@ from check_exec import check_exec
 from check_exec_order import check_exec_order
 from check_exec_tty import check_ci_info, check_exec_tty
 from check_exec_sources import check_exec_sources
+from check_exec_git import check_exec_pins
 from check_exec_owners import check_exec_owners
 from check_exec_lock import check_exec_lock
 from check_exec_command import check_exec_command
@@ -1323,6 +1324,7 @@ def main(*, jobs=1, _group=None):
         check_exec(npm, local_bin, isolated_env)
         check_exec_order(npm, local_bin, isolated_env)
         check_exec_sources(npm, local_bin, isolated_env)
+        check_exec_pins(npm, local_bin)
         check_exec_owners(npm, local_bin, isolated_env)
         check_exec_tty(npm, local_bin, isolated_env)
         check_exec_lock(npm, local_bin, isolated_env)

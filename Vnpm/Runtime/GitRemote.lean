@@ -118,7 +118,7 @@ def withStore {α : Type} (cl : HttpClient.Client) (g : Package.Spec.Git)
   match repositoryRoute (cfg.flag "offline") g with
   | .error .offline => throw (commandError cfg "ENOTCACHED" "Cannot fetch remote Git repository in offline mode")
   | .error .unsupported => throw (commandError cfg "ENOTSUP" "Unsupported or unsafe Git repository URL")
-  | .ok (.localStore dir) => use dir none
+  | .ok (.localStore dir) => use dir (o.inspection.map (·.commit.text))
   | .ok (.fetch u) =>
     if cl.relay.isSome then
       throw (commandError cfg "ENOTSUP" "Git transport is unavailable through the package reader")

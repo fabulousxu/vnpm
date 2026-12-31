@@ -1,4 +1,5 @@
 import Vnpm.Proofs.ExecCache
+import Vnpm.Proofs.ExecGit
 import Vnpm.Runtime.Exec
 
 namespace Tests.ExecCache
@@ -20,7 +21,37 @@ def locking : IO Unit := IO.FS.withTempDir fun tmp => do
     return 2
   unless stolen.isNone && (← lock.isDir) do throw (IO.userError "replaced npx lock was released")
 
+/-- Repeat the source and installation phases of libnpmexec's cache
+    lookup. A prior workspace's manifest must not add another grant. -/
+def gitSelection : IO Unit := do
+  let url := "git+https://example.invalid/pkg.git#"
+  let sha := "1234567890123456789012345678901234567890"
+  let source := url ++ "main::path:sub"
+  let .ok spec := Package.Spec.parse ⟨"/base","/home"⟩ source | throw (IO.userError "Git command")
+  let .git g := spec.source | throw (IO.userError "Git command source")
+  let address := url ++ sha
+  let some a := Exec.Git.inspected "/base" g address [] (some "/agent") [1,2] |
+    throw (IO.userError "Git command inspection")
+  let some pinned := Exec.Git.repo? "/base" (address ++ "::path:sub") |
+    throw (IO.userError "Git command subdirectory")
+  let some root := Exec.Git.repo? "/base" address | throw (IO.userError "Git command root")
+  let pkg := Json.obj [("_from",.str source),("_resolved",.str address)]
+  let need : Need := ⟨spec,pkg⟩
+  let cache : Graph.Map Exec.Git.Manifest := ({} : Graph.Map _).insert source ⟨pkg,some a⟩
+  let grants := Exec.Git.selected cache [need] [source]
+  unless (Exec.Git.lookup grants g).isSome && (Exec.Git.lookup grants root).isNone &&
+      (Exec.Git.lookup grants pinned).any (fun entry => entry.commit.text == sha &&
+        entry.agent.isNone && entry.delays == [1,2]) &&
+      (Exec.Git.selected cache [] [source]).isEmpty &&
+      (Exec.Git.selected cache [need] [address]).isEmpty &&
+      (Exec.Git.selected {} [need] [source]).isEmpty &&
+      (Exec.Git.inspected "/base" g (address ++ "::path:other") [] none []).isNone &&
+      (Exec.Git.inspected "/base" root (url ++ "0000000000000000000000000000000000000000")
+        [] none []).isNone do
+    throw (IO.userError "Git command source changed after selection")
+
 def run : IO Unit := do
+  gitSelection
   let program := Json.obj [("name",.str "example"),("bin",.obj [("original",.str "x")])]
   let cached := Graph.Node.create "/root" "node_modules/example" program
   let .ok command := cacheArgs ["advertised","abc"] true (some cached) |

@@ -21,7 +21,7 @@ def endpoint(server, protocol):
 
 
 def execute(npm, binary, isolated_env, server, cert, protocol, root, key, command, lean, extra=None, files=None, drain=False,
-            *, protect=guard):
+            *, protect=guard, entry="npm-cli.js"):
     args = shlex.split(command)
     env = {"GIT_ALLOW_PROTOCOL": protocol, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
            "npm_config_offline": "false", "npm_config_fetch_retries": "0", "npm_config_audit": "false",
@@ -32,7 +32,7 @@ def execute(npm, binary, isolated_env, server, cert, protocol, root, key, comman
                 files={"project/package.json": '{"name":"here","version":"1.2.3"}', **(files or {})})
     ports = [] if server is None else [(server if protocol == "git" else server.server).server_port]
     label = "vnpm" if lean else "npm"
-    program = [binary] if lean else reference_command(npm, args)
+    program = [binary] if lean else reference_command(npm, args, entry=entry)
     if drain and not lean:
         program[1:1] = ["--require", Path(__file__).with_name("git_drain.cjs").resolve()]
     root.mkdir()

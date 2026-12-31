@@ -342,6 +342,7 @@
 - [x] P9 deprecate 与 undeprecate、预演和版本范围。
 - [x] P9 dist-tag、工作区列表及标签更新。
 - [x] P8 / P9 `libnpmexec` 在确认后按已读取的提交安装直接指定的远程 Git 包。
+- [x] P8 `npm exec` 和 `npx` 安装 Git 命令时沿用选包提交，保留显式子目录。
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
 - [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
@@ -4332,3 +4333,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 `libnpmexec` 原先能读到远程 Git 清单，确认后却在写入本地缓存前报 `ENOTSUP`。现在[选择记录](workspaces/diff-fetch.cjs)跟随实际清单对象，[安装事务](Vnpm/Api/ExecJob.lean)要求来源同时属于缓存键和本次加入的包，按提交和安装目录读取。[传输](Vnpm/Runtime/GitSource.lean)区分原请求和完整提交号的克隆参数，保留离线和来源策略。独立求解、其他仓库与未确认的来源不获得此权限。[使用说明](docs/GIT-SOURCES.md#libnpmexec-的远程-git-安装)列出适用范围。
 
 [回环差分](scripts/check_api_exec_git.py)新增 48 组完全一致的对照，覆盖 Git、HTTP、HTTPS、SSH、命令参数、锁、文件、缓存和每个请求。单列 5 组差异。四种传输都保留显式子目录，分支移动时使用首次读取的提交，原版可能在旧提交号下执行新程序。仅写 `#path:sub` 时保持安装根包。三个工作区 58 份 TAP 测试通过，适配器四项覆盖率均为 100%。构建、Lean 测试和[相关证明](docs/PROOFS.md#p8-远程-git-的缓存安装)的 89 项依赖检查通过。未覆盖真实外部服务。
+
+### P8 命令行执行 Git 包时的提交与目录
+
+[执行入口](Vnpm/Runtime/Exec.lean)读取清单后保存提交和远程引用。[安装](Vnpm/Runtime/ExecInstall.lean)只给本次确认的缺包复用该提交，避免在确认后重新选择分支。命令行和执行库共享[安装地址与查找](Vnpm/Exec/Git.lean)，原始请求仍决定缓存键。仅写 `#path:sub` 保持原版行为，建议写 `#HEAD::path:sub` 或完整提交号并指定目录。
+
+[命令行对照](scripts/check_exec_git.py)覆盖本地文件、Git、HTTP、HTTPS 和 SSH。两种入口共 60 组的进程、请求和文件一致。另有 10 组确认显式 HEAD 子目录安装了子包，2 组确认分支移动后仍执行锁定的程序。后 12 组保留并逐项检查原版差异。[证明](Vnpm/Proofs/ExecGit.lean)覆盖请求、清单、固定地址和安装选择的对应关系。
