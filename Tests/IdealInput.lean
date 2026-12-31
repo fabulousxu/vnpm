@@ -114,7 +114,34 @@ private def shadowedVersion : IO Unit := do
         next.nodes.contains behind == (expected == behind) do
       throw (IO.userError s!"wrong resolution of {spec} with {more.map Node.location}")
 
+/-- A parent just added to the project can start using an existing
+    package which was unreachable during Arborist's #initTree. -/
+private def inheritedChild : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/h"}
+  let s := {Ideal.settings (.obj []) with loaded := true}
+  let dep := fun field name => Json.obj [(field, .obj [(name, .str "1")])]
+  let node := Node.create opts.root
+  let pkg := fun name => Json.obj [("name", .str name), ("version", .str "1.0.0")]
+  let child := "node_modules/child"
+  let top := "node_modules/parent"
+  let parent := node top ((pkg "parent").set "dependencies" (.obj [("child",.str "1")]))
+  for (field, active, repair) in [("dependencies", true, true), ("peerDependencies", true, true),
+      ("optionalDependencies", true, false), ("dependencies", false, false)] do
+    let root := if active then dep "dependencies" "parent" else .obj []
+    let reused := (pkg "child").set field (.obj [("missing", .str "1")])
+    let .ok t := Tree.build opts [node "" root, parent, node child reused] |
+      throw (IO.userError "inherited child fixture")
+    let w : Resolver.Ideal.Work := {tree := t, changed := true, seen := .ofList ["",top]}
+    let .ok next := w.nextStep s | throw (IO.userError "late reachability")
+    unless next.map (·.1.location) == (if repair then some child else none) do
+      throw (IO.userError s!"unexpected inherited child selection for {field} active={active}")
+    if let some (_, rest) := next then
+      let .ok none := rest.nextStep s | throw (IO.userError "inherited request repeated")
+    let .ok none := ({w with changed := false} : Resolver.Ideal.Work).nextStep s |
+      throw (IO.userError "unchanged inventory was revisited")
+
 def run : IO Unit := do
+  inheritedChild
   shadowedVersion
   linkedTargets
   let .error e := Runtime.Global.validate {} | throw (IO.userError "missing global request accepted")

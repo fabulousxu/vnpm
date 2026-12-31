@@ -236,6 +236,11 @@ def cacheDispatch : IO Unit := do
       !delayed.deferHttp {code := "ECANCELED", result := .failure "canceled"} &&
       !delayed.deferHttp {code := "EINTEGRITY", result := .failure "bad digest"} do
     throw (IO.userError "Interruption and integrity failures are immediate")
+  let missing := some (.error {rejected with code := "ETARGET"} : Runtime.InstallDownload.Selected)
+  unless delayed.deferFailure false rejected none && !delayed.deferFailure true rejected none &&
+      delayed.deferFailure false {rejected with status := none} missing &&
+      !delayed.deferFailure true {rejected with status := none} missing do
+    throw (IO.userError "Optional transfer failures must go to retention")
   let cfg := Config.Layers.set {} .cli {bindings := [
     ("registry", .text base.format), ("@else:registry", .text "https://elsewhere.invalid/repo/")]}
   let version := fun name raw => do

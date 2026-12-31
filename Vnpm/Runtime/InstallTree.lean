@@ -96,7 +96,7 @@ def prepareNodes (s : Scheduled) (tx : Transaction.Session) (nodes : List Node)
         reportDeprecated s node
         state := {state with notes := state.notes ++ warning}
       | .error e =>
-        if batch.deferHttp e || batch.deferSelection selected then
+        if batch.deferFailure (s.tree.flagsAt node.location).optional e selected then
           -- Remote requests are already in flight in Arborist. Finish the
           -- batch before surfacing its first failure in the input order.
           failures := failures.insert node.location e

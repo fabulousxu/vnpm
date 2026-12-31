@@ -214,6 +214,23 @@ theorem Ideal.next_order (w : Work) (follow : Bool) :
   simp only [Work.next?, orderCached_eq]
   split <;> split <;> first | rfl | grind
 
+theorem Ideal.inheritedProblem_iff (w : Work) (s : Settings) (failures : Locations) (n : Node) :
+    inheritedProblem w s failures n = true ↔
+      n.location ∉ w.seen ∧ (s.follow = true ∨ "" ∈ n.search) ∧
+      ∃ e ∈ w.tree.edgesOut n.location, e.problem ≠ none ∧
+        idOf e ∉ w.conflicts ∧ problem w.tree s failures e = true := by
+  simp [inheritedProblem, Option.isSome_iff_ne_none, and_assoc]
+
+theorem Ideal.ordinary_first (w : Work) (s : Settings) (next : Node × Work)
+    (ordinary : w.next? s.follow = some next) : w.nextStep s = .ok (some next) := by
+  simp [Work.nextStep, ordinary, pure, Except.pure]
+
+theorem Ideal.no_inherited_work (w : Work) (s : Settings)
+    (unchanged : s.loaded = false ∨ w.changed = false) :
+    w.nextStep s = .ok (w.next? s.follow) := by
+  cases h : w.next? s.follow <;> rcases unchanged with disabled | disabled <;>
+    simp [Work.nextStep, h, disabled, pure, Except.pure]
+
 theorem Ideal.initialFlags_iff (w : Work) (s : Settings) (values : Graph.Map Flags) :
     initialFlags w s = some values ↔
       s.loaded = true ∧ w.changed = false ∧ s.transplanted = some values := by

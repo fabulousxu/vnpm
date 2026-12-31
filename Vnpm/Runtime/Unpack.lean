@@ -284,6 +284,13 @@ def Batch.deferSelection (b : Batch) (selected : Option InstallDownload.Selected
     | some (.error e) => e.code == "ETARGET" || e.code == "ENOVERSIONS"
     | _ => false
 
+/-- An optional package participates in the same download rounds. Its
+    failure goes through retention immediately, never the mandatory
+    failure queue, even for a metadata or version-selection error. -/
+def Batch.deferFailure (b : Batch) (optional : Bool) (e : HttpClient.PackageError)
+    (selected : Option InstallDownload.Selected) : Bool :=
+  !optional && (b.deferHttp e || b.deferSelection selected)
+
 /-- Pacote can start a remote request immediately when there is no digest
     to probe. A fallback waits for a cache miss. Keep the probe order and
     the order of each group. Do not move work around failures, cache hits
@@ -311,15 +318,16 @@ def batch (s : Reify.Scheduled) (nodes : List Node) : IO Batch := do
   -- Package and advisory fetches share the installation cache. Join
   -- after probing, before consuming or replacing any of those blobs.
   if prepared.any (fun p => !p.1.node.isLink) then discard s.ctx.observer.audit.join
-  -- Do not delay rejection across registries, optional branches or patches.
-  let simple := prepared.all fun (job, _) =>
-    let loc := job.node.location
-    !(s.tree.flagsAt loc).optional && !s.solution.patches.byLocation.contains loc
-  if simple then
+  -- A version lookup starts before a sibling's digest probe completes,
+  -- regardless of which node is optional. Patches remain a barrier.
+  let unpatched := prepared.all fun (job, _) =>
+    !s.solution.patches.byLocation.contains job.node.location
+  if unpatched then
     if let some base := Address.parse (s.ctx.cfg.string "registry") then
       if versionBatch s.ctx.cfg base prepared then
         return ⟨afterProbes prepared, true⟩
-      if prepared.all (fun p => p.1.servedBy base) then return dispatch prepared
+      if prepared.all (fun p => !(s.tree.flagsAt p.1.node.location).optional && p.1.servedBy base) then
+        return dispatch prepared
   return ⟨prepared.map Prod.fst, false⟩
 
 def fetch (s : Reify.Scheduled) (r : Request) (initialMiss := false)

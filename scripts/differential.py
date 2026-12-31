@@ -24,6 +24,7 @@ from check_ideal import check_ideal
 from check_replacement_alias import check_alias_tree, check_alias_install, check_alias_peers
 from check_slot_replacement import check_slot_tree, check_shadow_tree, check_shadow_install
 from check_ideal_disk import check_disk
+from check_inherited import check_inherited_trees, check_inherited_install
 from check_solve import check_solve
 from check_prefetch import check_prefetch
 from check_install_order import check_install_order
@@ -901,6 +902,7 @@ def main(*, jobs=1, _group=None):
         check_ideal(npm, env, BIN / "dataProbe")
         check_alias_tree(npm, env, BIN / "dataProbe")
         check_displaced_trees(npm, env, BIN / "dataProbe")
+        check_inherited_trees(npm, env, BIN / "dataProbe")
         check_alias_peers(npm, env, BIN / "dataProbe")
         check_slot_tree(npm, env, BIN / "dataProbe")
         check_shadow_tree(npm, env, BIN / "dataProbe")
@@ -1069,6 +1071,7 @@ def main(*, jobs=1, _group=None):
         check_document_eviction(npm, local_bin, isolated_env)
         check_peer_optional_install(npm, local_bin, isolated_env)
         check_displaced_install(npm, local_bin, isolated_env)
+        check_inherited_install(npm, local_bin, isolated_env)
         check_prefetch(npm, local_bin)
         check_install_order(npm, local_bin, isolated_env)
         check_manifest_order(npm, local_bin, isolated_env)

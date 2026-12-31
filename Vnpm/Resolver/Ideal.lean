@@ -120,6 +120,25 @@ def initial (t : Tree) (settings : Settings) : Except Graph.Error Work := do
   return {tree := t, pending := initialQueue t settings reached,
           conflicts := settings.placement.conflicts, changed := settings.requested}
 
+/-- A newly placed package may adopt an existing package whose own
+    declarations were outside the initial root closure. Visit it only for
+    a missing or invalid edge, after ordinary placement and link handling.
+    A refresh request for an otherwise valid dependency is not a repair. -/
+def inheritedProblem (w : Work) (s : Settings) (failures : Locations) (n : Node) : Bool :=
+  !w.seen.contains n.location && (s.follow || n.search.contains "") &&
+    (w.tree.edgesOut n.location).any fun e =>
+      e.problem.isSome && !w.conflicts.contains (idOf e) && problem w.tree s failures e
+
+def Work.nextStep (w : Work) (s : Settings) : Except Graph.Error (Option (Node × Work)) := do
+  if let some next := w.next? s.follow then return some next
+  if !s.loaded || !w.changed then return none
+  let candidates := w.tree.all.filter (inheritedProblem w s (.ofList w.failures))
+  if candidates.isEmpty then return none
+  let live ← Walk.reachable w.tree [""] fun e =>
+    e.problem.isNone && e.kind != .peerOptional
+  let pending := (candidates.map Node.location).filter live.contains
+  return ({w with pending, links := []} : Work).next? s.follow
+
 /-- A changed destination must invalidate a prior visit when replacing a node
     or when the current request writes or explicitly mutates the tree. -/
 def recheckSource (replace save requested : Bool) := replace || save || requested
@@ -350,12 +369,15 @@ def run {m : Type → Type} [Monad m] (tree : Tree) (s : Settings) (fetch : Cand
   let env ← ExceptT.mk (pure ((Candidate.Environment.create t s).mapError reject))
   let mut work ← ExceptT.mk (pure ((initial t s).mapError reject))
   liftM (notify (.detail "idealTree buildDeps"))
+  let next := fun (w : Work) => ExceptT.mk (m := m) (pure ((w.nextStep s).mapError (w.reject ∘ .graph)))
+  let mut pending ← next work
   for _ in [:limits.steps] do
-    let some (n, w) := work.next? s.follow | break
+    let some (n, w) := pending | break
     liftM (notify (.start (.node n.location)))
     work ← step env ⟨fetch,transform⟩ w n limits.peerDepth prefetch notify
     liftM (notify (.stop (.node n.location)))
-  if (work.next? s.follow).isSome then
+    pending ← next work
+  if pending.isSome then
     throw (work.reject (.graph ⟨"ERESOLVELIMIT", "Resolution step limit exceeded"⟩))
   liftM (notify (.stop .build))
   liftM (notify (.start .flags))

@@ -174,6 +174,20 @@ theorem deferHttp_iff (b : Batch) (e : HttpClient.PackageError) :
       ∃ status, e.status = some status ∧ 400 ≤ status ∧ status < 600 := by
   cases status : e.status <;> simp [Batch.deferHttp, status]
 
+theorem optional_never_deferred (b : Batch) (e : HttpClient.PackageError)
+    (packet : Option InstallDownload.Selected) :
+    b.deferFailure true e packet = false := by
+  simp [Batch.deferFailure]
+
+theorem required_deferred_iff (b : Batch) (e : HttpClient.PackageError)
+    (packet : Option InstallDownload.Selected) :
+    b.deferFailure false e packet = true ↔ b.settle = true ∧
+      ((∃ status, e.status = some status ∧ 400 ≤ status ∧ status < 600) ∨
+       ∃ failure, packet = some (.error failure) ∧
+         (failure.code = "ETARGET" ∨ failure.code = "ENOVERSIONS")) := by
+  simp only [Batch.deferFailure, Bool.not_false, Bool.true_and, Bool.or_eq_true,
+    deferHttp_iff, selection_failure_iff, and_or_left]
+
 theorem dispatch_groups (jobs : List (Job × Bool)) (cold : ∀ p ∈ jobs, p.1.coldRemote = true)
     (probe : jobs.any Prod.snd = true) (direct : jobs.any (fun p => !p.2) = true) :
     dispatch jobs = ⟨(jobs.filter (fun p => !p.2)).map Prod.fst ++
