@@ -130,25 +130,40 @@ def requested (op : Operation) (packages add : List String) (raw origin : String
 
 export Vnpm.Exec.Git (repo? Grant accepts confirmed lookup)
 
+/-- A local object store needs only a commit. Null transport fields
+    distinguish it from a network inspection, even when the caller has
+    credentials or clone options configured for other packages. -/
+def inspection? (j : Job) (g : Spec.Git) (sha : Id) (mode params : Json) :
+    Option GitRemote.Inspection := do
+  let .ok route := GitRemote.repositoryRoute false g | none
+  match route with
+  | .localStore dir =>
+    let .null := mode | none
+    let .null := params | none
+    guard (usable dir)
+    return ⟨sha,.mirror,.mirror,false,[],none,none,none⟩
+  | .fetch endpoint =>
+    let .obj _ := params | none
+    let hint ← (PackGitNetwork.hint mode).toOption
+    let sourceHint ← (PackGitNetwork.hint (params.get "sourceHint")).toOption
+    let shallow ← (PackGitNetwork.shallow endpoint (params.get "shallow")).toOption
+    let retry ← (PackGitRetry.plan (params.get "retry")).toOption
+    let agent := if endpoint.transport.shell then (j.input.get "gitAgent").string? else none
+    let ca := if endpoint.transport == .https then (params.get "ca").string? else none
+    guard (ca.all fun path => path.isEmpty || (Pack.absolute path && Registry.Http.safeValue path))
+    return ⟨sha,hint,sourceHint,shallow,retry.delays,retry.limit,agent,ca⟩
+
 def grant? (op : Operation) (packages : List String) (j : Job) (item : Json) : Option Grant := do
   let .arr [.str raw,.str address,mode,params] := item | none
   let s ← (Spec.parse ⟨j.dir,"/"⟩ raw).toOption
   guard (requested op packages j.add raw (Pack.origin s))
   let .git git := s.source | none
   let g := GitHosted.transport git
-  let .ok (.fetch endpoint) := GitRemote.repositoryRoute false g | none
   let observed ← repo? j.dir address
   let sha ← observed.attrs.commit.bind id?
   guard (confirmed g sha address)
   let pinned ← Vnpm.Exec.Git.pin? j.dir g sha
-  let hint ← (PackGitNetwork.hint mode).toOption
-  let sourceHint ← (PackGitNetwork.hint (params.get "sourceHint")).toOption
-  let shallow ← (PackGitNetwork.shallow endpoint (params.get "shallow")).toOption
-  let retry ← (PackGitRetry.plan (params.get "retry")).toOption
-  let agent := if endpoint.transport.shell then (j.input.get "gitAgent").string? else none
-  let ca := if endpoint.transport == .https then (params.get "ca").string? else none
-  guard (ca.all fun path => path.isEmpty || (Pack.absolute path && Registry.Http.safeValue path))
-  return ⟨g,pinned,⟨sha,hint,sourceHint,shallow,retry.delays,retry.limit,agent,ca⟩⟩
+  return ⟨g,pinned,← inspection? j g sha mode params⟩
 
 def grants (op : Operation) (j : Job) : List Grant :=
   match ExecCache.key j.key with

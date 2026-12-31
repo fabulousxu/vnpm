@@ -136,6 +136,32 @@ theorem looked_up (entries : List Grant) (g : Spec.Git) (checked : GitRemote.Ins
   obtain ⟨a,ha,eq⟩ := Option.map_eq_some_iff.mp found
   exact ⟨a,List.mem_of_find?_eq_some ha,by simpa [accepts] using List.find?_some ha,eq⟩
 
+theorem inspected_commit (j g sha mode params checked)
+    (ok : inspection? j g sha mode params = some checked) : checked.commit = sha := by
+  unfold inspection? at ok
+  split at ok <;> try contradiction
+  split at ok
+  · split at ok <;> try contradiction
+    split at ok <;> try contradiction
+    simp [Option.bind_eq_some_iff,guard] at ok
+    obtain ⟨_,rfl⟩ := ok
+    rfl
+  · split at ok <;> try contradiction
+    simp [Option.bind_eq_some_iff,guard, -Bool.exists_bool] at ok
+    obtain ⟨_,_,_,_,_,_,_,_,_,rfl⟩ := ok
+    rfl
+
+theorem local_inspection (j g sha mode params checked dir)
+    (store : GitRemote.repositoryRoute false g = .ok (.localStore dir))
+    (ok : inspection? j g sha mode params = some checked) :
+    usable dir ∧ mode = .null ∧ params = .null ∧
+      checked = ⟨sha,.mirror,.mirror,false,[],none,none,none⟩ := by
+  simp [inspection?,store] at ok
+  split at ok <;> try contradiction
+  split at ok <;> try contradiction
+  simp [guard,Option.bind_eq_some_iff] at ok
+  exact ⟨ok.1,rfl,rfl,ok.2.symm⟩
+
 theorem selected (op packages j item a)
     (ok : grant? op packages j item = some a) :
     op = .reify ∧ (∃ raw ∈ packages, ∃ s git address mode params,
@@ -155,9 +181,10 @@ theorem selected (op packages j item a)
       assumption
     split at rest <;> try contradiction
     rename_i git source
-    split at rest <;> try contradiction
     simp [Option.bind_eq_some_iff, -Bool.exists_bool] at rest
-    obtain ⟨_,_,_,_,ok,_,bound,_,_,_,_,_,_,_,_,_,rfl⟩ := rest
+    obtain ⟨_,_,sha,_,ok,_,bound,checked,chosen,rfl⟩ := rest
+    have same := inspected_commit _ _ _ _ _ _ chosen
+    subst sha
     exact ⟨write,⟨raw,key,s,git,address,mode,params,rfl,parsed,add,source,rfl,ok⟩,
       Vnpm.Exec.Git.pin_identity _ _ _ _ bound⟩
   · contradiction

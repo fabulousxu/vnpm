@@ -84,7 +84,9 @@ const run = (method, cache, add, opts, owned, git = []) => {
     config.gitManifests = git
     // This stays on the control socket, outside the environment used
     // to install packages and run their scripts.
-    config.gitAgent = process.env.SSH_AUTH_SOCK
+    if (git.some(([, , , transport]) => transport)) {
+      config.gitAgent = process.env.SSH_AUTH_SOCK
+    }
   }
   const dir = resolve(opts.cache || resolve(homedir(), '.npm/_cacache'))
   const fetch = reader(opts, config)

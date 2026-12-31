@@ -127,3 +127,7 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 [命令行](../Vnpm/Runtime/Exec.lean)也会保留读取清单时的提交，涵盖 `git+file` 和上面的四种网络传输。命令行收到的公开地址和执行库内部的清单地址可能不同。[来源核对](../Vnpm/Exec/Git.lean)按各自的规则验证地址，再根据原请求恢复安装目录。缓存键和 `_npx` 包列表仍使用原请求。仅对当前缺失且要安装的命令使用该提交，其他工作区读过的清单不影响本次安装。
 
 [命令行对照](../scripts/check_exec_git.py)检查 npm 和 npx 两个入口的参数、进程、请求、安装文件和锁。显式 `#HEAD::path:sub` 采用子包，仅写 `#path:sub` 与原版一样可能执行根包。需要跨实现固定子包时请使用完整提交号和 `::path:sub`。
+
+### 本地对象库
+
+`libnpmexec` 在离线读取 `git+file` 清单时也固定提交。对象库记录必须同时给出原请求、清单地址和空的传输参数。网络传输不能借用本地记录，本地读取也不会继承 SSH 代理、证书或重试配置。[本地对照](../scripts/check_api_exec_git.py)在选包后的安装提示处移动夹具分支，分别核对命令参数与 `packages` 两种调用写出的锁和执行的程序。

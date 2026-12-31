@@ -344,6 +344,7 @@
 - [x] P9 dist-tag、工作区列表及标签更新。
 - [x] P8 / P9 `libnpmexec` 在确认后按已读取的提交安装直接指定的远程 Git 包。
 - [x] P8 `npm exec` 和 `npx` 安装 Git 命令时沿用选包提交，保留显式子目录。
+- [x] P8 / P9 `libnpmexec` 离线安装本地 Git 命令时固定清单提交，区分本地和网络选项。
 - [x] P8 / P9 CI 厂商识别、HTTP 与脚本 user-agent。
 - [x] P9 CI 令牌交换与逐包凭据隔离，来源证明随发布另测。
 - [x] P9 publish 与 stage publish 的注册表清单、附件和写请求构造。
@@ -4346,3 +4347,9 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 完整差分在 `run_and_version` 复现模板抛错后多出 `initializer channel closed` 调用栈。[初始化会话](Vnpm/Runtime/InitModule.lean)现在把命令状态、输入中断和进程退出事件分开处理。[命令行](Vnpm/CLI/Entry.lean)写完输出和日志后再通知模板退出，回调仍能查询配置。异常中止时，[进程接口](native/process.c)先回收子进程再关闭通信端，避免把取消误报为读错误。[证明](Vnpm/Proofs/CustomInit.lean)覆盖命令状态的优先级、提前退出与系统退出码。
 
 [模板差分](scripts/check_custom_init.py)共 441 组，另有 139 组经典初始化、50 组工作区和 35 组默认问答通过。`run_and_version` 复跑通过，原报错用例在新建和已有清单下再对照 192 次均一致。另一次标准输入对照在同步读取 500,000 字节时失败。用 16 个并发任务向独立进程的默认管道写入相同内容，原版 192 次中 14 次报 `EAGAIN` 并退出 245，vnpm 192 次均读完。保留原输入、成功断言和失败记录，未把这个压力对照计作通过。
+
+### P8 / P9 执行库读取本地 Git 命令
+
+本地 Git 清单没有网络传输参数，原先在确认后会按分支重新选包。[执行库](workspaces/diff-fetch.cjs)保留对象库清单的完整地址，[安装事务](Vnpm/Api/ExecJob.lean)区分本地读取和远程克隆，复用命令行的提交及目录检查。[证明](Vnpm/Proofs/ApiExecJob.lean)约束安装提交和本地记录可携带的参数。
+
+[离线对照](scripts/check_api_exec_git.py)按命令参数、`packages` 两种方式调用。12 组与原版一致，另有 4 组分别验证显式子目录和安装提示时移动分支的差异，均核对程序、缓存、公开锁和隐藏锁。网络传输原有 48 组一致和 5 组差异断言全部通过。

@@ -31,6 +31,26 @@ def gitChecks : IO Unit := do
   let original := Git.grants .reify (job implicit implicit pin)
   unless (Git.lookup original root).isSome && (Git.lookup original fixed).isNone do
     throw (IO.userError "bare #path changed Git selection")
+  let file := "git+file:///example/repo#"
+  let localRef := file ++ "main::path:sub"
+  let localPin := file ++ sha ++ "::path:sub"
+  let some localGit := Git.repo? "/" localRef | throw (IO.userError "expected local source")
+  let some localFixed := Git.repo? "/" localPin | throw (IO.userError "expected local pin")
+  let select := fun ref address =>
+    let j := job ref ref address
+    let item := Json.arr [.str ref,.str address,.null,.null]
+    {j with input := j.input.set "gitManifests" (.arr [item])}
+  let localJob := select localRef localPin
+  let localGrants := Git.grants .reify localJob
+  let some checked := Git.lookup localGrants localGit | throw (IO.userError "missing local inspection")
+  unless checked.commit.text == sha && checked.agent.isNone && checked.ca.isNone &&
+      checked.delays.isEmpty && !checked.shallow &&
+      (Git.lookup localGrants localFixed).isSome && (Git.lookup localGrants fixed).isNone &&
+      (Git.grants .reify (job localRef localRef localPin)).isEmpty &&
+      (Git.grants .reify (select branch pin)).isEmpty &&
+      (Git.grants .reify (select localRef pin)).isEmpty &&
+      (Git.grants .ideal localJob).isEmpty do
+    throw (IO.userError "local and remote installation records crossed")
   let changed := url ++ "1000000000000000000000000000000000000001"
   let other := "git+https://other.invalid/repo.git#" ++ sha ++ "::path:sub"
   let invalidJobs := [job branch branch address, job branch branch other, job branch pin pin,

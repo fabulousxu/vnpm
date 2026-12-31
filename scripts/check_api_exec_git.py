@@ -18,7 +18,7 @@ from reference import BIN, ROOT, isolated_env
 from test_ports import guard
 
 
-def execute(npm, base, server, protocol, raw, spec, lean, options=None, packages=False):
+def execute(npm, base, server, protocol, raw, spec, lean, options=None, packages=False, *, move=False):
     label = "vnpm" if lean else "npm"
     dest = raw / label
     dest.mkdir(parents=True)
@@ -38,16 +38,21 @@ def execute(npm, base, server, protocol, raw, spec, lean, options=None, packages
         env.update(GIT_SSL_CAINFO=cert)
         options = {**(options or {}), "cafile": cert}
     cmd = ["node", "--no-global-search-paths", ROOT / "scripts/js/exec-git.cjs", npm, label]
-    data = json.dumps({"spec": spec, "options": options or {}, "packages": packages}).encode()
+    data = json.dumps({"spec": spec, "options": options or {}, "packages": packages, "move": move}).encode()
     (dest / "input").write_bytes(data)
-    offset = len(server.requests)
-    port = (server.server if protocol in {"http", "https"} else server).server_port
+    if protocol == "file":
+        if server is not None:
+            raise AssertionError("local Git does not need a server")
+        ports = []
+    else:
+        offset = len(server.requests)
+        ports = [(server.server if protocol in {"http", "https"} else server).server_port]
     start = time.time_ns() // 1_000_000
-    proc = subprocess.run(guard([port], cmd), input=data, capture_output=True, cwd=project, env=env, timeout=45)
+    proc = subprocess.run(guard(ports, cmd), input=data, capture_output=True, cwd=project, env=env, timeout=45)
     end = time.time_ns() // 1_000_000
     if protocol == "ssh":
         server.wait()
-    traffic = server.requests[offset:]
+    traffic = [] if protocol == "file" else server.requests[offset:]
     (dest / "requests").write_text(repr(traffic))
     (dest / "stdout").write_bytes(proc.stdout)
     (dest / "stderr").write_bytes(proc.stderr)
@@ -174,6 +179,47 @@ def compare(npm, base, server, protocol, url, dest, first, latest):
     return len(cases), 1 + int(protocol == "git")
 
 
+def compare_local(npm, base, dest):
+    repo = base / "source"
+    first, latest = project(repo)
+    before = snapshot(repo)
+    url = "git+" + repo.as_uri()
+
+    def run(ref, packages, lean, *, move=False):
+        if move:
+            git(repo, "branch", "-f", "moving", first)
+        directory = dest / ("packages" if packages else "args") / ref
+        options = {"offline": True, "yes": None if move else True}
+        data = execute(npm, base, None, "file", directory, url + "#" + ref, lean, options, packages, move=move)
+        if move and git(repo, "rev-parse", "moving") != latest:
+            raise AssertionError((directory, "expected local branch to move during confirmation"))
+        return data
+
+    for packages in (True, False):
+        for ref, marker, pin in [("HEAD", "latest", latest), ("v1.0.0", "latest", latest),
+                                 ("semver:^1", "latest", latest), (first[:9], "git", first),
+                                 ("path:sub", "latest", latest), (latest + "::path:sub", "sub", latest + "::path:sub")]:
+            a, b = (run(ref, packages, lean) for lean in (False, True))
+            if a != b:
+                changed = [k for k in a[3].keys() | b[3].keys() if a[3].get(k) != b[3].get(k)]
+                raise AssertionError((dest, packages, ref, a[:3], b[:3], changed[:10]))
+            installed(a, url, marker, pin)
+        a, b = (run("HEAD::path:sub", packages, lean) for lean in (False, True))
+        if a[:3] != b[:3] or a[3] == b[3]:
+            raise AssertionError((dest, packages, "unexpected local subdirectory results"))
+        installed(a, url, "latest", latest)
+        installed(b, url, "sub", latest + "::path:sub")
+    if snapshot(repo) != before:
+        raise AssertionError((dest, "local fixture repository changed"))
+
+    for packages in (True, False):
+        a, b = (run("moving", packages, lean, move=True) for lean in (False, True))
+        if a[:3] != b[:3] or a[3] == b[3]:
+            raise AssertionError((dest, packages, "unexpected local branch movement results"))
+        installed(a, url, "latest", first)
+        installed(b, url, "git", first)
+
+
 def check_exec_git_api(npm):
     from concurrent.futures import ThreadPoolExecutor
 
@@ -200,3 +246,6 @@ def check_exec_git_api(npm):
     if [sum(values) for values in zip(*results)] != [48, 5]:
         raise AssertionError(results)
     print(f"libnpmexec Git: 48 exact pairs and 5 verified commit or subdirectory differences in {output}")
+    with tempfile.TemporaryDirectory(dir=npm.parent) as td:
+        compare_local(npm, Path(td), output / "file")
+    print("libnpmexec local Git: 12 exact pairs and 4 verified commit or subdirectory differences.")

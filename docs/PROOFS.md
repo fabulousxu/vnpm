@@ -653,3 +653,7 @@
 [CustomInit](../Vnpm/Proofs/CustomInit.lean) 的 `final_status` 和 `final_success` 证明在命令状态为一个字节时，成功命令继承模板的退出码，失败命令保留自身状态。进程向系统报告低八位。`listener_success` 和 `listener_failure` 证明提前结束时，首个退出监听器只把零改为失败，保留有符号非零值。[控制通道](../Vnpm/Runtime/InitChannel.lean)和[会话](../Vnpm/Runtime/InitModule.lean)在处理退出消息、通知 Node 退出和等待子进程时使用这些函数。定理不假设其他监听器一定保留该值，最终进程状态仍取自系统。
 
 [InitPolicy](../Vnpm/Proofs/InitPolicy.lean) 的工作区预检结论适用于任意初始化会话。输出和回调顺序、信号、退出监听器内的配置查询与模板修改退出码的行为通过[进程差分](../scripts/check_custom_init.py)复核。子进程调度、通信、回收以及 JavaScript 执行本身属于运行时边界。
+
+### P8 执行库的本地 Git 对象
+
+[ApiExecJob](../Vnpm/Proofs/ApiExecJob.lean) 的 `Git.inspected_commit` 证明本地和远程两条路径都保留已核对的提交。`Git.local_inspection` 证明本地来源必须有可用的绝对路径和两个空的网络参数，结果不携带 SSH 代理、证书或克隆选项。`Git.selected` 将提交保持结论用于命令请求、安装目录和提交之间的对应关系。文件系统读取与分支移动仍由[调用对照](../scripts/check_api_exec_git.py)验证。
