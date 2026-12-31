@@ -11,6 +11,9 @@ structure Report where
   current : Option Json
   peer : Option Json := none
   currentEdge : Option Json := none
+  /-- Nested placement reports the old node directly in peerConflict,
+      whereas a top-level conflict has a { current, peer } pair. -/
+  nestedCurrent : Option Json := none
   deriving Repr
 
 def width (t : Tree) : Nat :=
@@ -46,10 +49,49 @@ def abbreviateFrom (size : Nat) : List String → List String
 
 def abbreviated (names : List String) : List String := abbreviateFrom 0 names
 
+/-- When a new target is attached, Node._reloadNamedEdges visits existing
+    consumers in preorder, ordinary children before filesystem children.
+    Consumers created after the target register on their own arrival. -/
+def registration (t : Tree) (positions : Map Nat) (target : Nat) (e : Edge) : List Nat := Id.run do
+  let index := fun loc => positions[loc]?.getD positions.size
+  let source := index e.src
+  if source ≥ target then return [1, source]
+  let some n := t.node? e.src | return [1, source]
+  return 0 :: n.search.reverse.map fun loc =>
+    let offset := if (t.node? loc).any (·.fsParent.isSome) then positions.size else 0
+    offset + index loc
+
+def registeredAt (positions : Map Nat) (t : Tree) (location : String) (edges : List Edge) : List Edge :=
+  let rank := registration t positions (positions[location]?.getD positions.size)
+  edges.mergeSort fun a b => rank a ≤ rank b
+
+def registered (t : Tree) (location : String) (edges : List Edge) : List Edge :=
+  registeredAt (Std.HashMap.ofList t.order.zipIdx) t location edges
+
+/-- PlaceDep first explains the request, then the current package in the
+    same inventory. Share completed explanations, including cycle cuts,
+    before applying the independent terminal and file display limits. -/
+def project (t : Tree) (e : Edge) (current : Option Node) (via : Option Edge) :
+    Except Error (Json × Option Json) := do
+  let positions := Std.HashMap.ofList t.order.zipIdx
+  let incoming := fun tree loc => registeredAt positions tree loc ((tree.edgesIn loc).filter Explain.retained)
+  let ctx := {Explain.context t [] with incoming}
+  let fuel := t.nodes.size + 1
+  let (origin, memo) ← if t.nodes.contains e.src then Explain.produce ctx e.src {} {} true fuel
+    else pure (.obj [], {})
+  let request := Explain.edgeValue t e origin
+  let some n := current | return (request, none)
+  let ctx := match via with
+    | none => ctx
+    | some witness => {ctx with incoming := fun tree loc =>
+        if loc == n.location then [witness] else incoming tree loc}
+  let (found, _) ← Explain.produce ctx n.location {} memo true fuel
+  return (request, some found)
+
 def reasons (t : Tree) (location : String) (via : Option Edge) : List Edge :=
   match via with
   | some e => [e]
-  | none => (t.edgesIn location).filter Explain.retained
+  | none => registered t location ((t.edgesIn location).filter Explain.retained)
 
 def limit (depth : Nat) := (depth + 1) / 2
 

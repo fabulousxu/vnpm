@@ -51,7 +51,7 @@ theorem full_reasons (ts : List Tree) (t : Tree) (mem : t ∈ ts)
     | none =>
       have small := Nat.le_trans (List.length_filter_le Explain.retained (t.edgesIn loc))
         (incoming_width t loc)
-      simp only [reasons]
+      simp only [reasons, (registered_perm _ _ _).length_eq]
       omega
   exact ⟨List.take_of_length_le enough, (overflow_iff ..).mpr enough⟩
 

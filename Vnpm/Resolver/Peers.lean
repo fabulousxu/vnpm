@@ -175,12 +175,12 @@ def propose (env : Environment) (provider : Provider m) (src : Node) (e : Edge)
     (reuse : Option Group) (limit : Nat) (fresh : Seed env src := seed env src) :
     ExceptT Error m Proposal := do
   if let some g := reuse then
-    if let some dep := reusable env g e then return ⟨e, g, dep⟩
+    if let some dep := reusable env g e then return ⟨e, g, dep, .virtual⟩
   if let some dep := shortcut env src e then
-    return ⟨e, {source := src, tree := env.tree}, dep⟩
+    return ⟨e, {source := src, tree := env.tree}, dep, .project⟩
   let base ← checked (fresh.select e.kind reuse)
   let demand : Demand := {src, edge := e, required := e.kind != .peerOptional}
   let g ← expand env provider base demand limit
-  return ⟨e, g, ← g.atName e.name⟩
+  return ⟨e, g, ← g.atName e.name, .virtual⟩
 
 end Vnpm.Resolver.Candidate

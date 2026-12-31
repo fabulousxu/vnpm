@@ -91,13 +91,14 @@ structure Context where
   tree : Tree
   chosen : Locations
   links : Map (List String)
+  incoming : Tree → String → List Edge := reasons
 
 def context (tree : Tree) (chosen : List String) : Context :=
   let links := tree.all.foldr (fun n (acc : Map (List String)) =>
     match n.link with
     | none => acc
     | some dest => acc.alter dest fun xs => some (n.location :: xs.getD [])) {}
-  ⟨tree, .ofList chosen, links⟩
+  {tree, chosen := .ofList chosen, links}
 
 def workspaceValue (t : Tree) (n : Node) : Json :=
   if (t.edgesOut "").any (fun e => e.kind == .workspace && e.name == n.packageName && e.dest.isNone)
@@ -119,7 +120,7 @@ def produce (ctx : Context) (loc : String) (seen : Locations) (cache : Map Json)
       if seen.contains loc then return (result, memo)
       let path := seen.insert loc
       let mut edges := #[]
-      for edge in reasons ctx.tree loc do
+      for edge in ctx.incoming ctx.tree loc do
         let (origin, next) ← produce ctx edge.src path memo true fuel
         edges := edges.push (edgeValue ctx.tree edge origin)
         memo := next

@@ -222,7 +222,8 @@ end Shadow
 
 def Work.place (w : Work) (s : Settings) (task : Candidate.Proposal) (edge : Edge) :
     Except Error Place.Result := do
-  let opts := {s.placement with conflicts := w.conflicts, legacy := w.tree.opts.legacyPeerDeps}
+  let origins := task.reusableGroup.map fun g => Candidate.sources w.tree g.source g.parents
+  let opts := {s.placement with conflicts := w.conflicts, legacy := w.tree.opts.legacyPeerDeps, origins}
   let policy : Policy := {
     explicitRequest := s.requestedEdge edge, preferDedupe := s.preferDedupe, vulnerable := s.vulnerable }
   let ctx : Context := {tree := w.tree, proposed := task.group.tree, entry := edge, policy}
@@ -285,7 +286,7 @@ def step {m : Type → Type} [Monad m] (env : Candidate.Environment) (provider :
   for e in problems w.tree s (.ofList w.failures) w.conflicts n.location do
     let group := groups[n.location]?
     let task ← propose env provider w n e group peerLimit fresh
-    groups := groups.insert n.location task.group
+    if let some g := task.reusableGroup then groups := groups.insert n.location g
     tasks := task :: tasks
   let mut next := {w with groups}
   for task in Collate.sortBy tasks.reverse (·.edge.name) do

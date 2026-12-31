@@ -16,6 +16,8 @@ structure Options where
   legacy : Bool := false
   updateNames : List String := []
   conflicts : List EdgeId := []
+  /-- Only proposals from a virtual root have a sourceReference. -/
+  origins : Option PeerReport.Sources := some []
 
 structure Conflict where
   edge : Edge
@@ -102,13 +104,18 @@ def effective (trial : Trial) :=
   if trial.decision.result == .conflict then trial.decision.self else trial.decision.result
 
 def Placement.warning (p : Placement) (t proposed : Tree) (opts : Options) (mine : Bool)
-    (e : Edge) (depth := 2) : Conflict := Id.run do
+    (e : Edge) (depth := 2) : Except Graph.Error Conflict := do
   let chosen := bestSelf p.checks
   let witness := chosen.bind fun trial => trial.conflicts.head?
   let current := resolve? t e.src e.name
   let via := if p.parent.isSome then some e else none
-  let mut found := current.map fun n => PeerReport.node t n via {} depth
+  let (request, initial) ← PeerReport.project t e current via
+  let mut found := initial
   let mut peer := none
+  let origins := opts.origins.getD []
+  let nestedCurrent := p.parent.bind fun _ => do
+    let old ← p.edge.dest.bind t.node?
+    return PeerReport.node t old (some p.edge) {} depth
   if p.parent.isNone then
     if chosen.isNone then
       let candidate := (PeerReport.heading p.dep).set "dependents" (.arr [PeerReport.edge t p.edge depth])
@@ -117,10 +124,11 @@ def Placement.warning (p : Placement) (t proposed : Tree) (opts : Options) (mine
       for item in trial.conflicts do
         let some old := child? t item.target item.dep.name | continue
         found := found <|> some (PeerReport.node t old none {} depth)
-        peer := some (PeerReport.node proposed item.dep (some item.edge) {} depth)
+        peer := some (PeerReport.node proposed item.dep (some item.edge) {} depth origins)
         break
   let report : PeerReport.Report := {
-    owner := PeerReport.owner proposed, edge := PeerReport.edge t e depth, current := found, peer}
+    owner := if opts.origins.isSome then PeerReport.owner proposed else .null
+    edge := request, current := found, peer, nestedCurrent}
   return ⟨e, p.dep, mine, opts.force, opts.strict, witness, report, none⟩
 
 def Result.warn (r : Result) (c : Conflict) : Result :=
@@ -142,7 +150,9 @@ def placeOne (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : Pl
   let p := {p with selected := some trial}
   let policy := ctx.policy
   if effective trial == .keep then
-    let r := if edge.kind.isPeer && edge.problem.isSome then r.warn (p.warning r.tree ctx.proposed opts mine edge) else r
+    let r ← if edge.kind.isPeer && edge.problem.isSome then
+        r.warn <$> p.warning r.tree ctx.proposed opts mine edge
+      else pure r
     let tree ← Mutation.deduplicate r.tree policy target true
     return {r.record p with tree}
   if let some ancestor := cycle? ctx target dep then
@@ -156,8 +166,8 @@ def placeOne (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : Pl
     | none => r.conflicts.filter (·.1 != n.location)
     | some m => (r.conflicts.filter (·.1 != m.before)).map (fun e => (m.location e.1, e.2))
   let mut r := {r with tree := changed.tree, conflicts}
-  for e in changed.warn do r := r.warn (p.warning ctx.tree ctx.proposed opts mine e)
-  if edge.kind.isPeer && !satisfies r.tree n edge ctx.detached then r := r.warn (p.warning r.tree ctx.proposed opts mine edge)
+  for e in changed.warn do r := r.warn (← p.warning ctx.tree ctx.proposed opts mine e)
+  if edge.kind.isPeer && !satisfies r.tree n edge ctx.detached then r := r.warn (← p.warning r.tree ctx.proposed opts mine edge)
   if let some request := edge? r.tree edge.src edge.name then
     if request.problem.isNone then
       if let some loc := request.dest then
@@ -186,11 +196,14 @@ def placeGroup (ctx : Context) (opts : Options) (mine : Bool) (r : Result) (p : 
     let p := {p with checks}
     let .ok choice := select checks opts mine | do
       let describe := fun depth => p.warning r.tree ctx.proposed opts mine ctx.entry depth
-      let conflict := describe 4
-      let depth := PeerReport.fullDepth [r.tree, ctx.proposed]
-      let details : PeerReport.Evidence := ⟨conflict.report, (describe depth).report, depth⟩
+      let conflict ← liftGraph (describe 4)
+      let depth := PeerReport.fullDepth (r.tree :: ctx.proposed :: (opts.origins.getD []).map Prod.fst)
+      let full ← liftGraph (describe depth)
+      let details : PeerReport.Evidence := ⟨conflict.report, full.report, depth⟩
       throw (.peer {conflict with failure := some details})
-    let some trial := choice | return (r.warn (p.warning r.tree ctx.proposed opts mine p.edge)).record p
+    let some trial := choice | do
+      let conflict ← liftGraph (p.warning r.tree ctx.proposed opts mine p.edge)
+      return (r.warn conflict).record p
     let step ← liftGraph (placeOne ctx opts mine r p trial)
     let some placement := step.placements.getLast? | throw (.graph ⟨"", "missing placement record"⟩)
     let some n := placement.placed | return step

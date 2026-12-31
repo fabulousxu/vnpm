@@ -188,6 +188,12 @@ private def checkProposals : IO Unit := do
   unless (child? first.group.tree "" "a").isSome && (child? first.group.tree "" "b").isNone &&
       (child? second.group.tree "" "a").isNone && (child? second.group.tree "" "b").isSome do
     throw (IO.userError "ordinary candidate leaked into a sibling")
+  let optional := {a with kind := .peerOptional}
+  let actual := {env with tree := first.group.tree}
+  let .ok existing ← (Candidate.propose actual provider src optional none 8).run |
+    throw (IO.userError "hoistable optional peer")
+  unless existing.dep.name == "a" && existing.reusableGroup.isNone && first.reusableGroup.isSome do
+    throw (IO.userError "real inventory must not replace the virtual group")
   let invalid := {src with pkg := pkg.set "dependencies" (.obj [("bad",.bool true)])}
   let failed := Candidate.seed env invalid
   for kind in [Kind.peer,.peerOptional] do

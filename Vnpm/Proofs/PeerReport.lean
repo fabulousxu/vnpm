@@ -2,9 +2,20 @@ import Vnpm.Runtime.Reify
 
 namespace Vnpm.Graph.PeerReport
 
+theorem registeredAt_perm (positions : Map Nat) (t : Tree) (loc : String) (rows : List Edge) :
+    (registeredAt positions t loc rows).Perm rows := List.mergeSort_perm _ _
+
+theorem registered_perm (t : Tree) (loc : String) (rows : List Edge) :
+    (registered t loc rows).Perm rows := registeredAt_perm _ _ _ _
+
+theorem later_registration (t : Tree) (positions : Map Nat) (target : Nat) (e : Edge)
+    (i : Nat) (known : positions[e.src]? = some i) (later : target < i) :
+    registration t positions target e = [1, i] := by
+  simp [registration, known, Nat.le_of_lt later]
+
 theorem reasons_iff (tree : Tree) (loc : String) (e : Edge) :
     e ∈ reasons tree loc none ↔ e ∈ tree.edgesIn loc ∧ (e.problem = none ∨ e.src = "") := by
-  simp [reasons, Explain.retained, String.isEmpty_iff]
+  simp [reasons, (registered_perm _ _ _).mem_iff, Explain.retained, String.isEmpty_iff]
 
 theorem explicit_only (tree : Tree) (loc : String) (via e : Edge) :
     e ∈ reasons tree loc (some via) ↔ e = via := by
@@ -53,6 +64,11 @@ namespace Vnpm.CLI
 
 open Graph.PeerReport
 
+theorem PeerReport.nested_header (cfg : Config.Layers) (r : Report) (n : Json)
+    (nested : r.nestedCurrent = some n) :
+    PeerReport.warning cfg r = PeerReport.warningHeader cfg "overriding peer dependency" := by
+  simp [PeerReport.warning, nested]
+
 /-- On a back edge, even a failing recursive call cannot affect the output. -/
 theorem Explain.revisit {m : Type → Type} [Monad m] (edge : Json) (color : Bool)
     (seen : List String) (left right : Json → List String → m String)
@@ -92,6 +108,6 @@ theorem quiet_warnings (cfg : Config.Layers) (warnings : List Place.Conflict)
   | cons c cs ih =>
     change peerWarnings cfg ([c] ++ cs) = ""
     rw [warnings_append, ih]
-    simp [peerWarnings, CLI.PeerReport.warning, CLI.PeerReport.warningWith, muted]
+    simp [peerWarnings, CLI.PeerReport.warning, CLI.PeerReport.warningWith, CLI.PeerReport.warningHeader, muted]
 
 end Vnpm.Runtime.Reify

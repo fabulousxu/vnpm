@@ -32,16 +32,21 @@ def explain (r : Report) (color : Bool) (depth : Nat) : String :=
   context ++ "Found: " ++ found ++
     "\n\nCould not resolve dependency:\n" ++ relation r.edge ++ conflict.getD ""
 
+def warningHeader (cfg : Config.Layers) (message : String) : String :=
+  let title := paint cfg.logColor "94" "39" "ERESOLVE"
+  logLines cfg "warn" (title ++ " " ++ message)
+
 /-- ERESOLVE has two log calls. The renderer receives the original report
     and the stderr color policy, with an independent two-level budget. -/
 def warningWith {α : Type} (cfg : Config.Layers) (message : String) (report : α)
     (render : α → Bool → Nat → String) : String :=
-  let title := paint cfg.logColor "94" "39" "ERESOLVE"
-  logLines cfg "warn" (title ++ " " ++ message) ++
-    logLines cfg "warn" (Config.redact (render report cfg.logColor 2))
+  warningHeader cfg message ++ logLines cfg "warn" (Config.redact (render report cfg.logColor 2))
 
 def warning (cfg : Config.Layers) (r : Report) : String :=
-  warningWith cfg "overriding peer dependency" r explain
+  -- display.js writes the heading first. With a bare nested node there
+  -- is no peerConflict.peer for explain-eresolve.js to display at warn.
+  if r.nestedCurrent.isSome then warningHeader cfg "overriding peer dependency"
+  else warningWith cfg "overriding peer dependency" r explain
 
 def advice (strict : Bool) : String :=
   let flags := if strict then "--no-strict-peer-deps, --force, or --legacy-peer-deps"

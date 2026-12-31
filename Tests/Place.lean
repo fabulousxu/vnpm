@@ -90,8 +90,29 @@ private def moveChildren : IO Unit := do
         n.link == some (inner fresh) && n.realpath == "/r/" ++ inner fresh) do
     throw (IO.userError "incorrect links or subtree after slot replacement")
 
+private def checkRegistration : IO Unit := do
+  let opts : Graph.Options := {root := "/r", home := "/home"}
+  let node := Node.create opts.root
+  let pkg := fun name => Json.obj [("name", .str name), ("version", .str "1.0.0")]
+  let useHost := fun name => (pkg name).set "dependencies" (.obj [("host", .str "1")])
+  let host := "node_modules/host"
+  let branch := "node_modules/branch"
+  let nested := branch ++ "/node_modules/a"
+  let sibling := "node_modules/b"
+  let after := branch ++ "/node_modules/c"
+  let .ok tree := Tree.build opts [node "" (pkg "app"), node branch (pkg "branch"),
+      node sibling (useHost "b"), node nested (useHost "a"), node host (pkg "host"),
+      node after (useHost "c")] | throw (IO.userError "registration tree")
+  let rows := PeerReport.reasons tree host none
+  unless rows.map (·.src) == [nested, sibling, after] do
+    throw (IO.userError "preorder at attachment followed by later consumers")
+  let some explicit := rows.getLast? | throw (IO.userError "missing consumer")
+  unless (PeerReport.reasons tree host (some explicit)).map (·.src) == [after] do
+    throw (IO.userError "explicit witness replaced by earlier consumer")
+
 def run : IO Unit := do
   moveChildren
+  checkRegistration
   let opts : Graph.Options := {root := "/r", home := "/home"}
   let node := Node.create opts.root
   let root := node "" (.obj [("dependencies", .obj [("foo", .str "1"), ("bar", .str "1")])])

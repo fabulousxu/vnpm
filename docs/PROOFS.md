@@ -675,3 +675,9 @@
 [Mutation](../Vnpm/Resolver/Mutation.lean) 在重新连接依赖图后选出删除候选。[Place](../Vnpm/Proofs/Place.lean) 中 `displaced_survives` 证明存在来自其他位置的无效必需入边时，本次删除集合不含替换位置。`deferred_iff` 证明延迟标志还要求该位置确实在原删除集合内。`other_candidates` 证明其他位置的候选资格不变。
 
 [Ideal](../Vnpm/Resolver/Ideal.lean) 让不再满足的使用方重新入队，待重新计算依赖标记再清理。[deferred_prune](../Vnpm/Proofs/Ideal.lean) 证明局部清理的直接候选必须同时有父节点、标记为多余且属于待清理范围。这个结论不涵盖文件系统、子树移动或求解完备性。最后仍须通过 [Verify.check](../Vnpm/Resolver/Verify.lean)。
+
+### P6 peer 冲突的请求来源
+
+[候选分组](../Vnpm/Proofs/Ideal.lean)区分从项目中找到的满足节点和虚拟组，前者不能作为虚拟组复用，后者保留原组。重新检查了共享初始组与逐请求构建的等式。[报告排序](../Vnpm/Proofs/PeerReport.lean)证明重新登记保留全部入边及重数，后接入的请求方按其登记位置排在后段。结合[深度约束](../Vnpm/Proofs/PeerFailure.lean)，既有宽度界仍涵盖排序后的全部可见边。
+
+[实际解释](../Vnpm/Graph/PeerReport.lean)将项目的入边顺序传入[节点解释](../Vnpm/Graph/Explain.lean)，在同次冲突中共享已完成的节点。[缓存命中和循环回边](../Vnpm/Proofs/Explain.lean)的性质仍对任意入边选择成立。还证明了嵌套旧节点的默认警告只呈现标题。未证明任意换位历史与上游的事件顺序或完整文本等价。

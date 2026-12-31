@@ -32,10 +32,22 @@ structure Group where
   /-- When trying a replacement from a peer, its source already lives in a virtual tree. -/
   parents : PeerReport.Sources := []
 
+/-- An optional peer can already exist below the source. Its tree is
+    the real inventory, never a reusable virtual root. -/
+inductive Origin where
+  | project | virtual
+  deriving BEq
+
 structure Proposal where
   edge : Edge
   group : Group
   dep : Node
+  origin : Origin
+
+def Proposal.reusableGroup (p : Proposal) : Option Group :=
+  match p.origin with
+  | .project => none
+  | .virtual => some p.group
 
 structure Conflict where
   edge : Edge
