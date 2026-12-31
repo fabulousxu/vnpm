@@ -71,10 +71,11 @@ def Client.fileTarball (cl : Client) (file : Package.Spec.Local) (expected : Opt
   return .error (tarError (CLI.PackageError.missing cfg file.fetch false) notice
     "ENOENT" ("ENOENT: no such file or directory, open '" ++ file.fetch ++ "'"))
 
-def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) : IO (Except PackageError Packument) := do
+def Client.readArchive (cl : Client) (t : Tarball) (asDocument : Bool) (reported := true) :
+    IO (Except PackageError Packument) := do
   match ← Archive.manifest t.payload.data with
   | .ok pkg =>
-    let data := if asDocument then t.document (cl.cfg.string "tag") pkg else t.manifest pkg
+    let data := if asDocument then t.document (cl.cfg.string "tag") pkg reported else t.manifest pkg
     return .ok ⟨data, t.notice⟩
   | .error reason =>
     let msg := match reason with
@@ -182,18 +183,22 @@ def Client.download (cl : Client) (target : Download.Target) (localIntegrity : O
     IO (Except PackageError Tarball) := do
   return (← cl.downloadWithCache target localIntegrity independent initialMiss).map Prod.fst
 
+private def Client.remoteWithCache (cl : Client) (spec : Package.Spec.Result) (raw : String) :
+    IO (Except PackageError (Tarball × Bool)) := do
+  match Download.remote cl.cfg spec raw with
+  | .ok target => cl.downloadWithCache target
+  | .error err => return .error {result := commandError cl.cfg err.code err.message}
+
 def Client.remoteTarball (cl : Client) (spec : Package.Spec.Result) (raw : String) :
     IO (Except PackageError Tarball) := do
-  match Download.remote cl.cfg spec raw with
-  | .ok target => cl.download target
-  | .error err => return .error {result := commandError cl.cfg err.code err.message}
+  return (← cl.remoteWithCache spec raw).map Prod.fst
 
 def Client.remoteManifest (cl : Client) (spec : Package.Spec.Result) (raw : String) (asDocument := false) :
     IO (Except PackageError Packument) := do
   cl.prepareArchive
-  match ← cl.remoteTarball spec raw with
+  match ← cl.remoteWithCache spec raw with
   | .error e => return .error e
-  | .ok t => cl.readArchive t asDocument
+  | .ok (t, cached) => cl.readArchive t asDocument cached
 
 def Client.registryTarball (cl : Client) (target : Package.Spec.Request) (pkg : Json) :
     IO (Except PackageError Tarball) := do

@@ -78,9 +78,9 @@ private def viewFields (loaded : Loaded) (cursor : Completion.Cursor) (raw : Str
     IO CLI.Result := do
   let ctx : Package.Spec.Context := ⟨loaded.ctx.cwd, loaded.ctx.home⟩
   let .ok spec := Package.Spec.parse ctx raw | return {}
-  -- A shell lookup must not start a Git checkout and prepare lifecycle.
-  if let .git _ := spec.source then return {}
-  let cfg := AccountCompletion.options loaded cursor
+  -- Apply the view source policy before a metadata-only read. A shell
+  -- lookup never enters the Git installation or preparation lifecycle.
+  let cfg := AccountCompletion.options loaded cursor true
   let .ok cl ← HttpClient.client {loaded with config := cfg} "completion" | return {}
   match ← ViewCommand.loadData cl spec with
   | .error e => return {stderr := e.notice}

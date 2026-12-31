@@ -259,6 +259,35 @@ def protections(execute_one, policy, sha):
         raise AssertionError(("public request", data[:3], len(traffic)))
 
 
+def completion(execute_one, policy, sha):
+    from check_completion import candidate
+    import shlex
+
+    # Compare the whole Git request, including requested refs and depth.
+    # An ordinary manifest query must not invoke the package's prepare hook.
+    cases = [
+        ("gh/alpha", "github.com", "#" + sha, "ok"),
+        ("gh/alpha", "github.com", "#main", "ok"),
+        ("gh/alpha", "github.com", "#" + sha, "404"),
+        ("gitlab:org/sub/p", "gitlab.com", "#" + sha, "ok"),
+        ("gh/alpha", "github.com", "#" + sha, "invalid"),
+    ]
+    for i, (name, host, ref, state) in enumerate(cases):
+        policy[0] = state
+        case = candidate(["npm", "--allow-git=all", "--ignore-scripts", "view", name + ref, ""])
+        key = f"hosted-completion-{i}"
+        (a, left), (b, right) = [execute_one(key, shlex.join(case.args), lean, extra=case.env)
+                                 for lean in (False, True)]
+        expected = [] if ref == "#main" else ["tar"]
+        if ref == "#main" or state != "ok":
+            expected.extend(plan("https", ["source"]))
+        if a != b or left != right or sequence(host, sha, left) != expected:
+            raise AssertionError((key, a[:3], b[:3], phases(host, sha, left), phases(host, sha, right)))
+        if a[0] or a[1] or (b"TAR_BAD_ARCHIVE" in a[2]) != (state == "invalid"):
+            raise AssertionError((key, a[:3]))
+    policy[0] = "ok"
+
+
 def worker(npm, binary, index, groups):
     isolate([*PROJECTS, 'codeload.github.com'], "VNPM_GIT_FD")
     listener = socket.socket(fileno=int(os.environ.pop("VNPM_GIT_FD")))
@@ -326,6 +355,7 @@ def worker(npm, binary, index, groups):
                 residuals.append(residue)
             if index == 0:
                 protections(call, policy, commits[1])
+                completion(call, policy, commits[1])
         if snapshot(repo) != before:
             raise AssertionError("unexpected Git mutation")
         print(json.dumps(residuals))
@@ -344,6 +374,7 @@ def check_git_hosted(npm, env, binary):
     print(f"Hosted Git: {items.count(0)} direct matches, {sum(n>0 for n in items)} "
           f"additional matches after temporary clone cleanup, {items.count(-1)} SSH fallback differences.")
     print("Hosted archives: 10 path, redirect, offline, credential and repacked digest checks passed.")
+    print("Hosted Git completion: 5 matches including discovery, depth and fallback requests.")
 
 
 if __name__ == "__main__":

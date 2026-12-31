@@ -131,3 +131,9 @@ bash scripts/loopback.sh python3 -B scripts/check_git_refs.py
 ### 本地对象库
 
 `libnpmexec` 在离线读取 `git+file` 清单时也固定提交。对象库记录必须同时给出原请求、清单地址和空的传输参数。网络传输不能借用本地记录，本地读取也不会继承 SSH 代理、证书或重试配置。[本地对照](../scripts/check_api_exec_git.py)在选包后的安装提示处移动夹具分支，分别核对命令参数与 `packages` 两种调用写出的锁和执行的程序。
+
+## 字段补全与克隆深度
+
+`npm completion` 对 `view` 的字段补全先应用来源配置，再读 Git 清单。它不会安装依赖或运行准备脚本。补全命令行可以进一步要求离线，不能解除当前会话的离线限制。原版即使收到 `--offline` 也可能继续请求 Git 服务。vnpm 在这时只允许本地 Git 数据，不会创建远程检出的缓存。Git 清单的公开摘要为 `null`，按原版字段遍历规则，测试中的这些请求最终都没有候选。[五种传输的对照](../scripts/check_completion_fields.py)分别核对候选、诊断、文件和请求。
+
+`view`、字段补全和执行命令共享[默认浅克隆主机表](../Vnpm/Package/GitRemote.lean)。在传输目标匹配且已知引用允许浅克隆时只取一层历史。固定提交、分支、托管归档与回退分别走既有的引用选择规则。[托管服务对照](../scripts/check_git_hosted.py)核对具体请求。

@@ -205,6 +205,15 @@ def run : IO Unit := do
   unless plan view == .ready [] &&
       plan { view with positional := ["npm","info","p@2","version"] } == .fields "p@2" do
     throw <| IO.userError "view completion needs a package name"
+  let ctx : Config.Context := ⟨"/app","/home","/app/npm","node",[],[]⟩
+  let loaded : Runtime.Loaded := {ctx,config := {},paths := ⟨"/app","/prefix"⟩}
+  let prior := ["npm","--allow-git=root","--allow-remote=all","--no-offline","view","pkg"]
+  let fieldCfg := Runtime.AccountCompletion.options loaded {view with prior} true
+  let accountCfg := Runtime.AccountCompletion.options loaded {view with prior}
+  unless fieldCfg.string "allow-git" == "root" && fieldCfg.string "allow-remote" == "all" &&
+      fieldCfg.read .cli "offline" == none && accountCfg.read .cli "allow-remote" == none &&
+      accountCfg.read .cli "allow-git" == none do
+    throw <| IO.userError "view completion source options crossed providers"
   let manifest := Json.obj [("_id", .null), ("private", .bool true), ("omit.me", .null),
     ("authors", .arr [.obj [("name",.str "one")],.obj [("name",.str "two")],.null,
       .arr [.num 3, .obj [("age",.num 1)]]])]

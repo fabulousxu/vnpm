@@ -30,7 +30,8 @@ def loadData (cl : Client) (spec : Package.Spec.Result) : IO (Except HttpClient.
   match spec.source with
   | .registry _ => cl.preferOnline.packument spec.request
   | .alias target _ => cl.preferOnline.packument target
-  | .git _ => cl.gitManifest spec true true
+  | .git g =>
+    cl.gitManifest spec true true (observer := {narrow := true, shallow := Package.GitRemote.defaultShallow g})
   | .remote url => cl.preferOnline.remoteManifest spec url true
   | .path path =>
     if path.archive then cl.fileManifest path true

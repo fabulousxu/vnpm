@@ -253,6 +253,7 @@
 - [x] P5 Git ISO‑8859 其他常见变体和名称。
 - [x] P5 Git Unicode 标签、UCS‑2 标记及 UCS‑4 历史输入。
 - [x] P5 / P7 安装 Git 子包时保留显式引用的目录，省略引用时兼容原版。
+- [x] P2 / P5 补全 Git 和远程归档的字段并核对浅克隆请求。
 - [x] P5 Git 读取的重试、错误退出和引用缓存淘汰。
 - [x] P5 / P9 自建仓库的显式 Git SSH 地址、提交锁定、同源子模块与打包库传输。
 - [ ] P5 私有托管平台、其余 SSH 配置与复杂检出语义。
@@ -3891,7 +3892,7 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 
 ### P11.14l 视图字段
 
-[字段遍历](Vnpm/Commands/CompletionFields.lean)配合 `view` 现有的元数据读取，先列包级、再列默认标签指向的版本字段。保持数组路径、重复顺序和空值失败行为。新增 [581 对命令](scripts/check_completion_fields.py)。目录、文件归档和回环注册表已实测。此入口尚不处理 Git 来源，补全不触发检出与准备脚本。远程归档仍待专项核对。
+[字段遍历](Vnpm/Commands/CompletionFields.lean)配合 `view` 现有的元数据读取，先列包级、再列默认标签指向的版本字段。保持数组路径、重复顺序和空值失败行为。新增 [581 对命令](scripts/check_completion_fields.py)。目录、文件归档和回环注册表已实测。Git 来源和远程归档的请求及缓存语义见后续 P2 / P5 字段补全。
 
 ### P2.14c POSIX 默认前缀
 
@@ -4353,3 +4354,10 @@ CLI 和 JS API 共用依赖条件表。区分文件里的布尔标量、空值�
 本地 Git 清单没有网络传输参数，原先在确认后会按分支重新选包。[执行库](workspaces/diff-fetch.cjs)保留对象库清单的完整地址，[安装事务](Vnpm/Api/ExecJob.lean)区分本地读取和远程克隆，复用命令行的提交及目录检查。[证明](Vnpm/Proofs/ApiExecJob.lean)约束安装提交和本地记录可携带的参数。
 
 [离线对照](scripts/check_api_exec_git.py)按命令参数、`packages` 两种方式调用。12 组与原版一致，另有 4 组分别验证显式子目录和安装提示时移动分支的差异，均核对程序、缓存、公开锁和隐藏锁。网络传输原有 48 组一致和 5 组差异断言全部通过。
+
+### P2 / P5 Git 与远程归档的字段补全
+
+[字段查询](Vnpm/Runtime/Completion.lean)沿用 `view` 的来源限制和清单读取规则，保留离线约束。远程归档没有缓存摘要事件时，[公开记录](Vnpm/Archive/Content.lean)保留两个空字段，内部下载校验仍使用测量值。`view`、补全和执行命令共用[默认浅克隆主机表](Vnpm/Package/GitRemote.lean)。
+
+- [字段对照](scripts/check_completion_fields.py)保留原 581 对，新增远程归档 50 对、五种 Git 传输 80 对。126 对完全一致，另 4 对核对原版离线仍发请求、vnpm 不发请求的差异。
+- [托管服务](scripts/check_git_hosted.py)新增 5 对固定提交、分支和归档失败回退，比较请求和命令结果。来源配置、浅克隆选择与公开字段的证明范围见[证明说明](docs/PROOFS.md)。

@@ -119,6 +119,15 @@ def explicitSSH (g : Spec.Git) :=
 def repositoryRoute (offline : Bool) (g : Spec.Git) :=
   route offline g (explicitSSH g)
 
+/-- Match @npmcli/git's host defaults. Never decide this from a path,
+    repository name or suffix match on a user-selected server. -/
+def shallowHosts := ["github.com","gist.github.com","gitlab.com","bitbucket.com","bitbucket.org"]
+
+def defaultShallow (g : Spec.Git) : Bool :=
+  match repositoryRoute false (GitHosted.transport g) with
+  | .ok (.fetch u) => shallowHosts.contains u.authority
+  | _ => false
+
 /-- Git invokes this fixed command with its own SSH operands. The
     known-hosts path is expanded by OpenSSH, not by a shell. Ignore
     local Git and SSH command configuration and do not load key files. -/

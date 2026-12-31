@@ -54,7 +54,7 @@ structure Transfer where
   shallow : Bool
   reuse : Bool
 
-def defaults := ["github.com","gist.github.com","gitlab.com","bitbucket.com","bitbucket.org"]
+abbrev defaults := GitRemote.shallowHosts
 
 def shallow (u : GitRemote.Endpoint) : Json → Except Api.Error Bool
   | .bool b => .ok b

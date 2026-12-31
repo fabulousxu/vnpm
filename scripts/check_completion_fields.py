@@ -96,9 +96,121 @@ def document_cases():
         yield candidate(["npm","view","x",""]), reply
 
 
+def remote_field_cases(npm, binary, isolated_env):
+    # Pacote FileFetcher.packument gets the integrity field from a cache
+    # event. A no-store HTTP response does not supply a public digest.
+    from check_registry_cli import pair
+    from check_tarball import package_route
+    from mock_registry import Registry, Reply, compare_results
+
+    count = 0
+    for stored in (True, False):
+        route = package_route(store=stored)
+        with Registry(route) as server:
+            url = server.url + "p.tgz"
+            for flags in [[], ["--allow-remote=none"], ["--allow-remote=all"], ["--allow-remote=root"],
+                          ["--allow-remote=all", "--offline"], ["--allow-remote=all", "--tag=next"]]:
+                for fragment in ["", "dist.", "funding", "versions["]:
+                    case = candidate(["npm", *flags, "view", url, fragment])
+                    a, b = pair("completion-archive", (f"remote-{count}", (case, route)),
+                                npm, binary, isolated_env, shared_registry=server)
+                    compare_results(f"remote completion {stored} {flags} {fragment}", a, b)
+                    allowed = any(x in flags for x in ("--allow-remote=all", "--allow-remote=root"))
+                    fetch = allowed and "--offline" not in flags
+                    if len(a[4]) != int(fetch) or bool(a[1]) != (fetch and stored):
+                        raise AssertionError((case, stored, a[:3], a[4]))
+                    count += 1
+    for reply in (Reply(b"invalid archive"), Reply({"error": "missing"}, 404)):
+        with Registry(lambda *_: reply) as server:
+            case = candidate(["npm", "info", "--allow-remote=all", server.url + "p.tgz", ""])
+            a, b = pair("completion-archive", (f"remote-{count}", (case, reply)),
+                        npm, binary, isolated_env, shared_registry=server)
+            compare_results(f"remote completion {reply.status}", a, b)
+            if a[0] or a[1] or len(a[4]) != 1 or (reply.status == 200) != (b"TAR_BAD_ARCHIVE" in a[2]):
+                raise AssertionError((case, a[:3], a[4]))
+            count += 1
+    print(f"Remote completion: {count} HTTP, field, warning and cache comparisons match.")
+
+
+def git_field_cases(npm, binary, isolated_env):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    import shlex
+    import tempfile
+
+    from check_cli import snapshot
+    from check_git_remote import execute, plan, sessions, source_service
+    from check_git_source import source
+    from check_git_ssh import transport
+
+    def run(protocol):
+        with tempfile.TemporaryDirectory(dir=npm.parent) as td:
+            base = Path(td)
+            repo = base / "source"
+            commits = source(repo, isolated_env(base))
+            before = snapshot(repo)
+            with source_service(base, protocol) as (server, cert, url):
+                def compare(i, args, ref, frag, fetch):
+                    case = candidate(["npm", *args, "view", url + ref, frag])
+                    key = f"completion-{protocol}-{i}"
+
+                    def call(lean):
+                        extra, files = dict(case.env), {}
+                        if protocol == "ssh":
+                            extra.update(transport(server, lean))
+                            files["home/.ssh/known_hosts"] = server.known_hosts()
+                        return execute(npm, binary, isolated_env, server, cert, protocol, base / "work",
+                                       key, shlex.join(case.args), lean, extra, files)
+
+                    (a, left), (b, right) = call(False), call(True)
+                    if protocol == "ssh":
+                        expected = ["git-upload-pack '/source'"] * (2 if fetch else 0)
+                        actual = left
+                    elif protocol != "file":
+                        expected = plan(protocol, ["source"]) if fetch else []
+                        actual = sessions(protocol, left)
+                    else:
+                        expected = actual = []
+                    if actual != expected or a[0] or a[1] or ("cache/_cacache" in a[3]) != fetch:
+                        raise AssertionError((key, a[:3], actual, expected))
+                    if "--offline" in args and protocol != "file":
+                        # npm still clones. vnpm must not open a connection
+                        # or create a cache when the user selects offline.
+                        if right or b != denied:
+                            raise AssertionError((key, b[:3], right))
+                    elif a != b or left != right:
+                        changed = [k for k in a[3].keys() | b[3].keys() if a[3].get(k) != b[3].get(k)]
+                        raise AssertionError((key, a[:3], b[:3], changed[:10], len(left), len(right)))
+                    if ref.endswith("::bad:flag") and b"ignoring unknown key" not in a[2]:
+                        raise AssertionError((key, "missing Git option notice"))
+                    return b
+
+                denied = compare("default", [], "#main", "", False)
+                compare("none", ["--allow-git=none"], "#main", "name", False)
+                compare("root", ["--allow-git=root"], "#HEAD::path:sub", "", True)
+                compare("offline", ["--allow-git=all", "--offline"], "#v1.0.0", "dist", True)
+                refs = ["", "#main", "#latest", "#HEAD~1", "#v1.0.0", "#semver:^1", "#path:sub",
+                        "#" + commits[-1], "#" + commits[-1][:9], "#absent", "#main::path:nosub", "#main::bad:flag"]
+                for i, ref in enumerate(refs):
+                    compare(i, ["--ignore-scripts", "--allow-git=all"], ref, "bin", True)
+                if protocol == "ssh" and server.results != [(0, b"")] * len(server.requests):
+                    raise AssertionError(server.results)
+                if snapshot(repo) != before:
+                    raise AssertionError((protocol, "completion changed the source"))
+                return len(refs) + 4
+
+    with ThreadPoolExecutor(5) as pool:
+        counts = list(pool.map(run, ["file", "git", "http", "https", "ssh"]))
+    if counts != [16] * 5:
+        raise AssertionError(counts)
+    print("Git completion: 76 exact pairs and 4 offline differences verified.")
+
+
 def check_completion_fields(npm, binary, isolated_env):
     check_cases("Local completion fields", list(local_field_cases()), npm, binary, isolated_env)
     archives = [*archive_field_cases(), *malformed_archives()]
     check_registry_cases("completion-archive", archives, npm, binary, isolated_env)
     docs = [*registry_field_cases(), *document_cases()]
     check_registry_cases("completion-fields", docs, npm, binary, isolated_env)
+    remote_field_cases(npm, binary, isolated_env)
+    git_field_cases(npm, binary, isolated_env)

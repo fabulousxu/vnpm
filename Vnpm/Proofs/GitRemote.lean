@@ -65,6 +65,15 @@ theorem repository_isolated (g : Spec.Git) (u : Endpoint) :
   intro h
   cases (approved h).1
 
+theorem default_shallow_iff (g : Spec.Git) :
+    defaultShallow g = true ↔ ∃ u,
+      repositoryRoute false (GitHosted.transport g) = .ok (.fetch u) ∧
+      u.authority ∈ shallowHosts := by
+  unfold defaultShallow
+  cases repositoryRoute false (GitHosted.transport g) with
+  | error _ => simp
+  | ok route => cases route <;> simp
+
 theorem local_unchanged (g : Spec.Git) (offline : Bool) (path : String)
     (ok : GitSource.localRepo g = some path) : route offline g = .ok (.localStore path) := by
   simp [route, ok]

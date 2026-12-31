@@ -32,11 +32,16 @@ structure Tarball where
 def Tarball.manifest (t : Tarball) (pkg : Json) : Json :=
   ((pkg.set "_integrity" (.str t.payload.hash.render)).set "_resolved" (.str t.resolved)).set "_from" (.str t.origin)
 
-def Tarball.document (t : Tarball) (tag : String) (pkg : Json) : Json :=
+/-- pacote learns the public integrity field from its cache event. A
+    no-store download still has a local measurement, but the document
+    must retain a null field when that event did not occur. -/
+def Tarball.document (t : Tarball) (tag : String) (pkg : Json) (reported := true) : Json :=
   let version := pkg.text "version" "undefined"
   let tags := Json.obj ((pkg.get? "version").toList.map (tag, ·))
-  let dist := Json.obj [("tarball", .str ("file:" ++ t.resolved)), ("integrity", .str t.payload.hash.render)]
+  let integrity := if reported then Json.str t.payload.hash.render else .null
+  let dist := Json.obj [("tarball", .str ("file:" ++ t.resolved)), ("integrity", integrity)]
+  let release := if reported then t.manifest pkg else (t.manifest pkg).set "_integrity" .null
   .obj [("name", pkg.get "name"), ("dist-tags", tags),
-    ("versions", .obj [(version, (t.manifest pkg).set "dist" dist)])]
+    ("versions", .obj [(version, release.set "dist" dist)])]
 
 end Vnpm.Archive

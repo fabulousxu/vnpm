@@ -6,6 +6,16 @@ import Vnpm.Proofs.Kmp
 
 namespace Vnpm.Completion
 
+theorem offline_lookup (view : Bool) (v : Config.Value) :
+    lookupOption view "offline" v = true ↔ v = .flag true := by
+  cases view <;> simp [lookupOption]
+
+theorem source_lookup (view : Bool) (key : String) (v : Config.Value)
+    (source : key ∈ ["allow-directory","allow-file","allow-remote","allow-git","ignore-scripts"]) :
+    lookupOption view key v = view := by
+  simp at source
+  rcases source with rfl | rfl | rfl | rfl | rfl <;> simp [lookupOption]
+
 theorem filter_iff {item fragment : String} {values : List String} :
     item ∈ filter fragment values ↔ item ∈ values ∧ item.startsWith fragment := by
   simp [filter]

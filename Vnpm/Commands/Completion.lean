@@ -257,6 +257,13 @@ def plan (cursor : Cursor) : Source := Id.run do
   -- completion.js catches provider errors only after the option checks above.
   return .ready ((subcommands name args).toOption.getD [])
 
+/-- A field lookup can read source options. Account lookups cannot
+    inherit them, and neither provider can turn an offline session online. -/
+def lookupOption (view : Bool) (key : String) (value : Config.Value) : Bool :=
+  ["global","location","scope","registry","prefer-offline","prefer-online","tag","otp"].contains key ||
+    (key == "offline" && value == .flag true) ||
+    (view && ["allow-directory","allow-file","allow-remote","allow-git","ignore-scripts"].contains key)
+
 def globalSelection (cursor : Cursor) (cfg : Config.Layers) : Bool :=
   let parsed := (cursor.prior.foldlM Argv.step {}).toOption
   let opts := (parsed.map (·.finish.options)).getD []

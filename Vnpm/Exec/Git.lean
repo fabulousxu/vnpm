@@ -44,7 +44,7 @@ def inspected (dir : String) (g : Spec.Git) (address : String)
   let ssh := if GitRemote.explicitSSH g then agent else none
   let hint := GitRemote.discovery refs sha.text false
   let sourceHint := GitRemote.sourceDiscovery refs g sha
-  return ⟨g,pinned,⟨sha,hint,sourceHint,false,delays,none,ssh,none⟩⟩
+  return ⟨g,pinned,⟨sha,hint,sourceHint,GitRemote.defaultShallow g,delays,none,ssh,none⟩⟩
 
 structure Manifest where
   pkg : Json

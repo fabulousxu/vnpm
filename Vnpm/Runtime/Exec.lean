@@ -92,7 +92,10 @@ def manifest (c : Context) (spec : Package.Spec.Result) : Run Json := do
     | .error e => throw (commandError c.cfg e.code e.message)
     | .ok cl => pure cl.preferOnline
   let refs ← IO.mkRef []
-  let (answer,notes) ← (DiffSource.manifest cl spec (git := {narrow := true, advertise := refs.set})).run.run ""
+  let inspect : GitSource.Observer := match spec.source with
+    | .git g => {narrow := true, shallow := Package.GitRemote.defaultShallow g, advertise := refs.set}
+    | _ => {}
+  let (answer,notes) ← (DiffSource.manifest cl spec (git := inspect)).run.run ""
   Script.diagnostic notes
   let m ← match answer with
     | .error e => throw e

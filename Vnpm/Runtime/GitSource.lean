@@ -288,7 +288,7 @@ def Client.gitManifest (cl : Client) (spec : Package.Spec.Result) (root := false
     let s := {s with pkg := s.manifest bindDirectory}
     if let .git g := spec.source then
       if (Vnpm.Archive.GitArchive.fixed g spec.request.name).isSome then
-        if ["view", "cache", "fund"].contains cl.command then
+        if ["view", "completion", "cache", "fund"].contains cl.command then
           return .error (tarError (commandError cl.cfg ""
             "GitFetcher requires an Arborist constructor to pack a tarball") notice)
         let files ← match Vnpm.Archive.GitTree.prepare s.doc s.pkg s.blobs s.files with

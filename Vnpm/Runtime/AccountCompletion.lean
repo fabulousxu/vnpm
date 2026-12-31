@@ -7,14 +7,11 @@ namespace Vnpm.Runtime.AccountCompletion
 
 open Config CLI RegistryAPI
 
-/-- Only read command options that are applicable to these queries.
-    Partial shell input cannot opt an offline session into network access. -/
-def options (loaded : Loaded) (cursor : Completion.Cursor) : Layers :=
+def options (loaded : Loaded) (cursor : Completion.Cursor) (view := false) : Layers :=
   let cfg := loaded.config
   let parsed := (cursor.prior.foldlM Argv.step {}).toOption
   let opts := (parsed.map (·.finish.options)).getD []
-  let allowed := ["global","location","scope","registry","prefer-offline","prefer-online","tag","otp"]
-  let pairs := opts.filter fun (k,v) => allowed.contains k || (k == "offline" && v == .flag true)
+  let pairs := opts.filter fun (k,v) => Completion.lookupOption view k v
   let (layer,_) := Validation.clean loaded.ctx .cli {bindings := pairs}
   let cli := cfg.atSource .cli
   cfg.set .cli {cli with bindings := layer.bindings ++ cli.bindings}

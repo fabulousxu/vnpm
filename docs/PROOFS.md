@@ -657,3 +657,9 @@
 ### P8 执行库的本地 Git 对象
 
 [ApiExecJob](../Vnpm/Proofs/ApiExecJob.lean) 的 `Git.inspected_commit` 证明本地和远程两条路径都保留已核对的提交。`Git.local_inspection` 证明本地来源必须有可用的绝对路径和两个空的网络参数，结果不携带 SSH 代理、证书或克隆选项。`Git.selected` 将提交保持结论用于命令请求、安装目录和提交之间的对应关系。文件系统读取与分支移动仍由[调用对照](../scripts/check_api_exec_git.py)验证。
+
+### P2 / P5 来源配置与字段补全
+
+[Completion](../Vnpm/Proofs/Completion.lean) 的 `offline_lookup` 和 `source_lookup` 证明补全只接收开启离线的覆盖值，五项来源与脚本配置只传给字段查询。[GitRemote](../Vnpm/Proofs/GitRemote.lean) 的 `default_shallow_iff` 把默认浅克隆标志与传输目标和主机表联系起来。实际克隆还取决于引用选择，Git 与网络行为靠请求记录核对。
+
+[Download](../Vnpm/Proofs/Download.lean) 的 `public_integrity` 证明归档构造的版本记录保留下载地址，两个公开的摘要字段按报告标志同时给出本地测量值或同时为 `null`。缓存是否报告、测量值的计算和远程响应内容不在该证明范围内。

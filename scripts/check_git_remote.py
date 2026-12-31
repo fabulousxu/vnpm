@@ -1,6 +1,7 @@
 """Compare CLI output, archives, installed trees and Git upload-pack traffic on loopback."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 import shlex
 import shutil
@@ -18,6 +19,19 @@ from test_ports import guard
 
 def endpoint(server, protocol):
     return ("" if protocol == "git" else "git+") + server.url
+
+
+@contextmanager
+def source_service(base, protocol):
+    if protocol == "file":
+        yield None, None, "git+" + (base / "source").as_uri()
+    elif protocol == "ssh":
+        from check_git_ssh import serve as serve_ssh
+        with serve_ssh(base) as server:
+            yield server, None, server.url
+    else:
+        with serve(base, protocol) as (server, cert):
+            yield server, cert, endpoint(server, protocol) + "source"
 
 
 def execute(npm, binary, isolated_env, server, cert, protocol, root, key, command, lean, extra=None, files=None, drain=False,

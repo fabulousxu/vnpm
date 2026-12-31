@@ -1,9 +1,31 @@
 import Vnpm.Registry.Download
 import Vnpm.Proofs.Integrity
+import Vnpm.Proofs.Object
 
 namespace Vnpm.Archive
 
 open Integrity
+
+theorem public_integrity (t : Tarball) (tag : String) (pkg : Json) (reported : Bool) :
+    let release := ((t.document tag pkg reported).get "versions").get (pkg.text "version" "undefined")
+    let expected := if reported then Json.str t.payload.hash.render else .null
+    release.get? "_integrity" = some expected ∧
+      (release.get "dist").get? "integrity" = some expected ∧
+      (release.get "dist").get? "tarball" = some (.str ("file:" ++ t.resolved)) := by
+  let value := if reported then Json.str t.payload.hash.render else .null
+  let dist := Json.obj [("tarball", .str ("file:" ++ t.resolved)), ("integrity", value)]
+  let raw := if reported then t.manifest pkg else (t.manifest pkg).set "_integrity" .null
+  have selected : ((t.document tag pkg reported).get "versions").get (pkg.text "version" "undefined") =
+      raw.set "dist" dist := by
+    simp [Tarball.document, Json.get, Json.get?, Json.fields, List.lookup, raw, dist, value]
+  dsimp only
+  rw [selected,Json.get_set_other (by decide : "_integrity" ≠ "dist")]
+  have field : (raw.set "dist" dist).get "dist" = dist := by simp [Json.get,Json.get_set]
+  rw [field]
+  refine ⟨?_,rfl,rfl⟩
+  cases reported <;> simp [raw,Tarball.manifest,Json.get_set,
+    Json.get_set_other (by decide : "_integrity" ≠ "_from"),
+    Json.get_set_other (by decide : "_integrity" ≠ "_resolved")]
 
 theorem claimed_content (sri : String) (bytes : ByteArray) (hash : Hash) (p : Payload)
     (h : capture (some sri) bytes hash = .ok p) :

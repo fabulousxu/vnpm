@@ -93,23 +93,10 @@ def check_exec_git(npm, binary):
 def check_exec_pins(npm, binary):
     """Pin one inspected object across the public exec and npx entry points."""
     from concurrent.futures import ThreadPoolExecutor
-    from contextlib import contextmanager
     import shlex
     from check_api_exec_git import Move, git, project
-    from check_git_remote import endpoint
-    from check_git_ssh import serve as serve_ssh, transport
-    from git_fixture import serve
-
-    @contextmanager
-    def services(base, protocol):
-        if protocol == "file":
-            yield None, None, "git+" + (base / "source").as_uri()
-        elif protocol == "ssh":
-            with serve_ssh(base) as server:
-                yield server, None, server.url
-        else:
-            with serve(base, protocol) as (server, cert):
-                yield server, cert, endpoint(server, protocol) + "source"
+    from check_git_remote import source_service
+    from check_git_ssh import transport
 
     def check(result, url, marker, suffix):
         check_marker(result, "", marker, b'[6,"first","","two words","a\'b"]')
@@ -132,7 +119,7 @@ def check_exec_pins(npm, binary):
             first, latest = project(repo)
             before = snapshot(repo)
             exact = differences = 0
-            with services(base, protocol) as (server, cert, url):
+            with source_service(base, protocol) as (server, cert, url):
                 def pair(entry, ref, flags="--yes --allow-git=all"):
                     program, cmd = (binary, "exec ") if entry == "npm-cli.js" else (npm / "bin/vnpx", "")
                     line = cmd + flags + " --ignore-scripts -- " + shlex.join(
